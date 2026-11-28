@@ -136,9 +136,10 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 		resultTokenSecret: resultTokenSecret,
 	}
 	pool := newEnginePool(tenantStores, controlPlaneService, shared, logger)
-	// 系统配置保存的消费者校验经此只读视图读取各活跃租户的执行 CLI 依赖。
+	// 系统配置保存的消费者校验与在途拦截经这两个只读视图读取租户侧数据。
 	if configurationService != nil {
 		configurationService.SetConsumerGuard(runnerConsumerGuard{pool: pool})
+		configurationService.SetActiveRunGuard(runnerActiveRunGuard{pool: pool})
 	}
 
 	// 以下为路由注册载体（构造期默认服务）：生产请求一律按绑定库重建

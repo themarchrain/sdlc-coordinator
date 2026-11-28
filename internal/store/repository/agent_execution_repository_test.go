@@ -152,3 +152,36 @@ func TestAgentExecutionRepositoryListsOnlyActiveOldestFirst(t *testing.T) {
 		t.Fatalf("unexpected limited active list: items=%#v err=%v", limited, err)
 	}
 }
+
+// TestAgentExecutionRepositoryListActiveRunsIncludesDispatching 在途拦截的
+// 范围比对账更宽：dispatching 意图行已写入钉定的接入快照，同样算在途。
+func TestAgentExecutionRepositoryListActiveRunsIncludesDispatching(t *testing.T) {
+	db, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	if err := store.Migrate(db, &model.AgentExecution{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	repo := NewAgentExecutionRepository(db)
+	ctx := context.Background()
+	items := []*model.AgentExecution{
+		{RunID: "run-dispatching", ExecutionID: "run-dispatching", Provider: "pi-cli", Status: model.AgentExecutionStatusDispatching},
+		{RunID: "run-failed", ExecutionID: "run-failed", Provider: "pi-cli", Status: model.AgentExecutionStatusFailed},
+		{RunID: "run-cancelled", ExecutionID: "run-cancelled", Provider: "pi-cli", Status: model.AgentExecutionStatusCancelled},
+		{RunID: "run-interrupted", ExecutionID: "run-interrupted", Provider: "pi-cli", Status: model.AgentExecutionStatusInterrupted},
+	}
+	for _, item := range items {
+		if err := repo.Create(ctx, item); err != nil {
+			t.Fatalf("create %s: %v", item.RunID, err)
+		}
+	}
+
+	runs, err := repo.ListActiveRuns(ctx, 10)
+	if err != nil {
+		t.Fatalf("list active runs: %v", err)
+	}
+	if len(runs) != 1 || runs[0].RunID != "run-dispatching" {
+		t.Fatalf("dispatching intent row must be in-flight, terminal rows must not: %#v", runs)
+	}
+}

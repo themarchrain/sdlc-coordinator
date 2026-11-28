@@ -95,6 +95,49 @@ func TestUpdateFailClosedOnConsumerGuardError(t *testing.T) {
 	}
 }
 
+func TestUpdateRejectsWithoutRevisionBump(t *testing.T) {
+	repository := newConfigurationRepositoryTestDB(t)
+	initial := twoSlotRuntimeConfig()
+	saved, err := repository.Save(context.Background(), StatusReady, SourceUI, initial)
+	if err != nil {
+		t.Fatalf("seed runtime configuration: %v", err)
+	}
+	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: initial, Snapshot: saved})
+	service.SetActiveRunGuard(stubActiveRunGuard{runs: []ActiveRun{{
+		RunID: "run-pi", Provider: "pi-cli", API: APIFormatOpenAICompletions,
+	}}})
+
+	changed := service.Get().Config
+	completions := changed.AgentRunner.Connections[APIFormatOpenAICompletions]
+	completions.BaseURL = "https://completions-changed.example"
+	changed.AgentRunner.Connections[APIFormatOpenAICompletions] = completions
+	result, validationErrors, err := service.Update(context.Background(), UpdateRequest{Config: changed, ExpectedRevision: uint64Pointer(1)})
+	if err == nil {
+		t.Fatalf("pinned slot edit must be rejected, got result=%#v validation=%#v", result, validationErrors)
+	}
+	var conflict *ActiveRunsConflictError
+	if !errors.As(err, &conflict) || len(conflict.Runs) != 1 || conflict.Runs[0].RunID != "run-pi" {
+		t.Fatalf("update must return structured active run conflict, got %v", err)
+	}
+	if result != nil || len(validationErrors) != 0 {
+		t.Fatalf("conflict is not a field error: result=%#v validation=%#v", result, validationErrors)
+	}
+	latest, err := repository.Latest(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.Revision != 1 || latest.Config.AgentRunner.Connections[APIFormatOpenAICompletions].BaseURL != "https://openai-completions.example" {
+		t.Fatalf("rejected save must not create a revision: %#v", latest)
+	}
+	var rows int64
+	if err := repository.db.Model(&SnapshotRecord{}).Count(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 {
+		t.Fatalf("rejected save must not append snapshot rows, got %d", rows)
+	}
+}
+
 func TestMergeUpdatePerSlotSecrets(t *testing.T) {
 	current := validRuntimeConfig()
 	current.AgentRunner.Connections = map[string]ConnectionSlot{

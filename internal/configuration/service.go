@@ -116,6 +116,7 @@ type Service struct {
 	mu                 sync.RWMutex
 	repository         *Repository
 	consumerGuard      ConsumerGuard
+	activeRunGuard     ActiveRunGuard
 	mode               Mode
 	current            RuntimeConfig
 	snapshot           *Snapshot
@@ -138,6 +139,14 @@ func (service *Service) SetConsumerGuard(guard ConsumerGuard) {
 	service.mu.Lock()
 	defer service.mu.Unlock()
 	service.consumerGuard = guard
+}
+
+// SetActiveRunGuard 注入在途执行只读视图（app 装配期注入；未注入视为没有
+// 在途执行，在途拦截跳过）。
+func (service *Service) SetActiveRunGuard(guard ActiveRunGuard) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	service.activeRunGuard = guard
 }
 
 func (service *Service) Status() StatusView {
@@ -218,6 +227,9 @@ func (service *Service) Update(ctx context.Context, request UpdateRequest) (*Upd
 	}
 	if len(consumerErrors) > 0 {
 		return nil, consumerErrors, nil
+	}
+	if err := service.checkActiveRuns(ctx, baseline, candidate, request); err != nil {
+		return nil, nil, err
 	}
 	snapshot, err := service.repository.SaveGuarded(ctx, StatusRestartRequired, SourceUI, candidate, expectedRevision)
 	if err != nil {

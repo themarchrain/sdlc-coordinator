@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -13,6 +15,8 @@ import (
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/orchestrator"
 	"sdlc-coordinator/internal/orgconfig"
+	"sdlc-coordinator/internal/runner"
+	"sdlc-coordinator/internal/store/repository"
 
 	handlers "sdlc-coordinator/internal/http/handlers"
 
@@ -39,6 +43,39 @@ func (guard runnerConsumerGuard) ListRunnerConsumers(ctx context.Context) ([]con
 		})
 	}
 	return consumers, nil
+}
+
+// runnerActiveRunGuard 收集所有活跃租户库的在途执行（含 dispatching 意图行），
+// 供系统配置保存的在途拦截消费。create_spec_json 缺失或解析失败的行置
+// SpecUnparseable，由拦截侧按 fail closed 处理；header 值已脱敏，只取名集合。
+type runnerActiveRunGuard struct {
+	pool *enginePool
+}
+
+func (guard runnerActiveRunGuard) ActiveRuns(ctx context.Context) ([]configuration.ActiveRun, error) {
+	runs := []configuration.ActiveRun{}
+	for _, engine := range guard.pool.all(ctx) {
+		executions, err := repository.NewAgentExecutionRepository(engine.db).ListActiveRuns(ctx, 0)
+		if err != nil {
+			return nil, fmt.Errorf("list tenant %d active runs: %w", engine.tenantID, err)
+		}
+		for _, execution := range executions {
+			run := configuration.ActiveRun{RunID: execution.RunID, Provider: execution.Provider}
+			var spec runner.CreateExecutionRequest
+			if err := json.Unmarshal([]byte(execution.CreateSpecJSON), &spec); err != nil {
+				run.SpecUnparseable = true
+			} else {
+				run.API = spec.Provider.API
+				run.BaseURL = spec.Provider.BaseURL
+				for name := range spec.Provider.Headers {
+					run.HeaderNames = append(run.HeaderNames, name)
+				}
+				sort.Strings(run.HeaderNames)
+			}
+			runs = append(runs, run)
+		}
+	}
+	return runs, nil
 }
 
 // tenantIMSettings 把组织段 IM 配置换算为 IM 后端构造入参。
