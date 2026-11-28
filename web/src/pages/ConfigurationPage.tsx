@@ -15,13 +15,14 @@ import {
 } from 'antd'
 import type { FormInstance } from 'antd'
 
-type SecretFieldName = string | (string | number)[]
+type SecretFieldName = (string | number)[]
 import { CheckCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { AdminApiError, adminApi } from '../api/client'
 import { APP_VERSION } from '../app/version'
 import type {
+  ConfigurationCapabilities,
   ConfigurationSecretChanges,
   ConfigurationStatus,
   ConfigurationUpdateRequest,
@@ -39,6 +40,14 @@ type ConfigurationFormValues = Omit<EditableRuntimeConfiguration, 'agent_runner'
   secrets: ConfigurationSecretChanges
 }
 
+type ActiveRunConflict = { run_id: string; provider: string; api: string }
+
+const slotFormats = [
+  { key: 'anthropic-messages', hint: 'claude-cli 固定使用本槽位；pi-cli 在无更高优先级槽位时回退到这里。' },
+  { key: 'openai-completions', hint: 'pi-cli 的最高优先级协议；同一网关可同时兼容多种协议并分别填入。' },
+  { key: 'openai-responses', hint: 'codex-cli 固定使用本槽位；pi-cli 的次优先协议。' },
+] as const
+
 const stepItems = [
   { title: '运行边界' },
   { title: 'Agent Runner' },
@@ -53,10 +62,13 @@ export function ConfigurationPage() {
   const [form] = Form.useForm<ConfigurationFormValues>()
   const [status, setStatus] = useState<ConfigurationStatus>()
   const [view, setView] = useState<ConfigurationView>()
+  const [capabilities, setCapabilities] = useState<ConfigurationCapabilities>()
+  const [capabilitiesFailed, setCapabilitiesFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>()
   const [step, setStep] = useState(0)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [conflictRuns, setConflictRuns] = useState<ActiveRunConflict[]>([])
   const [saving, setSaving] = useState(false)
   const [restarting, setRestarting] = useState(false)
   const isSetup = location.pathname === '/setup'
@@ -71,6 +83,9 @@ export function ConfigurationPage() {
       })
       .catch(setError)
       .finally(() => setLoading(false))
+    adminApi.configurationCapabilities()
+      .then(setCapabilities)
+      .catch(() => setCapabilitiesFailed(true))
   }, [form, sync])
 
   useEffect(() => {
@@ -97,13 +112,13 @@ export function ConfigurationPage() {
     return () => window.clearInterval(timer)
   }, [isSetup, navigate, restarting, sync])
 
-  const configuredCount = useMemo(() => view ? Object.values(view.secrets).filter(Boolean).length : 0, [view])
-  const secretTotal = useMemo(() => view ? Object.values(view.secrets).length : 0, [view])
+  const configuredCount = useMemo(() => view ? Object.values(view.secrets.connections ?? {}).filter((slot) => slot.api_key_configured).length : 0, [view])
 
   const saveAndRestart = async () => {
     if (!view) return
     setSaving(true)
     setFieldErrors({})
+    setConflictRuns([])
     try {
       const values = await form.validateFields()
       const request = toUpdateRequest(values, view.revision)
@@ -121,6 +136,13 @@ export function ConfigurationPage() {
       setRestarting(true)
       message.success('配置已保存，Coordinator 正在重启')
     } catch (reason) {
+      if (reason instanceof AdminApiError && reason.code === 'active_runs_conflict') {
+        // 409 在途冲突：列出受影响 run，保留表单内容，不自动刷新或重试。
+        const details = (reason.details ?? {}) as { runs?: ActiveRunConflict[] }
+        setConflictRuns(details.runs ?? [])
+        message.error('存在在途执行使用该接入槽位，保存被拒绝')
+        return
+      }
       message.error(reason instanceof AdminApiError && reason.code === 'revision_conflict'
         ? '运行配置已被其他管理员更新，请刷新页面后重新提交'
         : reason instanceof Error ? reason.message : '保存配置失败')
@@ -149,16 +171,23 @@ export function ConfigurationPage() {
         <div><span>当前模式</span><Tag color={status.mode === 'ready' ? 'success' : status.mode === 'configuration_error' ? 'error' : 'processing'}>{modeLabel(status.mode)}</Tag></div>
         <div><span>系统版本</span><strong>{APP_VERSION}</strong></div>
         <div><span>配置版本</span><strong>rev {status.revision}</strong></div>
-        <div><span>凭证状态</span><strong>{configuredCount} / {secretTotal} 已配置</strong></div>
+        <div><span>凭证状态</span><strong>{configuredCount} / 3 已配置</strong></div>
         <p>配置未完成时，Scheduler、Webhook 和 Agent Runner 均不会推进。</p>
       </div>
 
       <div className="configuration-workbench">
         <Steps current={step} items={stepItems} size="small" responsive={false} labelPlacement="vertical" />
         <Divider />
+        {conflictRuns.length > 0 ? <Alert
+          className="configuration-alert"
+          type="error"
+          showIcon
+          message="存在在途执行使用该接入槽位"
+          description={<ul>{conflictRuns.map((run) => <li key={run.run_id}><code>{run.run_id}</code>：{run.provider} / {run.api}</li>)}</ul>}
+        /> : null}
         <Form form={form} layout="vertical" requiredMark="optional" className="configuration-form">
           <div hidden={step !== 0}><RuntimeBoundaryStep status={status} /></div>
-          <div hidden={step !== 1}><AgentRunnerStep secrets={view.secrets} /></div>
+          <div hidden={step !== 1}><AgentRunnerStep secrets={view.secrets} capabilities={capabilities} capabilitiesFailed={capabilitiesFailed} /></div>
           <div hidden={step !== 2}><RuntimeSettingsStep /></div>
           <div hidden={step !== 3}><SummaryStep form={form} fieldErrors={fieldErrors} /></div>
         </Form>
@@ -212,7 +241,7 @@ function RuntimeBoundaryStep({ status }: { status: ConfigurationStatus }) {
   </div>
 }
 
-function AgentRunnerStep({ secrets }: { secrets: ConfigurationView['secrets'] }) {
+function AgentRunnerStep({ secrets, capabilities, capabilitiesFailed }: { secrets: ConfigurationView['secrets']; capabilities?: ConfigurationCapabilities; capabilitiesFailed: boolean }) {
   const provider = Form.useWatch(['agent_runner', 'provider']) || 'codex-cli'
   return <div>
     <Alert
@@ -220,40 +249,51 @@ function AgentRunnerStep({ secrets }: { secrets: ConfigurationView['secrets'] })
       type="info"
       showIcon
       message="Reviewer 与 Developer 通过独立 Runner 执行"
-      description="Coordinator 通过 HTTP 调用 Runner，仓库准备、执行和交付由 Runner 完成。这里填写 Coordinator 可访问的默认 Runner 地址；多 Runner 通过组织 Runner 池选择。"
+      description="Coordinator 通过 HTTP 调用 Runner，仓库准备、执行和交付由 Runner 完成。这里填写 Coordinator 可访问的默认 Runner 地址；接入信息按 API 格式分成三个槽位，各槽位独立持有 base URL、API Key 与模型。"
     />
+    {capabilitiesFailed ? <Alert
+      className="configuration-alert"
+      type="warning"
+      showIcon
+      message="系统能力加载失败"
+      description="无法读取当前槽位支持的 CLI 列表，默认执行 CLI 暂不可修改；请刷新页面后重试。"
+    /> : null}
     <div className="configuration-form-grid">
       <Form.Item name={['agent_runner', 'service_url']} label="Runner 服务地址" rules={[{ required: true }, { validator: validateHTTPURL }]} extra="使用可达的服务名和端口，例如 http://agent-runner:8081。该地址是默认端点，不是多个 Runner 的地址列表。"><Input placeholder="http://agent-runner:8081" /></Form.Item>
-      {/* 执行 Provider 不再提供 UI 编辑（切换属系统级变更，不进配置向导）；
-          保留隐藏注册字段让保存 payload 原样回传加载值——后端整行替换语义下
-          缺键会把系统默认 CLI 静默清空。 */}
-      <Form.Item name={['agent_runner', 'provider']} hidden><Input className="mono" /></Form.Item>
+      <Form.Item name={['agent_runner', 'provider']} label="默认执行 CLI" rules={[{ required: true }]} extra="只能选择当前接入槽位支持的 CLI；组织端仅能在系统已支持的范围内选择。">
+        <Select
+          aria-label="默认执行 CLI"
+          disabled={capabilitiesFailed}
+          options={(capabilities?.supported_clis ?? []).map((cli) => ({ value: cli, label: cli }))}
+        />
+      </Form.Item>
       <div className="configuration-provider-note">{provider === 'pi-cli'
-        ? '裸 Agent，不加载个人 Pi 配置、MCP、skills 或历史会话。协议按下方"pi 协议"选择，网关需兼容所选协议。'
+        ? '裸 Agent，不加载个人 Pi 配置、MCP、skills 或历史会话。协议按槽位优先级自动派生（Completions 优先），见下方只读提示。'
         : provider === 'claude-cli'
-          ? '裸 Agent，不加载个人 Claude Code 配置、MCP、skills 或历史会话。协议要求：接入地址必须兼容 Anthropic Messages API。'
-          : '裸 Agent，不加载个人 Codex 配置、MCP、skills 或历史会话。协议要求：接入地址必须兼容 OpenAI Responses API。'}</div>
-      {provider === 'pi-cli'
-        ? <Form.Item name={['agent_runner', 'pi_api']} label="pi 协议" extra="网关必须兼容所选协议；Coordinator 只做透传，不做协议适配。">
-            <Select aria-label="pi 协议" options={[
-              { value: 'openai-completions', label: 'OpenAI Completions' },
-              { value: 'openai-responses', label: 'OpenAI Responses' },
-              { value: 'anthropic-messages', label: 'Anthropic Messages' },
-            ]} />
-          </Form.Item>
-        : <Form.Item name={['agent_runner', 'pi_api']} hidden><Input className="mono" /></Form.Item>}
-      <Form.Item name={['agent_runner', 'provider_base_url']} label="模型接入地址" rules={[{ validator: validateHTTPURL }]} extra="由使用者自行提供，且协议必须兼容当前执行 Provider：Codex 要求 Responses API，Claude Code 要求 Messages API。Coordinator 只做透传，不做协议适配。"><Input placeholder="https://llm.example.com/v1" /></Form.Item>
-      <Form.Item name={['agent_runner', 'model']} label="执行模型" rules={[{ required: true }]}><Input className="mono" placeholder="模型 ID" /></Form.Item>
-      {/* 推理强度已下沉组织配置（组织可选、系统兜底）；保留隐藏注册字段让
-          保存 payload 原样回传加载值——后端整行替换语义下缺键会把系统兜底
-          值静默清空。 */}
+          ? '裸 Agent，不加载个人 Claude Code 配置、MCP、skills 或历史会话。要求 anthropic-messages 槽位配置完整。'
+          : '裸 Agent，不加载个人 Codex 配置、MCP、skills 或历史会话。要求 openai-responses 槽位配置完整。'}</div>
+      {capabilities?.pi_protocol ? <div className="configuration-provider-note">pi 生效协议：<strong>{capabilities.pi_protocol}</strong>，模型 <strong>{capabilities.pi_model}</strong>（按槽位优先级派生，只读）</div> : null}
+      {/* 推理强度与单任务超时已下沉组织配置（组织可选、系统兜底）；保留隐藏
+          注册字段让保存 payload 原样回传加载值——后端整行替换语义下缺键会把
+          系统兜底值静默清空。 */}
       <Form.Item name={['agent_runner', 'effort']} hidden><Input className="mono" /></Form.Item>
-      {/* 单任务超时已下沉组织配置（组织可选、系统兜底）；保留隐藏注册字段让
-          保存 payload 原样回传加载值——后端整行替换语义下缺键会把系统兜底
-          值静默清空。 */}
       <Form.Item name={['agent_runner', 'task_timeout_minutes']} hidden><Input className="mono" /></Form.Item>
-      <SecretField name="agent_runner_api_key" clearName="clear_agent_runner_api_key" label="模型 API Key" configured={secrets.agent_runner_api_key_configured} />
-      <SecretField name="agent_runner_custom_headers_json" clearName="clear_agent_runner_custom_headers_json" label="自定义 Header JSON" configured={secrets.agent_runner_custom_headers_configured} optional />
+    </div>
+    <div className="configuration-slot-grid">
+      {slotFormats.map(({ key, hint }) => {
+        const status = secrets.connections?.[key]
+        return <div className="configuration-slot-card" key={key}>
+          <div className="configuration-slot-head">
+            <strong>{key}</strong>
+            {status?.api_key_configured ? <Tag color="success">已配置</Tag> : <Tag>未配置</Tag>}
+          </div>
+          <p>{hint}</p>
+          <Form.Item name={['agent_runner', 'connections', key, 'base_url']} label={`${key} 接入地址`} rules={[{ validator: validateHTTPURL }]} extra="槽位完整要求 base URL、API Key 与模型同时填写。"><Input placeholder="https://llm.example.com/v1" /></Form.Item>
+          <Form.Item name={['agent_runner', 'connections', key, 'model']} label={`${key} 模型`}><Input className="mono" placeholder="模型 ID" /></Form.Item>
+          <SecretField name={['secrets', 'connections', key, 'api_key']} clearName={['secrets', 'connections', key, 'clear_api_key']} label="API Key" configured={status?.api_key_configured ?? false} />
+          <SecretField name={['secrets', 'connections', key, 'custom_headers_json']} clearName={['secrets', 'connections', key, 'clear_custom_headers_json']} label="自定义 Header JSON" configured={status?.custom_headers_configured ?? false} optional />
+        </div>
+      })}
     </div>
     <Alert type="info" showIcon message="工作区由 Runner 部署配置管理" description="Runner 通过 AGENT_RUNNER_WORKSPACE_ROOT 和目录挂载管理实际工作目录。修改目录需要调整部署配置并重新创建 Runner 容器。Coordinator 通过 HTTP 操作 Runner 工作区，无需挂载该目录，多个 Runner 各自保存文件。" />
   </div>
@@ -280,7 +320,7 @@ function SummaryStep({ form, fieldErrors }: { form: FormInstance<ConfigurationFo
     <h2>保存完整配置并重启</h2>
     <p>保存时会在数据库中新增一版运行配置。当前进程不会热替换已有 Client；重启后使用新版本。Runner 的实际工作目录由部署配置管理，不随此表单保存而改变。</p>
     <div className="configuration-summary-grid">
-      <div><span>Agent Runner</span><strong>{values?.agent_runner?.model ? `${values.agent_runner.model} / ${values.agent_runner.service_url}` : '未填写'}</strong></div>
+      <div><span>Agent Runner</span><strong>{values?.agent_runner?.provider ? `${values.agent_runner.provider} / ${values.agent_runner.service_url}` : '未填写'}</strong></div>
       <div><span>Scheduler</span><strong>{values?.scheduler?.enabled ? `每 ${values.scheduler.interval}` : '停用'}</strong></div>
     </div>
     {Object.keys(fieldErrors).length > 0 ? <Alert type="error" showIcon message="以下字段未通过校验" description={<ul>{Object.entries(fieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>：{detail}</li>)}</ul> } /> : null}
@@ -290,8 +330,8 @@ function SummaryStep({ form, fieldErrors }: { form: FormInstance<ConfigurationFo
 function SecretField({ name, clearName, label, configured, optional = false }: { name: SecretFieldName; clearName: SecretFieldName; label: string; configured: boolean; optional?: boolean }) {
   return <div className="configuration-secret-field">
     <div className="configuration-secret-label"><span>{label}{optional ? '（可选）' : ''}</span>{configured ? <Tag color="success">已配置</Tag> : <Tag>未配置</Tag>}</div>
-    <Form.Item name={typeof name === 'string' ? ['secrets', name] : name}><Input.Password autoComplete="new-password" placeholder={configured ? '留空保留当前值；输入新值进行替换' : '输入新值'} /></Form.Item>
-    <Form.Item name={typeof clearName === 'string' ? ['secrets', clearName] : clearName} valuePropName="checked"><Checkbox>明确清除当前值</Checkbox></Form.Item>
+    <Form.Item name={name}><Input.Password autoComplete="new-password" placeholder={configured ? '留空保留当前值；输入新值进行替换' : '输入新值'} /></Form.Item>
+    <Form.Item name={clearName} valuePropName="checked"><Checkbox>明确清除当前值</Checkbox></Form.Item>
   </div>
 }
 
@@ -301,6 +341,7 @@ function toFormValues(view: ConfigurationView): ConfigurationFormValues {
     ...view.config,
     agent_runner: {
       ...agentRunner,
+      connections: agentRunner.connections ?? {},
       task_timeout_minutes: durationMinutes(task_timeout),
     },
     secrets: {},
@@ -309,15 +350,26 @@ function toFormValues(view: ConfigurationView): ConfigurationFormValues {
 
 function toUpdateRequest(values: ConfigurationFormValues, expectedRevision: number): ConfigurationUpdateRequest {
   const { task_timeout_minutes, ...agentRunner } = values.agent_runner
+  // 未触达的槽位密钥字段（undefined/false 占位）不进 payload：显式 set/clear
+  // 之外的全部为空时保持该槽位密钥原值不变。
+  const secrets: ConfigurationSecretChanges = {}
+  for (const [key, changes] of Object.entries(values.secrets?.connections ?? {})) {
+    const meaningful = changes.api_key !== undefined || changes.custom_headers_json !== undefined
+      || changes.clear_api_key || changes.clear_custom_headers_json
+    if (meaningful) {
+      secrets.connections = { ...(secrets.connections ?? {}), [key]: { ...changes } }
+    }
+  }
   return {
     config: {
       agent_runner: {
         ...agentRunner,
+        connections: agentRunner.connections ?? {},
         task_timeout: `${task_timeout_minutes}m`,
       },
       scheduler: values.scheduler,
     },
-    secrets: values.secrets || {},
+    secrets,
     expected_revision: expectedRevision,
   }
 }
