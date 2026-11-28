@@ -27,6 +27,7 @@ func NewAdminConfigurationHandler(service *configuration.Service, shutdown confi
 func (handler *AdminConfigurationHandler) RegisterRoutes(group *gin.RouterGroup) {
 	group.GET("/configuration/status", handler.Status)
 	group.GET("/configuration", handler.Get)
+	group.GET("/configuration/capabilities", handler.Capabilities)
 	group.POST("/configuration/validate", handler.Validate)
 	group.PUT("/configuration", handler.Update)
 	group.POST("/configuration/restart", handler.Restart)
@@ -59,6 +60,14 @@ func (handler *AdminConfigurationHandler) Update(c *gin.Context) {
 	}
 	result, validationErrors, err := handler.service.Update(c.Request.Context(), request)
 	if err != nil {
+		var conflict *configuration.ActiveRunsConflictError
+		if errors.As(err, &conflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": gin.H{
+				"code": "active_runs_conflict", "message": conflict.Error(), "request_id": "",
+				"details": gin.H{"runs": conflict.Runs},
+			}})
+			return
+		}
 		if errors.Is(err, configuration.ErrRevisionConflict) {
 			writeAdminError(c, http.StatusConflict, "revision_conflict", "运行配置已被其他管理员更新，请刷新页面后重新提交")
 			return
@@ -77,6 +86,48 @@ func (handler *AdminConfigurationHandler) Update(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, result)
+}
+
+// ConfigurationCapabilities 是执行 CLI 可用能力与 pi 派生值的只读视图：
+// 不含 base_url、Key、Header 等任何接入细节，组织作用域会话可读。
+type ConfigurationCapabilities struct {
+	SupportedCLIs []string          `json:"supported_clis"`
+	CLIReasons    map[string]string `json:"cli_reasons"`
+	PiProtocol    string            `json:"pi_protocol,omitempty"`
+	PiModel       string            `json:"pi_model,omitempty"`
+}
+
+// Capabilities 返回当前槽位集合派生的 CLI 可用集合、不可用原因与 pi-cli
+// 生效协议/模型。协议派生按 slots.go 的固定优先级，不落库、不可编辑。
+func (handler *AdminConfigurationHandler) Capabilities(c *gin.Context) {
+	slots := handler.service.Runtime().AgentRunner.Connections
+	view := ConfigurationCapabilities{
+		SupportedCLIs: configuration.SupportedCLIs(slots),
+		CLIReasons:    map[string]string{},
+	}
+	for _, cli := range []string{"codex-cli", "claude-cli", "pi-cli"} {
+		if !configuration.CLISupportedBySlots(cli, slots) {
+			view.CLIReasons[cli] = cliRequirementReason(cli)
+		}
+	}
+	if slot, format, err := configuration.ResolveCLIConnection("pi-cli", slots); err == nil {
+		view.PiProtocol = format
+		view.PiModel = slot.Model
+	}
+	c.JSON(http.StatusOK, view)
+}
+
+func cliRequirementReason(cli string) string {
+	switch cli {
+	case "codex-cli":
+		return "未配置 openai-responses 槽位"
+	case "claude-cli":
+		return "未配置 anthropic-messages 槽位"
+	case "pi-cli":
+		return "未配置任何完整的接入槽位"
+	default:
+		return "不支持的执行 CLI"
+	}
 }
 
 func (handler *AdminConfigurationHandler) Restart(c *gin.Context) {

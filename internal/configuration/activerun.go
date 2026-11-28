@@ -116,7 +116,7 @@ func (service *Service) checkActiveRuns(ctx context.Context, current, candidate 
 			known = false
 		}
 		if !known || pinned == "" || changed[pinned] {
-			conflicts = append(conflicts, ActiveRunConflict{RunID: run.RunID, Provider: run.Provider, API: run.API})
+			conflicts = append(conflicts, ActiveRunConflict{RunID: run.RunID, Provider: run.Provider, API: pinned})
 		}
 	}
 	if len(conflicts) > 0 {
