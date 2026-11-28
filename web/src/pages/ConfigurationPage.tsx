@@ -360,11 +360,23 @@ function toUpdateRequest(values: ConfigurationFormValues, expectedRevision: numb
       secrets.connections = { ...(secrets.connections ?? {}), [key]: { ...changes } }
     }
   }
+  // 连接槽位以“缺席”表达删除（表单提交删除后的完整候选状态）：base_url
+  // 与 model 全空且没有任何显式密钥变更的槽位不进 payload，否则空条目会被
+  // 后端按“槽位出现即必须完整”拒绝，无法表达少于三个槽位的合法配置。保留
+  // 有内容的条目，让真正的部分填写仍由后端 422 提示。
+  const connections: EditableRuntimeConfiguration['agent_runner']['connections'] = {}
+  for (const [key, slot] of Object.entries(agentRunner.connections ?? {})) {
+    const hasContent = (slot.base_url ?? '').trim() !== '' || (slot.model ?? '').trim() !== ''
+    const hasSecretIntent = Object.keys(secrets.connections ?? {}).includes(key)
+    if (hasContent || hasSecretIntent) {
+      connections[key] = slot
+    }
+  }
   return {
     config: {
       agent_runner: {
         ...agentRunner,
-        connections: agentRunner.connections ?? {},
+        connections,
         task_timeout: `${task_timeout_minutes}m`,
       },
       scheduler: values.scheduler,

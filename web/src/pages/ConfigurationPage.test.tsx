@@ -220,6 +220,27 @@ describe('ConfigurationPage', () => {
     expect(payload.secrets).toEqual({})
   })
 
+  it('omits untouched empty slot keys so fewer slots are expressible', async () => {
+    // 表单提交删除后的完整候选状态——未配置/清空的槽位必须以“缺席”
+    // 表达，否则后端按部分填写拒绝，系统永远无法以少于三个槽位保存。
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    vi.spyOn(adminApi, 'validateConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateConfiguration').mockResolvedValue({
+      mode: 'restart_required', revision: 3, source: 'ui', configuration: { ...configuration, revision: 3 },
+    })
+    vi.spyOn(adminApi, 'restartConfiguration').mockResolvedValue({ status: 'shutdown_scheduled' })
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并启用/ }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    const connections = update.mock.calls[0][0].config.agent_runner.connections as Record<string, unknown>
+    expect(Object.keys(connections).sort()).toEqual(['openai-responses'])
+  })
+
   it('saves runtime settings without workspace paths', async () => {
     vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
     vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)

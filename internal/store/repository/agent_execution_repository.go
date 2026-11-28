@@ -141,14 +141,11 @@ func (r *AgentExecutionRepository) ListActive(ctx context.Context, limit int) ([
 }
 
 // ListActiveRuns 返回在途执行行（状态 ∈ dispatching/accepted/starting/running），
-// 供系统配置保存的在途拦截读取。与 ListActive 的区别：dispatching 意图行
-// 已经写入了钉定的接入快照，同样算在途。
+// 供系统配置保存的在途拦截读取。limit<=0 表示不截断——在途拦截必须覆盖全部
+// 在途执行，截断会让保存静默漏拦远端窗口之外的 run。与 ListActive 的区别：
+// dispatching 意图行已经写入了钉定的接入快照，同样算在途。
 func (r *AgentExecutionRepository) ListActiveRuns(ctx context.Context, limit int) ([]model.AgentExecution, error) {
-	if limit <= 0 {
-		limit = 100
-	}
-	var executions []model.AgentExecution
-	if err := r.db.WithContext(ctx).
+	query := r.db.WithContext(ctx).
 		Where("status IN ?", []model.AgentExecutionStatus{
 			model.AgentExecutionStatusDispatching,
 			model.AgentExecutionStatusAccepted,
@@ -156,9 +153,12 @@ func (r *AgentExecutionRepository) ListActiveRuns(ctx context.Context, limit int
 			model.AgentExecutionStatusRunning,
 		}).
 		Order("last_observed_at ASC").
-		Order("id ASC").
-		Limit(limit).
-		Find(&executions).Error; err != nil {
+		Order("id ASC")
+	if limit > 0 {
+		query = query.Limit(limit)
+	}
+	var executions []model.AgentExecution
+	if err := query.Find(&executions).Error; err != nil {
 		return nil, fmt.Errorf("list in-flight agent executions: %w", err)
 	}
 	return executions, nil

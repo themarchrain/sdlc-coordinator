@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -183,5 +184,37 @@ func TestAgentExecutionRepositoryListActiveRunsIncludesDispatching(t *testing.T)
 	}
 	if len(runs) != 1 || runs[0].RunID != "run-dispatching" {
 		t.Fatalf("dispatching intent row must be in-flight, terminal rows must not: %#v", runs)
+	}
+}
+
+// TestAgentExecutionRepositoryListActiveRunsUnbounded 在途拦截必须覆盖全部
+// 在途执行：limit<=0 表示不截断，超过旧默认 100 行的在途 run 也要被保护，
+// 否则保存会静默漏拦。
+func TestAgentExecutionRepositoryListActiveRunsUnbounded(t *testing.T) {
+	db, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	if err := store.Migrate(db, &model.AgentExecution{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	repo := NewAgentExecutionRepository(db)
+	ctx := context.Background()
+	for index := 0; index < 150; index += 1 {
+		row := &model.AgentExecution{
+			RunID: fmt.Sprintf("run-%03d", index), ExecutionID: fmt.Sprintf("run-%03d", index),
+			Provider: "pi-cli", Status: model.AgentExecutionStatusDispatching,
+		}
+		if err := repo.Create(ctx, row); err != nil {
+			t.Fatalf("create row %d: %v", index, err)
+		}
+	}
+
+	runs, err := repo.ListActiveRuns(ctx, 0)
+	if err != nil {
+		t.Fatalf("list active runs: %v", err)
+	}
+	if len(runs) != 150 {
+		t.Fatalf("in-flight interception must see all rows, got %d", len(runs))
 	}
 }
