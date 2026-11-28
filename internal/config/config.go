@@ -26,14 +26,21 @@ type SchedulerSettings struct {
 	TickRequest orchestrator.TickRequest
 }
 
+// ConnectionSettings 是一个接入槽位的生效形态（key = API 格式）：运行期
+// 派发按最终 CLI 从 Connections 里解析连接；密钥与 Header 为明文值，
+// 只在进程内存流转，不进快照回显。
+type ConnectionSettings struct {
+	APIFormat string
+	BaseURL   string
+	APIKey    string
+	Model     string
+	Headers   map[string]string
+}
+
 type AgentRunnerSettings struct {
 	ServiceURL             string
 	Provider               string
-	PiAPI                  string
-	ProviderBaseURL        string
-	APIKey                 string
-	CustomHeaders          map[string]string
-	Model                  string
+	Connections            map[string]ConnectionSettings
 	Effort                 string
 	TaskTimeout            time.Duration
 	ProviderConfigRevision uint64
@@ -96,16 +103,11 @@ func Load() Config {
 		ControlPlane:  bootstrap.ControlPlane,
 		TenantDataDir: strings.TrimSpace(getEnv("TENANT_DATA_DIR", DefaultTenantDataDir)),
 		AgentRunner: AgentRunnerSettings{
-			ServiceURL:      getEnv("AGENT_RUNNER_SERVICE_URL", "http://agent-runner:8081"),
-			Provider:        getEnv("AGENT_RUNNER_PROVIDER", "codex-cli"),
-			PiAPI:           strings.TrimSpace(getEnv("AGENT_PROVIDER_PI_API", "")),
-			ProviderBaseURL: providerEnv("AGENT_PROVIDER_BASE_URL", "CLAUDE_PROVIDER_BASE_URL", ""),
-			APIKey:          providerEnv("AGENT_PROVIDER_API_KEY", "CLAUDE_PROVIDER_API_KEY", ""),
-			CustomHeaders:   parseStringMap(providerEnv("AGENT_PROVIDER_CUSTOM_HEADERS_JSON", "CLAUDE_PROVIDER_CUSTOM_HEADERS_JSON", "")),
-			Model:           providerEnv("AGENT_PROVIDER_MODEL", "CLAUDE_PROVIDER_MODEL", ""),
-			Effort:          providerEnv("AGENT_PROVIDER_EFFORT", "CLAUDE_PROVIDER_EFFORT", "high"),
-			TaskTimeout:     getEnvDurationBetween("AGENT_RUNNER_TASK_TIMEOUT", defaultAgentRunnerTaskTimeout, minimumAgentRunnerTaskTimeout, maximumAgentRunnerTaskTimeout),
-			InternalToken:   strings.TrimSpace(getEnv("AGENT_RUNNER_INTERNAL_TOKEN", "")),
+			ServiceURL:    getEnv("AGENT_RUNNER_SERVICE_URL", "http://agent-runner:8081"),
+			Provider:      getEnv("AGENT_RUNNER_PROVIDER", "codex-cli"),
+			Effort:        providerEnv("AGENT_PROVIDER_EFFORT", "CLAUDE_PROVIDER_EFFORT", "high"),
+			TaskTimeout:   getEnvDurationBetween("AGENT_RUNNER_TASK_TIMEOUT", defaultAgentRunnerTaskTimeout, minimumAgentRunnerTaskTimeout, maximumAgentRunnerTaskTimeout),
+			InternalToken: strings.TrimSpace(getEnv("AGENT_RUNNER_INTERNAL_TOKEN", "")),
 		},
 		HTTPAddr:    bootstrap.HTTPAddr,
 		DatabaseDSN: bootstrap.DatabaseDSN,

@@ -451,6 +451,28 @@ func runnerRepositoryResolver(store *registeredrepo.Store) func(context.Context,
 	}
 }
 
+// runnerDefaultConnection 解析系统默认 CLI 的生效接入槽位；无法解析时返回零值
+// 连接（静态构造保持可装配，派发在 provider 层失败）——派发期按最终 CLI 现解析
+// 的改造落地后，本静态构造将被整体替换。返回前复制 Headers，避免多个租户引擎
+// 共享同一 map 引用。
+func runnerDefaultConnection(settings config.AgentRunnerSettings) config.ConnectionSettings {
+	slotViews := make(map[string]configuration.ConnectionSlot, len(settings.Connections))
+	for key, connection := range settings.Connections {
+		slotViews[key] = configuration.ConnectionSlot{BaseURL: connection.BaseURL, APIKey: connection.APIKey, Model: connection.Model}
+	}
+	_, format, err := configuration.ResolveCLIConnection(settings.Provider, slotViews)
+	if err != nil {
+		return config.ConnectionSettings{}
+	}
+	connection := settings.Connections[format]
+	headers := make(map[string]string, len(connection.Headers))
+	for name, value := range connection.Headers {
+		headers[name] = value
+	}
+	connection.Headers = headers
+	return connection
+}
+
 // newPeopleDirectory 构造人员目录与三平台全量的身份 lookup:查询目标由请求
 // 自带的作用域(provider/base_url,按仓行解析)决定,装配层不再单选平台。
 // 迁移走受控入口:冷建引擎会在请求路径重复触发本函数,MySQL 上需跨实例串行。

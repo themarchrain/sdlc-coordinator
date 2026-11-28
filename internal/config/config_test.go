@@ -61,21 +61,28 @@ func TestLoadSchedulerInvalidValuesFallBackToSafeDefaults(t *testing.T) {
 	}
 }
 
-func TestLoadAgentRunnerLegacyEnvironment(t *testing.T) {
+// TestLoadAgentRunnerLegacyConnectionEnvIgnored 槽位化后接入信息（端点/Key/
+// Header/模型）不再从环境导入：新旧连接环境变量一律忽略，Connections 为空，
+// 需在系统配置 UI 按槽位重新配置。
+func TestLoadAgentRunnerLegacyConnectionEnvIgnored(t *testing.T) {
 	t.Setenv("AGENT_RUNNER_SERVICE_URL", "http://runner.internal:8081")
-	t.Setenv("CLAUDE_PROVIDER_BASE_URL", "https://gateway.example")
-	t.Setenv("CLAUDE_PROVIDER_API_KEY", "runner-key")
+	t.Setenv("AGENT_PROVIDER_BASE_URL", "https://responses.example/v1")
+	t.Setenv("AGENT_PROVIDER_API_KEY", "codex-key")
+	t.Setenv("AGENT_PROVIDER_CUSTOM_HEADERS_JSON", `{"X-Provider":"codex"}`)
+	t.Setenv("AGENT_PROVIDER_MODEL", "codex-model")
+	t.Setenv("CLAUDE_PROVIDER_BASE_URL", "https://legacy.example")
+	t.Setenv("CLAUDE_PROVIDER_API_KEY", "legacy-key")
 	t.Setenv("CLAUDE_PROVIDER_CUSTOM_HEADERS_JSON", `{"X-Tenant":"example-tenant"}`)
 	t.Setenv("CLAUDE_PROVIDER_MODEL", "model-a")
 	t.Setenv("CLAUDE_PROVIDER_EFFORT", "xhigh")
 	t.Setenv("AGENT_RUNNER_TASK_TIMEOUT", "45m")
 
 	settings := Load().AgentRunner
-	if settings.ServiceURL != "http://runner.internal:8081" || settings.APIKey != "runner-key" {
-		t.Fatalf("unexpected agent runner environment: %#v", settings)
+	if len(settings.Connections) != 0 {
+		t.Fatalf("connection environment variables must not produce slots: %#v", settings.Connections)
 	}
-	if settings.CustomHeaders["X-Tenant"] != "example-tenant" || settings.Model != "model-a" || settings.Effort != "xhigh" {
-		t.Fatalf("unexpected agent runner provider environment: %#v", settings)
+	if settings.ServiceURL != "http://runner.internal:8081" || settings.Effort != "xhigh" {
+		t.Fatalf("non-connection agent runner environment not read: %#v", settings)
 	}
 	if settings.TaskTimeout != 45*time.Minute {
 		t.Fatalf("unexpected agent runner task timeout: %s", settings.TaskTimeout)
@@ -86,21 +93,6 @@ func TestLoadAgentRunnerDefaultsToCodexCLI(t *testing.T) {
 	t.Setenv("AGENT_RUNNER_PROVIDER", "")
 	if got := Load().AgentRunner.Provider; got != "codex-cli" {
 		t.Fatalf("expected codex-cli default, got %q", got)
-	}
-}
-
-func TestLoadAgentRunnerUsesProviderNeutralEnvironmentBeforeLegacyClaudeNames(t *testing.T) {
-	t.Setenv("AGENT_PROVIDER_BASE_URL", "https://responses.example/v1")
-	t.Setenv("AGENT_PROVIDER_API_KEY", "codex-key")
-	t.Setenv("AGENT_PROVIDER_CUSTOM_HEADERS_JSON", `{"X-Provider":"codex"}`)
-	t.Setenv("AGENT_PROVIDER_MODEL", "codex-model")
-	t.Setenv("AGENT_PROVIDER_EFFORT", "medium")
-	t.Setenv("CLAUDE_PROVIDER_BASE_URL", "https://legacy.example")
-	t.Setenv("CLAUDE_PROVIDER_API_KEY", "legacy-key")
-
-	settings := Load().AgentRunner
-	if settings.ProviderBaseURL != "https://responses.example/v1" || settings.APIKey != "codex-key" || settings.Model != "codex-model" || settings.Effort != "medium" || settings.CustomHeaders["X-Provider"] != "codex" {
-		t.Fatalf("provider-neutral environment was not preferred: %#v", settings)
 	}
 }
 
@@ -161,24 +153,14 @@ func TestLoadLoggingConfigFromEnvironment(t *testing.T) {
 	}
 }
 
+// TestLoadIgnoresLegacyTranslatorEnv 历史翻译器与接入环境变量一律不入生效配置。
 func TestLoadIgnoresLegacyTranslatorEnv(t *testing.T) {
 	t.Setenv("AGENT_TRANSLATOR_URL", "http://127.0.0.1:4000/v1")
 	t.Setenv("AGENT_PROVIDER_BASE_URL", "https://gateway.example")
 
 	cfg := Load()
 
-	if cfg.AgentRunner.ProviderBaseURL != "https://gateway.example" {
-		t.Fatalf("provider base url not loaded: %#v", cfg.AgentRunner)
-	}
-}
-
-func TestLoadAgentRunnerPiAPIFromEnvironment(t *testing.T) {
-	t.Setenv("AGENT_PROVIDER_PI_API", "  anthropic-messages  ")
-	if got := Load().AgentRunner.PiAPI; got != "anthropic-messages" {
-		t.Fatalf("pi api from environment = %q", got)
-	}
-	t.Setenv("AGENT_PROVIDER_PI_API", "")
-	if got := Load().AgentRunner.PiAPI; got != "" {
-		t.Fatalf("unset pi api must stay empty for ApplyDefaults: %q", got)
+	if len(cfg.AgentRunner.Connections) != 0 {
+		t.Fatalf("legacy connection environment must not produce slots: %#v", cfg.AgentRunner.Connections)
 	}
 }

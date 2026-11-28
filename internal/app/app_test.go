@@ -196,7 +196,7 @@ func TestNewWiresEnabledScheduler(t *testing.T) {
 
 func TestNewWiresReviewerDispatchToConfiguredAgentRunner(t *testing.T) {
 	reviewerBaseURL, headSHA := createAppReviewerOrigin(t)
-	runnerService, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"fake": appReviewerProvider{}})
+	runnerService, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"codex-cli": appReviewerProvider{}})
 	if err != nil {
 		t.Fatalf("new runner service: %v", err)
 	}
@@ -219,8 +219,11 @@ func TestNewWiresReviewerDispatchToConfiguredAgentRunner(t *testing.T) {
 	defer runnerServer.Close()
 	cfg := config.Config{HTTPAddr: ":0"}
 	cfg.AgentRunner = config.AgentRunnerSettings{
-		ServiceURL: runnerServer.URL, Provider: "fake",
-		Model: "model-a", Effort: "high", ProviderConfigRevision: 9,
+		ServiceURL: runnerServer.URL, Provider: "codex-cli",
+		Connections: map[string]config.ConnectionSettings{
+			"openai-responses": {APIFormat: "openai-responses", BaseURL: "https://responses.example", APIKey: "runner-key", Model: "model-a"},
+		},
+		Effort: "high", ProviderConfigRevision: 9,
 		InternalToken: internalToken,
 	}
 	application, err := New(withTestControlPlane(t, cfg), zap.NewNop(), openAppTestDB(t))
@@ -264,7 +267,7 @@ func TestNewWiresReviewerDispatchToConfiguredAgentRunner(t *testing.T) {
 		t.Fatalf("dispatch reviewer task: %v", err)
 	}
 	remote, err := runnerService.Get(dispatched.Run.RunID)
-	if err != nil || remote.Provider != "fake" || remote.RequestHash == "" {
+	if err != nil || remote.Provider != "codex-cli" || remote.RequestHash == "" {
 		t.Fatalf("configured runner did not receive execution: execution=%#v err=%v", remote, err)
 	}
 	if _, err := os.Stat(filepath.Join(ops.WorkspaceRoot(), "runs", dispatched.Run.RunID)); err != nil {

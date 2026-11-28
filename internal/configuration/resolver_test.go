@@ -91,7 +91,6 @@ func TestResolverReturnsSetupPendingWithPartialLegacyPrefill(t *testing.T) {
 		AgentRunner: config.AgentRunnerSettings{
 			ServiceURL: "http://agent-runner:8081",
 			Provider:   "claude-cli",
-			Model:      "deepseek-v4-flash-0731",
 		},
 		Scheduler: completeLegacyConfig().Scheduler,
 	}

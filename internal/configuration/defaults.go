@@ -1,6 +1,7 @@
 package configuration
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -52,11 +53,37 @@ func ToEffectiveConfig(bootstrap config.BootstrapConfig, runtimeConfig RuntimeCo
 	if err != nil {
 		return config.Config{}, fmt.Errorf("parse agent runner task timeout: %w", err)
 	}
+	agentProvider := strings.TrimSpace(runtimeConfig.AgentRunner.Provider)
+	// 默认 CLI 必须能解析出一个完整槽位（Validate 已兜底，此处再语义复核，
+	// 防止绕过 Validate 的调用路径装出不可派发的生效配置）。
+	if _, _, err := ResolveCLIConnection(agentProvider, runtimeConfig.AgentRunner.Connections); err != nil {
+		return config.Config{}, fmt.Errorf("resolve default cli connection: %w", err)
+	}
+	connections := make(map[string]config.ConnectionSettings, len(runtimeConfig.AgentRunner.Connections))
+	for key, slot := range runtimeConfig.AgentRunner.Connections {
+		if !slotComplete(slot) {
+			continue
+		}
+		headers := map[string]string{}
+		if raw := strings.TrimSpace(slot.CustomHeadersJSON); raw != "" {
+			if err := json.Unmarshal([]byte(raw), &headers); err != nil {
+				return config.Config{}, fmt.Errorf("decode agent runner custom headers for %s: %w", key, err)
+			}
+		}
+		connections[key] = config.ConnectionSettings{
+			APIFormat: key,
+			BaseURL:   strings.TrimRight(strings.TrimSpace(slot.BaseURL), "/"),
+			APIKey:    slot.APIKey,
+			Model:     strings.TrimSpace(slot.Model),
+			Headers:   headers,
+		}
+	}
 
 	result := config.Config{
 		AgentRunner: config.AgentRunnerSettings{
 			ServiceURL:  strings.TrimRight(strings.TrimSpace(runtimeConfig.AgentRunner.ServiceURL), "/"),
-			Provider:    strings.TrimSpace(runtimeConfig.AgentRunner.Provider),
+			Provider:    agentProvider,
+			Connections: connections,
 			Effort:      strings.TrimSpace(runtimeConfig.AgentRunner.Effort),
 			TaskTimeout: agentRunnerTaskTimeout,
 		},

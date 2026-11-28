@@ -129,17 +129,14 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	// 事件必须命中注册仓,任务必须绑定注册仓。写回凭据取该仓 Token。
 	opts = append(opts, orchestrator.WithRepositoryLookup(repoStore))
 	// Agent Runner 执行层：reviewer/developer 都经 agent-runner 派发 CLI 子进程。
-	providerHeaders := make(map[string]string, len(shared.cfg.AgentRunner.CustomHeaders))
-	for name, value := range shared.cfg.AgentRunner.CustomHeaders {
-		providerHeaders[name] = value
-	}
+	defaultConnection := runnerDefaultConnection(shared.cfg.AgentRunner)
 	runnerSettings := orchestrator.ReviewerRunnerSettings{
 		TaskTimeout: shared.cfg.AgentRunner.TaskTimeout,
 		Provider: runner.ProviderConfig{
 			Name: shared.cfg.AgentRunner.Provider, Revision: int64(shared.cfg.AgentRunner.ProviderConfigRevision),
-			API:     shared.cfg.AgentRunner.PiAPI,
-			BaseURL: shared.cfg.AgentRunner.ProviderBaseURL, APIKey: shared.cfg.AgentRunner.APIKey,
-			Headers: providerHeaders, Model: shared.cfg.AgentRunner.Model, Effort: shared.cfg.AgentRunner.Effort,
+			API:     defaultConnection.APIFormat,
+			BaseURL: defaultConnection.BaseURL, APIKey: defaultConnection.APIKey,
+			Headers: defaultConnection.Headers, Model: defaultConnection.Model, Effort: shared.cfg.AgentRunner.Effort,
 		},
 		ResolveRepository: runnerRepositoryResolver(repoStore),
 	}
