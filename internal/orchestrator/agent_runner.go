@@ -37,6 +37,13 @@ func (f RunTokenIssuerFunc) IssueRunToken(taskID, runID, role string, taskTimeou
 	return f(taskID, runID, role, taskTimeout)
 }
 
+// DispatchRevisionGuard 在派发意图写入前复核配置 revision：实现方读库内
+// 最新快照 revision 与所用配置比对，不等即返回错误（app 侧包装
+// configuration.Repository.EnsureLatestRevision，映射 ErrDispatchRevisionStale）。
+type DispatchRevisionGuard interface {
+	EnsureLatestRevision(ctx context.Context, revision int64) error
+}
+
 type AgentRunnerCoordinator struct {
 	admissions ActionAdmissionPort
 	leases     WorkItemLeasePort
@@ -49,13 +56,19 @@ type AgentRunnerCoordinator struct {
 	now    func() time.Time
 	// ingress enables the MCP result channel on dispatch; nil keeps the
 	// channel closed (text-only mode).
-	ingressIssuer       RunTokenIssuer
-	ingressEndpoint     string
-	dispatchCredentials func(context.Context, runner.ProviderConfig) (runner.ProviderConfig, error)
+	ingressIssuer         RunTokenIssuer
+	ingressEndpoint       string
+	dispatchCredentials   func(context.Context, runner.ProviderConfig) (runner.ProviderConfig, error)
+	dispatchRevisionGuard DispatchRevisionGuard
 }
 
 func (c *AgentRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort) {
 	c.admissions, c.leases = admissions, leases
+}
+
+// SetDispatchRevisionGuard 在装配期接入派发 revision 复核；nil 保持既有行为。
+func (c *AgentRunnerCoordinator) SetDispatchRevisionGuard(guard DispatchRevisionGuard) {
+	c.dispatchRevisionGuard = guard
 }
 
 func NewAgentRunnerCoordinator(tasks TaskRepository, runs RunRepository, executions AgentExecutionProjectionRepository, runnerClient ReviewerRunnerClient) *AgentRunnerCoordinator {
@@ -271,6 +284,13 @@ func (c *AgentRunnerCoordinator) createOnPool(ctx context.Context, attempt Runne
 }
 
 func (c *AgentRunnerCoordinator) persistIntent(ctx context.Context, run *model.Run, request runner.CreateExecutionRequest, endpoint, expectedHash string) (*model.AgentExecution, error) {
+	// 意图行写入前复核配置 revision 仍是库内最新：保存窗口内读到的旧配置
+	// 不能落成新执行；过期即放弃本次派发，run 留待下一轮 tick 按新配置重派。
+	if c.dispatchRevisionGuard != nil {
+		if err := c.dispatchRevisionGuard.EnsureLatestRevision(ctx, request.Provider.Revision); err != nil {
+			return nil, fmt.Errorf("dispatch revision recheck: %w", err)
+		}
+	}
 	snapshot, err := dispatchSnapshot(request)
 	if err != nil {
 		return nil, err

@@ -228,10 +228,12 @@ func (service *Service) Update(ctx context.Context, request UpdateRequest) (*Upd
 	if len(consumerErrors) > 0 {
 		return nil, consumerErrors, nil
 	}
-	if err := service.checkActiveRuns(ctx, baseline, candidate, request); err != nil {
-		return nil, nil, err
-	}
-	snapshot, err := service.repository.SaveGuarded(ctx, StatusRestartRequired, SourceUI, candidate, expectedRevision)
+	// 在途拦截移入快照写事务（SaveGuardedCheck）：与派发意图写入共享最新
+	// 快照行的临界区，保存检查不会看不见刚插入的执行，派发也不会把已过期
+	// 的 revision 写成新执行。
+	snapshot, err := service.repository.SaveGuardedCheck(ctx, StatusRestartRequired, SourceUI, candidate, expectedRevision, func(checkCtx context.Context) error {
+		return service.checkActiveRuns(checkCtx, baseline, candidate, request)
+	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("save runtime configuration: %w", err)
 	}

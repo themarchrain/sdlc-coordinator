@@ -34,12 +34,13 @@ import (
 // engineShared 汇总跨引擎共享的平台级装配依赖：出网客户端、控制面、
 // 密钥与配置——这些与具体库无关，全部引擎共用一份。
 type engineShared struct {
-	cfg                 config.Config
-	logger              *zap.Logger
-	poolSource          *runnerpool.ControlPlanePoolSource
-	defaultRunner       *agentrunner.Client
-	runnerClientFactory func(endpoint string) orchestrator.ReviewerRunnerClient
-	resultTokenSecret   []byte
+	cfg                   config.Config
+	logger                *zap.Logger
+	poolSource            *runnerpool.ControlPlanePoolSource
+	defaultRunner         *agentrunner.Client
+	runnerClientFactory   func(endpoint string) orchestrator.ReviewerRunnerClient
+	resultTokenSecret     []byte
+	dispatchRevisionGuard orchestrator.DispatchRevisionGuard
 }
 
 // tenantEngine 是一个业务库（平台主库或租户库）的完整执行引擎：
@@ -266,6 +267,11 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	reviewerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
 	developerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
 	testerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
+	// 派发意图写入前复核配置 revision 仍是最新：保存窗口内读到的旧配置不落
+	// 成新执行，过期的派发放弃并留待下一轮 tick。
+	reviewerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)
+	developerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)
+	testerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)
 
 	return &tenantEngine{
 		tenantID:     tenantID,

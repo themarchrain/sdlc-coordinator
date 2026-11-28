@@ -86,6 +86,12 @@ func (c *DeveloperRunnerCoordinator) SetRunnerProviderLookup(lookup func(context
 	c.runnerProviderLookup = lookup
 }
 
+// SetDispatchRevisionGuard 在装配期接入派发 revision 复核（透传给核心
+// coordinator，意图行写入前生效）；nil 保持既有行为。
+func (c *DeveloperRunnerCoordinator) SetDispatchRevisionGuard(guard DispatchRevisionGuard) {
+	c.core.SetDispatchRevisionGuard(guard)
+}
+
 // SetDeveloperDeliveryCheckpoints 在装配期接入交付检查点端口(租户库实现),
 // Start 与结果通道共用同一实现;必须在首次派发前完成。
 func (c *DeveloperRunnerCoordinator) SetDeveloperDeliveryCheckpoints(checkpoints DeveloperDeliveryCheckpoints) {

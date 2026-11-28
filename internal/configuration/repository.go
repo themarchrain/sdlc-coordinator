@@ -68,6 +68,18 @@ func (repository *Repository) Save(ctx context.Context, status SnapshotStatus, s
 // 列上的唯一索引是最终防线：读检查与插入之间的极端竞争由重复键映射为
 // 同一冲突哨兵。
 func (repository *Repository) SaveGuarded(ctx context.Context, status SnapshotStatus, source SnapshotSource, cfg RuntimeConfig, expectedRevision uint64) (*Snapshot, error) {
+	return repository.SaveGuardedCheck(ctx, status, source, cfg, expectedRevision, nil)
+}
+
+// snapshotWriteTxKey 在 SaveGuardedCheck 的写事务内向 check 传递事务句柄：
+// 同库 guard 可在该事务内读取（能看到刚插入的派发意图行）；跨库（租户库）
+// guard 忽略该句柄。
+type snapshotWriteTxKey struct{}
+
+// SaveGuardedCheck 在 SaveGuarded 的写事务内先执行 check（在途拦截）再插
+// 快照：SQLite 写事务本身串行，MySQL 需对最新快照行 FOR UPDATE。check 返回
+// 冲突（如 ActiveRunsConflictError）→ 整体回滚，不落新 revision、不重启。
+func (repository *Repository) SaveGuardedCheck(ctx context.Context, status SnapshotStatus, source SnapshotSource, cfg RuntimeConfig, expectedRevision uint64, check func(context.Context) error) (*Snapshot, error) {
 	payload, err := json.Marshal(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("encode runtime configuration snapshot: %w", err)
@@ -86,6 +98,11 @@ func (repository *Repository) SaveGuarded(ctx context.Context, status SnapshotSt
 		default:
 			if latest.Revision != expectedRevision {
 				return ErrRevisionConflict
+			}
+		}
+		if check != nil {
+			if err := check(context.WithValue(ctx, snapshotWriteTxKey{}, tx)); err != nil {
+				return err
 			}
 		}
 		saved = SnapshotRecord{
@@ -110,6 +127,30 @@ func (repository *Repository) SaveGuarded(ctx context.Context, status SnapshotSt
 		return nil, err
 	}
 	return decodeSnapshotRecord(saved)
+}
+
+// ErrDispatchRevisionStale 表示派发所用的配置 revision 已不是库内最新：
+// 本次派发放弃，run 留待下一轮 tick 按新配置重派，绝不把旧配置落成新执行。
+var ErrDispatchRevisionStale = errors.New("dispatch configuration revision is stale")
+
+// EnsureLatestRevision 派发侧复核：确认传入 revision 仍是库内最新快照
+// revision。与 SaveGuardedCheck 的写事务共享最新快照行的临界区（SQLite 写
+// 事务串行；MySQL 对最新快照行 FOR UPDATE）。
+func (repository *Repository) EnsureLatestRevision(ctx context.Context, revision int64) error {
+	latest, err := repository.Latest(ctx)
+	switch {
+	case errors.Is(err, ErrSnapshotNotFound):
+		if revision != 0 {
+			return ErrDispatchRevisionStale
+		}
+		return nil
+	case err != nil:
+		return err
+	}
+	if int64(latest.Revision) != revision {
+		return ErrDispatchRevisionStale
+	}
+	return nil
 }
 
 func (repository *Repository) MarkApplied(ctx context.Context, revision uint64, appliedAt time.Time) error {

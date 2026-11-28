@@ -118,6 +118,12 @@ func (c *ReviewerRunnerCoordinator) SetRunnerProviderLookup(lookup func(context.
 	c.runnerProviderLookup = lookup
 }
 
+// SetDispatchRevisionGuard 在装配期接入派发 revision 复核（透传给核心
+// coordinator，意图行写入前生效）；nil 保持既有行为。
+func (c *ReviewerRunnerCoordinator) SetDispatchRevisionGuard(guard DispatchRevisionGuard) {
+	c.core.SetDispatchRevisionGuard(guard)
+}
+
 func (c *ReviewerRunnerCoordinator) Start(ctx context.Context, request ReviewerRunnerStartRequest) (*model.AgentExecution, error) {
 	if err := c.validateDependencies(); err != nil {
 		return nil, err

@@ -23,6 +23,17 @@ import (
 	"go.uber.org/zap"
 )
 
+// platformDispatchRevisionGuard 把平台库的运行配置快照行包装为派发侧的
+// revision 复核；ErrDispatchRevisionStale 使本次派发放弃、留待下一轮 tick
+// 按新配置重派。
+type platformDispatchRevisionGuard struct {
+	repository *configuration.Repository
+}
+
+func (guard platformDispatchRevisionGuard) EnsureLatestRevision(ctx context.Context, revision int64) error {
+	return guard.repository.EnsureLatestRevision(ctx, revision)
+}
+
 // runnerConsumerGuard 收集所有活跃租户的执行 CLI 依赖，供系统配置保存时的
 // 消费者校验消费。任一租户的组织配置读取失败即整体失败（fail closed，不
 // 静默跳过可能失去依赖的消费者）。

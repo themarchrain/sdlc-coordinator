@@ -8,7 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/store"
+
+	"gorm.io/gorm"
 )
 
 func TestRepositoryReturnsNotFoundWhenNoSnapshotExists(t *testing.T) {
@@ -100,6 +103,88 @@ func TestRepositoryReportsMalformedLatestPayload(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "decode runtime configuration snapshot") {
 		t.Fatalf("expected decode error, got %v", err)
+	}
+}
+
+// TestSaveGuardedCheckInsideTransaction 在途拦截与快照写入共享同一写事务：
+// check 能读到同事务句柄下的派发意图行；check 返回冲突 → 整体回滚不落 revision。
+func TestSaveGuardedCheckInsideTransaction(t *testing.T) {
+	db, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	if err := store.Migrate(db, &model.AgentExecution{}); err != nil {
+		t.Fatalf("migrate agent executions: %v", err)
+	}
+	repository := NewRepository(db)
+	if err := repository.Migrate(); err != nil {
+		t.Fatalf("migrate configuration repository: %v", err)
+	}
+	ctx := context.Background()
+	if _, err := repository.Save(ctx, StatusReady, SourceUI, validRuntimeConfig()); err != nil {
+		t.Fatalf("seed revision 1: %v", err)
+	}
+	// 派发意图先落（同库）：check 在写事务内必须能看到该执行。
+	if err := db.Create(&model.AgentExecution{
+		RunID: "run-pi", ExecutionID: "run-pi", Provider: "pi-cli",
+		ProviderConfigRevision: 1, Status: model.AgentExecutionStatusDispatching,
+	}).Error; err != nil {
+		t.Fatalf("seed dispatch intent: %v", err)
+	}
+
+	conflictCheck := func(checkCtx context.Context) error {
+		tx, ok := checkCtx.Value(snapshotWriteTxKey{}).(*gorm.DB)
+		if !ok || tx == nil {
+			return errors.New("check must run inside the snapshot write transaction")
+		}
+		var inFlight int64
+		if err := tx.Model(&model.AgentExecution{}).Where("status IN ?", []model.AgentExecutionStatus{
+			model.AgentExecutionStatusDispatching,
+			model.AgentExecutionStatusAccepted,
+			model.AgentExecutionStatusStarting,
+			model.AgentExecutionStatusRunning,
+		}).Count(&inFlight).Error; err != nil {
+			return err
+		}
+		if inFlight > 0 {
+			return &ActiveRunsConflictError{Runs: []ActiveRunConflict{{RunID: "run-pi", Provider: "pi-cli", API: APIFormatOpenAICompletions}}}
+		}
+		return nil
+	}
+	candidate := validRuntimeConfig()
+	_, err = repository.SaveGuardedCheck(ctx, StatusRestartRequired, SourceUI, candidate, 1, conflictCheck)
+	var conflict *ActiveRunsConflictError
+	if !errors.As(err, &conflict) || len(conflict.Runs) != 1 || conflict.Runs[0].RunID != "run-pi" {
+		t.Fatalf("in-flight conflict must abort the save with structured error: %v", err)
+	}
+	var rows int64
+	if err := db.Model(&SnapshotRecord{}).Count(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 {
+		t.Fatalf("conflicted save must not append snapshot rows, got %d", rows)
+	}
+
+	passingCheck := func(checkCtx context.Context) error {
+		tx, ok := checkCtx.Value(snapshotWriteTxKey{}).(*gorm.DB)
+		if !ok || tx == nil {
+			return errors.New("check must run inside the snapshot write transaction")
+		}
+		var inFlight int64
+		if err := tx.Model(&model.AgentExecution{}).Count(&inFlight).Error; err != nil {
+			return err
+		}
+		if inFlight != 1 {
+			t.Fatalf("check inside the transaction must see the pre-landed dispatch intent, got %d", inFlight)
+		}
+		return nil
+	}
+	snapshot, err := repository.SaveGuardedCheck(ctx, StatusRestartRequired, SourceUI, candidate, 1, passingCheck)
+	if err != nil {
+		t.Fatalf("passing check must save: %v", err)
+	}
+	if snapshot.Revision != 2 {
+		t.Fatalf("unexpected saved revision: %d", snapshot.Revision)
 	}
 }
 
