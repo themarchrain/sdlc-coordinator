@@ -327,6 +327,8 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
     <Modal
       title={selected ? `恢复 rev ${selected.revision}` : '恢复历史版本'}
       open={selected !== undefined}
+      width={640}
+      styles={{ body: { maxHeight: '60vh', overflowY: 'auto' } }}
       onCancel={closeDialog}
       footer={[
         <Button key="cancel" onClick={closeDialog}>取消</Button>,
