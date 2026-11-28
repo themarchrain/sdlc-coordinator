@@ -32,9 +32,45 @@ beforeEach(() => {
     ],
     page: 1, page_size: 100, total: 2,
   })
+  // 默认系统能力：三个 CLI 全部可用（具体置灰行为在专门用例覆盖）。
+  vi.spyOn(adminApi, 'configurationCapabilities').mockResolvedValue({
+    supported_clis: ['codex-cli', 'claude-cli', 'pi-cli'],
+    cli_reasons: {},
+  })
 })
 
 describe('OrgConfigurationPage', () => {
+  it('disables unsupported cli options with reasons', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    vi.spyOn(adminApi, 'configurationCapabilities').mockResolvedValue({
+      supported_clis: ['pi-cli'],
+      cli_reasons: { 'codex-cli': '未配置 openai-responses 槽位', 'claude-cli': '未配置 anthropic-messages 槽位' },
+    })
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '执行 CLI' }))
+    const codexOption = (await screen.findAllByText('Codex')).find((element) => element.closest('.ant-select-item-option'))!.closest('.ant-select-item-option') as HTMLElement
+    expect(codexOption).toHaveClass('ant-select-item-option-disabled')
+    expect(within(codexOption).getByText(/未配置 openai-responses 槽位/)).toBeInTheDocument()
+    const claudeOption = (await screen.findAllByText('Claude Code')).find((element) => element.closest('.ant-select-item-option'))!.closest('.ant-select-item-option') as HTMLElement
+    expect(claudeOption).toHaveClass('ant-select-item-option-disabled')
+    expect(within(claudeOption).getByText(/未配置 anthropic-messages 槽位/)).toBeInTheDocument()
+    const piOption = (await screen.findAllByText('Pi')).find((element) => element.closest('.ant-select-item-option'))!.closest('.ant-select-item-option') as HTMLElement
+    expect(piOption).not.toHaveClass('ant-select-item-option-disabled')
+  })
+
+  it('fails closed when capabilities cannot load', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    vi.spyOn(adminApi, 'configurationCapabilities').mockRejectedValue(new Error('capabilities down'))
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+
+    expect(await screen.findByText('系统能力加载失败')).toBeInTheDocument()
+    const cliSelect = screen.getByRole('combobox', { name: '执行 CLI' }).closest('.ant-select') as HTMLElement
+    // fail closed：下拉整体禁用，不展示可选状态。
+    expect(cliSelect).toHaveClass('ant-select-disabled')
+  })
+
   it('renders the three org-scoped wizard steps', async () => {
     vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
 

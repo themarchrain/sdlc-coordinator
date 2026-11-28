@@ -21,6 +21,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { adminApi } from '../api/client'
 import type {
+  ConfigurationCapabilities,
   ConfigurationValidationResult,
   Person,
   TenantConfigurationUpdateRequest,
@@ -60,6 +61,8 @@ export function OrgConfigurationPage() {
   const [form] = Form.useForm<OrgConfigFormValues>()
   const [view, setView] = useState<TenantConfigurationView>()
   const [people, setPeople] = useState<Person[]>([])
+  const [capabilities, setCapabilities] = useState<ConfigurationCapabilities>()
+  const [capabilitiesFailed, setCapabilitiesFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>()
   const [step, setStep] = useState(0)
@@ -75,6 +78,11 @@ export function OrgConfigurationPage() {
       })
       .catch(setError)
       .finally(() => setLoading(false))
+    // 执行 CLI 的可选集合从系统能力派生；读取失败 fail closed（全部禁用），
+    // 绝不回退成全部可选。
+    adminApi.configurationCapabilities()
+      .then(setCapabilities)
+      .catch(() => setCapabilitiesFailed(true))
   }, [form])
 
   const save = async () => {
@@ -127,7 +135,7 @@ export function OrgConfigurationPage() {
         <Steps current={step} items={stepItems} size="small" responsive={false} labelPlacement="vertical" />
         <Divider />
         <Form form={form} layout="vertical" requiredMark="optional" className="configuration-form">
-          <div hidden={step !== 0}><CodeHostStep people={people} onManagePeople={() => navigate('/people', { state: { returnTo: '/org/settings' } })} /></div>
+          <div hidden={step !== 0}><CodeHostStep people={people} capabilities={capabilities} capabilitiesFailed={capabilitiesFailed} onManagePeople={() => navigate('/people', { state: { returnTo: '/org/settings' } })} /></div>
           <div hidden={step !== 1}><NotificationStep secrets={view.secrets} people={people} /></div>
           <div hidden={step !== 2}><SummaryStep form={form} fieldErrors={fieldErrors} /></div>
         </Form>
@@ -142,7 +150,7 @@ export function OrgConfigurationPage() {
   </div>
 }
 
-function CodeHostStep({ people, onManagePeople }: { people: Person[]; onManagePeople: () => void }) {
+function CodeHostStep({ people, capabilities, capabilitiesFailed, onManagePeople }: { people: Person[]; capabilities?: ConfigurationCapabilities; capabilitiesFailed: boolean; onManagePeople: () => void }) {
   const provider = Form.useWatch(['codehost', 'provider']) || 'gitlab'
   const baseURL = Form.useWatch(['codehost', 'base_url']) || ''
 
@@ -158,8 +166,21 @@ function CodeHostStep({ people, onManagePeople }: { people: Person[]; onManagePe
       <Form.Item name={['codehost', 'auto_merge_enabled']} label="自动合并" valuePropName="checked" extra="开启后，审查与验证证据全绿的 MR 由系统自动合并；缺一环即回落人工。默认关闭。">
         <Switch aria-label="自动合并" checkedChildren="启用" unCheckedChildren="停用" />
       </Form.Item>
-      <Form.Item name={['runner', 'provider']} label="执行 CLI" extra="组织任务用哪个命令行 Agent 执行。">
-        <Select aria-label="执行 CLI" options={[{ value: '', label: '跟随系统默认' }, ...['codex-cli', 'claude-cli', 'pi-cli'].map((value) => ({ value, label: <span className="agent-provider-label"><AgentIcon provider={value} />{agentProviderLabel(value)}</span> }))]} />
+      {capabilitiesFailed ? <Alert className="configuration-alert" type="warning" showIcon message="系统能力加载失败" description="无法读取系统当前支持的 CLI 列表；执行 CLI 暂不可修改，请刷新页面后重试。" /> : null}
+      <Form.Item name={['runner', 'provider']} label="执行 CLI" extra="组织任务用哪个命令行 Agent 执行；只能选择系统已配置对应协议槽位的 CLI。">
+        <Select
+          aria-label="执行 CLI"
+          disabled={capabilitiesFailed}
+          options={[{ value: '', label: '跟随系统默认' }, ...['codex-cli', 'claude-cli', 'pi-cli'].map((value) => {
+            const reason = capabilities?.cli_reasons?.[value]
+            const supported = capabilities?.supported_clis?.includes(value) ?? false
+            return {
+              value,
+              disabled: !supported,
+              label: <span className="agent-provider-label"><AgentIcon provider={value} />{agentProviderLabel(value)}{reason ? <span className="cli-option-reason">（{reason}）</span> : null}</span>,
+            }
+          })]}
+        />
       </Form.Item>
       <Form.Item name={['runner', 'effort']} label="推理强度" extra="CLI 的思考深度档位；留空跟随系统默认。">
         <Select aria-label="推理强度" allowClear options={['low', 'medium', 'high', 'xhigh', 'max'].map((value) => ({ value, label: value }))} />
