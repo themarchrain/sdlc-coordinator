@@ -510,6 +510,14 @@ a:hover { color: var(--link-hover); }
 .configuration-inline-title { margin-bottom: 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .configuration-inline-title h3 { margin: 5px 0 0; color: var(--ink-label); font-size: 16px; }
 .configuration-inline-title .ant-form-item { margin: 0; }
+.configuration-history-entry { margin-top: 14px; }
+.configuration-history { margin-top: 14px; }
+.configuration-history-blocked { display: grid; gap: 2px; font-size: 12px; color: var(--mute); }
+.configuration-diff { width: 100%; border-collapse: collapse; font-size: 13px; }
+.configuration-diff th { padding: 6px 8px; border-bottom: 1px solid var(--hairline-card); color: var(--ink-label); font-weight: 600; text-align: left; }
+.configuration-diff td { padding: 6px 8px; border-bottom: 1px solid var(--hairline-soft); }
+.configuration-diff-secrets { margin-top: 12px; display: grid; gap: 8px; font-size: 13px; }
+.configuration-diff-secrets > div { display: flex; justify-content: space-between; gap: 12px; }
 .configuration-limit-grid { display: grid; grid-template-columns: repeat(6, minmax(90px, 1fr)); gap: 9px; }
 .configuration-limit-grid .ant-form-item { margin-bottom: 0; }
 .configuration-summary-grid { margin: 22px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }

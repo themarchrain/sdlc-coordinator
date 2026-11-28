@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -327,8 +327,13 @@ describe('ConfigurationPage', () => {
     expect(screen.getByText('rev 1')).toBeInTheDocument()
     expect(screen.getByText('管理员保存')).toBeInTheDocument()
     expect(screen.getByText('环境导入')).toBeInTheDocument()
-    expect(screen.getByText('可恢复')).toBeInTheDocument()
+    expect(screen.getByText('当前版本')).toBeInTheDocument()
+    expect(screen.queryByText('可恢复')).not.toBeInTheDocument()
     expect(screen.getByText('历史快照 schema 过期，无法按当前结构解析')).toBeInTheDocument()
+    // 当前版本行与预检不过的行都不提供可点击的恢复按钮。
+    for (const button of screen.getAllByRole('button', { name: /恢\s*复/ })) {
+      expect(button).toBeDisabled()
+    }
     // 历史视图与当前配置一样只承载 configured 状态，不出现密钥值。
     expect(screen.queryByDisplayValue('session-secret')).not.toBeInTheDocument()
   })
@@ -365,6 +370,7 @@ describe('ConfigurationPage', () => {
     render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
     await screen.findByText('运行配置')
     fireEvent.click(screen.getByRole('button', { name: '历史版本' }))
+    expect(await screen.findByText('可恢复')).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: /恢\s*复/ }))
 
     // diff 只承载脱敏值：字段值与 configured 状态，不出现密钥值。

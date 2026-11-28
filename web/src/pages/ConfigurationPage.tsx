@@ -311,13 +311,16 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
         {
           title: '恢复预检',
           dataIndex: 'restorable',
-          render: (restorable: boolean, record) => restorable
-            ? <Tag color="success">可恢复</Tag>
-            : <div className="configuration-history-blocked"><Tag color="error">不可恢复</Tag><span>{record.unrestorable_reason}</span></div>,
+          render: (restorable: boolean, record) => {
+            if (record.revision === current.revision) return <Tag>当前版本</Tag>
+            return restorable
+              ? <Tag color="success">可恢复</Tag>
+              : <div className="configuration-history-blocked"><Tag color="error">不可恢复</Tag><span>{record.unrestorable_reason}</span></div>
+          },
         },
         {
           title: '操作',
-          render: (_, record) => <Button size="small" disabled={!record.restorable} onClick={() => { setRestoreFieldErrors({}); setSelected(record) }}>恢复</Button>,
+          render: (_, record) => <Button size="small" disabled={!record.restorable || record.revision === current.revision} onClick={() => { setRestoreFieldErrors({}); setSelected(record) }}>恢复</Button>,
         },
       ]}
     />
