@@ -205,21 +205,8 @@ func Validate(cfg RuntimeConfig) ValidationErrors {
 	if len(completeSlots) == 0 {
 		errs["agent_runner.connections"] = "至少需要配置一个完整的接入槽位（base_url、api_key 与 model 齐全）"
 	}
-	if !errs.Has("agent_runner.provider") {
-		switch agentProvider {
-		case "codex-cli":
-			if !completeSlots[APIFormatOpenAIResponses] {
-				errs["agent_runner.provider"] = "默认执行 CLI codex-cli 需要完整的 openai-responses 槽位"
-			}
-		case "claude-cli":
-			if !completeSlots[APIFormatAnthropicMessages] {
-				errs["agent_runner.provider"] = "默认执行 CLI claude-cli 需要完整的 anthropic-messages 槽位"
-			}
-		case "pi-cli":
-			if len(completeSlots) == 0 {
-				errs["agent_runner.provider"] = "默认执行 CLI pi-cli 需要至少一个完整的接入槽位"
-			}
-		}
+	if !errs.Has("agent_runner.provider") && agentProvider != "" && !CLISupportedBySlots(agentProvider, cfg.AgentRunner.Connections) {
+		errs["agent_runner.provider"] = fmt.Sprintf("默认执行 CLI %s 不被当前接入槽位支持", agentProvider)
 	}
 	if !validAgentRunnerEffort(cfg.AgentRunner.Effort) {
 		errs["agent_runner.effort"] = "仅支持 low、medium、high、xhigh 或 max"
