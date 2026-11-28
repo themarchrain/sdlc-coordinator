@@ -94,6 +94,19 @@ type UpdateRequest struct {
 
 var ErrExpectedRevisionRequired = errors.New("expected runtime configuration revision is required")
 
+// ConsumerDependency 是一个组织消费者的执行 CLI 依赖（Provider 空串 = 继承
+// 系统默认 CLI）。
+type ConsumerDependency struct {
+	TenantID uint
+	Provider string
+}
+
+// ConsumerGuard 是组织消费者依赖的只读视图：configuration 包不反向依赖
+// orchestrator / store，由 app 层注入实现。
+type ConsumerGuard interface {
+	ListRunnerConsumers(ctx context.Context) ([]ConsumerDependency, error)
+}
+
 type UpdateResult struct {
 	StatusView
 	Configuration ConfigurationView `json:"configuration"`
@@ -102,6 +115,7 @@ type UpdateResult struct {
 type Service struct {
 	mu                 sync.RWMutex
 	repository         *Repository
+	consumerGuard      ConsumerGuard
 	mode               Mode
 	current            RuntimeConfig
 	snapshot           *Snapshot
@@ -116,6 +130,14 @@ func NewService(repository *Repository, resolution Resolution) *Service {
 		snapshot:           resolution.Snapshot,
 		configurationError: resolution.ConfigurationError,
 	}
+}
+
+// SetConsumerGuard 注入组织消费者依赖视图（app 装配期注入；未注入视为没有
+// 已知消费者，消费者校验跳过）。
+func (service *Service) SetConsumerGuard(guard ConsumerGuard) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	service.consumerGuard = guard
 }
 
 func (service *Service) Status() StatusView {
@@ -190,6 +212,13 @@ func (service *Service) Update(ctx context.Context, request UpdateRequest) (*Upd
 	if len(validationErrors) > 0 {
 		return nil, validationErrors, nil
 	}
+	consumerErrors, err := service.checkConsumerDependencies(ctx, candidate)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(consumerErrors) > 0 {
+		return nil, consumerErrors, nil
+	}
 	snapshot, err := service.repository.SaveGuarded(ctx, StatusRestartRequired, SourceUI, candidate, expectedRevision)
 	if err != nil {
 		return nil, nil, fmt.Errorf("save runtime configuration: %w", err)
@@ -235,6 +264,35 @@ func MaskRuntimeConfig(cfg RuntimeConfig) ConfigurationView {
 		Config:  EditableFromRuntime(cfg),
 		Secrets: secrets,
 	}
+}
+
+// checkConsumerDependencies 校验候选配置下每个组织消费者（Provider 空串按
+// 候选默认 CLI 判定）仍有完整槽位支持；guard 未注入视为没有已知消费者。
+// 消费者读取失败按内部错误返回（fail closed，不静默放行）。
+func (service *Service) checkConsumerDependencies(ctx context.Context, candidate RuntimeConfig) (ValidationErrors, error) {
+	if service.consumerGuard == nil {
+		return nil, nil
+	}
+	consumers, err := service.consumerGuard.ListRunnerConsumers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list runner consumers: %w", err)
+	}
+	stranded := []string{}
+	for _, consumer := range consumers {
+		cli := strings.TrimSpace(consumer.Provider)
+		if cli == "" {
+			cli = strings.TrimSpace(candidate.AgentRunner.Provider)
+		}
+		if !CLISupportedBySlots(cli, candidate.AgentRunner.Connections) {
+			stranded = append(stranded, fmt.Sprintf("组织 %d 的执行 CLI %s", consumer.TenantID, cli))
+		}
+	}
+	if len(stranded) == 0 {
+		return nil, nil
+	}
+	return ValidationErrors{
+		"agent_runner.connections": fmt.Sprintf("删除或更换槽位导致消费者失去依赖：%s", strings.Join(stranded, "；")),
+	}, nil
 }
 
 func (service *Service) statusLocked() StatusView {

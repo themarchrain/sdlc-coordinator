@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"sdlc-coordinator/internal/adapters/im"
+	"sdlc-coordinator/internal/configuration"
 	effectexec "sdlc-coordinator/internal/effects"
 	"sdlc-coordinator/internal/events"
 	"sdlc-coordinator/internal/model"
@@ -17,6 +18,28 @@ import (
 
 	"go.uber.org/zap"
 )
+
+// runnerConsumerGuard 收集所有活跃租户的执行 CLI 依赖，供系统配置保存时的
+// 消费者校验消费。任一租户的组织配置读取失败即整体失败（fail closed，不
+// 静默跳过可能失去依赖的消费者）。
+type runnerConsumerGuard struct {
+	pool *enginePool
+}
+
+func (guard runnerConsumerGuard) ListRunnerConsumers(ctx context.Context) ([]configuration.ConsumerDependency, error) {
+	consumers := []configuration.ConsumerDependency{}
+	for _, engine := range guard.pool.all(ctx) {
+		config, err := engine.orgConfig.Get(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("load tenant %d org config for consumer check: %w", engine.tenantID, err)
+		}
+		consumers = append(consumers, configuration.ConsumerDependency{
+			TenantID: engine.tenantID,
+			Provider: strings.TrimSpace(config.Runner.Provider),
+		})
+	}
+	return consumers, nil
+}
 
 // tenantIMSettings 把组织段 IM 配置换算为 IM 后端构造入参。
 func tenantIMSettings(config orgconfig.Config) im.Settings {

@@ -3,9 +3,97 @@ package configuration
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 )
+
+type stubConsumerGuard struct {
+	consumers []ConsumerDependency
+	err       error
+}
+
+func (guard stubConsumerGuard) ListRunnerConsumers(context.Context) ([]ConsumerDependency, error) {
+	return guard.consumers, guard.err
+}
+
+func newConsumerDependencyTestService(t *testing.T, guard ConsumerGuard) *Service {
+	t.Helper()
+	repository := newConfigurationRepositoryTestDB(t)
+	initial := validRuntimeConfig()
+	initial.AgentRunner.Provider = "pi-cli"
+	initial.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: slotFixture(APIFormatOpenAICompletions, "m-completions"),
+		APIFormatOpenAIResponses:   slotFixture(APIFormatOpenAIResponses, "m-responses"),
+	}
+	saved, err := repository.Save(context.Background(), StatusReady, SourceUI, initial)
+	if err != nil {
+		t.Fatalf("seed runtime configuration: %v", err)
+	}
+	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: initial, Snapshot: saved})
+	service.SetConsumerGuard(guard)
+	return service
+}
+
+func TestUpdateBlocksConsumerDependencyLoss(t *testing.T) {
+	service := newConsumerDependencyTestService(t, stubConsumerGuard{consumers: []ConsumerDependency{{TenantID: 2, Provider: "codex-cli"}}})
+
+	withoutResponses := service.Get().Config
+	delete(withoutResponses.AgentRunner.Connections, APIFormatOpenAIResponses)
+	result, validationErrors, err := service.Update(context.Background(), UpdateRequest{Config: withoutResponses, ExpectedRevision: uint64Pointer(1)})
+	if err != nil {
+		t.Fatalf("consumer loss must be a field error, got %v", err)
+	}
+	if result != nil || !validationErrors.Has("agent_runner.connections") {
+		t.Fatalf("deleting a slot a consumer depends on must be blocked: result=%#v validation=%#v", result, validationErrors)
+	}
+	if message := validationErrors["agent_runner.connections"]; !strings.Contains(message, "2") || !strings.Contains(message, "codex-cli") {
+		t.Fatalf("validation message must list tenant id and cli: %q", message)
+	}
+
+	withInternalChange := service.Get().Config
+	completions := withInternalChange.AgentRunner.Connections[APIFormatOpenAICompletions]
+	completions.BaseURL = "https://completions-changed.example"
+	withInternalChange.AgentRunner.Connections[APIFormatOpenAICompletions] = completions
+	result, validationErrors, err = service.Update(context.Background(), UpdateRequest{Config: withInternalChange, ExpectedRevision: uint64Pointer(1)})
+	if err != nil || len(validationErrors) != 0 {
+		t.Fatalf("internal slot change must not be blocked: validation=%#v err=%v", validationErrors, err)
+	}
+	if result == nil || result.Revision != 2 {
+		t.Fatalf("internal slot change must save: %#v", result)
+	}
+}
+
+func TestUpdateAllowsSlotRemovalWithoutConsumers(t *testing.T) {
+	service := newConsumerDependencyTestService(t, stubConsumerGuard{})
+
+	withoutResponses := service.Get().Config
+	delete(withoutResponses.AgentRunner.Connections, APIFormatOpenAIResponses)
+	result, validationErrors, err := service.Update(context.Background(), UpdateRequest{Config: withoutResponses, ExpectedRevision: uint64Pointer(1)})
+	if err != nil || len(validationErrors) != 0 {
+		t.Fatalf("no consumers must allow slot removal: validation=%#v err=%v", validationErrors, err)
+	}
+	if result == nil || result.Revision != 2 {
+		t.Fatalf("slot removal must save without consumers: %#v", result)
+	}
+}
+
+func TestUpdateFailClosedOnConsumerGuardError(t *testing.T) {
+	service := newConsumerDependencyTestService(t, stubConsumerGuard{err: errors.New("guard unavailable")})
+
+	input := service.Get().Config
+	input.Scheduler.Interval = "60s"
+	result, validationErrors, err := service.Update(context.Background(), UpdateRequest{Config: input, ExpectedRevision: uint64Pointer(1)})
+	if err == nil {
+		t.Fatalf("consumer guard failure must fail closed, got result=%#v validation=%#v", result, validationErrors)
+	}
+	if result != nil || len(validationErrors) != 0 {
+		t.Fatalf("guard failure is not a field error: result=%#v validation=%#v", result, validationErrors)
+	}
+	if status := service.Status(); status.Revision != 1 || status.Mode != ModeReady {
+		t.Fatalf("failed save must not change service state: %#v", status)
+	}
+}
 
 func TestMergeUpdatePerSlotSecrets(t *testing.T) {
 	current := validRuntimeConfig()
