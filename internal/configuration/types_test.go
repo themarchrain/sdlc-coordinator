@@ -102,6 +102,49 @@ func TestCodeHostConfigUnmarshalAcceptsLegacyNumericAllowlist(t *testing.T) {
 	}
 }
 
+func TestValidateSlotRules(t *testing.T) {
+	empty := validRuntimeConfig()
+	empty.AgentRunner.Connections = nil
+	if errs := Validate(empty); !errs.Has("agent_runner.connections") {
+		t.Fatalf("zero complete slots must fail on agent_runner.connections: %#v", errs)
+	}
+
+	onlyCompletions := validRuntimeConfig()
+	onlyCompletions.AgentRunner.Provider = "pi-cli"
+	onlyCompletions.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "completions-model"},
+	}
+	if errs := Validate(onlyCompletions); len(errs) != 0 {
+		t.Fatalf("one complete slot must validate: %#v", errs)
+	}
+
+	partial := validRuntimeConfig()
+	partial.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key"},
+	}
+	errs := Validate(partial)
+	if !errs.Has("agent_runner.connections." + APIFormatOpenAICompletions) {
+		t.Fatalf("partial slot must fail on its own key, not count as unconfigured: %#v", errs)
+	}
+
+	unknownFormat := validRuntimeConfig()
+	unknownFormat.AgentRunner.Connections = map[string]ConnectionSlot{
+		"openai-chat": {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "completions-model"},
+	}
+	if errs := Validate(unknownFormat); !errs.Has("agent_runner.connections.openai-chat") {
+		t.Fatalf("slot key outside the three-format enum must fail: %#v", errs)
+	}
+
+	anthropicOnly := validRuntimeConfig()
+	anthropicOnly.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatAnthropicMessages: {BaseURL: "https://anthropic.example", APIKey: "anthropic-key", Model: "anthropic-model"},
+	}
+	errs = Validate(anthropicOnly)
+	if !errs.Has("agent_runner.provider") {
+		t.Fatalf("default codex-cli without a responses slot must fail on agent_runner.provider: %#v", errs)
+	}
+}
+
 func TestValidateRejectsMalformedTypedValues(t *testing.T) {
 	cfg := validRuntimeConfig()
 	cfg.Scheduler.Interval = "2s"
@@ -128,6 +171,7 @@ func TestValidateAcceptsRegisteredCodeLevelProvidersAndRejectsUnknownProvider(t 
 	for _, provider := range []string{"codex-cli", "claude-cli", "pi-cli"} {
 		cfg := validRuntimeConfig()
 		cfg.AgentRunner.Provider = provider
+		cfg.AgentRunner.Connections = allSlotsConfig()
 		if errs := Validate(cfg); errs.Has("agent_runner.provider") {
 			t.Fatalf("registered provider %q was rejected: %#v", provider, errs)
 		}
@@ -136,6 +180,14 @@ func TestValidateAcceptsRegisteredCodeLevelProvidersAndRejectsUnknownProvider(t 
 	cfg.AgentRunner.Provider = "dynamic-plugin"
 	if errs := Validate(cfg); !errs.Has("agent_runner.provider") {
 		t.Fatalf("unknown provider was accepted: %#v", errs)
+	}
+}
+
+func allSlotsConfig() map[string]ConnectionSlot {
+	return map[string]ConnectionSlot{
+		APIFormatAnthropicMessages: {BaseURL: "https://anthropic.example", APIKey: "anthropic-key", Model: "anthropic-model"},
+		APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "completions-model"},
+		APIFormatOpenAIResponses:   {BaseURL: "https://responses.example", APIKey: "responses-key", Model: "responses-model"},
 	}
 }
 

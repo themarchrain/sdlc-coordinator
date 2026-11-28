@@ -59,7 +59,7 @@ func (resolver *Resolver) resolveSnapshot(ctx context.Context, bootstrap config.
 			Mode:               ModeConfigurationError,
 			Prefill:            snapshot.Config,
 			Snapshot:           snapshot,
-			ConfigurationError: fmt.Sprintf("runtime configuration validation failed: %v", validationErrs),
+			ConfigurationError: fmt.Sprintf("runtime configuration validation failed（旧版本配置请按新 schema 重新配置）: %v", validationErrs),
 		}
 	}
 	if snapshot.Status == StatusRestartRequired {

@@ -9,23 +9,23 @@ import (
 	"sdlc-coordinator/internal/config"
 )
 
-func TestResolverImportsCompleteLegacyEnvironmentOnlyWhenTableIsEmpty(t *testing.T) {
+// TestResolverKeepsSetupPendingWhenLegacyEnvLacksSlots 槽位化后 env 导入不再
+// 能产出可用接入（Connections 置空），首启校验失败不落快照，停在 setup_pending
+// 等 UI 按新 schema 重新配置。
+func TestResolverKeepsSetupPendingWhenLegacyEnvLacksSlots(t *testing.T) {
 	repository := newConfigurationRepositoryTestDB(t)
 	resolver := NewResolver(repository)
 
 	result := resolver.Resolve(context.Background(), testBootstrapConfig(), completeLegacyConfig())
 
-	if result.Mode != ModeReady || result.Snapshot == nil {
-		t.Fatalf("unexpected resolution: %#v", result)
+	if result.Mode != ModeSetupPending || result.Snapshot != nil {
+		t.Fatalf("legacy environment without slots must stay setup pending: %#v", result)
 	}
-	if result.Snapshot.Source != SourceEnvImport || result.Snapshot.Revision != 1 || result.Snapshot.Status != StatusReady {
-		t.Fatalf("legacy environment was not imported: %#v", result.Snapshot)
+	if result.Prefill.AgentRunner.ServiceURL != "http://agent-runner:8081" {
+		t.Fatalf("prefill was not preserved: %#v", result.Prefill)
 	}
-	if result.EffectiveConfig.AgentRunner.ServiceURL != "http://agent-runner:8081" {
-		t.Fatalf("unexpected effective config: %#v", result.EffectiveConfig)
-	}
-	if result.EffectiveConfig.AgentRunner.ProviderConfigRevision != result.Snapshot.Revision {
-		t.Fatalf("agent runner provider revision was not pinned: %#v", result.EffectiveConfig.AgentRunner)
+	if _, err := repository.Latest(context.Background()); err != ErrSnapshotNotFound {
+		t.Fatalf("failed validation must not create a snapshot, got %v", err)
 	}
 }
 
@@ -63,15 +63,23 @@ func TestResolverRetainsDeploymentCredentialsOutsideSnapshots(t *testing.T) {
 			deployment.AgentRunner.InternalToken = "deployment-runner-token"
 			deployment.ResultChannelSecret = strings.Repeat("ab", 32)
 			result := NewResolver(repository).Resolve(context.Background(), testBootstrapConfig(), deployment)
-			if result.Mode != ModeReady || result.EffectiveConfig.AgentRunner.InternalToken != deployment.AgentRunner.InternalToken || result.EffectiveConfig.ResultChannelSecret != deployment.ResultChannelSecret {
-				t.Fatal("deployment credentials were lost while resolving runtime configuration")
+			if !existingSnapshot {
+				if result.Mode != ModeSetupPending || result.Snapshot != nil {
+					t.Fatalf("environment-only start must stay setup pending without a snapshot: %#v", result)
+				}
+			} else {
+				if result.Mode != ModeReady || result.EffectiveConfig.AgentRunner.InternalToken != deployment.AgentRunner.InternalToken || result.EffectiveConfig.ResultChannelSecret != deployment.ResultChannelSecret {
+					t.Fatal("deployment credentials were lost while resolving runtime configuration")
+				}
 			}
-			var record SnapshotRecord
-			if err := repository.db.First(&record).Error; err != nil {
+			var records []SnapshotRecord
+			if err := repository.db.Find(&records).Error; err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(record.PayloadJSON, deployment.AgentRunner.InternalToken) || strings.Contains(record.PayloadJSON, deployment.ResultChannelSecret) {
-				t.Fatal("deployment credentials must not be stored in runtime snapshots")
+			for _, record := range records {
+				if strings.Contains(record.PayloadJSON, deployment.AgentRunner.InternalToken) || strings.Contains(record.PayloadJSON, deployment.ResultChannelSecret) {
+					t.Fatal("deployment credentials must not be stored in runtime snapshots")
+				}
 			}
 		})
 	}
@@ -112,6 +120,29 @@ func TestResolverMovesSavedRestartRequiredSnapshotToReadyOnNewProcess(t *testing
 
 	if result.Mode != ModeReady || result.Snapshot == nil || result.Snapshot.Revision != saved.Revision || result.Snapshot.Status != StatusReady || result.Snapshot.AppliedAt == nil {
 		t.Fatalf("saved configuration was not marked applied: %#v", result)
+	}
+}
+
+func TestStartupRejectsLegacyPayload(t *testing.T) {
+	repository := newConfigurationRepositoryTestDB(t)
+	if err := repository.db.Create(&SnapshotRecord{
+		Revision: 1,
+		Status:   string(StatusReady),
+		Source:   string(SourceUI),
+		PayloadJSON: `{"agent_runner":{"service_url":"http://agent-runner:8081","provider":"pi-cli",` +
+			`"pi_api":"openai-completions","provider_base_url":"https://gateway.example","api_key":"legacy-key",` +
+			`"model":"legacy-model","effort":"high","task_timeout":"45m"},"scheduler":{}}`,
+	}).Error; err != nil {
+		t.Fatalf("seed legacy payload: %v", err)
+	}
+
+	result := NewResolver(repository).Resolve(context.Background(), testBootstrapConfig(), config.Config{})
+
+	if result.Mode != ModeConfigurationError || result.Snapshot == nil {
+		t.Fatalf("legacy payload must fail startup into configuration_error, got %#v", result)
+	}
+	if !strings.Contains(result.ConfigurationError, "validation") || !strings.Contains(result.ConfigurationError, "重新配置") {
+		t.Fatalf("configuration error must be readable about reconfiguration: %q", result.ConfigurationError)
 	}
 }
 
@@ -187,20 +218,22 @@ func TestResolverReadyExistingSnapshotCarriesLegacyControlPlane(t *testing.T) {
 	assertEffectiveControlPlane(t, result.EffectiveConfig.ControlPlane, legacy.ControlPlane)
 }
 
-// TestResolverReadyFirstStartAutoSnapshotCarriesLegacyControlPlane 锁定 ready
-// 路径二：无快照时 FromLegacyConfig 自动落一条再走 resolveSnapshot。首启之后
-// 永远 ready，控制面同样必须从 legacy 回填，不得因导入快照被整体丢弃。
-func TestResolverReadyFirstStartAutoSnapshotCarriesLegacyControlPlane(t *testing.T) {
+// TestResolverFirstStartFromLegacyEnvStaysSetupPending 槽位化后首启不再从 env
+// 自动落 ready 快照：FromLegacyConfig 无接入槽位，校验失败不落库，停在
+// setup_pending 等待 UI 配置；此前"首启即 ready"的路径随之消失。
+func TestResolverFirstStartFromLegacyEnvStaysSetupPending(t *testing.T) {
 	repository := newConfigurationRepositoryTestDB(t)
 	legacy := completeLegacyConfig()
 	legacy.ControlPlane = legacyControlPlane()
 
 	result := NewResolver(repository).Resolve(context.Background(), testBootstrapConfig(), legacy)
 
-	if result.Mode != ModeReady || result.Snapshot == nil || result.Snapshot.Source != SourceEnvImport {
-		t.Fatalf("unexpected first-start resolution: %#v", result)
+	if result.Mode != ModeSetupPending || result.Snapshot != nil {
+		t.Fatalf("first start from legacy env must stay setup pending: %#v", result)
 	}
-	assertEffectiveControlPlane(t, result.EffectiveConfig.ControlPlane, legacy.ControlPlane)
+	if _, err := repository.Latest(context.Background()); err != ErrSnapshotNotFound {
+		t.Fatalf("setup pending must not create a snapshot, got %v", err)
+	}
 }
 
 // TestFromLegacyConfigDropsWebhookSecretChannel 锁定全局 secret 通道退役:

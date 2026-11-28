@@ -14,7 +14,11 @@ import (
 func TestCrossInstanceRevisionConvergence(t *testing.T) {
 	repository := newConfigurationRepositoryTestDB(t)
 
-	// 实例 A：首启导入 legacy（revision 1）,随后 UI 更新（revision 2）。
+	if _, err := repository.Save(context.Background(), StatusReady, SourceUI, validRuntimeConfig()); err != nil {
+		t.Fatalf("seed initial configuration: %v", err)
+	}
+
+	// 实例 A：读到 revision 1,随后 UI 更新（revision 2）。
 	serviceA := NewService(repository, NewResolver(repository).Resolve(context.Background(), testBootstrapConfig(), completeLegacyConfig()))
 	updated := EditableFromRuntime(serviceA.Runtime())
 	updatedSlot := updated.AgentRunner.Connections[APIFormatOpenAIResponses]
