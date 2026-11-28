@@ -7,25 +7,95 @@ import (
 	"testing"
 )
 
+func TestMergeUpdatePerSlotSecrets(t *testing.T) {
+	current := validRuntimeConfig()
+	current.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "completions-model", CustomHeadersJSON: `{"X-C":"old"}`},
+		APIFormatOpenAIResponses:   {BaseURL: "https://responses.example", APIKey: "responses-key", Model: "responses-model", CustomHeadersJSON: `{"X-R":"keep"}`},
+	}
+	request := UpdateRequest{
+		Config: EditableRuntimeConfig{
+			AgentRunner: EditableAgentRunnerConfig{
+				ServiceURL: current.AgentRunner.ServiceURL,
+				Provider:   current.AgentRunner.Provider,
+				Connections: map[string]EditableConnectionSlot{
+					APIFormatOpenAICompletions: {BaseURL: "https://completions.example", Model: "completions-model"},
+					APIFormatOpenAIResponses:   {BaseURL: "https://responses.example", Model: "responses-model"},
+				},
+				Effort:      current.AgentRunner.Effort,
+				TaskTimeout: current.AgentRunner.TaskTimeout,
+			},
+			Scheduler: current.Scheduler,
+		},
+		Secrets: SecretChanges{Connections: map[string]ConnectionSecretChanges{
+			APIFormatOpenAICompletions: {APIKey: stringPointer("new-completions-key"), ClearCustomHeadersJSON: true},
+		}},
+	}
+
+	merged := mergeUpdate(current, request)
+
+	completions := merged.AgentRunner.Connections[APIFormatOpenAICompletions]
+	if completions.APIKey != "new-completions-key" || completions.CustomHeadersJSON != "" {
+		t.Fatalf("completions slot secrets were not updated: %#v", completions)
+	}
+	if completions.BaseURL != "https://completions.example" || completions.Model != "completions-model" {
+		t.Fatalf("completions slot non-secret fields were not replaced: %#v", completions)
+	}
+	responses := merged.AgentRunner.Connections[APIFormatOpenAIResponses]
+	if responses.APIKey != "responses-key" || responses.CustomHeadersJSON != `{"X-R":"keep"}` {
+		t.Fatalf("responses slot secrets were not retained: %#v", responses)
+	}
+}
+
+func TestMaskRuntimeConfigPerSlotStatus(t *testing.T) {
+	cfg := validRuntimeConfig()
+	cfg.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "completions-model", CustomHeadersJSON: `{"X-Tenant":"example-tenant"}`},
+		APIFormatOpenAIResponses:   {BaseURL: "https://responses.example", Model: "responses-model"},
+	}
+
+	view := MaskRuntimeConfig(cfg)
+
+	encoded, err := json.Marshal(view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"completions-key", "example-tenant"} {
+		if strings.Contains(string(encoded), secret) {
+			t.Fatalf("masked view leaked secret %q: %s", secret, encoded)
+		}
+	}
+	completions, ok := view.Secrets.Connections[APIFormatOpenAICompletions]
+	if !ok || !completions.APIKeyConfigured || !completions.CustomHeadersConfigured {
+		t.Fatalf("configured slot status missing: %#v", view.Secrets.Connections)
+	}
+	responses, ok := view.Secrets.Connections[APIFormatOpenAIResponses]
+	if !ok || responses.APIKeyConfigured || responses.CustomHeadersConfigured {
+		t.Fatalf("unconfigured slot must appear with all-false status: %#v", view.Secrets.Connections)
+	}
+	if view.Config.AgentRunner.Connections[APIFormatOpenAICompletions].Model != "completions-model" {
+		t.Fatalf("non-secret slot values missing from editable view: %#v", view.Config.AgentRunner.Connections)
+	}
+}
+
 func TestServiceUpdateRetainsReplacesAndExplicitlyClearsSecrets(t *testing.T) {
 	repository := newConfigurationRepositoryTestDB(t)
 	initial := validRuntimeConfig()
-	initial.AgentRunner.APIKey = "old-runner-key"
-	initial.AgentRunner.CustomHeadersJSON = `{"X-Old":"secret"}`
 	saved, err := repository.Save(context.Background(), StatusReady, SourceUI, initial)
 	if err != nil {
 		t.Fatalf("seed runtime configuration: %v", err)
 	}
 	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: initial, Snapshot: saved})
 	input := EditableFromRuntime(initial)
-	input.AgentRunner.Model = "updated-model"
+	updatedSlot := input.AgentRunner.Connections[APIFormatOpenAIResponses]
+	updatedSlot.Model = "updated-model"
+	input.AgentRunner.Connections[APIFormatOpenAIResponses] = updatedSlot
 
 	result, validationErrors, err := service.Update(context.Background(), UpdateRequest{
 		Config: input, ExpectedRevision: uint64Pointer(1),
-		Secrets: SecretChanges{
-			AgentRunnerAPIKey:                 stringPointer("new-runner-key"),
-			ClearAgentRunnerCustomHeadersJSON: true,
-		},
+		Secrets: SecretChanges{Connections: map[string]ConnectionSecretChanges{
+			APIFormatOpenAIResponses: {APIKey: stringPointer("new-runner-key"), ClearCustomHeadersJSON: true},
+		}},
 	})
 	if err != nil || len(validationErrors) != 0 {
 		t.Fatalf("update runtime configuration: result=%#v validation=%#v error=%v", result, validationErrors, err)
@@ -35,10 +105,11 @@ func TestServiceUpdateRetainsReplacesAndExplicitlyClearsSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load latest snapshot: %v", err)
 	}
-	if latest.Config.AgentRunner.APIKey != "new-runner-key" || latest.Config.AgentRunner.CustomHeadersJSON != "" {
-		t.Fatalf("agent runner secret changes were not applied: %#v", latest.Config.AgentRunner)
+	slot := latest.Config.AgentRunner.Connections[APIFormatOpenAIResponses]
+	if slot.APIKey != "new-runner-key" || slot.CustomHeadersJSON != "" {
+		t.Fatalf("agent runner slot secret changes were not applied: %#v", slot)
 	}
-	if latest.Config.AgentRunner.Model != "updated-model" || latest.Status != StatusRestartRequired {
+	if slot.Model != "updated-model" || latest.Status != StatusRestartRequired {
 		t.Fatalf("unexpected latest configuration: %#v", latest)
 	}
 	if result.Mode != ModeRestartRequired || result.Revision != latest.Revision || result.Configuration.Revision != latest.Revision {
@@ -75,7 +146,9 @@ func TestServiceUpdateDoesNotPersistWorkspacePaths(t *testing.T) {
 	}
 	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: initial, Snapshot: saved})
 	request := UpdateRequest{Config: EditableFromRuntime(initial), ExpectedRevision: uint64Pointer(1)}
-	request.Config.AgentRunner.Model = "updated-model"
+	updatedSlot := request.Config.AgentRunner.Connections[APIFormatOpenAIResponses]
+	updatedSlot.Model = "updated-model"
+	request.Config.AgentRunner.Connections[APIFormatOpenAIResponses] = updatedSlot
 	result, validationErrors, err := service.Update(context.Background(), request)
 	if err != nil || len(validationErrors) != 0 {
 		t.Fatalf("update configuration: validation=%v error=%v", validationErrors, err)
@@ -98,7 +171,7 @@ func TestServiceUpdateDoesNotPersistWorkspacePaths(t *testing.T) {
 	if strings.Contains(string(raw), "workspace_root") {
 		t.Fatalf("configuration response exposes deployment-only workspace paths: %s", raw)
 	}
-	if latest.Config.AgentRunner.Model != "updated-model" || result.Revision != 2 {
+	if latest.Config.AgentRunner.Connections[APIFormatOpenAIResponses].Model != "updated-model" || result.Revision != 2 {
 		t.Fatal("configuration update was not persisted")
 	}
 }
@@ -125,10 +198,10 @@ func TestServiceViewNeverContainsSecretValues(t *testing.T) {
 
 	view := service.Get()
 
-	if !view.Secrets.AgentRunnerAPIKeyConfigured || !view.Secrets.AgentRunnerCustomHeadersConfigured {
+	if !view.Secrets.Connections[APIFormatOpenAIResponses].APIKeyConfigured || !view.Secrets.Connections[APIFormatOpenAIResponses].CustomHeadersConfigured {
 		t.Fatalf("configured flags are incomplete: %#v", view.Secrets)
 	}
-	if view.Config.AgentRunner.ServiceURL == "" || view.Config.AgentRunner.Model == "" {
+	if view.Config.AgentRunner.ServiceURL == "" || view.Config.AgentRunner.Connections[APIFormatOpenAIResponses].Model == "" {
 		t.Fatalf("non-secret agent runner values missing: %#v", view.Config.AgentRunner)
 	}
 }

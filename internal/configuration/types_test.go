@@ -14,14 +14,8 @@ func TestValidationErrorsErrorListsFields(t *testing.T) {
 	cfg := ApplyDefaults(RuntimeConfig{})
 	errs := Validate(cfg)
 	got := errs.Error()
-	for _, field := range []string{
-		"agent_runner.model",
-		"agent_runner.api_key",
-		"scheduler.callback_base_url",
-	} {
-		if !strings.Contains(got, field) {
-			t.Fatalf("error should name %s, got %q", field, got)
-		}
+	if !strings.Contains(got, "scheduler.callback_base_url") {
+		t.Fatalf("error should name scheduler.callback_base_url, got %q", got)
 	}
 }
 
@@ -30,14 +24,8 @@ func TestValidateRequiresCoreIntegrationFields(t *testing.T) {
 
 	errs := Validate(cfg)
 
-	for _, field := range []string{
-		"agent_runner.model",
-		"agent_runner.api_key",
-		"scheduler.callback_base_url",
-	} {
-		if !errs.Has(field) {
-			t.Fatalf("missing validation error for %s: %#v", field, errs)
-		}
+	if !errs.Has("scheduler.callback_base_url") {
+		t.Fatalf("missing validation error for scheduler.callback_base_url: %#v", errs)
 	}
 }
 
@@ -119,7 +107,6 @@ func TestValidateRejectsMalformedTypedValues(t *testing.T) {
 	cfg.Scheduler.Interval = "2s"
 	cfg.Scheduler.DispatchLimit = -1
 	cfg.AgentRunner.ServiceURL = "not-a-url"
-	cfg.AgentRunner.CustomHeadersJSON = `{"X-Tenant":7}`
 	cfg.AgentRunner.Effort = "extreme"
 	cfg.AgentRunner.TaskTimeout = "30s"
 
@@ -128,7 +115,6 @@ func TestValidateRejectsMalformedTypedValues(t *testing.T) {
 		"scheduler.interval",
 		"scheduler.dispatch_limit",
 		"agent_runner.service_url",
-		"agent_runner.custom_headers_json",
 		"agent_runner.effort",
 		"agent_runner.task_timeout",
 	} {
@@ -139,7 +125,7 @@ func TestValidateRejectsMalformedTypedValues(t *testing.T) {
 }
 
 func TestValidateAcceptsRegisteredCodeLevelProvidersAndRejectsUnknownProvider(t *testing.T) {
-	for _, provider := range []string{"codex-cli", "claude-cli"} {
+	for _, provider := range []string{"codex-cli", "claude-cli", "pi-cli"} {
 		cfg := validRuntimeConfig()
 		cfg.AgentRunner.Provider = provider
 		if errs := Validate(cfg); errs.Has("agent_runner.provider") {
@@ -171,14 +157,11 @@ func TestToEffectiveConfigPreservesBootstrapAndConvertsRuntime(t *testing.T) {
 	if got.HTTPAddr != ":9090" || got.DatabaseDSN != "file:test.db" || got.LogLevel != "debug" {
 		t.Fatalf("bootstrap settings changed: %#v", got)
 	}
-	if got.AgentRunner.ServiceURL != runtimeConfig.AgentRunner.ServiceURL || got.AgentRunner.APIKey != runtimeConfig.AgentRunner.APIKey || got.AgentRunner.CustomHeaders["X-Tenant"] != "example-tenant" {
+	if got.AgentRunner.ServiceURL != runtimeConfig.AgentRunner.ServiceURL || got.AgentRunner.Provider != runtimeConfig.AgentRunner.Provider {
 		t.Fatalf("agent runner settings not converted: %#v", got.AgentRunner)
 	}
 	if got.AgentRunner.TaskTimeout != 45*time.Minute {
 		t.Fatalf("agent runner timeout not converted: %s", got.AgentRunner.TaskTimeout)
-	}
-	if got.AgentRunner.ProviderBaseURL != "https://gateway.example" {
-		t.Fatalf("provider gateway url was not converted: %#v", got.AgentRunner)
 	}
 	if got.Scheduler.Interval != 45*time.Second {
 		t.Fatalf("scheduler duration not converted: %s", got.Scheduler.Interval)
@@ -189,8 +172,13 @@ func validRuntimeConfig() RuntimeConfig {
 	return RuntimeConfig{
 		AgentRunner: AgentRunnerConfig{
 			ServiceURL: "http://agent-runner:8081", Provider: "codex-cli",
-			ProviderBaseURL: "https://gateway.example", APIKey: "runner-api-key",
-			CustomHeadersJSON: `{"X-Tenant":"example-tenant"}`, Model: "deepseek-v4-flash-0731", Effort: "high", TaskTimeout: "45m",
+			Connections: map[string]ConnectionSlot{
+				APIFormatOpenAIResponses: {
+					BaseURL: "https://gateway.example", APIKey: "runner-api-key",
+					Model: "deepseek-v4-flash-0731", CustomHeadersJSON: `{"X-Tenant":"example-tenant"}`,
+				},
+			},
+			Effort: "high", TaskTimeout: "45m",
 		},
 		Scheduler: SchedulerConfig{
 			Enabled:             true,
@@ -203,18 +191,6 @@ func validRuntimeConfig() RuntimeConfig {
 			RecoveryLimit:       5,
 			EffectLimit:         5,
 		},
-	}
-}
-
-func TestToEffectiveConfigKeepsProviderGatewayURL(t *testing.T) {
-	runtimeConfig := validRuntimeConfig()
-
-	got, err := ToEffectiveConfig(config.BootstrapConfig{HTTPAddr: ":9090", DatabaseDSN: "file:test.db"}, runtimeConfig)
-	if err != nil {
-		t.Fatalf("convert effective config: %v", err)
-	}
-	if got.AgentRunner.ProviderBaseURL != "https://gateway.example" {
-		t.Fatalf("provider gateway url must pass through untouched: %#v", got.AgentRunner)
 	}
 }
 
@@ -268,47 +244,5 @@ func TestRuntimeConfigTypeHasNoControlPlaneField(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(string(encoded)), "control_plane") {
 		t.Fatalf("snapshot JSON must omit control_plane: %s", encoded)
-	}
-}
-
-func TestValidateAcceptsPiProviderAndAPI(t *testing.T) {
-	for _, api := range []string{"", "openai-completions", "openai-responses", "anthropic-messages"} {
-		cfg := validRuntimeConfig()
-		cfg.AgentRunner.Provider = "pi-cli"
-		cfg.AgentRunner.PiAPI = api
-		if errs := Validate(cfg); errs.Has("agent_runner.provider") || errs.Has("agent_runner.pi_api") {
-			t.Fatalf("pi provider with api %q was rejected: %#v", api, errs)
-		}
-	}
-	cfg := validRuntimeConfig()
-	cfg.AgentRunner.Provider = "pi-cli"
-	cfg.AgentRunner.PiAPI = "chat"
-	if errs := Validate(cfg); !errs.Has("agent_runner.pi_api") {
-		t.Fatalf("unknown pi api was accepted: %#v", errs)
-	}
-	unknown := validRuntimeConfig()
-	unknown.AgentRunner.Provider = "gemini-cli"
-	if errs := Validate(unknown); !errs.Has("agent_runner.provider") {
-		t.Fatalf("unknown provider was accepted: %#v", errs)
-	}
-}
-
-func TestValidateRequiresGatewayURLForPiCLI(t *testing.T) {
-	missing := validRuntimeConfig()
-	missing.AgentRunner.Provider = "pi-cli"
-	missing.AgentRunner.ProviderBaseURL = ""
-	if errs := Validate(missing); !errs.Has("agent_runner.provider_base_url") {
-		t.Fatalf("pi-cli without a gateway url was accepted: %#v", errs)
-	}
-	codex := validRuntimeConfig()
-	codex.AgentRunner.ProviderBaseURL = ""
-	if errs := Validate(codex); errs.Has("agent_runner.provider_base_url") {
-		t.Fatalf("codex-cli must not require a gateway url: %#v", errs)
-	}
-	malformed := validRuntimeConfig()
-	malformed.AgentRunner.Provider = "pi-cli"
-	malformed.AgentRunner.ProviderBaseURL = "gateway.example"
-	if errs := Validate(malformed); !errs.Has("agent_runner.provider_base_url") {
-		t.Fatalf("malformed pi-cli gateway url was accepted: %#v", errs)
 	}
 }

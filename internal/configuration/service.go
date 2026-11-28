@@ -15,13 +15,16 @@ type EditableRuntimeConfig struct {
 }
 
 type EditableAgentRunnerConfig struct {
-	ServiceURL      string `json:"service_url"`
-	Provider        string `json:"provider"`
-	PiAPI           string `json:"pi_api"`
-	ProviderBaseURL string `json:"provider_base_url"`
-	Model           string `json:"model"`
-	Effort          string `json:"effort"`
-	TaskTimeout     string `json:"task_timeout"`
+	ServiceURL  string                            `json:"service_url"`
+	Provider    string                            `json:"provider"`
+	Connections map[string]EditableConnectionSlot `json:"connections"`
+	Effort      string                            `json:"effort"`
+	TaskTimeout string                            `json:"task_timeout"`
+}
+
+type EditableConnectionSlot struct {
+	BaseURL string `json:"base_url"`
+	Model   string `json:"model"`
 }
 
 type EditableCodeHostConfig struct {
@@ -49,9 +52,13 @@ type EditableIMFeishu struct {
 	MentionMap map[string]string `json:"mention_map,omitempty"`
 }
 
+type ConnectionSecretStatus struct {
+	APIKeyConfigured        bool `json:"api_key_configured"`
+	CustomHeadersConfigured bool `json:"custom_headers_configured"`
+}
+
 type SecretStatus struct {
-	AgentRunnerAPIKeyConfigured        bool `json:"agent_runner_api_key_configured"`
-	AgentRunnerCustomHeadersConfigured bool `json:"agent_runner_custom_headers_configured"`
+	Connections map[string]ConnectionSecretStatus `json:"connections"`
 }
 
 type ConfigurationView struct {
@@ -68,12 +75,15 @@ type StatusView struct {
 	ConfigurationError string         `json:"configuration_error,omitempty"`
 }
 
-type SecretChanges struct {
-	AgentRunnerAPIKey            *string `json:"agent_runner_api_key,omitempty"`
-	AgentRunnerCustomHeadersJSON *string `json:"agent_runner_custom_headers_json,omitempty"`
+type ConnectionSecretChanges struct {
+	APIKey                 *string `json:"api_key,omitempty"`
+	ClearAPIKey            bool    `json:"clear_api_key,omitempty"`
+	CustomHeadersJSON      *string `json:"custom_headers_json,omitempty"`
+	ClearCustomHeadersJSON bool    `json:"clear_custom_headers_json,omitempty"`
+}
 
-	ClearAgentRunnerAPIKey            bool `json:"clear_agent_runner_api_key,omitempty"`
-	ClearAgentRunnerCustomHeadersJSON bool `json:"clear_agent_runner_custom_headers_json,omitempty"`
+type SecretChanges struct {
+	Connections map[string]ConnectionSecretChanges `json:"connections,omitempty"`
 }
 
 type UpdateRequest struct {
@@ -197,24 +207,33 @@ func (service *Service) Update(ctx context.Context, request UpdateRequest) (*Upd
 }
 
 func EditableFromRuntime(cfg RuntimeConfig) EditableRuntimeConfig {
+	connections := map[string]EditableConnectionSlot{}
+	for key, slot := range cfg.AgentRunner.Connections {
+		connections[key] = EditableConnectionSlot{BaseURL: slot.BaseURL, Model: slot.Model}
+	}
 	return EditableRuntimeConfig{
 		AgentRunner: EditableAgentRunnerConfig{
-			ServiceURL: cfg.AgentRunner.ServiceURL,
-			Provider:   cfg.AgentRunner.Provider, PiAPI: cfg.AgentRunner.PiAPI,
-			ProviderBaseURL: cfg.AgentRunner.ProviderBaseURL,
-			Model:           cfg.AgentRunner.Model, Effort: cfg.AgentRunner.Effort, TaskTimeout: cfg.AgentRunner.TaskTimeout,
+			ServiceURL:  cfg.AgentRunner.ServiceURL,
+			Provider:    cfg.AgentRunner.Provider,
+			Connections: connections,
+			Effort:      cfg.AgentRunner.Effort,
+			TaskTimeout: cfg.AgentRunner.TaskTimeout,
 		},
 		Scheduler: cfg.Scheduler,
 	}
 }
 
 func MaskRuntimeConfig(cfg RuntimeConfig) ConfigurationView {
+	secrets := SecretStatus{Connections: map[string]ConnectionSecretStatus{}}
+	for key, slot := range cfg.AgentRunner.Connections {
+		secrets.Connections[key] = ConnectionSecretStatus{
+			APIKeyConfigured:        strings.TrimSpace(slot.APIKey) != "",
+			CustomHeadersConfigured: strings.TrimSpace(slot.CustomHeadersJSON) != "",
+		}
+	}
 	return ConfigurationView{
-		Config: EditableFromRuntime(cfg),
-		Secrets: SecretStatus{
-			AgentRunnerAPIKeyConfigured:        strings.TrimSpace(cfg.AgentRunner.APIKey) != "",
-			AgentRunnerCustomHeadersConfigured: strings.TrimSpace(cfg.AgentRunner.CustomHeadersJSON) != "",
-		},
+		Config:  EditableFromRuntime(cfg),
+		Secrets: secrets,
 	}
 }
 
@@ -229,13 +248,31 @@ func (service *Service) statusLocked() StatusView {
 }
 
 func mergeUpdate(current RuntimeConfig, request UpdateRequest) RuntimeConfig {
+	connections := map[string]ConnectionSlot{}
+	for key, slot := range request.Config.AgentRunner.Connections {
+		merged := ConnectionSlot{BaseURL: slot.BaseURL, Model: slot.Model}
+		if existing, ok := current.AgentRunner.Connections[key]; ok {
+			merged.APIKey = existing.APIKey
+			merged.CustomHeadersJSON = existing.CustomHeadersJSON
+		}
+		connections[key] = merged
+	}
+	for key, changes := range request.Secrets.Connections {
+		slot, ok := connections[key]
+		if !ok {
+			continue
+		}
+		applySecretChange(&slot.APIKey, changes.APIKey, changes.ClearAPIKey)
+		applySecretChange(&slot.CustomHeadersJSON, changes.CustomHeadersJSON, changes.ClearCustomHeadersJSON)
+		connections[key] = slot
+	}
 	result := RuntimeConfig{
 		AgentRunner: AgentRunnerConfig{
-			ServiceURL: request.Config.AgentRunner.ServiceURL,
-			Provider:   request.Config.AgentRunner.Provider, PiAPI: request.Config.AgentRunner.PiAPI,
-			ProviderBaseURL: request.Config.AgentRunner.ProviderBaseURL,
-			APIKey:          current.AgentRunner.APIKey, CustomHeadersJSON: current.AgentRunner.CustomHeadersJSON,
-			Model: request.Config.AgentRunner.Model, Effort: request.Config.AgentRunner.Effort, TaskTimeout: request.Config.AgentRunner.TaskTimeout,
+			ServiceURL:  request.Config.AgentRunner.ServiceURL,
+			Provider:    request.Config.AgentRunner.Provider,
+			Connections: connections,
+			Effort:      request.Config.AgentRunner.Effort,
+			TaskTimeout: request.Config.AgentRunner.TaskTimeout,
 		},
 		Scheduler: func() SchedulerConfig {
 			scheduler := request.Config.Scheduler
@@ -243,8 +280,6 @@ func mergeUpdate(current RuntimeConfig, request UpdateRequest) RuntimeConfig {
 			return scheduler
 		}(),
 	}
-	applySecretChange(&result.AgentRunner.APIKey, request.Secrets.AgentRunnerAPIKey, request.Secrets.ClearAgentRunnerAPIKey)
-	applySecretChange(&result.AgentRunner.CustomHeadersJSON, request.Secrets.AgentRunnerCustomHeadersJSON, request.Secrets.ClearAgentRunnerCustomHeadersJSON)
 	return ApplyDefaults(result)
 }
 

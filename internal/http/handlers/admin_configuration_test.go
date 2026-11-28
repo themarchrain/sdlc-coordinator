@@ -34,7 +34,7 @@ func TestAdminConfigurationGetMasksAllSecrets(t *testing.T) {
 		}
 	}
 	for _, flag := range []string{
-		`"agent_runner_api_key_configured":true`,
+		`"api_key_configured":true`,
 		`"revision":1`,
 	} {
 		if !strings.Contains(body, flag) {
@@ -64,9 +64,13 @@ func TestAdminConfigurationPutRejectsStaleRevision(t *testing.T) {
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/admin"))
 	input := configuration.EditableFromRuntime(configurationHandlerRuntimeConfig())
-	input.AgentRunner.Model = "stale-model"
+	staleSlot := input.AgentRunner.Connections[configuration.APIFormatAnthropicMessages]
+	staleSlot.Model = "stale-model"
+	input.AgentRunner.Connections[configuration.APIFormatAnthropicMessages] = staleSlot
 	newer := service.Get().Config
-	newer.AgentRunner.Model = "newer-model"
+	newerSlot := newer.AgentRunner.Connections[configuration.APIFormatAnthropicMessages]
+	newerSlot.Model = "newer-model"
+	newer.AgentRunner.Connections[configuration.APIFormatAnthropicMessages] = newerSlot
 	expectedRevision := uint64(1)
 	if _, validationErrors, err := service.Update(context.Background(), configuration.UpdateRequest{Config: newer, ExpectedRevision: &expectedRevision}); err != nil || len(validationErrors) != 0 {
 		t.Fatalf("prepare newer runtime configuration: validation=%#v error=%v", validationErrors, err)
@@ -82,7 +86,7 @@ func TestAdminConfigurationPutRejectsStaleRevision(t *testing.T) {
 		t.Fatalf("unexpected stale revision response %d: %s", response.Code, response.Body.String())
 	}
 	latest := service.Get()
-	if latest.Config.AgentRunner.Model != "newer-model" || service.Status().Revision != 2 {
+	if latest.Config.AgentRunner.Connections[configuration.APIFormatAnthropicMessages].Model != "newer-model" || service.Status().Revision != 2 {
 		t.Fatalf("stale update changed runtime configuration: status=%#v config=%#v", service.Status(), latest.Config)
 	}
 }
@@ -211,8 +215,11 @@ func newAdminConfigurationHandlerTest(t *testing.T) (*AdminConfigurationHandler,
 func configurationHandlerRuntimeConfig() configuration.RuntimeConfig {
 	return configuration.RuntimeConfig{
 		AgentRunner: configuration.AgentRunnerConfig{
-			ServiceURL: "http://agent-runner:8081", Provider: "claude-cli", ProviderBaseURL: "https://gateway.example",
-			APIKey: "runner-key", Model: "model-a", Effort: "high",
+			ServiceURL: "http://agent-runner:8081", Provider: "claude-cli",
+			Connections: map[string]configuration.ConnectionSlot{
+				configuration.APIFormatAnthropicMessages: {BaseURL: "https://gateway.example", APIKey: "runner-key", Model: "model-a"},
+			},
+			Effort: "high",
 		},
 		Scheduler: configuration.SchedulerConfig{
 			Enabled: true, Interval: "30s",

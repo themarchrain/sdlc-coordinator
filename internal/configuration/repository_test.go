@@ -39,7 +39,7 @@ func TestRepositoryMarksSavedRevisionAppliedWithoutChangingPayload(t *testing.T)
 	if latest.Status != StatusReady || latest.AppliedAt == nil || !latest.AppliedAt.Equal(appliedAt) {
 		t.Fatalf("unexpected applied metadata: %#v", latest)
 	}
-	if latest.Config.AgentRunner.Model != validRuntimeConfig().AgentRunner.Model {
+	if latest.Config.AgentRunner.Connections[APIFormatOpenAIResponses] != validRuntimeConfig().AgentRunner.Connections[APIFormatOpenAIResponses] {
 		t.Fatal("marking applied changed payload")
 	}
 }
@@ -49,7 +49,9 @@ func TestRepositorySavesIncreasingCompleteSnapshots(t *testing.T) {
 	ctx := context.Background()
 	firstConfig := validRuntimeConfig()
 	secondConfig := validRuntimeConfig()
-	secondConfig.AgentRunner.Model = "model-two"
+	secondSlot := secondConfig.AgentRunner.Connections[APIFormatOpenAIResponses]
+	secondSlot.Model = "model-two"
+	secondConfig.AgentRunner.Connections[APIFormatOpenAIResponses] = secondSlot
 
 	first, err := repository.Save(ctx, StatusReady, SourceEnvImport, firstConfig)
 	if err != nil {
@@ -70,7 +72,7 @@ func TestRepositorySavesIncreasingCompleteSnapshots(t *testing.T) {
 	if latest.Revision != 2 || latest.Status != StatusRestartRequired || latest.Source != SourceUI {
 		t.Fatalf("unexpected latest metadata: %#v", latest)
 	}
-	if latest.Config.AgentRunner.Model != secondConfig.AgentRunner.Model || latest.Config.AgentRunner.APIKey != secondConfig.AgentRunner.APIKey {
+	if latest.Config.AgentRunner.Connections[APIFormatOpenAIResponses] != secondConfig.AgentRunner.Connections[APIFormatOpenAIResponses] {
 		t.Fatalf("latest snapshot is incomplete: %#v", latest.Config)
 	}
 

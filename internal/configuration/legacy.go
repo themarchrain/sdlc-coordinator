@@ -1,28 +1,18 @@
 package configuration
 
 import (
-	"encoding/json"
-
 	"sdlc-coordinator/internal/config"
 )
 
 // FromLegacyConfig 只搬运系统段（Agent Runner 与调度）；历史环境变量中的
-// 组织段键（代码仓库、IM）已随配置双层化作废，不再导入。
+// 组织段键（代码仓库、IM）已随配置双层化作废，不再导入。接入槽位不属于
+// env 导入范围：Connections 置空，启动校验不通过时需在 UI 重新配置。
 func FromLegacyConfig(legacy config.Config) (RuntimeConfig, error) {
-	customHeadersJSON := ""
-	if len(legacy.AgentRunner.CustomHeaders) > 0 {
-		if raw, err := json.Marshal(legacy.AgentRunner.CustomHeaders); err == nil {
-			customHeadersJSON = string(raw)
-		}
-	}
-
 	runtimeConfig := RuntimeConfig{
 		AgentRunner: AgentRunnerConfig{
 			ServiceURL: legacy.AgentRunner.ServiceURL,
-			Provider:   legacy.AgentRunner.Provider, PiAPI: legacy.AgentRunner.PiAPI,
-			ProviderBaseURL: legacy.AgentRunner.ProviderBaseURL,
-			APIKey:          legacy.AgentRunner.APIKey, CustomHeadersJSON: customHeadersJSON,
-			Model: legacy.AgentRunner.Model, Effort: legacy.AgentRunner.Effort, TaskTimeout: durationString(legacy.AgentRunner.TaskTimeout),
+			Provider:   legacy.AgentRunner.Provider,
+			Effort:     legacy.AgentRunner.Effort, TaskTimeout: durationString(legacy.AgentRunner.TaskTimeout),
 		},
 		Scheduler: SchedulerConfig{
 			Enabled:             legacy.Scheduler.Enabled,

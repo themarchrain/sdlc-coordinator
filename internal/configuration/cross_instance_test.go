@@ -17,7 +17,9 @@ func TestCrossInstanceRevisionConvergence(t *testing.T) {
 	// 实例 A：首启导入 legacy（revision 1）,随后 UI 更新（revision 2）。
 	serviceA := NewService(repository, NewResolver(repository).Resolve(context.Background(), testBootstrapConfig(), completeLegacyConfig()))
 	updated := EditableFromRuntime(serviceA.Runtime())
-	updated.AgentRunner.Model = "model-from-instance-a"
+	updatedSlot := updated.AgentRunner.Connections[APIFormatOpenAIResponses]
+	updatedSlot.Model = "model-from-instance-a"
+	updated.AgentRunner.Connections[APIFormatOpenAIResponses] = updatedSlot
 	result, _, err := serviceA.Update(context.Background(), UpdateRequest{Config: updated, ExpectedRevision: uint64Pointer(1)})
 	if err != nil {
 		t.Fatalf("instance A update: %v", err)
@@ -34,8 +36,8 @@ func TestCrossInstanceRevisionConvergence(t *testing.T) {
 	if resolutionB.Snapshot.Revision != 2 {
 		t.Fatalf("instance B revision = %d, want 2 (latest wins)", resolutionB.Snapshot.Revision)
 	}
-	if resolutionB.EffectiveConfig.AgentRunner.Model != "model-from-instance-a" {
-		t.Fatalf("instance B config = %q, want the value saved by instance A", resolutionB.EffectiveConfig.AgentRunner.Model)
+	if resolutionB.Prefill.AgentRunner.Connections[APIFormatOpenAIResponses].Model != "model-from-instance-a" {
+		t.Fatalf("instance B config = %q, want the value saved by instance A", resolutionB.Prefill.AgentRunner.Connections[APIFormatOpenAIResponses].Model)
 	}
 }
 
@@ -65,13 +67,17 @@ func TestConfigurationViewRevisionProtectsAnOlderInstanceView(t *testing.T) {
 	}
 
 	newer := EditableFromRuntime(initial)
-	newer.AgentRunner.Model = "model-from-instance-a"
+	newerSlot := newer.AgentRunner.Connections[APIFormatOpenAIResponses]
+	newerSlot.Model = "model-from-instance-a"
+	newer.AgentRunner.Connections[APIFormatOpenAIResponses] = newerSlot
 	if _, validationErrors, err := serviceA.Update(context.Background(), UpdateRequest{Config: newer, ExpectedRevision: uint64Pointer(1)}); err != nil || len(validationErrors) > 0 {
 		t.Fatalf("instance A update: validation=%#v error=%v", validationErrors, err)
 	}
 
 	stale := staleView.Config
-	stale.AgentRunner.Model = "model-from-stale-instance-b"
+	staleSlot := stale.AgentRunner.Connections[APIFormatOpenAIResponses]
+	staleSlot.Model = "model-from-stale-instance-b"
+	stale.AgentRunner.Connections[APIFormatOpenAIResponses] = staleSlot
 	_, _, err = serviceB.Update(context.Background(), UpdateRequest{Config: stale, ExpectedRevision: uint64Pointer(response.Revision)})
 	if !errors.Is(err, ErrRevisionConflict) {
 		t.Fatalf("stale instance update error = %v, want revision conflict", err)
@@ -81,8 +87,8 @@ func TestConfigurationViewRevisionProtectsAnOlderInstanceView(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load latest configuration: %v", err)
 	}
-	if latest.Config.AgentRunner.Model != "model-from-instance-a" {
-		t.Fatalf("stale instance overwrote newer configuration: got %q", latest.Config.AgentRunner.Model)
+	if latest.Config.AgentRunner.Connections[APIFormatOpenAIResponses].Model != "model-from-instance-a" {
+		t.Fatalf("stale instance overwrote newer configuration: got %q", latest.Config.AgentRunner.Connections[APIFormatOpenAIResponses].Model)
 	}
 }
 
@@ -115,7 +121,9 @@ func TestWatchForNewerRevisionRequestsShutdown(t *testing.T) {
 	go WatchForNewerRevision(ctx, repository, first.Revision, shutdown, 10*time.Millisecond, nil)
 
 	updated := validRuntimeConfig()
-	updated.AgentRunner.Model = "newer-model"
+	updatedSlot := updated.AgentRunner.Connections[APIFormatOpenAIResponses]
+	updatedSlot.Model = "newer-model"
+	updated.AgentRunner.Connections[APIFormatOpenAIResponses] = updatedSlot
 	if _, err := repository.Save(context.Background(), StatusRestartRequired, SourceUI, updated); err != nil {
 		t.Fatalf("save newer configuration: %v", err)
 	}

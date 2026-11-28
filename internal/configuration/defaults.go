@@ -1,7 +1,6 @@
 package configuration
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -16,9 +15,6 @@ func ApplyDefaults(cfg RuntimeConfig) RuntimeConfig {
 	}
 	if strings.TrimSpace(cfg.AgentRunner.Provider) == "" {
 		cfg.AgentRunner.Provider = "codex-cli"
-	}
-	if strings.TrimSpace(cfg.AgentRunner.PiAPI) == "" {
-		cfg.AgentRunner.PiAPI = "openai-completions"
 	}
 	if strings.TrimSpace(cfg.AgentRunner.Effort) == "" {
 		cfg.AgentRunner.Effort = "high"
@@ -56,24 +52,13 @@ func ToEffectiveConfig(bootstrap config.BootstrapConfig, runtimeConfig RuntimeCo
 	if err != nil {
 		return config.Config{}, fmt.Errorf("parse agent runner task timeout: %w", err)
 	}
-	customHeaders := map[string]string{}
-	if raw := strings.TrimSpace(runtimeConfig.AgentRunner.CustomHeadersJSON); raw != "" {
-		if err := json.Unmarshal([]byte(raw), &customHeaders); err != nil {
-			return config.Config{}, fmt.Errorf("decode agent runner custom headers: %w", err)
-		}
-	}
 
 	result := config.Config{
 		AgentRunner: config.AgentRunnerSettings{
-			ServiceURL:      strings.TrimRight(strings.TrimSpace(runtimeConfig.AgentRunner.ServiceURL), "/"),
-			Provider:        strings.TrimSpace(runtimeConfig.AgentRunner.Provider),
-			PiAPI:           strings.TrimSpace(runtimeConfig.AgentRunner.PiAPI),
-			ProviderBaseURL: strings.TrimRight(strings.TrimSpace(runtimeConfig.AgentRunner.ProviderBaseURL), "/"),
-			APIKey:          runtimeConfig.AgentRunner.APIKey,
-			CustomHeaders:   customHeaders,
-			Model:           strings.TrimSpace(runtimeConfig.AgentRunner.Model),
-			Effort:          strings.TrimSpace(runtimeConfig.AgentRunner.Effort),
-			TaskTimeout:     agentRunnerTaskTimeout,
+			ServiceURL:  strings.TrimRight(strings.TrimSpace(runtimeConfig.AgentRunner.ServiceURL), "/"),
+			Provider:    strings.TrimSpace(runtimeConfig.AgentRunner.Provider),
+			Effort:      strings.TrimSpace(runtimeConfig.AgentRunner.Effort),
+			TaskTimeout: agentRunnerTaskTimeout,
 		},
 		HTTPAddr:     bootstrap.HTTPAddr,
 		DatabaseDSN:  bootstrap.DatabaseDSN,

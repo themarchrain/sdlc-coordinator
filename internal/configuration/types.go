@@ -38,16 +38,25 @@ type RuntimeConfig struct {
 	Scheduler   SchedulerConfig   `json:"scheduler"`
 }
 
-type AgentRunnerConfig struct {
-	ServiceURL        string `json:"service_url"`
-	Provider          string `json:"provider"`
-	PiAPI             string `json:"pi_api"`
-	ProviderBaseURL   string `json:"provider_base_url"`
+const (
+	APIFormatAnthropicMessages = "anthropic-messages"
+	APIFormatOpenAICompletions = "openai-completions"
+	APIFormatOpenAIResponses   = "openai-responses"
+)
+
+type ConnectionSlot struct {
+	BaseURL           string `json:"base_url"`
 	APIKey            string `json:"api_key"`
-	CustomHeadersJSON string `json:"custom_headers_json"`
 	Model             string `json:"model"`
-	Effort            string `json:"effort"`
-	TaskTimeout       string `json:"task_timeout"`
+	CustomHeadersJSON string `json:"custom_headers_json,omitempty"`
+}
+
+type AgentRunnerConfig struct {
+	ServiceURL  string                    `json:"service_url"`
+	Provider    string                    `json:"provider"`
+	Connections map[string]ConnectionSlot `json:"connections"`
+	Effort      string                    `json:"effort"`
+	TaskTimeout string                    `json:"task_timeout"`
 }
 
 type CodeHostConfig struct {
@@ -171,27 +180,10 @@ func Validate(cfg RuntimeConfig) ValidationErrors {
 	if agentProvider != "codex-cli" && agentProvider != "claude-cli" && agentProvider != "pi-cli" {
 		errs["agent_runner.provider"] = "执行 CLI 仅支持 codex-cli、claude-cli 或 pi-cli"
 	}
-	// pi_api 只与 pi-cli 绑定:空值由 ApplyDefaults 补默认,非空时必须是 pi
-	// 支持的三种网关协议之一。
-	switch strings.TrimSpace(cfg.AgentRunner.PiAPI) {
-	case "", "openai-completions", "openai-responses", "anthropic-messages":
-	default:
-		errs["agent_runner.pi_api"] = "仅支持 openai-completions、openai-responses 或 anthropic-messages"
-	}
-	requireAbsoluteHTTPURL(errs, "agent_runner.provider_base_url", cfg.AgentRunner.ProviderBaseURL,
-		strings.TrimSpace(cfg.AgentRunner.Provider) == "pi-cli")
-	requireTrimmed(errs, "agent_runner.api_key", cfg.AgentRunner.APIKey)
-	requireTrimmed(errs, "agent_runner.model", cfg.AgentRunner.Model)
 	if !validAgentRunnerEffort(cfg.AgentRunner.Effort) {
 		errs["agent_runner.effort"] = "仅支持 low、medium、high、xhigh 或 max"
 	}
 	validateDurationRange(errs, "agent_runner.task_timeout", cfg.AgentRunner.TaskTimeout, time.Minute, 4*time.Hour)
-	if raw := strings.TrimSpace(cfg.AgentRunner.CustomHeadersJSON); raw != "" {
-		var headers map[string]string
-		if err := json.Unmarshal([]byte(raw), &headers); err != nil || headers == nil {
-			errs["agent_runner.custom_headers_json"] = "必须是字符串键值对 JSON 对象"
-		}
-	}
 
 	requireAbsoluteHTTPURL(errs, "scheduler.callback_base_url", cfg.Scheduler.CallbackBaseURL, true)
 	validateDuration(errs, "scheduler.interval", cfg.Scheduler.Interval, 5*time.Second)

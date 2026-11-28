@@ -32,16 +32,17 @@ func TestResolverImportsCompleteLegacyEnvironmentOnlyWhenTableIsEmpty(t *testing
 func TestResolverIgnoresLegacyEnvironmentWhenSnapshotExists(t *testing.T) {
 	repository := newConfigurationRepositoryTestDB(t)
 	persisted := validRuntimeConfig()
-	persisted.AgentRunner.Model = "sqlite-model"
+	persistedSlot := persisted.AgentRunner.Connections[APIFormatOpenAIResponses]
+	persistedSlot.Model = "sqlite-model"
+	persisted.AgentRunner.Connections[APIFormatOpenAIResponses] = persistedSlot
 	if _, err := repository.Save(context.Background(), StatusReady, SourceUI, persisted); err != nil {
 		t.Fatalf("seed snapshot: %v", err)
 	}
 	legacy := completeLegacyConfig()
-	legacy.AgentRunner.Model = "conflicting-env-model"
 
 	result := NewResolver(repository).Resolve(context.Background(), testBootstrapConfig(), legacy)
 
-	if result.Mode != ModeReady || result.EffectiveConfig.AgentRunner.Model != persisted.AgentRunner.Model {
+	if result.Mode != ModeReady || result.Prefill.AgentRunner.Connections[APIFormatOpenAIResponses].Model != persistedSlot.Model {
 		t.Fatalf("legacy environment overrode SQLite: %#v", result)
 	}
 	if result.Snapshot == nil || result.Snapshot.Revision != 1 || result.Snapshot.Source != SourceUI {
@@ -92,7 +93,7 @@ func TestResolverReturnsSetupPendingWithPartialLegacyPrefill(t *testing.T) {
 	if result.Mode != ModeSetupPending || result.Snapshot != nil {
 		t.Fatalf("unexpected resolution: %#v", result)
 	}
-	if result.Prefill.AgentRunner.ServiceURL != legacy.AgentRunner.ServiceURL || result.Prefill.AgentRunner.Model != legacy.AgentRunner.Model {
+	if result.Prefill.AgentRunner.ServiceURL != legacy.AgentRunner.ServiceURL {
 		t.Fatalf("partial values were not preserved for prefill: %#v", result.Prefill)
 	}
 	if _, err := repository.Latest(context.Background()); err != ErrSnapshotNotFound {
@@ -117,7 +118,7 @@ func TestResolverMovesSavedRestartRequiredSnapshotToReadyOnNewProcess(t *testing
 func TestResolverReturnsConfigurationErrorForInvalidStoredSnapshot(t *testing.T) {
 	repository := newConfigurationRepositoryTestDB(t)
 	invalid := validRuntimeConfig()
-	invalid.AgentRunner.Model = ""
+	invalid.AgentRunner.Provider = "gemini-cli"
 	if _, err := repository.Save(context.Background(), StatusReady, SourceUI, invalid); err != nil {
 		t.Fatalf("seed invalid snapshot: %v", err)
 	}
@@ -127,7 +128,7 @@ func TestResolverReturnsConfigurationErrorForInvalidStoredSnapshot(t *testing.T)
 	if result.Mode != ModeConfigurationError || result.Snapshot == nil || !strings.Contains(result.ConfigurationError, "validation") {
 		t.Fatalf("unexpected invalid snapshot resolution: %#v", result)
 	}
-	if result.EffectiveConfig.AgentRunner.Model != "" {
+	if result.EffectiveConfig.AgentRunner.Provider != "" {
 		t.Fatal("invalid stored snapshot must not assemble runtime config")
 	}
 }
