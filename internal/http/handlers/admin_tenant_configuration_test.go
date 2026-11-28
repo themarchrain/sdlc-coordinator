@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 	"testing"
 
 	"sdlc-coordinator/internal/configuration"
+	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/orgconfig"
 	"sdlc-coordinator/internal/store"
 	"sdlc-coordinator/internal/tenantdb"
@@ -26,6 +29,9 @@ func newTenantConfigurationTestDB(t *testing.T) *gorm.DB {
 	}
 	if err := orgconfig.NewStore(db).Migrate(); err != nil {
 		t.Fatalf("migrate org config: %v", err)
+	}
+	if err := store.Migrate(db, &model.AgentExecution{}); err != nil {
+		t.Fatalf("migrate agent executions: %v", err)
 	}
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB(); err == nil {
@@ -44,6 +50,18 @@ func newTenantConfigurationRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
 		c.Next()
 	})
 	NewAdminTenantConfigurationHandler().RegisterRoutes(group)
+	return router, db
+}
+
+func newTenantConfigurationRouterWithCapabilityLookup(t *testing.T, lookup TenantCapabilityLookup) (*gin.Engine, *gorm.DB) {
+	t.Helper()
+	db := newTenantConfigurationTestDB(t)
+	router := gin.New()
+	group := router.Group("/api/admin", func(c *gin.Context) {
+		setTenantStore(c, &tenantdb.Store{DB: db})
+		c.Next()
+	})
+	NewAdminTenantConfigurationHandler().WithCapabilityLookup(lookup).RegisterRoutes(group)
 	return router, db
 }
 
@@ -72,6 +90,81 @@ func tenantConfigurationBody() map[string]any {
 		},
 		"secrets":           map[string]any{},
 		"expected_revision": 0,
+	}
+}
+
+// TestTenantConfigurationRejectsUnsupportedRunnerCLI 组织保存按系统当前槽位
+// 校验执行 CLI：只配置 completions 槽位时 codex-cli 被拒绝，pi-cli 放行。
+func TestTenantConfigurationRejectsUnsupportedRunnerCLI(t *testing.T) {
+	lookup := func(context.Context) (map[string]configuration.ConnectionSlot, error) {
+		return map[string]configuration.ConnectionSlot{
+			configuration.APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "m"},
+		}, nil
+	}
+	router, _ := newTenantConfigurationRouterWithCapabilityLookup(t, lookup)
+
+	rejected := tenantConfigurationBody()
+	rejected["config"].(map[string]any)["runner"] = map[string]any{"provider": "codex-cli", "effort": "", "task_timeout": ""}
+	response := performTenantConfigurationRequest(t, router, http.MethodPut, "/api/admin/tenant-configuration", rejected)
+	if response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("unsupported org cli must be rejected, got %d: %s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "runner.provider") || !strings.Contains(response.Body.String(), "codex-cli") {
+		t.Fatalf("rejection must name the field and the cli: %s", response.Body.String())
+	}
+
+	accepted := tenantConfigurationBody()
+	accepted["config"].(map[string]any)["runner"] = map[string]any{"provider": "pi-cli", "effort": "", "task_timeout": ""}
+	response = performTenantConfigurationRequest(t, router, http.MethodPut, "/api/admin/tenant-configuration", accepted)
+	if response.Code != http.StatusOK {
+		t.Fatalf("supported org cli must save, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestTenantConfigurationCapabilityLookupFailureBlocksSave(t *testing.T) {
+	lookup := func(context.Context) (map[string]configuration.ConnectionSlot, error) {
+		return nil, errors.New("capability lookup down")
+	}
+	router, _ := newTenantConfigurationRouterWithCapabilityLookup(t, lookup)
+
+	body := tenantConfigurationBody()
+	body["config"].(map[string]any)["runner"] = map[string]any{"provider": "pi-cli", "effort": "", "task_timeout": ""}
+	response := performTenantConfigurationRequest(t, router, http.MethodPut, "/api/admin/tenant-configuration", body)
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("capability lookup failure must fail closed, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+// TestTenantConfigurationSaveKeepsInFlightRunPins 组织保存热生效不触碰在途
+// 执行钉住的 provider/effort——钉住值属于派发时的 run 行/执行行，与组织
+// 配置行无关。
+func TestTenantConfigurationSaveKeepsInFlightRunPins(t *testing.T) {
+	lookup := func(context.Context) (map[string]configuration.ConnectionSlot, error) {
+		return map[string]configuration.ConnectionSlot{
+			configuration.APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "m"},
+		}, nil
+	}
+	router, db := newTenantConfigurationRouterWithCapabilityLookup(t, lookup)
+	if err := db.Create(&model.AgentExecution{
+		RunID: "run-in-flight", ExecutionID: "run-in-flight", Provider: "codex-cli",
+		ProviderConfigRevision: 3, ProviderModel: "m-responses", ProviderEffort: "xhigh",
+		Status: model.AgentExecutionStatusRunning,
+	}).Error; err != nil {
+		t.Fatalf("seed in-flight execution: %v", err)
+	}
+
+	body := tenantConfigurationBody()
+	body["config"].(map[string]any)["runner"] = map[string]any{"provider": "pi-cli", "effort": "low", "task_timeout": "60m"}
+	if response := performTenantConfigurationRequest(t, router, http.MethodPut, "/api/admin/tenant-configuration", body); response.Code != http.StatusOK {
+		t.Fatalf("org save with an in-flight run must succeed, got %d: %s", response.Code, response.Body.String())
+	}
+
+	var execution model.AgentExecution
+	if err := db.Where("run_id = ?", "run-in-flight").First(&execution).Error; err != nil {
+		t.Fatal(err)
+	}
+	if execution.Provider != "codex-cli" || execution.ProviderEffort != "xhigh" || execution.ProviderModel != "m-responses" || execution.ProviderConfigRevision != 3 {
+		t.Fatalf("org save must not touch pinned in-flight values: %#v", execution)
 	}
 }
 
