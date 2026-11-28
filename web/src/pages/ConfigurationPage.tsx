@@ -234,6 +234,7 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
 
   const loadHistory = useCallback((nextPage: number, nextPageSize: number) => {
     setHistoryLoading(true)
+    setHistoryError(undefined)
     adminApi.configurationRevisions({ page: nextPage, page_size: nextPageSize })
       .then((result) => {
         setHistory(result)
@@ -339,7 +340,7 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
         className="configuration-alert"
         type="warning"
         showIcon
-        message="恢复会以所选历史版本为候选追加一版新配置，并按现行流程重启后生效；历史记录本身不会被改写。"
+        message="恢复会以所选历史版本为候选追加一版新配置，并按现行流程重启后生效；历史记录本身不会被改写。API Key 与自定义 Header 会一并恢复为该历史版本的值（页面不显示明文），该版本未配置的密钥会被清空。"
       />
       {Object.keys(restoreFieldErrors).length > 0
         ? <Alert type="error" showIcon message="恢复被拒绝：所选版本未通过当前校验规则" description={<ul>{Object.entries(restoreFieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>：{detail}</li>)}</ul>} />

@@ -375,6 +375,8 @@ describe('ConfigurationPage', () => {
 
     // diff 只承载脱敏值：字段值与 configured 状态，不出现密钥值。
     expect(await screen.findByText('恢复 rev 1')).toBeInTheDocument()
+    // 密钥回滚必须有显式告知：恢复会把所选版本的密钥值带回（明文不显示），未配置的清空。
+    expect(screen.getByText(/一并恢复为该历史版本的值/)).toBeInTheDocument()
     expect(screen.getByText('claude-sonnet-4-5')).toBeInTheDocument()
     expect(screen.getByText('deepseek-v4-flash-0731')).toBeInTheDocument()
     expect(screen.queryByDisplayValue('session-secret')).not.toBeInTheDocument()
@@ -410,6 +412,33 @@ describe('ConfigurationPage', () => {
     expect(await screen.findByText('运行配置已被其他管理员更新，请刷新页面后重新提交')).toBeInTheDocument()
     expect(restore).toHaveBeenCalledTimes(1)
     expect(restart).not.toHaveBeenCalled()
+  })
+
+  it('clears the history load error once a reload succeeds', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    vi.spyOn(adminApi, 'configurationRevisions')
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValue({
+        revisions: [
+          {
+            revision: 1, status: 'ready', source: 'ui', created_at: '2026-11-27T10:00:00Z',
+            restorable: true, config: configuration.config, secrets: configuration.secrets,
+          },
+        ],
+        total: 1, page: 1, page_size: 20,
+      })
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    fireEvent.click(screen.getByRole('button', { name: '历史版本' }))
+    expect(await screen.findByText('历史版本读取失败')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /收\s*起/ }))
+    fireEvent.click(screen.getByRole('button', { name: '历史版本' }))
+
+    expect(await screen.findByText('rev 1')).toBeInTheDocument()
+    expect(screen.queryByText('历史版本读取失败')).not.toBeInTheDocument()
   })
 
   it('shows rule-expired restore rejections with field errors in the dialog', async () => {
