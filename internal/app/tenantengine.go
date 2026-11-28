@@ -130,17 +130,19 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	// 事件必须命中注册仓,任务必须绑定注册仓。写回凭据取该仓 Token。
 	opts = append(opts, orchestrator.WithRepositoryLookup(repoStore))
 	// Agent Runner 执行层：reviewer/developer 都经 agent-runner 派发 CLI 子进程。
-	defaultConnection := runnerDefaultConnection(shared.cfg.AgentRunner)
+	// 接入连接不再静态写死：settings.Provider 只携带默认 CLI 名、快照 revision
+	// 与默认 effort，每次派发经 runnerProviderResolver 按最终 CLI（系统默认或
+	// 组织覆盖）从接入槽位现解析。
 	runnerSettings := orchestrator.ReviewerRunnerSettings{
 		TaskTimeout: shared.cfg.AgentRunner.TaskTimeout,
 		Provider: runner.ProviderConfig{
-			Name: shared.cfg.AgentRunner.Provider, Revision: int64(shared.cfg.AgentRunner.ProviderConfigRevision),
-			API:     defaultConnection.APIFormat,
-			BaseURL: defaultConnection.BaseURL, APIKey: defaultConnection.APIKey,
-			Headers: defaultConnection.Headers, Model: defaultConnection.Model, Effort: shared.cfg.AgentRunner.Effort,
+			Name:     shared.cfg.AgentRunner.Provider,
+			Revision: int64(shared.cfg.AgentRunner.ProviderConfigRevision),
+			Effort:   shared.cfg.AgentRunner.Effort,
 		},
 		ResolveRepository: runnerRepositoryResolver(repoStore),
 	}
+	providerResolver := runnerProviderResolver(shared.cfg.AgentRunner)
 	recoveryReader := &orchestrator.RecoverySafetyReader{
 		Store:            taskRecoveryRepo,
 		RepositoryLookup: repoStore,
@@ -188,9 +190,9 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 		orchSubmitter,
 	)
 	testerRunnerCoordinator.SetTaskBundlePublisher(remoteWorkspace)
-	reviewerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, runnerSettings.Provider)
-	developerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, runnerSettings.Provider)
-	testerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, runnerSettings.Provider)
+	reviewerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, providerResolver)
+	developerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, providerResolver)
+	testerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, providerResolver)
 	opts = append(opts,
 		orchestrator.WithReviewerRunner(reviewerRunnerCoordinator, runnerSettings),
 		orchestrator.WithDeveloperRunner(developerRunnerCoordinator, runnerSettings),
@@ -267,6 +269,9 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	reviewerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
 	developerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
 	testerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
+	reviewerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)
+	developerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)
+	testerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)
 	// 派发意图写入前复核配置 revision 仍是最新：保存窗口内读到的旧配置不落
 	// 成新执行，过期的派发放弃并留待下一轮 tick。
 	reviewerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)

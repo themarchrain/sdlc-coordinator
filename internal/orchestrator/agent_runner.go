@@ -60,6 +60,9 @@ type AgentRunnerCoordinator struct {
 	ingressEndpoint       string
 	dispatchCredentials   func(context.Context, runner.ProviderConfig) (runner.ProviderConfig, error)
 	dispatchRevisionGuard DispatchRevisionGuard
+	// providerResolver 按最终 CLI 从接入槽位现解析连接（app 装配注入）；
+	// nil 时沿用 fallback 携带的连接字段。
+	providerResolver func(string) (runner.ProviderConfig, error)
 }
 
 func (c *AgentRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort) {
@@ -69,6 +72,11 @@ func (c *AgentRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionP
 // SetDispatchRevisionGuard 在装配期接入派发 revision 复核；nil 保持既有行为。
 func (c *AgentRunnerCoordinator) SetDispatchRevisionGuard(guard DispatchRevisionGuard) {
 	c.dispatchRevisionGuard = guard
+}
+
+// SetRunnerProviderResolver 在装配期接入槽位选路闭包；nil 保持既有行为。
+func (c *AgentRunnerCoordinator) SetRunnerProviderResolver(resolver func(string) (runner.ProviderConfig, error)) {
+	c.providerResolver = resolver
 }
 
 func NewAgentRunnerCoordinator(tasks TaskRepository, runs RunRepository, executions AgentExecutionProjectionRepository, runnerClient ReviewerRunnerClient) *AgentRunnerCoordinator {
@@ -123,9 +131,15 @@ type RunnerSelection struct {
 // 远端既有执行一致；未钉住的字段经 lookup 现取，lookup 未注入或零值时
 // 沿用系统默认值。候选字段仅在非空/非零时覆盖——BaseURL/APIKey/Model
 // 等其余字段保持系统值（组织段只租户化执行选择，不触碰模型凭据），组织
-// 只设其一时不覆盖另一个。覆盖必须发生在请求哈希计算之前，幂等重放与
-// 远端校验才能看到同一份请求。
-func resolveRunnerExecution(ctx context.Context, lookup func(context.Context) RunnerSelection, fallback runner.ProviderConfig, fallbackTimeout time.Duration, run *model.Run) (runner.ProviderConfig, time.Duration) {
+// resolveRunnerExecution 应用组织段执行选择（CLI、推理强度、单任务超时）：
+// run 行已钉住的字段（派发时写入）直接沿用不再查询——配置热切换后恢复/
+// 重建路径按钉住值重放，请求哈希（覆盖 CLI 名、推理强度与超时秒数）与
+// 远端既有执行一致；未钉住的字段经 lookup 现取，lookup 未注入或零值时
+// 沿用系统默认值。最终 CLI 的接入连接经 resolver 按槽位现解析（组织覆盖
+// 与系统默认统一走该路径，BaseURL/APIKey/Model/API/Revision 全部来自该
+// CLI 支持的槽位）；resolver 未注入时沿用 fallback 携带的连接字段。覆盖
+// 必须发生在请求哈希计算之前，幂等重放与远端校验才能看到同一份请求。
+func resolveRunnerExecution(ctx context.Context, lookup func(context.Context) RunnerSelection, resolver func(string) (runner.ProviderConfig, error), fallback runner.ProviderConfig, fallbackTimeout time.Duration, run *model.Run) (runner.ProviderConfig, time.Duration, error) {
 	provider := strings.TrimSpace(run.Provider)
 	effort := strings.TrimSpace(run.Effort)
 	timeout := time.Duration(0)
@@ -154,7 +168,15 @@ func resolveRunnerExecution(ctx context.Context, lookup func(context.Context) Ru
 	if timeout == 0 {
 		timeout = fallbackTimeout
 	}
-	return resolved, timeout
+	if resolver != nil {
+		connection, err := resolver(resolved.Name)
+		if err != nil {
+			return runner.ProviderConfig{}, 0, err
+		}
+		connection.Effort = resolved.Effort
+		resolved = connection
+	}
+	return resolved, timeout, nil
 }
 
 // pinRunnerSelectionOnRun 把本 run 实际使用的 CLI、推理强度与单任务超时

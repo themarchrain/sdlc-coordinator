@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"sdlc-coordinator/internal/adapters/im"
+	"sdlc-coordinator/internal/config"
 	"sdlc-coordinator/internal/configuration"
 	effectexec "sdlc-coordinator/internal/effects"
 	"sdlc-coordinator/internal/events"
@@ -32,6 +33,32 @@ type platformDispatchRevisionGuard struct {
 
 func (guard platformDispatchRevisionGuard) EnsureLatestRevision(ctx context.Context, revision int64) error {
 	return guard.repository.EnsureLatestRevision(ctx, revision)
+}
+
+// runnerProviderResolver 按最终 CLI 从生效配置的接入槽位现解析派发连接：
+// ErrCLIUnsupported 原样上抛，派发以明确错误失败，不落到 provider 层。
+// Headers 复制后返回，避免派发链路共享 map 引用。
+func runnerProviderResolver(settings config.AgentRunnerSettings) func(string) (runner.ProviderConfig, error) {
+	return func(cli string) (runner.ProviderConfig, error) {
+		slotViews := make(map[string]configuration.ConnectionSlot, len(settings.Connections))
+		for key, connection := range settings.Connections {
+			slotViews[key] = configuration.ConnectionSlot{BaseURL: connection.BaseURL, APIKey: connection.APIKey, Model: connection.Model}
+		}
+		_, format, err := configuration.ResolveCLIConnection(cli, slotViews)
+		if err != nil {
+			return runner.ProviderConfig{}, err
+		}
+		connection := settings.Connections[format]
+		headers := make(map[string]string, len(connection.Headers))
+		for name, value := range connection.Headers {
+			headers[name] = value
+		}
+		return runner.ProviderConfig{
+			Name: cli, Revision: int64(settings.ProviderConfigRevision), API: format,
+			BaseURL: connection.BaseURL, APIKey: connection.APIKey,
+			Headers: headers, Model: connection.Model,
+		}, nil
+	}
 }
 
 // runnerConsumerGuard 收集所有活跃租户的执行 CLI 依赖，供系统配置保存时的

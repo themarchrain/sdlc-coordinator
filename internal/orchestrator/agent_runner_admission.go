@@ -25,26 +25,37 @@ func dispatchSnapshot(request runner.CreateExecutionRequest) (string, error) {
 	return string(raw), err
 }
 
-func (c *AgentRunnerCoordinator) configureActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, current runner.ProviderConfig) {
+// configureActionAdmissions 接入准入与恢复凭据刷新：current 连接按被恢复
+// 执行自己的 CLI 经 providerResolver 现解析（槽位化后系统可同时持有多个
+// CLI 的连接），再经 RefreshDispatchCredentials 校验 base_url 与 header 名
+// 仍一致。resolver 为 nil 时不接入凭据刷新（恢复路径保持既有拒绝语义）。
+func (c *AgentRunnerCoordinator) configureActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, providerResolver func(string) (runner.ProviderConfig, error)) {
 	c.SetActionAdmissions(admissions, leases)
+	if providerResolver == nil {
+		return
+	}
 	c.dispatchCredentials = func(_ context.Context, snapshot runner.ProviderConfig) (runner.ProviderConfig, error) {
+		current, err := providerResolver(snapshot.Name)
+		if err != nil {
+			return runner.ProviderConfig{}, fmt.Errorf("resolve current provider credentials: %w", err)
+		}
 		return RefreshDispatchCredentials(current, snapshot)
 	}
 }
 
-func (c *DeveloperRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, current runner.ProviderConfig) {
-	c.core.configureActionAdmissions(admissions, leases, current)
+func (c *DeveloperRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, providerResolver func(string) (runner.ProviderConfig, error)) {
+	c.core.configureActionAdmissions(admissions, leases, providerResolver)
 	c.channel.SetActionAdmissions(admissions)
 	c.channel.SetDeliveryExecutionRight(leases)
 }
 
-func (c *ReviewerRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, current runner.ProviderConfig) {
-	c.core.configureActionAdmissions(admissions, leases, current)
+func (c *ReviewerRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, providerResolver func(string) (runner.ProviderConfig, error)) {
+	c.core.configureActionAdmissions(admissions, leases, providerResolver)
 	c.channel.SetActionAdmissions(admissions)
 }
 
-func (c *TesterRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, current runner.ProviderConfig) {
-	c.core.configureActionAdmissions(admissions, leases, current)
+func (c *TesterRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, providerResolver func(string) (runner.ProviderConfig, error)) {
+	c.core.configureActionAdmissions(admissions, leases, providerResolver)
 	c.channel.SetActionAdmissions(admissions)
 }
 
