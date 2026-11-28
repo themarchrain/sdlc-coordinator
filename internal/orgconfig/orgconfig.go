@@ -40,9 +40,9 @@ type Config struct {
 
 // RunnerConfig 是组织段的执行选择：provider/effort 空串与 task_timeout
 // 空串均表示跟随系统默认；合法取值与系统段 agent_runner 同名字段一致
-// （CLI 为 codex-cli/claude-cli，推理强度为 low/medium/high/xhigh/max
-// 五档，单任务超时为 1 分钟到 4 小时的时长）。字段独立解析：组织只设
-// 其一时，派发不覆盖另一个。
+// （CLI 为 codex-cli/claude-cli/pi-cli，推理强度为 low/medium/high/xhigh/max
+// 五档，单任务超时为 1 分钟到 4 小时的时长；可选集合由系统接入槽位派生）。
+// 字段独立解析：组织只设其一时，派发不覆盖另一个。
 type RunnerConfig struct {
 	Provider    string `json:"provider"`
 	Effort      string `json:"effort"`
