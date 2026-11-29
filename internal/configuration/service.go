@@ -132,6 +132,11 @@ type UpdateResult struct {
 	Configuration ConfigurationView `json:"configuration"`
 }
 
+// defaultGuardScanBudget 是一次保存的守卫扫描预算：跨租户读取与在途扫描
+// 可能远慢于单次库读，超时即放弃保存（fail closed），避免配置写锁与平台
+// 写事务被慢租户无限期占用。
+const defaultGuardScanBudget = 30 * time.Second
+
 type Service struct {
 	mu                 sync.RWMutex
 	repository         *Repository
@@ -141,6 +146,7 @@ type Service struct {
 	current            RuntimeConfig
 	snapshot           *Snapshot
 	configurationError string
+	guardScanBudget    time.Duration
 }
 
 func NewService(repository *Repository, resolution Resolution) *Service {
@@ -150,7 +156,16 @@ func NewService(repository *Repository, resolution Resolution) *Service {
 		current:            resolution.Prefill,
 		snapshot:           resolution.Snapshot,
 		configurationError: resolution.ConfigurationError,
+		guardScanBudget:    defaultGuardScanBudget,
 	}
+}
+
+// guardBudget 返回守卫扫描预算；零值（字面构造）回落到默认预算。
+func (service *Service) guardBudget() time.Duration {
+	if service.guardScanBudget > 0 {
+		return service.guardScanBudget
+	}
+	return defaultGuardScanBudget
 }
 
 // SetConsumerGuard 注入组织消费者依赖视图（app 装配期注入；未注入视为没有
@@ -345,7 +360,11 @@ func (service *Service) save(ctx context.Context, request UpdateRequest, source 
 	if len(validationErrors) > 0 {
 		return nil, validationErrors, nil
 	}
-	consumerErrors, err := service.checkConsumerDependencies(ctx, candidate)
+	// 守卫扫描有预算：跨租户读取慢于单次库读时按超时放弃保存（fail closed），
+	// 不让配置写锁与平台写事务被无限期占用。
+	consumerCtx, cancelConsumer := context.WithTimeout(ctx, service.guardBudget())
+	consumerErrors, err := service.checkConsumerDependencies(consumerCtx, candidate)
+	cancelConsumer()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -355,7 +374,9 @@ func (service *Service) save(ctx context.Context, request UpdateRequest, source 
 	// 在途拦截移入快照写事务（SaveGuardedCheck）：与派发意图写入共享最新
 	// 快照行的临界区，保存检查不会看不见刚插入的执行，派发也不会把已过期
 	// 的 revision 写成新执行。
-	snapshot, err := service.repository.SaveGuardedCheck(ctx, StatusRestartRequired, source, candidate, expectedRevision, func(checkCtx context.Context) error {
+	guardCtx, cancelGuard := context.WithTimeout(ctx, service.guardBudget())
+	defer cancelGuard()
+	snapshot, err := service.repository.SaveGuardedCheck(guardCtx, StatusRestartRequired, source, candidate, expectedRevision, func(checkCtx context.Context) error {
 		return service.checkActiveRuns(checkCtx, baseline, candidate, request)
 	})
 	if err != nil {
