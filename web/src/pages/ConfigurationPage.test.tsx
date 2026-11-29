@@ -298,6 +298,174 @@ describe('ConfigurationPage', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
   })
 
+  it('lists masked revision history with restore precheck after expanding the panel', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    const revisions = vi.spyOn(adminApi, 'configurationRevisions').mockResolvedValue({
+      revisions: [
+        {
+          revision: 2, status: 'restart_required', source: 'ui', created_at: '2026-11-28T10:00:00Z',
+          restorable: true,
+          config: configuration.config,
+          secrets: configuration.secrets,
+        },
+        {
+          revision: 1, status: 'ready', source: 'env_import', created_at: '2026-11-27T10:00:00Z',
+          restorable: false, unrestorable_reason: '历史快照 schema 过期，无法按当前结构解析',
+        },
+      ],
+      total: 2, page: 1, page_size: 20,
+    })
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    expect(revisions).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: '历史版本' }))
+
+    expect(await screen.findByText('rev 2')).toBeInTheDocument()
+    expect(screen.getByText('rev 1')).toBeInTheDocument()
+    expect(screen.getByText('管理员保存')).toBeInTheDocument()
+    expect(screen.getByText('环境导入')).toBeInTheDocument()
+    expect(screen.getByText('当前版本')).toBeInTheDocument()
+    expect(screen.queryByText('可恢复')).not.toBeInTheDocument()
+    expect(screen.getByText('历史快照 schema 过期，无法按当前结构解析')).toBeInTheDocument()
+    // 当前版本行与预检不过的行都不提供可点击的恢复按钮。
+    for (const button of screen.getAllByRole('button', { name: /恢\s*复/ })) {
+      expect(button).toBeDisabled()
+    }
+    // 历史视图与当前配置一样只承载 configured 状态，不出现密钥值。
+    expect(screen.queryByDisplayValue('session-secret')).not.toBeInTheDocument()
+  })
+
+  it('does not render the history panel during first-time setup', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'setup_pending', revision: 0 })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue({ ...configuration, revision: 0 })
+
+    render(<MemoryRouter initialEntries={['/setup']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('首次启动')
+
+    expect(screen.queryByRole('button', { name: '历史版本' })).not.toBeInTheDocument()
+  })
+
+  it('shows the masked diff and restores a revision with the loaded expected revision', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    vi.spyOn(adminApi, 'configurationRevisions').mockResolvedValue({
+      revisions: [
+        {
+          revision: 1, status: 'ready', source: 'ui', created_at: '2026-11-27T10:00:00Z',
+          restorable: true,
+          config: { ...configuration.config, agent_runner: { ...configuration.config.agent_runner, model: 'claude-sonnet-4-5' } },
+          secrets: configuration.secrets,
+        },
+      ],
+      total: 1, page: 1, page_size: 20,
+    })
+    const restore = vi.spyOn(adminApi, 'restoreConfiguration').mockResolvedValue({
+      mode: 'restart_required', revision: 3, source: 'restore', configuration: { ...configuration, revision: 3 },
+    })
+    const restart = vi.spyOn(adminApi, 'restartConfiguration').mockResolvedValue({ status: 'shutdown_scheduled' })
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    fireEvent.click(screen.getByRole('button', { name: '历史版本' }))
+    expect(await screen.findByText('可恢复')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: /恢\s*复/ }))
+
+    // diff 只承载脱敏值：字段值与 configured 状态，不出现密钥值。
+    expect(await screen.findByText('恢复 rev 1')).toBeInTheDocument()
+    // 密钥回滚必须有显式告知：恢复会把所选版本的密钥值带回（明文不显示），未配置的清空。
+    expect(screen.getByText(/一并恢复为该历史版本的值/)).toBeInTheDocument()
+    expect(screen.getByText('claude-sonnet-4-5')).toBeInTheDocument()
+    expect(screen.getByText('deepseek-v4-flash-0731')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('session-secret')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '确认恢复' }))
+
+    await waitFor(() => expect(restore).toHaveBeenCalledWith({ revision: 1, expected_revision: 2 }))
+    await waitFor(() => expect(restart).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText('服务正在重启')).toBeInTheDocument()
+  })
+
+  it('surfaces restore conflicts without entering the restart flow', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    vi.spyOn(adminApi, 'configurationRevisions').mockResolvedValue({
+      revisions: [
+        {
+          revision: 1, status: 'ready', source: 'ui', created_at: '2026-11-27T10:00:00Z',
+          restorable: true, config: configuration.config, secrets: configuration.secrets,
+        },
+      ],
+      total: 1, page: 1, page_size: 20,
+    })
+    const restore = vi.spyOn(adminApi, 'restoreConfiguration').mockRejectedValue(new AdminApiError(409, 'revision_conflict', '运行配置已被其他管理员更新，请刷新页面后重新提交'))
+    const restart = vi.spyOn(adminApi, 'restartConfiguration').mockResolvedValue({ status: 'shutdown_scheduled' })
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    fireEvent.click(screen.getByRole('button', { name: '历史版本' }))
+    fireEvent.click(await screen.findByRole('button', { name: /恢\s*复/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '确认恢复' }))
+
+    expect(await screen.findByText('运行配置已被其他管理员更新，请刷新页面后重新提交')).toBeInTheDocument()
+    expect(restore).toHaveBeenCalledTimes(1)
+    expect(restart).not.toHaveBeenCalled()
+  })
+
+  it('clears the history load error once a reload succeeds', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    vi.spyOn(adminApi, 'configurationRevisions')
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValue({
+        revisions: [
+          {
+            revision: 1, status: 'ready', source: 'ui', created_at: '2026-11-27T10:00:00Z',
+            restorable: true, config: configuration.config, secrets: configuration.secrets,
+          },
+        ],
+        total: 1, page: 1, page_size: 20,
+      })
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    fireEvent.click(screen.getByRole('button', { name: '历史版本' }))
+    expect(await screen.findByText('历史版本读取失败')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /收\s*起/ }))
+    fireEvent.click(screen.getByRole('button', { name: '历史版本' }))
+
+    expect(await screen.findByText('rev 1')).toBeInTheDocument()
+    expect(screen.queryByText('历史版本读取失败')).not.toBeInTheDocument()
+  })
+
+  it('shows rule-expired restore rejections with field errors in the dialog', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    vi.spyOn(adminApi, 'configurationRevisions').mockResolvedValue({
+      revisions: [
+        {
+          revision: 1, status: 'ready', source: 'ui', created_at: '2026-11-27T10:00:00Z',
+          restorable: true, config: configuration.config, secrets: configuration.secrets,
+        },
+      ],
+      total: 1, page: 1, page_size: 20,
+    })
+    const restore = vi.spyOn(adminApi, 'restoreConfiguration').mockRejectedValue(new AdminApiError(422, 'validation_failed', '运行配置校验失败', { agent_runner_model: '不能为空' }))
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    fireEvent.click(screen.getByRole('button', { name: '历史版本' }))
+    fireEvent.click(await screen.findByRole('button', { name: /恢\s*复/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '确认恢复' }))
+
+    expect(await screen.findByText('恢复被拒绝：所选版本未通过当前校验规则')).toBeInTheDocument()
+    expect(screen.getByText(/agent_runner_model/)).toBeInTheDocument()
+    expect(restore).toHaveBeenCalledTimes(1)
+  })
+
   it('lands on the workspace after restart and navigates admin routes without bouncing back to setup', async () => {
     // 02-admin-setup-stale-configuration-boundary 全链回归：
     // 初始 setup_pending → 保存重启 → 轮询 ready → 访问各管理路由不再弹回 /setup。
