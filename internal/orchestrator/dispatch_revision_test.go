@@ -48,8 +48,8 @@ func newDispatchRevisionTestCoordinator(t *testing.T, guard DispatchRevisionGuar
 }
 
 // TestDispatchIntentAbandonedOnStaleRevision 派发意图写入前复核配置 revision：
-// 已过期 → 放弃本次派发（不写意图行、不调 Runner），run 留待下一轮 tick 按
-// 新配置重派；仍最新 → 意图行钉定所用 revision。
+// 已过期 → 放弃本次派发（不写意图行、不调 Runner），run 留待下一轮 tick
+// 重派；仍最新 → 意图行钉定所用 revision。
 func TestDispatchIntentAbandonedOnStaleRevision(t *testing.T) {
 	coordinator, client, db := newDispatchRevisionTestCoordinator(t, stubDispatchRevisionGuard{err: errors.New("dispatch revision stale")})
 	task := &model.Task{TaskID: "task-stale", Role: "ReviewerWorker"}

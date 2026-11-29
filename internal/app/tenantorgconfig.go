@@ -25,8 +25,8 @@ import (
 )
 
 // platformDispatchRevisionGuard 把平台库的运行配置快照行包装为派发侧的
-// revision 复核；ErrDispatchRevisionStale 使本次派发放弃、留待下一轮 tick
-// 按新配置重派。
+// revision 复核：只比对已生效（ready）快照，待生效 revision 不阻塞派发；
+// ErrDispatchRevisionStale 使本次派发放弃、留待下一轮 tick 重派。
 type platformDispatchRevisionGuard struct {
 	repository *configuration.Repository
 }

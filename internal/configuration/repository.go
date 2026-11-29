@@ -155,15 +155,16 @@ func (repository *Repository) SaveGuardedCheck(ctx context.Context, status Snaps
 	return decodeSnapshotRecord(saved)
 }
 
-// ErrDispatchRevisionStale 表示派发所用的配置 revision 已不是库内最新：
-// 本次派发放弃，run 留待下一轮 tick 按新配置重派，绝不把旧配置落成新执行。
+// ErrDispatchRevisionStale 表示派发所用的配置 revision 已不是库内已生效的
+// 最新快照：本次派发放弃，run 留待下一轮 tick 重派。
 var ErrDispatchRevisionStale = errors.New("dispatch configuration revision is stale")
 
-// EnsureLatestRevision 派发侧复核：确认传入 revision 仍是库内最新快照
-// revision。与 SaveGuardedCheck 的写事务共享最新快照行的临界区（SQLite 写
-// 事务串行；MySQL 对最新快照行 FOR UPDATE）。
+// EnsureLatestRevision 派发侧复核：确认传入 revision 仍是库内已生效的最新
+// 快照 revision。比对只看 ready 快照——保存产生的 restart_required 待生效
+// revision 不阻塞派发，引擎在重启生效前继续按当前配置派发，重启（启动解析
+// MarkApplied）后派发自然切换到新 revision。
 func (repository *Repository) EnsureLatestRevision(ctx context.Context, revision int64) error {
-	latest, err := repository.Latest(ctx)
+	latest, err := repository.latestApplied(ctx)
 	switch {
 	case errors.Is(err, ErrSnapshotNotFound):
 		if revision != 0 {
@@ -177,6 +178,19 @@ func (repository *Repository) EnsureLatestRevision(ctx context.Context, revision
 		return ErrDispatchRevisionStale
 	}
 	return nil
+}
+
+func (repository *Repository) latestApplied(ctx context.Context) (*Snapshot, error) {
+	var record SnapshotRecord
+	if err := repository.db.WithContext(ctx).
+		Where("status = ?", string(StatusReady)).
+		Order("revision DESC").First(&record).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrSnapshotNotFound
+		}
+		return nil, fmt.Errorf("load latest applied runtime configuration snapshot: %w", err)
+	}
+	return decodeSnapshotRecord(record)
 }
 
 func (repository *Repository) MarkApplied(ctx context.Context, revision uint64, appliedAt time.Time) error {
