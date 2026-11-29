@@ -452,6 +452,49 @@ func TestAdminConfigurationRestoreRejectsHistoricalConfigFailingCurrentRules(t *
 	}
 }
 
+func TestAdminConfigurationRestoreMapsActiveRunConflictTo409(t *testing.T) {
+	handler, service, _, _ := newAdminConfigurationHandlerTest(t)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/admin"))
+	service.SetActiveRunGuard(stubActiveRunGuard{runs: []configuration.ActiveRun{{
+		RunID: "run-1", Provider: "claude-cli",
+	}}})
+
+	response := performAdminConfigurationRequest(t, router, http.MethodPost, "/api/admin/configuration/restore", map[string]any{
+		"revision":          1,
+		"expected_revision": 1,
+	})
+
+	if response.Code != http.StatusConflict {
+		t.Fatalf("unexpected conflict status %d: %s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+			Details struct {
+				Runs []struct {
+					RunID    string `json:"run_id"`
+					Provider string `json:"provider"`
+					API      string `json:"api"`
+				} `json:"runs"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode conflict response: %v", err)
+	}
+	if body.Error.Code != "active_runs_conflict" || body.Error.Message == "" {
+		t.Fatalf("unexpected conflict body: %s", response.Body.String())
+	}
+	if len(body.Error.Details.Runs) != 1 || body.Error.Details.Runs[0].RunID != "run-1" || body.Error.Details.Runs[0].API != configuration.APIFormatAnthropicMessages {
+		t.Fatalf("conflict details missing: %#v", body.Error.Details.Runs)
+	}
+	if service.Status().Revision != 1 {
+		t.Fatalf("conflict must not create a revision: %#v", service.Status())
+	}
+}
+
 func TestAdminConfigurationRestartRespondsBeforeRequestingShutdown(t *testing.T) {
 	handler, service, _, _ := newAdminConfigurationHandlerTest(t)
 	restart := &recordingShutdownRequester{called: make(chan struct{}, 1)}

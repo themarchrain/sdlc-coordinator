@@ -63,6 +63,14 @@ func (handler *AdminConfigurationHandler) Restore(c *gin.Context) {
 	}
 	result, validationErrors, err := handler.service.Restore(c.Request.Context(), request.Revision, request.ExpectedRevision)
 	if err != nil {
+		var conflict *configuration.ActiveRunsConflictError
+		if errors.As(err, &conflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": gin.H{
+				"code": "active_runs_conflict", "message": conflict.Error(), "request_id": "",
+				"details": gin.H{"runs": conflict.Runs},
+			}})
+			return
+		}
 		switch {
 		case errors.Is(err, configuration.ErrRevisionConflict):
 			writeAdminError(c, http.StatusConflict, "revision_conflict", "运行配置已被其他管理员更新，请刷新页面后重新提交")

@@ -786,6 +786,50 @@ func TestServiceRestoreRequiresExpectedRevision(t *testing.T) {
 	}
 }
 
+func TestRestoreBlocksConsumerDependencyLoss(t *testing.T) {
+	repository := newConfigurationRepositoryTestDB(t)
+	ctx := context.Background()
+	historical := validRuntimeConfig()
+	historical.AgentRunner.Provider = "pi-cli"
+	historical.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: slotFixture(APIFormatOpenAICompletions, "m-completions"),
+	}
+	if _, err := repository.Save(ctx, StatusReady, SourceUI, historical); err != nil {
+		t.Fatalf("seed historical revision: %v", err)
+	}
+	current := historical
+	current.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: slotFixture(APIFormatOpenAICompletions, "m-completions"),
+		APIFormatOpenAIResponses:   slotFixture(APIFormatOpenAIResponses, "m-responses"),
+	}
+	saved, err := repository.Save(ctx, StatusReady, SourceUI, current)
+	if err != nil {
+		t.Fatalf("seed current revision: %v", err)
+	}
+	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: current, Snapshot: saved})
+	service.SetConsumerGuard(stubConsumerGuard{consumers: []ConsumerDependency{{TenantID: 2, Provider: "codex-cli"}}})
+
+	expected := uint64(2)
+	result, validationErrors, err := service.Restore(ctx, 1, &expected)
+
+	if err != nil {
+		t.Fatalf("consumer loss must be a field error, got %v", err)
+	}
+	if result != nil || !validationErrors.Has("agent_runner.connections") {
+		t.Fatalf("restore must inherit the consumer guard: result=%#v validation=%#v", result, validationErrors)
+	}
+	if message := validationErrors["agent_runner.connections"]; !strings.Contains(message, "2") || !strings.Contains(message, "codex-cli") {
+		t.Fatalf("validation message must list tenant id and cli: %q", message)
+	}
+	latest, err := repository.Latest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.Revision != 2 {
+		t.Fatalf("blocked restore wrote a revision: %#v", latest)
+	}
+}
+
 func mustLatest(t *testing.T, repository *Repository) *Snapshot {
 	t.Helper()
 	snapshot, err := repository.Latest(context.Background())
