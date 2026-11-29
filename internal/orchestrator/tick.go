@@ -21,15 +21,16 @@ type TickRequest struct {
 }
 
 type TickResult struct {
-	PolledRuns           []PollRunTickResult             `json:"polled_runs"`
-	ReconciledWritebacks []WritebackReconciliationResult `json:"reconciled_writebacks"`
-	FinalizedResults     []ResultFinalizationResult      `json:"finalized_results"`
-	Recoveries           []RecoveryResult                `json:"recoveries"`
-	DispatchedTasks      []DispatchTickResult            `json:"dispatched_tasks"`
-	DispatchFailures     []DispatchTickResult            `json:"dispatch_failures"`
-	GateDecisions        []MergeGateTickResult           `json:"gate_decisions,omitempty"`
-	ExecutedEffects      []EffectExecutionResult         `json:"executed_effects"`
-	CleanedArtifacts     []ArtifactCleanupResult         `json:"cleaned_artifacts,omitempty"`
+	PolledRuns             []PollRunTickResult             `json:"polled_runs"`
+	ReconciledWritebacks   []WritebackReconciliationResult `json:"reconciled_writebacks"`
+	FinalizedResults       []ResultFinalizationResult      `json:"finalized_results"`
+	Recoveries             []RecoveryResult                `json:"recoveries"`
+	SettledDispatchIntents int64                           `json:"settled_dispatch_intents"`
+	DispatchedTasks        []DispatchTickResult            `json:"dispatched_tasks"`
+	DispatchFailures       []DispatchTickResult            `json:"dispatch_failures"`
+	GateDecisions          []MergeGateTickResult           `json:"gate_decisions,omitempty"`
+	ExecutedEffects        []EffectExecutionResult         `json:"executed_effects"`
+	CleanedArtifacts       []ArtifactCleanupResult         `json:"cleaned_artifacts,omitempty"`
 }
 
 type MergeGateTickResult struct {
@@ -183,6 +184,17 @@ func (o *Orchestrator) Tick(ctx context.Context, req TickRequest) (*TickResult, 
 		return nil, fmt.Errorf("recover expired tasks: %w", err)
 	}
 	result.Recoveries = recoveries
+
+	// 孤儿派发意图行收敛：任务租约回收/改派/终态后，dispatching 行等不到
+	// 对账收敛，会一直充当在途执行阻塞配置保存与恢复。每轮 tick 条件结算；
+	// 失败上抛让本轮 tick 失败——静默降级会让僵尸行继续锁死配置面。
+	if o.dispatchIntentSettler != nil {
+		settled, err := o.dispatchIntentSettler.SettleOrphanedDispatchIntents(ctx, o.now())
+		if err != nil {
+			return nil, fmt.Errorf("settle orphaned dispatch intents: %w", err)
+		}
+		result.SettledDispatchIntents = settled
+	}
 
 	dispatchableTasks, err := o.tasks.ListDispatchable(ctx, req.DispatchLimit)
 	if err != nil {

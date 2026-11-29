@@ -191,6 +191,7 @@ type Orchestrator struct {
 	dependencies                   DependencyRepository
 	resultSubmissions              ResultSubmissionRepository
 	stops                          StopRepositoryPort
+	dispatchIntentSettler          DispatchIntentSettler
 	stopRunnerResolver             func(string) (StopRunnerClient, error)
 	stopWakeMu                     sync.Mutex
 	codeHostResolver               CodeHostBackendResolver
@@ -242,6 +243,13 @@ type TesterRunnerExecutionCoordinator interface {
 
 type AgentExecutionLookup interface {
 	GetByRunID(context.Context, string) (*model.AgentExecution, error)
+}
+
+// DispatchIntentSettler 是 dispatching 意图行的兜底收敛出口：任务不再对应该
+// run（租约回收、改派、终态）的意图行由 tick 结算，不再充当在途执行阻塞
+// 配置保存与恢复。
+type DispatchIntentSettler interface {
+	SettleOrphanedDispatchIntents(ctx context.Context, now time.Time) (int64, error)
 }
 
 type RunnerArtifactStore interface {
@@ -563,6 +571,14 @@ func WithRecoveryObjectReader(reader RecoveryObjectReader) Option {
 func WithTaskRecoveryRepository(repo TaskRecoveryRepository) Option {
 	return func(o *Orchestrator) {
 		o.recoveries = repo
+	}
+}
+
+// WithDispatchIntentSettler 装配孤儿派发意图行的 tick 结算端口；未装配的
+// 最小引擎（测试、最小装配形态）跳过该阶段。
+func WithDispatchIntentSettler(settler DispatchIntentSettler) Option {
+	return func(o *Orchestrator) {
+		o.dispatchIntentSettler = settler
 	}
 }
 

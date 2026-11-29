@@ -103,6 +103,7 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 		orchestrator.WithWritebackRepository(writebackRepo),
 		orchestrator.WithEffectRepository(effectRepo),
 		orchestrator.WithResultSubmissionRepository(resultSubmissionRepo),
+		orchestrator.WithDispatchIntentSettler(agentExecutionRepo),
 		orchestrator.WithDeveloperClarificationIMTarget(""),
 	}
 
