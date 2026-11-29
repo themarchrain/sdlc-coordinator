@@ -28,6 +28,7 @@ import type {
   ConfigurationRevisionPage,
   ConfigurationRevisionView,
   ConfigurationSecretChanges,
+  ConfigurationSecretStatus,
   ConfigurationStatus,
   ConfigurationUpdateRequest,
   ConfigurationUpdateResult,
