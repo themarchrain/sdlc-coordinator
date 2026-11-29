@@ -37,8 +37,9 @@ func (f RunTokenIssuerFunc) IssueRunToken(taskID, runID, role string, taskTimeou
 	return f(taskID, runID, role, taskTimeout)
 }
 
-// DispatchRevisionGuard 在派发意图写入前复核配置 revision：实现方读库内
-// 最新快照 revision 与所用配置比对，不等即返回错误（app 侧包装
+// DispatchRevisionGuard 在派发意图写入前复核配置 revision：实现方比对所用
+// revision 与库内已生效（ready）最新快照，restart_required 待生效 revision
+// 不阻塞派发；不等即返回错误（app 侧包装
 // configuration.Repository.EnsureLatestRevision，映射 ErrDispatchRevisionStale）。
 type DispatchRevisionGuard interface {
 	EnsureLatestRevision(ctx context.Context, revision int64) error
@@ -306,8 +307,8 @@ func (c *AgentRunnerCoordinator) createOnPool(ctx context.Context, attempt Runne
 }
 
 func (c *AgentRunnerCoordinator) persistIntent(ctx context.Context, run *model.Run, request runner.CreateExecutionRequest, endpoint, expectedHash string) (*model.AgentExecution, error) {
-	// 意图行写入前复核配置 revision 仍是库内最新：保存窗口内读到的旧配置
-	// 不能落成新执行；过期即放弃本次派发，run 留待下一轮 tick 按新配置重派。
+	// 意图行写入前复核所用 revision 仍是已生效（ready）最新快照：待生效
+	// revision 不阻塞派发；不等即放弃本次派发，run 留待下一轮 tick 重派。
 	if c.dispatchRevisionGuard != nil {
 		if err := c.dispatchRevisionGuard.EnsureLatestRevision(ctx, request.Provider.Revision); err != nil {
 			return nil, fmt.Errorf("dispatch revision recheck: %w", err)

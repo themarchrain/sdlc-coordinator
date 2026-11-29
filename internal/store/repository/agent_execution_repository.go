@@ -93,7 +93,11 @@ func (r *AgentExecutionRepository) SettleUnacceptedIfDispatching(ctx context.Con
 // SettleOrphanedDispatchIntents 是 dispatching 意图行的兜底收敛出口：任务
 // 已不再对应该 run（租约回收、改派到新 run、任务终态）时，该行等不到对账
 // 收敛，只会一直充当在途执行阻塞配置保存。按 run_id 条件结算（status 仍为
-// dispatching 才写），与正常对账路径并发安全、重复执行幂等。
+// dispatching 才写），与正常对账路径并发安全、重复执行幂等。结算不回读
+// runner，也不关心远端是否已接受 Create——取舍是任务不再引用该 run 后停止
+// 无界等待，代价是可能放弃一个远端已接受但从未被观测的执行（与
+// SettleUnacceptedIfDispatching 同一语义档位）。先查孤儿再按 ID 条件更新，
+// 不把同表子查询内嵌进 UPDATE：MySQL 禁止这种写法（ERROR 1093）。
 func (r *AgentExecutionRepository) SettleOrphanedDispatchIntents(ctx context.Context, now time.Time) (int64, error) {
 	orphaned := r.db.WithContext(ctx).Model(&model.AgentExecution{}).
 		Select("agent_executions.run_id").
@@ -102,8 +106,19 @@ func (r *AgentExecutionRepository) SettleOrphanedDispatchIntents(ctx context.Con
 		Where("agent_executions.status = ?", model.AgentExecutionStatusDispatching).
 		Where("runs.run_id IS NULL OR tasks.task_id IS NULL OR tasks.current_run_id IS NULL OR tasks.current_run_id != agent_executions.run_id OR tasks.status NOT IN ?",
 			[]model.TaskStatus{model.TaskStatusClaimed, model.TaskStatusRunning, model.TaskStatusFinalizing})
+	var orphans []struct{ RunID string }
+	if err := orphaned.Scan(&orphans).Error; err != nil {
+		return 0, fmt.Errorf("list orphaned dispatch intents: %w", err)
+	}
+	if len(orphans) == 0 {
+		return 0, nil
+	}
+	runIDs := make([]string, 0, len(orphans))
+	for _, orphan := range orphans {
+		runIDs = append(runIDs, orphan.RunID)
+	}
 	result := r.db.WithContext(ctx).Model(&model.AgentExecution{}).
-		Where("status = ? AND run_id IN (?)", model.AgentExecutionStatusDispatching, orphaned).
+		Where("status = ? AND run_id IN ?", model.AgentExecutionStatusDispatching, runIDs).
 		Updates(map[string]any{
 			"status":           model.AgentExecutionStatusInterrupted,
 			"error_code":       "dispatch_intent_orphaned",

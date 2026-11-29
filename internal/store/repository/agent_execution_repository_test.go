@@ -9,6 +9,7 @@ import (
 
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/store"
+	"sdlc-coordinator/internal/store/storetest"
 )
 
 func TestAgentExecutionRepositoryPersistsRunnerProjection(t *testing.T) {
@@ -273,15 +274,31 @@ func TestSettleOrphanedDispatchIntentsCoversUnpairedIntents(t *testing.T) {
 			run:   &model.Run{RunID: "run-orphan-failed", TaskID: "task-terminal", WorkerRole: "ReviewerWorker", Status: model.RunStatusFailed},
 			execs: []*model.AgentExecution{{RunID: "run-orphan-failed", ExecutionID: "run-orphan-failed", Provider: "pi-cli", Status: model.AgentExecutionStatusFailed}},
 		},
+		{
+			// run 行缺失：意图行成了彻底的孤儿（runs.run_id IS NULL 分支）。
+			task:  nil,
+			run:   nil,
+			execs: []*model.AgentExecution{{RunID: "run-no-run-row", ExecutionID: "run-no-run-row", Provider: "pi-cli", Status: model.AgentExecutionStatusDispatching}},
+		},
+		{
+			// run 行在、任务行缺失（tasks.task_id IS NULL 分支）。
+			task:  nil,
+			run:   &model.Run{RunID: "run-no-task-row", TaskID: "task-gone", WorkerRole: "ReviewerWorker", Status: model.RunStatusRunning},
+			execs: []*model.AgentExecution{{RunID: "run-no-task-row", ExecutionID: "run-no-task-row", Provider: "pi-cli", Status: model.AgentExecutionStatusDispatching}},
+		},
 	}
 	tasks := NewTaskRepository(db)
 	runsRepo := NewRunRepository(db)
 	for _, item := range rows {
-		if err := tasks.Create(ctx, item.task); err != nil {
-			t.Fatalf("create task %s: %v", item.task.TaskID, err)
+		if item.task != nil {
+			if err := tasks.Create(ctx, item.task); err != nil {
+				t.Fatalf("create task %s: %v", item.task.TaskID, err)
+			}
 		}
-		if err := runsRepo.Create(ctx, item.run); err != nil {
-			t.Fatalf("create run %s: %v", item.run.RunID, err)
+		if item.run != nil {
+			if err := runsRepo.Create(ctx, item.run); err != nil {
+				t.Fatalf("create run %s: %v", item.run.RunID, err)
+			}
 		}
 		for _, exec := range item.execs {
 			if err := repo.Create(ctx, exec); err != nil {
@@ -294,10 +311,10 @@ func TestSettleOrphanedDispatchIntentsCoversUnpairedIntents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("settle orphaned intents: %v", err)
 	}
-	if settled != 3 {
-		t.Fatalf("expected 3 orphaned dispatch intents settled, got %d", settled)
+	if settled != 5 {
+		t.Fatalf("expected 5 orphaned dispatch intents settled, got %d", settled)
 	}
-	for _, runID := range []string{"run-orphan-recovered", "run-orphan-switched", "run-orphan-human"} {
+	for _, runID := range []string{"run-orphan-recovered", "run-orphan-switched", "run-orphan-human", "run-no-run-row", "run-no-task-row"} {
 		row, err := repo.GetByRunID(ctx, runID)
 		if err != nil {
 			t.Fatalf("load %s: %v", runID, err)
@@ -329,5 +346,62 @@ func TestSettleOrphanedDispatchIntentsCoversUnpairedIntents(t *testing.T) {
 	}
 	if again != 0 {
 		t.Fatalf("settlement must be idempotent, got %d on rerun", again)
+	}
+}
+
+// TestMySQLSettleOrphanedDispatchIntents 是孤儿意图结算的 MySQL 变体：UPDATE
+// 目标表内嵌同表子查询会触发 MySQL ERROR 1093，结算因此拆成先查后改两步。
+// SQLite 无法暴露该方言限制，本用例仅在提供真实 MySQL DSN 时运行。
+func TestMySQLSettleOrphanedDispatchIntents(t *testing.T) {
+	admin := storetest.RequireMySQL(t)
+	dsn := storetest.NewDatabase(t, admin, "settle_orphan_intents")
+	db, err := store.Open(dsn)
+	if err != nil {
+		t.Fatalf("open mysql db: %v", err)
+	}
+	if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	repo := NewAgentExecutionRepository(db)
+	ctx := context.Background()
+	now := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+
+	pairedRun := "run-paired"
+	recoveredRun := "run-orphan-recovered"
+	rows := []any{
+		&model.Task{TaskID: "task-paired", DedupeKey: "d-paired", Type: "review_mr", Role: "ReviewerWorker", Status: model.TaskStatusRunning, CurrentRunID: &pairedRun},
+		&model.Run{RunID: pairedRun, TaskID: "task-paired", WorkerRole: "ReviewerWorker", Status: model.RunStatusRunning},
+		&model.AgentExecution{RunID: pairedRun, ExecutionID: pairedRun, Provider: "pi-cli", Status: model.AgentExecutionStatusDispatching},
+		&model.Task{TaskID: "task-recovered", DedupeKey: "d-recovered", Type: "review_mr", Role: "ReviewerWorker", Status: model.TaskStatusRetryPending, CurrentRunID: &recoveredRun},
+		&model.Run{RunID: recoveredRun, TaskID: "task-recovered", WorkerRole: "ReviewerWorker", Status: model.RunStatusRunning},
+		&model.AgentExecution{RunID: recoveredRun, ExecutionID: recoveredRun, Provider: "pi-cli", Status: model.AgentExecutionStatusDispatching},
+		&model.AgentExecution{RunID: "run-no-run-row", ExecutionID: "run-no-run-row", Provider: "pi-cli", Status: model.AgentExecutionStatusDispatching},
+	}
+	for _, row := range rows {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatalf("seed %T: %v", row, err)
+		}
+	}
+
+	settled, err := repo.SettleOrphanedDispatchIntents(ctx, now)
+	if err != nil {
+		t.Fatalf("settle on mysql: %v", err)
+	}
+	if settled != 2 {
+		t.Fatalf("expected 2 orphaned intents settled on mysql, got %d", settled)
+	}
+	row, err := repo.GetByRunID(ctx, recoveredRun)
+	if err != nil {
+		t.Fatalf("load settled row: %v", err)
+	}
+	if row.Status != model.AgentExecutionStatusInterrupted || row.ErrorCode != "dispatch_intent_orphaned" {
+		t.Fatalf("mysql settlement must mark interrupted with error code, got %#v", row)
+	}
+	again, err := repo.SettleOrphanedDispatchIntents(ctx, now)
+	if err != nil {
+		t.Fatalf("second settle on mysql: %v", err)
+	}
+	if again != 0 {
+		t.Fatalf("mysql settlement must be idempotent, got %d on rerun", again)
 	}
 }
