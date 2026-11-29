@@ -207,6 +207,36 @@ func (service *Service) Runtime() RuntimeConfig {
 	return service.current
 }
 
+// CapabilitySlots 返回组织配置能力校验使用的接入槽位：派发当前生效
+// （applied）与重启后生效（latest）两组快照槽位的交集。组织配置跨重启
+// 存活，只有两边都完整的槽位才可被组织选择；只按一侧校验会在另一侧留下
+// 派发失败窗口。无已生效快照时回落到最新快照（此时尚无引擎派发）。
+func (service *Service) CapabilitySlots(ctx context.Context) (map[string]ConnectionSlot, error) {
+	latest, err := service.repository.Latest(ctx)
+	switch {
+	case errors.Is(err, ErrSnapshotNotFound):
+		return map[string]ConnectionSlot{}, nil
+	case err != nil:
+		return nil, fmt.Errorf("load latest runtime configuration: %w", err)
+	}
+	applied, err := service.repository.latestApplied(ctx)
+	switch {
+	case errors.Is(err, ErrSnapshotNotFound):
+		return latest.Config.AgentRunner.Connections, nil
+	case err != nil:
+		return nil, fmt.Errorf("load applied runtime configuration: %w", err)
+	}
+	slots := map[string]ConnectionSlot{}
+	for key, latestSlot := range latest.Config.AgentRunner.Connections {
+		appliedSlot, ok := applied.Config.AgentRunner.Connections[key]
+		if !ok || !slotComplete(latestSlot) || !slotComplete(appliedSlot) {
+			continue
+		}
+		slots[key] = latestSlot
+	}
+	return slots, nil
+}
+
 func (service *Service) HasNewerRevision(ctx context.Context) (bool, error) {
 	status := service.Status()
 	latest, err := service.repository.Latest(ctx)

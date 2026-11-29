@@ -269,11 +269,11 @@ func NewRouter(orch *orchestrator.Orchestrator, args ...any) *gin.Engine {
 			adminConfigurationHandler.RegisterRoutes(adminAPI)
 		}
 		// 组织段运行配置:按会话组织作用域读写租户库,保存即热生效。
-		// 保存时按系统当前槽位校验执行 CLI（能力只读视图注入）。
+		// 保存时按系统能力槽位校验执行 CLI（能力只读视图注入）。
 		tenantConfigurationHandler := handlers.NewAdminTenantConfigurationHandler()
 		if options.ConfigurationService != nil {
 			tenantConfigurationHandler.WithCapabilityLookup(func(ctx context.Context) (map[string]configuration.ConnectionSlot, error) {
-				return options.ConfigurationService.Runtime().AgentRunner.Connections, nil
+				return options.ConfigurationService.CapabilitySlots(ctx)
 			})
 		}
 		tenantConfigurationHandler.RegisterRoutes(adminAPI)
