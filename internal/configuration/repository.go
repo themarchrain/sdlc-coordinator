@@ -98,13 +98,16 @@ func (repository *Repository) SaveGuarded(ctx context.Context, status SnapshotSt
 }
 
 // snapshotWriteTxKey 在 SaveGuardedCheck 的写事务内向 check 传递事务句柄：
-// 同库 guard 可在该事务内读取（能看到刚插入的派发意图行）；跨库（租户库）
-// guard 忽略该句柄。
+// 同库 guard 可在该事务内读取未提交写入；跨库（租户库）guard 忽略该句柄。
+// 生产装配的消费者/在途守卫都读租户库，不共享该事务的临界区。
 type snapshotWriteTxKey struct{}
 
 // SaveGuardedCheck 在 SaveGuarded 的写事务内先执行 check（在途拦截）再插
-// 快照：SQLite 写事务本身串行，MySQL 需对最新快照行 FOR UPDATE。check 返回
-// 冲突（如 ActiveRunsConflictError）→ 整体回滚，不落新 revision、不重启。
+// 快照：revision 的并发收敛由期望值检查与 revision 唯一索引完成（重复键
+// 映射 ErrRevisionConflict），不依赖行锁。check 返回冲突（如
+// ActiveRunsConflictError）→ 整体回滚，不落新 revision、不重启。check 在
+// 事务内执行只保证同库 guard 能看到未提交写入；跨库 guard 与之没有共享
+// 临界区。
 func (repository *Repository) SaveGuardedCheck(ctx context.Context, status SnapshotStatus, source SnapshotSource, cfg RuntimeConfig, expectedRevision uint64, check func(context.Context) error) (*Snapshot, error) {
 	payload, err := json.Marshal(cfg)
 	if err != nil {

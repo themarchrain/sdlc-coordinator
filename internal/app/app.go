@@ -135,8 +135,8 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 		},
 		resultTokenSecret: resultTokenSecret,
 	}
-	// 派发意图写入前复核配置 revision 仍是最新（平台库快照行临界区）；
-	// 未装配配置服务的进程形态没有可复核的 revision，保持 nil。
+	// 派发意图写入前复核配置 revision 仍是已生效（ready）最新快照（只读比对，
+	// 不与保存共享锁）；未装配配置服务的进程形态没有可复核的 revision，保持 nil。
 	if configurationService != nil {
 		shared.dispatchRevisionGuard = platformDispatchRevisionGuard{repository: configuration.NewRepository(db)}
 	}
