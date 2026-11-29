@@ -346,24 +346,34 @@ func (p *enginePool) forTenantID(ctx context.Context, tenantID uint) *tenantEngi
 	if tenant.Status != controlplane.TenantStatusActive {
 		return nil
 	}
+	engine, err := p.engineForTenant(tenantID)
+	if err != nil {
+		p.logger.Warn("prepare tenant engine failed", zap.Uint("tenant_id", tenantID), zap.Error(err))
+		return nil
+	}
+	return engine
+}
+
+// engineForTenant 返回缓存中的租户引擎，未命中则打开租户库并构造。
+// 构造或打开失败返回错误，由调用方决定降级（webhook 路径记日志跳过）
+// 还是放弃（守卫路径 fail closed）。
+func (p *enginePool) engineForTenant(tenantID uint) (*tenantEngine, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if engine, ok := p.engines[tenantID]; ok {
-		return engine
+		return engine, nil
 	}
 	store, err := p.resolver.OpenUnmanaged(tenantID)
 	if err != nil {
-		p.logger.Warn("open tenant store for engine failed", zap.Uint("tenant_id", tenantID), zap.Error(err))
-		return nil
+		return nil, fmt.Errorf("open tenant store for engine: %w", err)
 	}
 	engine, err := buildTenantEngine(store.DB, tenantID, p.shared)
 	if err != nil {
-		p.logger.Warn("build tenant engine failed", zap.Uint("tenant_id", tenantID), zap.Error(err))
-		return nil
+		return nil, fmt.Errorf("build tenant engine: %w", err)
 	}
 	engine.store = store
 	p.engines[tenantID] = engine
-	return engine
+	return engine, nil
 }
 
 // CloseTenantEngines 关闭全部租户引擎持有的独立句柄并清空缓存。
@@ -401,6 +411,28 @@ func (p *enginePool) all(ctx context.Context) []*tenantEngine {
 		}
 	}
 	return result
+}
+
+// allStrict 返回全部活跃租户引擎，并把租户清单读取失败与单个租户引擎构造
+// 失败上抛：系统配置保存的守卫据此 fail closed，不把枚举失败当成"没有租户"。
+// tick 等尽力而为路径继续使用容错的 all。
+func (p *enginePool) allStrict(ctx context.Context) ([]*tenantEngine, error) {
+	tenants, err := p.control.ListTenants(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list tenants: %w", err)
+	}
+	result := make([]*tenantEngine, 0, len(tenants))
+	for _, tenant := range tenants {
+		if tenant.ID == 0 || tenant.Status != controlplane.TenantStatusActive {
+			continue
+		}
+		engine, err := p.engineForTenant(tenant.ID)
+		if err != nil {
+			return nil, fmt.Errorf("tenant %d: %w", tenant.ID, err)
+		}
+		result = append(result, engine)
+	}
+	return result, nil
 }
 
 // errTenantEngineUnavailable 表示路由索引已指认租户,但其引擎当前不可用

@@ -62,15 +62,19 @@ func runnerProviderResolver(settings config.AgentRunnerSettings) func(string) (r
 }
 
 // runnerConsumerGuard 收集所有活跃租户的执行 CLI 依赖，供系统配置保存时的
-// 消费者校验消费。任一租户的组织配置读取失败即整体失败（fail closed，不
-// 静默跳过可能失去依赖的消费者）。
+// 消费者校验消费。租户枚举失败或任一租户的组织配置读取失败即整体失败
+// （fail closed，不静默跳过可能失去依赖的消费者）。
 type runnerConsumerGuard struct {
 	pool *enginePool
 }
 
 func (guard runnerConsumerGuard) ListRunnerConsumers(ctx context.Context) ([]configuration.ConsumerDependency, error) {
+	engines, err := guard.pool.allStrict(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("enumerate tenant engines for consumer check: %w", err)
+	}
 	consumers := []configuration.ConsumerDependency{}
-	for _, engine := range guard.pool.all(ctx) {
+	for _, engine := range engines {
 		config, err := engine.orgConfig.Get(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("load tenant %d org config for consumer check: %w", engine.tenantID, err)
@@ -86,13 +90,18 @@ func (guard runnerConsumerGuard) ListRunnerConsumers(ctx context.Context) ([]con
 // runnerActiveRunGuard 收集所有活跃租户库的在途执行（含 dispatching 意图行），
 // 供系统配置保存的在途拦截消费。create_spec_json 缺失或解析失败的行置
 // SpecUnparseable，由拦截侧按 fail closed 处理；header 值已脱敏，只取名集合。
+// 租户枚举失败同样整体失败，不把失败当成"没有在途执行"。
 type runnerActiveRunGuard struct {
 	pool *enginePool
 }
 
 func (guard runnerActiveRunGuard) ActiveRuns(ctx context.Context) ([]configuration.ActiveRun, error) {
+	engines, err := guard.pool.allStrict(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("enumerate tenant engines for active run check: %w", err)
+	}
 	runs := []configuration.ActiveRun{}
-	for _, engine := range guard.pool.all(ctx) {
+	for _, engine := range engines {
 		executions, err := repository.NewAgentExecutionRepository(engine.db).ListActiveRuns(ctx, 0)
 		if err != nil {
 			return nil, fmt.Errorf("list tenant %d active runs: %w", engine.tenantID, err)
