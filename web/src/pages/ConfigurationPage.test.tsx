@@ -122,7 +122,7 @@ describe('ConfigurationPage', () => {
     expect(adminApi.listPeople).not.toHaveBeenCalled()
   })
 
-  it('renders three slot cards with configured state and no secret values', async () => {
+  it('opens one protocol editor at a time and preserves edits when switching tabs', async () => {
     vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
     vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
 
@@ -130,16 +130,25 @@ describe('ConfigurationPage', () => {
     await screen.findByText('运行配置')
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
 
-    expect(screen.getByText('anthropic-messages')).toBeInTheDocument()
-    expect(screen.getByText('openai-completions')).toBeInTheDocument()
-    expect(screen.getByText('openai-responses')).toBeInTheDocument()
-    expect(screen.getAllByText('已配置').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('未配置').length).toBeGreaterThanOrEqual(2)
-    // api_key 值不得出现在 DOM。
+    const anthropic = screen.getByRole('tab', { name: 'Anthropic Messages 未配置' })
+    const completions = screen.getByRole('tab', { name: 'OpenAI Completions 未配置' })
+    const responses = screen.getByRole('tab', { name: 'OpenAI Responses 已配置' })
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
+    expect(responses).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByDisplayValue('runner-api-key')).not.toBeInTheDocument()
     expect(screen.getByLabelText(/openai-responses 接入地址/)).toHaveValue('https://gateway.example')
     expect(screen.getByLabelText(/openai-responses 模型/)).toHaveValue('deepseek-v4-flash-0731')
     expect(screen.getByText('1 / 3 已配置')).toBeInTheDocument()
+
+    fireEvent.click(completions)
+    expect(responses).toHaveAttribute('aria-selected', 'false')
+    const model = screen.getByLabelText(/openai-completions 模型/)
+    fireEvent.change(model, { target: { value: 'edited-model' } })
+    fireEvent.click(anthropic)
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
+    fireEvent.click(completions)
+    expect(completions).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText(/openai-completions 模型/)).toHaveValue('edited-model')
   })
 
   it('default cli options come from capabilities and pi derivation is read-only', async () => {

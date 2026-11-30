@@ -13,6 +13,7 @@ import {
   Steps,
   Switch,
   Table,
+  Tabs,
   Tag,
 } from 'antd'
 import type { FormInstance } from 'antd'
@@ -49,9 +50,9 @@ type ConfigurationFormValues = Omit<EditableRuntimeConfiguration, 'agent_runner'
 type ActiveRunConflict = { run_id: string; provider: string; api: string }
 
 const slotFormats = [
-  { key: 'anthropic-messages', hint: 'claude-cli 固定使用本槽位；pi-cli 在无更高优先级槽位时回退到这里。' },
-  { key: 'openai-completions', hint: 'pi-cli 的最高优先级协议；同一网关可同时兼容多种协议并分别填入。' },
-  { key: 'openai-responses', hint: 'codex-cli 固定使用本槽位；pi-cli 的次优先协议。' },
+  { key: 'anthropic-messages', label: 'Anthropic Messages', hint: 'claude-cli 固定使用本槽位；pi-cli 在无更高优先级槽位时回退到这里。' },
+  { key: 'openai-completions', label: 'OpenAI Completions', hint: 'pi-cli 的最高优先级协议；同一网关可同时兼容多种协议并分别填入。' },
+  { key: 'openai-responses', label: 'OpenAI Responses', hint: 'codex-cli 固定使用本槽位；pi-cli 的次优先协议。' },
 ] as const
 
 const stepItems = [
@@ -518,22 +519,32 @@ function AgentRunnerStep({ secrets, capabilities, capabilitiesFailed }: { secret
       <Form.Item name={['agent_runner', 'effort']} hidden><Input className="mono" /></Form.Item>
       <Form.Item name={['agent_runner', 'task_timeout_minutes']} hidden><Input className="mono" /></Form.Item>
     </div>
-    <div className="configuration-slot-grid">
-      {slotFormats.map(({ key, hint }) => {
+    <Tabs
+      className="configuration-slot-tabs"
+      type="card"
+      tabBarGutter={8}
+      defaultActiveKey={['openai-completions', 'openai-responses', 'anthropic-messages'].find((key) => secrets.connections?.[key]?.api_key_configured) ?? 'openai-responses'}
+      items={slotFormats.map(({ key, label, hint }) => {
         const status = secrets.connections?.[key]
-        return <div className="configuration-slot-card" key={key}>
-          <div className="configuration-slot-head">
-            <strong>{key}</strong>
-            {status?.api_key_configured ? <Tag color="success">已配置</Tag> : <Tag>未配置</Tag>}
-          </div>
-          <p>{hint}</p>
-          <Form.Item name={['agent_runner', 'connections', key, 'base_url']} label={`${key} 接入地址`} rules={[{ validator: validateHTTPURL }]} extra="槽位完整要求 base URL、API Key 与模型同时填写。"><Input placeholder="https://llm.example.com/v1" /></Form.Item>
-          <Form.Item name={['agent_runner', 'connections', key, 'model']} label={`${key} 模型`}><Input className="mono" placeholder="模型 ID" /></Form.Item>
-          <SecretField name={['secrets', 'connections', key, 'api_key']} clearName={['secrets', 'connections', key, 'clear_api_key']} label="API Key" configured={status?.api_key_configured ?? false} />
-          <SecretField name={['secrets', 'connections', key, 'custom_headers_json']} clearName={['secrets', 'connections', key, 'clear_custom_headers_json']} label="自定义 Header JSON" configured={status?.custom_headers_configured ?? false} optional />
-        </div>
+        return {
+          key,
+          forceRender: true,
+          label: <span className="configuration-slot-tab" data-protocol={key}>
+            <span className="configuration-slot-title">{label}</span>
+            <span className="configuration-slot-status">{status?.api_key_configured ? '已配置' : <strong>未配置</strong>}</span>
+          </span>,
+          children: <section className="configuration-slot-card" data-protocol={key}>
+            <header className="configuration-slot-head"><h3>{label}</h3><p>{hint}</p></header>
+            <div className="configuration-form-grid configuration-slot-fields">
+              <Form.Item name={['agent_runner', 'connections', key, 'base_url']} label={`${key} 接入地址`} rules={[{ validator: validateHTTPURL }]} extra="槽位完整要求 base URL、API Key 与模型同时填写。"><Input placeholder="https://llm.example.com/v1" /></Form.Item>
+              <Form.Item name={['agent_runner', 'connections', key, 'model']} label={`${key} 模型`}><Input className="mono" placeholder="模型 ID" /></Form.Item>
+              <SecretField name={['secrets', 'connections', key, 'api_key']} clearName={['secrets', 'connections', key, 'clear_api_key']} label="API Key" configured={status?.api_key_configured ?? false} />
+              <SecretField name={['secrets', 'connections', key, 'custom_headers_json']} clearName={['secrets', 'connections', key, 'clear_custom_headers_json']} label="自定义 Header JSON" configured={status?.custom_headers_configured ?? false} optional />
+            </div>
+          </section>,
+        }
       })}
-    </div>
+    />
     <Alert type="info" showIcon message="工作区由 Runner 部署配置管理" description="Runner 通过 AGENT_RUNNER_WORKSPACE_ROOT 和目录挂载管理实际工作目录。修改目录需要调整部署配置并重新创建 Runner 容器。Coordinator 通过 HTTP 操作 Runner 工作区，无需挂载该目录，多个 Runner 各自保存文件。" />
   </div>
 }
