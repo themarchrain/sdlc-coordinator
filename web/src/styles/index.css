@@ -529,7 +529,10 @@ a:hover { color: var(--link-hover); }
 .configuration-inline-title .ant-form-item { margin: 0; }
 .configuration-history-entry { margin-top: 14px; display: flex; align-items: center; gap: 12px; }
 .configuration-history { margin-top: 14px; }
-.configuration-history-blocked { display: grid; gap: 2px; font-size: 12px; color: var(--mute); }
+.configuration-history-blocked { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.configuration-history-blocked .ant-tag { flex: none; margin: 0; }
+.configuration-history-blocked .ant-btn { padding-inline: 0; }
+.configuration-history-reason { margin: 0; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
 .configuration-diff { width: 100%; border-collapse: collapse; font-size: 13px; }
 .configuration-diff th { padding: 6px 8px; border-bottom: 1px solid var(--hairline-card); color: var(--ink-label); font-weight: 600; text-align: left; }
 .configuration-diff td { padding: 6px 8px; border-bottom: 1px solid var(--hairline-soft); overflow-wrap: anywhere; }

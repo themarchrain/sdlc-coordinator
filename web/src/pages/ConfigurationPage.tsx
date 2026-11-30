@@ -256,6 +256,7 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
   const [history, setHistory] = useState<ConfigurationRevisionPage>()
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState<unknown>()
+  const [blockedRevision, setBlockedRevision] = useState<ConfigurationRevisionView>()
   const [selected, setSelected] = useState<ConfigurationRevisionView>()
   const [restoring, setRestoring] = useState(false)
   const [restoreFieldErrors, setRestoreFieldErrors] = useState<Record<string, string>>({})
@@ -344,7 +345,10 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
             if (record.revision === current.revision) return <Tag>当前版本</Tag>
             return restorable
               ? <Tag color="success">可恢复</Tag>
-              : <div className="configuration-history-blocked"><Tag color="error">不可恢复</Tag><span>{record.unrestorable_reason}</span></div>
+              : <div className="configuration-history-blocked">
+                  <Tag color="error">不可恢复</Tag>
+                  <Button type="link" size="small" aria-label={`查看 rev ${record.revision} 不可恢复原因`} onClick={() => setBlockedRevision(record)}>查看原因</Button>
+                </div>
           },
         },
         {
@@ -353,6 +357,15 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
         },
       ]}
     />
+    {blockedRevision ? <Modal
+      title={`rev ${blockedRevision.revision} 不可恢复原因`}
+      open
+      onCancel={() => setBlockedRevision(undefined)}
+      styles={{ body: { maxHeight: '60vh', overflowY: 'auto' } }}
+      footer={<Button onClick={() => setBlockedRevision(undefined)}>关闭</Button>}
+    >
+      <p className="configuration-history-reason">{blockedRevision.unrestorable_reason || '未通过当前恢复预检。'}</p>
+    </Modal> : null}
     <Modal
       title={selected ? `恢复 rev ${selected.revision}` : '恢复历史版本'}
       open={selected !== undefined}

@@ -391,11 +391,15 @@ describe('ConfigurationPage', () => {
     expect(screen.getByText('环境导入')).toBeInTheDocument()
     expect(screen.getByText('当前版本')).toBeInTheDocument()
     expect(screen.queryByText('可恢复')).not.toBeInTheDocument()
-    expect(screen.getByText('历史快照 schema 过期，无法按当前结构解析')).toBeInTheDocument()
-    // 当前版本行与预检不过的行都不提供可点击的恢复按钮。
-    for (const button of screen.getAllByRole('button', { name: /恢\s*复/ })) {
-      expect(button).toBeDisabled()
-    }
+    expect(screen.getByText('不可恢复')).toBeInTheDocument()
+    const reason = '历史快照 schema 过期，无法按当前结构解析'
+    expect(screen.queryByText(reason)).not.toBeInTheDocument()
+    const restoreButtons = screen.getAllByRole('button', { name: /^恢\s*复$/ })
+    expect(restoreButtons).toHaveLength(2)
+    for (const button of restoreButtons) expect(button).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: '查看 rev 1 不可恢复原因' }))
+    expect(await screen.findByRole('dialog', { name: 'rev 1 不可恢复原因' })).toHaveTextContent(reason)
     // 历史视图与当前配置一样只承载 configured 状态，不出现密钥值。
     expect(screen.queryByDisplayValue('session-secret')).not.toBeInTheDocument()
   })
