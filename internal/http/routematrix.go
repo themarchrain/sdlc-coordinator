@@ -212,7 +212,7 @@ var adminOperationRows = []MatrixRow{
 var adminConfigurationRows = []MatrixRow{
 	mr("GET", "/api/admin/configuration/status", ClassAdmin, allow, allow, allow, deny, ChannelNone, false, mwPortalMember, mwPortalMember, "ConfigurationBoundary 全局探针，member+ 放行；载荷无 config/secrets；配置页本体仍仅超管"),
 	mr("GET", "/api/admin/configuration", ClassAdmin, allow, deny, deny, deny, ChannelNone, false, mwPortalSuperAdmin, mwPortalSuperAdmin, "平台级运行配置；分库前仅 super_admin"),
-	mr("GET", "/api/admin/configuration/capabilities", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "执行 CLI 可用能力与 pi 派生值（不含接入细节）；组织管理员读以下拉置灰"),
+	mr("GET", "/api/admin/configuration/capabilities", ClassAdmin, allow, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "执行 CLI 可用能力与 pi 派生值（不含接入细节）；超管配置默认 CLI、组织管理员读以下拉置灰"),
 	mr("POST", "/api/admin/configuration/validate", ClassAdmin, allow, deny, deny, deny, ChannelNone, false, mwPortalSuperAdmin, mwPortalSuperAdmin, "仅 super_admin"),
 	mr("PUT", "/api/admin/configuration", ClassAdmin, allow, deny, deny, deny, ChannelNone, false, mwPortalSuperAdmin, mwPortalSuperAdmin, "仅 super_admin"),
 	mr("POST", "/api/admin/configuration/restart", ClassAdmin, allow, deny, deny, deny, ChannelNone, false, mwPortalSuperAdmin, mwPortalSuperAdmin, "仅 super_admin"),
