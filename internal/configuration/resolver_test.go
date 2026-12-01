@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"encoding/json"
 	"sdlc-coordinator/internal/config"
@@ -119,6 +120,32 @@ func TestResolverMovesSavedRestartRequiredSnapshotToReadyOnNewProcess(t *testing
 
 	if result.Mode != ModeReady || result.Snapshot == nil || result.Snapshot.Revision != saved.Revision || result.Snapshot.Status != StatusReady || result.Snapshot.AppliedAt == nil {
 		t.Fatalf("saved configuration was not marked applied: %#v", result)
+	}
+}
+
+func TestResolverRejectsActivationOfSupersededSnapshot(t *testing.T) {
+	repo := newConfigurationRepositoryTestDB(t)
+	ctx := context.Background()
+	pending, err := repo.Save(ctx, StatusRestartRequired, SourceUI, validRuntimeConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := NewResolver(repo)
+	resolver.now = func() time.Time {
+		newer := validRuntimeConfig()
+		newer.Scheduler.DispatchLimit++
+		if _, err := repo.SaveGuarded(ctx, StatusRestartRequired, SourceUI, newer, pending.Revision); err != nil {
+			t.Fatal(err)
+		}
+		return time.Now()
+	}
+	result := resolver.Resolve(ctx, testBootstrapConfig(), config.Config{})
+	if result.Mode == ModeReady {
+		t.Fatal("startup built a ready engine from a snapshot superseded during activation")
+	}
+	record, err := repo.GetRecord(ctx, pending.Revision)
+	if err != nil || record.Status != string(StatusRestartRequired) {
+		t.Fatalf("superseded revision was marked applied: %v", err)
 	}
 }
 

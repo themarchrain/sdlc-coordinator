@@ -37,12 +37,12 @@ func (f RunTokenIssuerFunc) IssueRunToken(taskID, runID, role string, taskTimeou
 	return f(taskID, runID, role, taskTimeout)
 }
 
-// DispatchRevisionGuard 在派发意图写入前复核配置 revision：实现方比对所用
-// revision 与库内已生效（ready）最新快照，restart_required 待生效 revision
-// 不阻塞派发；不等即返回错误（app 侧包装
-// configuration.Repository.EnsureLatestRevision，映射 ErrDispatchRevisionStale）。
+var ErrDispatchRevisionStale = errors.New("dispatch configuration is being replaced")
+
 type DispatchRevisionGuard interface {
-	EnsureLatestRevision(ctx context.Context, revision int64) error
+	CheckDispatchRevision(ctx context.Context, revision int64, provider, api string) error
+	// WithDispatchIntent 仅在未调用 persist 时可返回 ErrDispatchRevisionStale。
+	WithDispatchIntent(ctx context.Context, revision int64, provider, api string, persist func(context.Context) error) error
 }
 
 type AgentRunnerCoordinator struct {
@@ -70,7 +70,6 @@ func (c *AgentRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionP
 	c.admissions, c.leases = admissions, leases
 }
 
-// SetDispatchRevisionGuard 在装配期接入派发 revision 复核；nil 保持既有行为。
 func (c *AgentRunnerCoordinator) SetDispatchRevisionGuard(guard DispatchRevisionGuard) {
 	c.dispatchRevisionGuard = guard
 }
@@ -307,13 +306,6 @@ func (c *AgentRunnerCoordinator) createOnPool(ctx context.Context, attempt Runne
 }
 
 func (c *AgentRunnerCoordinator) persistIntent(ctx context.Context, run *model.Run, request runner.CreateExecutionRequest, endpoint, expectedHash string) (*model.AgentExecution, error) {
-	// 意图行写入前复核所用 revision 仍是已生效（ready）最新快照：待生效
-	// revision 不阻塞派发；不等即放弃本次派发，run 留待下一轮 tick 重派。
-	if c.dispatchRevisionGuard != nil {
-		if err := c.dispatchRevisionGuard.EnsureLatestRevision(ctx, request.Provider.Revision); err != nil {
-			return nil, fmt.Errorf("dispatch revision recheck: %w", err)
-		}
-	}
 	snapshot, err := dispatchSnapshot(request)
 	if err != nil {
 		return nil, err
@@ -336,7 +328,24 @@ func (c *AgentRunnerCoordinator) persistIntent(ctx context.Context, run *model.R
 		}
 		create = guarded.CreateDispatchIntent
 	}
-	if err := create(ctx, intent); err != nil {
+	if c.dispatchRevisionGuard != nil {
+		persisted := false
+		err = c.dispatchRevisionGuard.WithDispatchIntent(ctx, request.Provider.Revision, request.Provider.Name, request.Provider.API, func(writeCtx context.Context) error {
+			writeErr := create(writeCtx, intent)
+			persisted = writeErr == nil
+			return writeErr
+		})
+		if err != nil && persisted {
+			log.Printf("orchestrator: release dispatch configuration lock for run %s: %v", run.RunID, err)
+			return intent, errDispatchOutcomeUnknown
+		}
+		if errors.Is(err, ErrDispatchRevisionStale) {
+			return nil, err
+		}
+	} else {
+		err = create(ctx, intent)
+	}
+	if err != nil {
 		stored, lookupErr := c.executions.GetByRunID(ctx, run.RunID)
 		if lookupErr == nil {
 			return stored, nil
@@ -450,6 +459,9 @@ func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, ru
 	// 先落目标再调用：意图行写入成功后才做有副作用的远端 Create；崩溃在
 	// 两者之间时，接管方按该端点回读/重发，不换 Runner、不产生第二个执行。
 	intent, err := c.persistIntent(ctx, run, request, attempt.Endpoint, expectedHash)
+	if errors.Is(err, errDispatchOutcomeUnknown) && intent != nil {
+		return intent, nil
+	}
 	if err != nil {
 		return nil, err
 	}

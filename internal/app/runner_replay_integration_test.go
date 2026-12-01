@@ -28,6 +28,7 @@ func TestTenantEngineReplaysPiWithPinnedSlotCredentials(t *testing.T) {
 		name           string
 		completionsURL string
 		responsesURL   string
+		intentRevision int64
 		removeHeader   bool
 		wantReplay     bool
 	}{
@@ -36,13 +37,18 @@ func TestTenantEngineReplaysPiWithPinnedSlotCredentials(t *testing.T) {
 		{name: "original slot missing", completionsURL: originalURL},
 		{name: "original address changed", completionsURL: originalURL, responsesURL: otherURL},
 		{name: "original header missing", completionsURL: originalURL, responsesURL: originalURL, removeHeader: true},
+		{name: "engine older than recorded intent", completionsURL: originalURL, responsesURL: originalURL, intentRevision: 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const runID, taskID, role = "run-pi", "task-pi", "DeveloperWorker"
 			ctx := context.Background()
+			revision := tc.intentRevision
+			if revision == 0 {
+				revision = 1
+			}
 			request := runner.CreateExecutionRequest{
 				ExecutionID: runID, TaskID: taskID, Role: role, WorkspacePath: "/work/run-pi", PromptFile: "prompt.md", SchemaFile: "schema.json",
-				Provider: runner.ProviderConfig{Name: "pi-cli", API: responses, BaseURL: originalURL, Model: "original-model", Revision: 1, Headers: map[string]string{"X-Gateway": ""}},
+				Provider: runner.ProviderConfig{Name: "pi-cli", API: responses, BaseURL: originalURL, Model: "original-model", Revision: revision, Headers: map[string]string{"X-Gateway": ""}},
 			}
 			hash, err := runner.RequestHash(request)
 			if err != nil {
@@ -99,7 +105,7 @@ func TestTenantEngineReplaysPiWithPinnedSlotCredentials(t *testing.T) {
 			}
 			executions := repository.NewAgentExecutionRepository(db)
 			if err := executions.Create(ctx, &model.AgentExecution{
-				RunID: runID, ExecutionID: runID, Provider: "pi-cli", ProviderConfigRevision: 1, RunnerEndpoint: original.URL,
+				RunID: runID, ExecutionID: runID, Provider: "pi-cli", ProviderConfigRevision: revision, RunnerEndpoint: original.URL,
 				RequestHash: hash, CreateSpecJSON: string(spec), Status: model.AgentExecutionStatusDispatching,
 			}); err != nil {
 				t.Fatal(err)
@@ -134,7 +140,7 @@ func TestTenantEngineReplaysPiWithPinnedSlotCredentials(t *testing.T) {
 			observation, err := engine.orch.ReconcileDeveloperRunner(ctx, runID)
 			if !tc.wantReplay {
 				if err == nil || len(creates) != 0 {
-					t.Fatalf("replay with invalid original slot: creates=%d err=%v", len(creates), err)
+					t.Fatalf("replay proceeded without usable credentials for the recorded intent: creates=%d err=%v", len(creates), err)
 				}
 				stored, err := executions.GetByRunID(ctx, runID)
 				if err != nil || stored.Status != model.AgentExecutionStatusDispatching {

@@ -135,10 +135,8 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 		},
 		resultTokenSecret: resultTokenSecret,
 	}
-	// 派发意图写入前复核配置 revision 仍是已生效（ready）最新快照（只读比对，
-	// 不与保存共享锁）；未装配配置服务的进程形态没有可复核的 revision，保持 nil。
 	if configurationService != nil {
-		shared.dispatchRevisionGuard = platformDispatchRevisionGuard{repository: configuration.NewRepository(db)}
+		shared.dispatchRevisionGuard = configuration.NewRepository(db)
 	}
 	pool := newEnginePool(tenantStores, controlPlaneService, shared, logger)
 	// 系统配置保存的消费者校验与在途拦截经这两个只读视图读取租户侧数据。

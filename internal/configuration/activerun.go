@@ -39,10 +39,8 @@ func (e *ActiveRunsConflictError) Error() string {
 	return fmt.Sprintf("存在在途执行使用该接入槽位（%d 条）", len(e.Runs))
 }
 
-// evaluateSlotChanges 计算候选配置相对库内最新快照的变更槽位集合：槽位增删、
-// base_url/model/custom_headers_json（名集合或值）变化、请求显式 set/clear
-// 该槽位 api_key。service_url 变化单独按全命中处理（单端点形态下它就是在
-// 途执行恢复时的 Runner 地址）。
+// evaluateSlotChanges 比较槽位增删、接入字段和凭据，显式 set/clear 也算变更。
+// Runner 地址变化影响所有槽位。
 func evaluateSlotChanges(current, candidate RuntimeConfig, request SecretChanges) map[string]bool {
 	changed := map[string]bool{}
 	keys := map[string]bool{}
@@ -61,6 +59,7 @@ func evaluateSlotChanges(current, candidate RuntimeConfig, request SecretChanges
 		}
 		if strings.TrimSpace(currentSlot.BaseURL) != strings.TrimSpace(candidateSlot.BaseURL) ||
 			strings.TrimSpace(currentSlot.Model) != strings.TrimSpace(candidateSlot.Model) ||
+			currentSlot.APIKey != candidateSlot.APIKey ||
 			strings.TrimSpace(currentSlot.CustomHeadersJSON) != strings.TrimSpace(candidateSlot.CustomHeadersJSON) {
 			changed[key] = true
 			continue
@@ -103,19 +102,8 @@ func (service *Service) checkActiveRuns(ctx context.Context, current, candidate 
 		if len(changed) == 0 {
 			continue
 		}
-		var pinned string
-		known := true
-		switch strings.TrimSpace(run.Provider) {
-		case "pi-cli":
-			pinned = run.API
-		case "codex-cli":
-			pinned = APIFormatOpenAIResponses
-		case "claude-cli":
-			pinned = APIFormatAnthropicMessages
-		default:
-			known = false
-		}
-		if !known || pinned == "" || changed[pinned] {
+		pinned := pinnedRunnerProtocol(run.Provider, run.API)
+		if pinned == "" || changed[pinned] {
 			conflicts = append(conflicts, ActiveRunConflict{RunID: run.RunID, Provider: run.Provider, API: pinned})
 		}
 	}
@@ -123,4 +111,19 @@ func (service *Service) checkActiveRuns(ctx context.Context, current, candidate 
 		return &ActiveRunsConflictError{Runs: conflicts}
 	}
 	return nil
+}
+
+func pinnedRunnerProtocol(provider, api string) string {
+	switch strings.TrimSpace(provider) {
+	case "codex-cli":
+		return APIFormatOpenAIResponses
+	case "claude-cli":
+		return APIFormatAnthropicMessages
+	case "pi-cli":
+		switch api {
+		case APIFormatOpenAICompletions, APIFormatOpenAIResponses, APIFormatAnthropicMessages:
+			return api
+		}
+	}
+	return ""
 }

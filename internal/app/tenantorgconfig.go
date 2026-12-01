@@ -24,17 +24,6 @@ import (
 	"go.uber.org/zap"
 )
 
-// platformDispatchRevisionGuard 把平台库的运行配置快照行包装为派发侧的
-// revision 复核：只比对已生效（ready）快照，待生效 revision 不阻塞派发；
-// ErrDispatchRevisionStale 使本次派发放弃、留待下一轮 tick 重派。
-type platformDispatchRevisionGuard struct {
-	repository *configuration.Repository
-}
-
-func (guard platformDispatchRevisionGuard) EnsureLatestRevision(ctx context.Context, revision int64) error {
-	return guard.repository.EnsureLatestRevision(ctx, revision)
-}
-
 // runnerProviderResolver 按最终 CLI 从生效配置的接入槽位现解析派发连接：
 // ErrCLIUnsupported 原样上抛，派发以明确错误失败，不落到 provider 层。
 // Headers 复制后返回，避免派发链路共享 map 引用。

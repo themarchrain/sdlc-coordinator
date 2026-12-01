@@ -275,7 +275,7 @@ func (o *Orchestrator) Tick(ctx context.Context, req TickRequest) (*TickResult, 
 			// A concurrent Tick can list the same pending Task, but Claim is the
 			// atomic ownership boundary. Losing that race is expected, not a Tick
 			// failure and must not create another Run.
-			if errors.Is(err, repository.ErrTaskNotClaimable) {
+			if errors.Is(err, repository.ErrTaskNotClaimable) || errors.Is(err, ErrDispatchRevisionStale) {
 				continue
 			}
 			// 同 MR 有更早的活跃审查时派发被有意延后，等前序 settle 后下个

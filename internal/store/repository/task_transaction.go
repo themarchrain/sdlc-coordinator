@@ -98,6 +98,32 @@ func (r *TaskRepository) StartRunAtomic(ctx context.Context, taskID string, run 
 	return current, nil
 }
 
+func (r *TaskRepository) DeferRunnerDispatch(ctx context.Context, taskID, runID, reason string) error {
+	return withLockedTask(ctx, r.db, taskID, func(tx *gorm.DB, task *model.Task, now time.Time) error {
+		if task.Status != model.TaskStatusRunning || task.CurrentRunID == nil || *task.CurrentRunID != runID || task.AttemptCount <= 0 {
+			return nil
+		}
+		var execution model.AgentExecution
+		err := tx.Select("id").Where("run_id = ?", runID).Take(&execution).Error
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		result := tx.Model(&model.Run{}).
+			Where("run_id = ? AND task_id = ? AND status = ? AND recovery_generation = ?", runID, taskID, model.RunStatusRunning, task.RecoveryGeneration).
+			Updates(map[string]any{"status": model.RunStatusInterrupted, "completed_at": now, "error_message": reason})
+		if result.Error != nil || result.RowsAffected == 0 {
+			return result.Error
+		}
+		return tx.Model(task).Updates(map[string]any{
+			"status": model.TaskStatusRetryPending, "current_run_id": nil, "lease_until": nil,
+			"attempt_count": task.AttemptCount - 1, "updated_at": now,
+		}).Error
+	})
+}
+
 func withLockedCurrentRun(ctx context.Context, db *gorm.DB, runID string, apply func(*gorm.DB, *model.Run) error) error {
 	var target model.Run
 	if err := db.WithContext(ctx).Select("task_id").Where("run_id = ?", runID).First(&target).Error; err != nil {

@@ -57,6 +57,7 @@ type TaskRepository interface {
 	ListDispatchableAfter(context.Context, *model.Task, int, uint) ([]model.Task, error)
 	Claim(context.Context, string, string, time.Time) error
 	StartRunAtomic(context.Context, string, *model.Run, time.Time, time.Time) (*model.Task, error)
+	DeferRunnerDispatch(ctx context.Context, taskID, runID, reason string) error
 	RenewActiveLease(context.Context, string, string, time.Time) error
 	HasActiveReviewerTaskForDedupePrefix(context.Context, string, string) (bool, error)
 	ListByDeliveryBranch(context.Context, string) ([]model.Task, error)
@@ -213,6 +214,7 @@ type Orchestrator struct {
 	developerRunnerSettings        ReviewerRunnerSettings
 	testerRunner                   TesterRunnerExecutionCoordinator
 	testerRunnerSettings           ReviewerRunnerSettings
+	runnerDispatchPreflight        func(context.Context, ReviewerRunnerSettings) error
 	verificationArtifacts          VerificationArtifactReader
 	mergeAudits                    MergeGateAuditRepository
 	autoMergeEnabled               func(context.Context) bool
@@ -348,6 +350,21 @@ func WithTesterRunner(coordinator TesterRunnerExecutionCoordinator, settings Rev
 	return func(o *Orchestrator) {
 		o.testerRunner = coordinator
 		o.testerRunnerSettings = settings
+	}
+}
+
+func WithRunnerDispatchPreflight(guard DispatchRevisionGuard, lookup func(context.Context) RunnerSelection, resolve func(string) (runner.ProviderConfig, error)) Option {
+	return func(o *Orchestrator) {
+		if guard == nil {
+			return
+		}
+		o.runnerDispatchPreflight = func(ctx context.Context, settings ReviewerRunnerSettings) error {
+			provider, _, err := resolveRunnerExecution(ctx, lookup, resolve, settings.Provider, settings.TaskTimeout, &model.Run{})
+			if err != nil {
+				return err
+			}
+			return guard.CheckDispatchRevision(ctx, provider.Revision, provider.Name, provider.API)
+		}
 	}
 }
 
@@ -727,6 +744,17 @@ type RecoveryResult struct {
 	Reason         string           `json:"reason,omitempty"`
 }
 
+func (o *Orchestrator) handleRunnerStartError(ctx context.Context, task *model.Task, run *model.Run, cause error) error {
+	if !errors.Is(cause, ErrDispatchRevisionStale) {
+		o.recordDispatchFailure(ctx, task, run, cause)
+		return cause
+	}
+	if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
+		return fmt.Errorf("defer runner dispatch for run %s: %w", run.RunID, err)
+	}
+	return cause
+}
+
 func (o *Orchestrator) recordDispatchFailure(ctx context.Context, task *model.Task, run *model.Run, cause error) {
 	nextTaskStatus := o.policy.NextExecutionFailureStatus(task, runner.FailureInfo(cause))
 	// 列级条件更新只碰状态、错误信息与完成时间：本函数持有的是派发前的
@@ -1057,6 +1085,15 @@ func (o *Orchestrator) RecoverExpiredTasks(ctx context.Context, limit int) ([]Re
 	}
 
 	return results, nil
+}
+
+func (o *Orchestrator) startRunnerRun(ctx context.Context, task *model.Task, settings ReviewerRunnerSettings) (*model.Run, *model.Task, error) {
+	if o.runnerDispatchPreflight != nil {
+		if err := o.runnerDispatchPreflight(ctx, settings); err != nil {
+			return nil, nil, err
+		}
+	}
+	return o.StartRun(ctx, task.TaskID, &model.Run{WorkerRole: task.Role, Status: model.RunStatusPending})
 }
 
 func (o *Orchestrator) StartRun(ctx context.Context, taskID string, run *model.Run) (*model.Run, *model.Task, error) {

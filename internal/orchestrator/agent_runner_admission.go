@@ -188,6 +188,9 @@ func (c *AgentRunnerCoordinator) pinnedExecutionClient(stored *model.AgentExecut
 }
 
 func RefreshDispatchCredentials(current runner.ProviderConfig, snapshot runner.ProviderConfig) (runner.ProviderConfig, error) {
+	if current.Revision < snapshot.Revision {
+		return runner.ProviderConfig{}, fmt.Errorf("provider credential revision predates the dispatch intent")
+	}
 	if strings.TrimRight(current.BaseURL, "/") != strings.TrimRight(snapshot.BaseURL, "/") {
 		return runner.ProviderConfig{}, fmt.Errorf("provider credential target has changed")
 	}

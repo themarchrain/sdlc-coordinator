@@ -144,6 +144,8 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 		ResolveRepository: runnerRepositoryResolver(repoStore),
 	}
 	providerResolver := runnerProviderResolver(shared.cfg.AgentRunner)
+	runnerProviderLookup := tenantRunnerProviderLookup(orgConfig, shared.logger, tenantID)
+	opts = append(opts, orchestrator.WithRunnerDispatchPreflight(shared.dispatchRevisionGuard, runnerProviderLookup, providerResolver))
 	recoveryReader := &orchestrator.RecoverySafetyReader{
 		Store:            taskRecoveryRepo,
 		RepositoryLookup: repoStore,
@@ -267,15 +269,12 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	testerRunnerCoordinator.SetTenantRunnerRouter(tenantRunnerRouter)
 	// 组织段执行选择（CLI 与推理强度）：引擎派发时现取（保存即热生效），
 	// 未配置的字段回落系统默认。
-	runnerProviderLookup := tenantRunnerProviderLookup(orgConfig, shared.logger, tenantID)
 	reviewerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
 	developerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
 	testerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
 	reviewerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)
 	developerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)
 	testerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)
-	// 派发意图写入前复核配置 revision 仍是最新：保存窗口内读到的旧配置不落
-	// 成新执行，过期的派发放弃并留待下一轮 tick。
 	reviewerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)
 	developerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)
 	testerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)

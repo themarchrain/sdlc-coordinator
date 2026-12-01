@@ -401,9 +401,7 @@ func (service *Service) save(ctx context.Context, request UpdateRequest, source 
 	if len(consumerErrors) > 0 {
 		return nil, consumerErrors, nil
 	}
-	// 在途拦截在快照写事务内执行（SaveGuardedCheck）：check 返回冲突则整体
-	// 回滚。租户库与平台库是两个连接，扫描无法与并发派发启动原子化——窗口内
-	// 启动的 run 未被拦截，仍按已生效配置执行（重启后按新配置重试）。
+	// 在途扫描和快照提交与派发意图写入共用平台库锁，消费者扫描不占用此锁。
 	guardCtx, cancelGuard := context.WithTimeout(ctx, service.guardBudget())
 	defer cancelGuard()
 	snapshot, err := service.repository.SaveGuardedCheck(guardCtx, StatusRestartRequired, source, candidate, expectedRevision, func(checkCtx context.Context) error {

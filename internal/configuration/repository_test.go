@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"sdlc-coordinator/internal/model"
+	"sdlc-coordinator/internal/orchestrator"
 	"sdlc-coordinator/internal/store"
 
 	"gorm.io/gorm"
@@ -48,41 +49,26 @@ func TestRepositoryMarksSavedRevisionAppliedWithoutChangingPayload(t *testing.T)
 	}
 }
 
-func TestEnsureLatestRevisionComparesAgainstAppliedSnapshot(t *testing.T) {
-	repository := newConfigurationRepositoryTestDB(t)
+func TestDispatchRequiresAnAppliedSnapshot(t *testing.T) {
+	repo := newConfigurationRepositoryTestDB(t)
 	ctx := context.Background()
-
-	if err := repository.EnsureLatestRevision(ctx, 0); err != nil {
-		t.Fatalf("revision 0 must pass with no snapshots: %v", err)
+	assertVeto := func(revision int64) {
+		t.Helper()
+		err := repo.WithDispatchIntent(ctx, revision, "codex-cli", APIFormatOpenAIResponses, func(context.Context) error {
+			t.Error("dispatch proceeded without an applied snapshot")
+			return nil
+		})
+		if !errors.Is(err, orchestrator.ErrDispatchRevisionStale) {
+			t.Fatalf("expected dispatch configuration veto, got %v", err)
+		}
 	}
-	applied, err := repository.Save(ctx, StatusReady, SourceEnvImport, validRuntimeConfig())
+	assertVeto(0)
+	pending, err := repo.Save(ctx, StatusRestartRequired, SourceUI, validRuntimeConfig())
 	if err != nil {
-		t.Fatalf("save applied snapshot: %v", err)
+		t.Fatal(err)
 	}
-	pending, err := repository.Save(ctx, StatusRestartRequired, SourceUI, validRuntimeConfig())
-	if err != nil {
-		t.Fatalf("save pending snapshot: %v", err)
-	}
-
-	if err := repository.EnsureLatestRevision(ctx, int64(applied.Revision)); err != nil {
-		t.Fatalf("dispatch must keep using the applied revision while a restart_required snapshot is pending: %v", err)
-	}
-	if err := repository.EnsureLatestRevision(ctx, int64(pending.Revision)); !errors.Is(err, ErrDispatchRevisionStale) {
-		t.Fatalf("a restart_required revision must fail the dispatch check before it is applied, got %v", err)
-	}
-
-	if err := repository.MarkApplied(ctx, pending.Revision, time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)); err != nil {
-		t.Fatalf("mark applied: %v", err)
-	}
-	if err := repository.EnsureLatestRevision(ctx, int64(pending.Revision)); err != nil {
-		t.Fatalf("dispatch must pass after the revision is applied: %v", err)
-	}
-	if err := repository.EnsureLatestRevision(ctx, int64(applied.Revision)); !errors.Is(err, ErrDispatchRevisionStale) {
-		t.Fatalf("the superseded revision must fail the dispatch check, got %v", err)
-	}
-	if err := repository.EnsureLatestRevision(ctx, 0); !errors.Is(err, ErrDispatchRevisionStale) {
-		t.Fatalf("revision 0 must fail once an applied snapshot exists, got %v", err)
-	}
+	assertVeto(0)
+	assertVeto(int64(pending.Revision))
 }
 
 func TestRepositorySavesIncreasingCompleteSnapshots(t *testing.T) {
