@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AdminApiError, adminApi } from '../api/client'
-import type { ConfigurationView } from '../api/types'
+import type { ConfigurationCapabilities, ConfigurationView } from '../api/types'
 import { ConfigurationBoundary } from '../app/ConfigurationBoundary'
 import { WorkspaceSessionProvider } from '../app/workspaceSession'
 import { APP_VERSION } from '../app/version'
@@ -22,10 +22,27 @@ function RouteProbe({ label }: { label: string }) {
   )
 }
 
+const capabilities: ConfigurationCapabilities = {
+  supported_clis: ['codex-cli'],
+  cli_reasons: {
+    'claude-cli': '未配置 anthropic-messages 槽位',
+    'pi-cli': '未配置任何完整的接入槽位',
+  },
+}
+
+// 槽位化视图：connections 只含已配置槽位；secrets 按槽位分键。
 const configuration: ConfigurationView = {
   revision: 2,
   config: {
-    agent_runner: { service_url: 'http://agent-runner:8081', provider: 'codex-cli', pi_api: 'openai-completions', provider_base_url: 'https://gateway.example', model: 'deepseek-v4-flash-0731', effort: 'high', task_timeout: '30m' },
+    agent_runner: {
+      service_url: 'http://agent-runner:8081',
+      provider: 'codex-cli',
+      connections: {
+        'openai-responses': { base_url: 'https://gateway.example', model: 'deepseek-v4-flash-0731' },
+      },
+      effort: 'high',
+      task_timeout: '30m',
+    },
     scheduler: {
       enabled: true, interval: '30s',
       callback_base_url: 'http://127.0.0.1:8080',
@@ -33,8 +50,40 @@ const configuration: ConfigurationView = {
     },
   },
   secrets: {
-    agent_runner_api_key_configured: true,
-    agent_runner_custom_headers_configured: true,
+    connections: {
+      'openai-responses': { api_key_configured: true, custom_headers_configured: true },
+    },
+  },
+}
+
+const completionsOnlyCapabilities: ConfigurationCapabilities = {
+  supported_clis: ['pi-cli'],
+  cli_reasons: {
+    'codex-cli': '未配置 openai-responses 槽位',
+    'claude-cli': '未配置 anthropic-messages 槽位',
+  },
+  pi_protocol: 'openai-completions',
+  pi_model: 'm-completions',
+}
+
+const completionsOnlyView: ConfigurationView = {
+  revision: 2,
+  config: {
+    agent_runner: {
+      service_url: 'http://agent-runner:8081',
+      provider: 'pi-cli',
+      connections: {
+        'openai-completions': { base_url: 'https://completions.example', model: 'm-completions' },
+      },
+      effort: 'high',
+      task_timeout: '30m',
+    },
+    scheduler: configuration.config.scheduler,
+  },
+  secrets: {
+    connections: {
+      'openai-completions': { api_key_configured: true, custom_headers_configured: false },
+    },
   },
 }
 
@@ -43,6 +92,7 @@ beforeEach(() => {
     items: [],
     page: 1, page_size: 100, total: 0,
   })
+  vi.spyOn(adminApi, 'configurationCapabilities').mockResolvedValue(capabilities)
 })
 
 describe('ConfigurationPage', () => {
@@ -72,22 +122,7 @@ describe('ConfigurationPage', () => {
     expect(adminApi.listPeople).not.toHaveBeenCalled()
   })
 
-  it('shows masked secret state without rendering secret values', async () => {
-    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
-    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
-
-    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
-
-    expect(await screen.findByText('运行配置')).toBeInTheDocument()
-    expect(screen.getByText('2 / 2 已配置')).toBeInTheDocument()
-    expect(screen.getByText('系统版本')).toBeInTheDocument()
-    expect(screen.getByText(APP_VERSION)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    expect(screen.getAllByText('已配置').length).toBeGreaterThan(0)
-    expect(screen.queryByDisplayValue('session-secret')).not.toBeInTheDocument()
-  })
-
-  it('configures the reviewer execution service with masked provider secrets', async () => {
+  it('opens one protocol editor at a time and preserves edits when switching tabs', async () => {
     vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
     vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
 
@@ -95,83 +130,81 @@ describe('ConfigurationPage', () => {
     await screen.findByText('运行配置')
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
 
-    expect(screen.getByLabelText('Runner 服务地址')).toHaveValue('http://agent-runner:8081')
-    expect(screen.queryByLabelText('共享工作区')).not.toBeInTheDocument()
-    // 执行 Provider 已撤出向导：不再提供选择 UI，只按加载值展示协议说明。
-    expect(screen.queryByLabelText('执行 Provider')).not.toBeInTheDocument()
-    expect(screen.queryByText('Codex CLI')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('执行模型')).toHaveValue('deepseek-v4-flash-0731')
-    // 推理强度与单任务超时已下沉组织配置：系统向导不再渲染编辑 UI。
-    expect(screen.queryByLabelText('推理强度')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('单任务超时（分钟）')).not.toBeInTheDocument()
-    expect(screen.getByText('裸 Agent，不加载个人 Codex 配置、MCP、skills 或历史会话。协议要求：接入地址必须兼容 OpenAI Responses API。')).toBeInTheDocument()
-    expect(screen.getByText('由使用者自行提供，且协议必须兼容当前执行 Provider：Codex 要求 Responses API，Claude Code 要求 Messages API。Coordinator 只做透传，不做协议适配。')).toBeInTheDocument()
-    expect(screen.getAllByText('已配置').length).toBeGreaterThanOrEqual(2)
+    const anthropic = screen.getByRole('tab', { name: 'Anthropic Messages 未配置' })
+    const completions = screen.getByRole('tab', { name: 'OpenAI Completions 未配置' })
+    const responses = screen.getByRole('tab', { name: 'OpenAI Responses 已配置' })
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
+    expect(responses).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByDisplayValue('runner-api-key')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/openai-responses 接入地址/)).toHaveValue('https://gateway.example')
+    expect(screen.getByLabelText(/openai-responses 模型/)).toHaveValue('deepseek-v4-flash-0731')
+    expect(screen.getByText('1 / 3 已配置')).toBeInTheDocument()
+
+    fireEvent.click(completions)
+    expect(responses).toHaveAttribute('aria-selected', 'false')
+    const model = screen.getByLabelText(/openai-completions 模型/)
+    fireEvent.change(model, { target: { value: 'edited-model' } })
+    fireEvent.click(anthropic)
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
+    fireEvent.click(completions)
+    expect(completions).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText(/openai-completions 模型/)).toHaveValue('edited-model')
   })
 
-  it('states the bare-agent guarantee and protocol requirement for the claude provider', async () => {
+  it('default cli options come from capabilities and pi derivation is read-only', async () => {
     vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
-    vi.spyOn(adminApi, 'configuration').mockResolvedValue({ ...configuration, config: { ...configuration.config, agent_runner: { ...configuration.config.agent_runner, provider: 'claude-cli' } } })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(completionsOnlyView)
+    vi.spyOn(adminApi, 'configurationCapabilities').mockResolvedValue(completionsOnlyCapabilities)
 
     render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
     await screen.findByText('运行配置')
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
 
-    expect(screen.getByText('裸 Agent，不加载个人 Claude Code 配置、MCP、skills 或历史会话。协议要求：接入地址必须兼容 Anthropic Messages API。')).toBeInTheDocument()
-    expect(screen.getByText('由使用者自行提供，且协议必须兼容当前执行 Provider：Codex 要求 Responses API，Claude Code 要求 Messages API。Coordinator 只做透传，不做协议适配。')).toBeInTheDocument()
-    expect(screen.queryByText(/个人 Claude 配置/)).not.toBeInTheDocument()
-  })
-
-  it('edits the pi wire protocol only for the pi provider', async () => {
-    const piConfiguration: ConfigurationView = { ...configuration, config: { ...configuration.config, agent_runner: { ...configuration.config.agent_runner, provider: 'pi-cli', pi_api: 'openai-completions' } } }
-    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
-    vi.spyOn(adminApi, 'configuration').mockResolvedValue(piConfiguration)
-    vi.spyOn(adminApi, 'validateConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
-    const update = vi.spyOn(adminApi, 'updateConfiguration').mockResolvedValue({
-      mode: 'restart_required', revision: 3, source: 'ui', configuration: { ...piConfiguration, revision: 3 },
-    })
-    vi.spyOn(adminApi, 'restartConfiguration').mockResolvedValue({ status: 'shutdown_scheduled' })
-
-    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
-    await screen.findByText('运行配置')
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-
-    expect(screen.getByText('裸 Agent，不加载个人 Pi 配置、MCP、skills 或历史会话。协议按下方"pi 协议"选择，网关需兼容所选协议。')).toBeInTheDocument()
-    const protocol = screen.getByRole('combobox', { name: 'pi 协议' })
-    expect(protocol.closest('.ant-select')).toHaveTextContent('OpenAI Completions')
-    fireEvent.mouseDown(protocol)
-    fireEvent.click(await screen.findByText('Anthropic Messages'))
-
-    for (let index = 0; index < 2; index += 1) fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: /保存并启用/ }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      config: expect.objectContaining({
-        agent_runner: expect.objectContaining({ provider: 'pi-cli', pi_api: 'anthropic-messages' }),
-      }),
-    }))
-  })
-
-  it('hides the pi protocol selector for other providers', async () => {
-    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
-    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
-
-    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
-    await screen.findByText('运行配置')
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-
+    const providerSelect = screen.getByRole('combobox', { name: '默认执行 CLI' })
+    fireEvent.mouseDown(providerSelect)
+    // 下拉选项只含支持的 CLI；选中值与选项都可能出现 pi-cli 文本。
+    expect((await screen.findAllByText('pi-cli')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('codex-cli')).not.toBeInTheDocument()
+    expect(screen.queryByText('claude-cli')).not.toBeInTheDocument()
+    // pi 派生值只读展示，不落库、不可编辑。
+    // pi 派生协议/模型在只读提示内展示；同页槽位卡标题同名文本会重复出现，
+    // 因此按提示容器整体断言。
+    const piNote = screen.getByText(/pi 生效协议/).closest('div')
+    expect(piNote?.textContent).toContain('openai-completions')
+    expect(piNote?.textContent).toContain('m-completions')
     expect(screen.queryByRole('combobox', { name: 'pi 协议' })).not.toBeInTheDocument()
   })
 
-  it('keeps the hidden claude provider code in the save payload', async () => {
-    const claudeConfiguration: ConfigurationView = { ...configuration, config: { ...configuration.config, agent_runner: { ...configuration.config.agent_runner, provider: 'claude-cli' } } }
+  it('409 conflict lists affected runs and keeps the form', async () => {
     vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
-    vi.spyOn(adminApi, 'configuration').mockResolvedValue(claudeConfiguration)
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    vi.spyOn(adminApi, 'validateConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    vi.spyOn(adminApi, 'updateConfiguration').mockRejectedValue(new AdminApiError(
+      409, 'active_runs_conflict', '存在在途执行使用该接入槽位',
+      { runs: [{ run_id: 'run-1', provider: 'pi-cli', api: 'openai-completions' }] },
+    ))
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    const urlInput = screen.getByLabelText(/openai-responses 接入地址/)
+    fireEvent.change(urlInput, { target: { value: 'https://changed.example' } })
+    for (let index = 0; index < 2; index += 1) fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并启用/ }))
+
+    expect(await screen.findByText('存在在途执行使用该接入槽位')).toBeInTheDocument()
+    expect(screen.getByText('run-1')).toBeInTheDocument()
+    expect(screen.getByText(/pi-cli \/ openai-completions/)).toBeInTheDocument()
+    // 表单内容保留，不自动刷新或重试。
+    expect(screen.getByLabelText(/openai-responses 接入地址/)).toHaveValue('https://changed.example')
+  })
+
+  it('saves the slot connections and editable provider in the payload', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
     vi.spyOn(adminApi, 'validateConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
     const update = vi.spyOn(adminApi, 'updateConfiguration').mockResolvedValue({
-      mode: 'restart_required', revision: 3, source: 'ui', configuration: { ...claudeConfiguration, revision: 3 },
+      mode: 'restart_required', revision: 3, source: 'ui', configuration: { ...configuration, revision: 3 },
     })
     vi.spyOn(adminApi, 'restartConfiguration').mockResolvedValue({ status: 'shutdown_scheduled' })
 
@@ -181,11 +214,40 @@ describe('ConfigurationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /保存并启用/ }))
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      config: expect.objectContaining({
-        agent_runner: expect.objectContaining({ provider: 'claude-cli' }),
+    const payload = update.mock.calls[0][0]
+    expect(payload.config.agent_runner).toEqual(expect.objectContaining({
+      service_url: 'http://agent-runner:8081',
+      provider: 'codex-cli',
+      effort: 'high',
+      task_timeout: '30m',
+      connections: expect.objectContaining({
+        'openai-responses': { base_url: 'https://gateway.example', model: 'deepseek-v4-flash-0731' },
       }),
     }))
+    expect(payload.config.agent_runner).not.toHaveProperty('pi_api')
+    expect(payload.config.agent_runner).not.toHaveProperty('provider_base_url')
+    expect(payload.secrets).toEqual({})
+  })
+
+  it('omits untouched empty slot keys so fewer slots are expressible', async () => {
+    // 表单提交删除后的完整候选状态——未配置/清空的槽位必须以“缺席”
+    // 表达，否则后端按部分填写拒绝，系统永远无法以少于三个槽位保存。
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    vi.spyOn(adminApi, 'validateConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateConfiguration').mockResolvedValue({
+      mode: 'restart_required', revision: 3, source: 'ui', configuration: { ...configuration, revision: 3 },
+    })
+    vi.spyOn(adminApi, 'restartConfiguration').mockResolvedValue({ status: 'shutdown_scheduled' })
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并启用/ }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    const connections = update.mock.calls[0][0].config.agent_runner.connections as Record<string, unknown>
+    expect(Object.keys(connections).sort()).toEqual(['openai-responses'])
   })
 
   it('saves runtime settings without workspace paths', async () => {
@@ -226,15 +288,15 @@ describe('ConfigurationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /保存并启用/ }))
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    // provider 与 effort 已无 UI 编辑，但保存 payload 必须原样回传加载值：
-    // 后端整行替换语义下缺键会把系统兜底值静默清空。
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
       expected_revision: 0,
       config: expect.objectContaining({
         agent_runner: expect.objectContaining({
           service_url: 'http://agent-runner:8081',
           provider: 'codex-cli',
-          model: 'deepseek-v4-flash-0731',
+          connections: expect.objectContaining({
+            'openai-responses': { base_url: 'https://gateway.example', model: 'deepseek-v4-flash-0731' },
+          }),
           effort: 'high',
           task_timeout: '30m',
         }),
@@ -329,11 +391,15 @@ describe('ConfigurationPage', () => {
     expect(screen.getByText('环境导入')).toBeInTheDocument()
     expect(screen.getByText('当前版本')).toBeInTheDocument()
     expect(screen.queryByText('可恢复')).not.toBeInTheDocument()
-    expect(screen.getByText('历史快照 schema 过期，无法按当前结构解析')).toBeInTheDocument()
-    // 当前版本行与预检不过的行都不提供可点击的恢复按钮。
-    for (const button of screen.getAllByRole('button', { name: /恢\s*复/ })) {
-      expect(button).toBeDisabled()
-    }
+    expect(screen.getByText('不可恢复')).toBeInTheDocument()
+    const reason = '历史快照 schema 过期，无法按当前结构解析'
+    expect(screen.queryByText(reason)).not.toBeInTheDocument()
+    const restoreButtons = screen.getAllByRole('button', { name: /^恢\s*复$/ })
+    expect(restoreButtons).toHaveLength(2)
+    for (const button of restoreButtons) expect(button).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: '查看 rev 1 不可恢复原因' }))
+    expect(await screen.findByRole('dialog', { name: 'rev 1 不可恢复原因' })).toHaveTextContent(reason)
     // 历史视图与当前配置一样只承载 configured 状态，不出现密钥值。
     expect(screen.queryByDisplayValue('session-secret')).not.toBeInTheDocument()
   })
@@ -356,7 +422,16 @@ describe('ConfigurationPage', () => {
         {
           revision: 1, status: 'ready', source: 'ui', created_at: '2026-11-27T10:00:00Z',
           restorable: true,
-          config: { ...configuration.config, agent_runner: { ...configuration.config.agent_runner, model: 'claude-sonnet-4-5' } },
+          config: {
+            ...configuration.config,
+            agent_runner: {
+              ...configuration.config.agent_runner,
+              connections: {
+                ...configuration.config.agent_runner.connections,
+                'openai-responses': { ...configuration.config.agent_runner.connections['openai-responses'], model: 'claude-sonnet-4-5' },
+              },
+            },
+          },
           secrets: configuration.secrets,
         },
       ],

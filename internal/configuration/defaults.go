@@ -17,9 +17,6 @@ func ApplyDefaults(cfg RuntimeConfig) RuntimeConfig {
 	if strings.TrimSpace(cfg.AgentRunner.Provider) == "" {
 		cfg.AgentRunner.Provider = "codex-cli"
 	}
-	if strings.TrimSpace(cfg.AgentRunner.PiAPI) == "" {
-		cfg.AgentRunner.PiAPI = "openai-completions"
-	}
 	if strings.TrimSpace(cfg.AgentRunner.Effort) == "" {
 		cfg.AgentRunner.Effort = "high"
 	}
@@ -56,24 +53,39 @@ func ToEffectiveConfig(bootstrap config.BootstrapConfig, runtimeConfig RuntimeCo
 	if err != nil {
 		return config.Config{}, fmt.Errorf("parse agent runner task timeout: %w", err)
 	}
-	customHeaders := map[string]string{}
-	if raw := strings.TrimSpace(runtimeConfig.AgentRunner.CustomHeadersJSON); raw != "" {
-		if err := json.Unmarshal([]byte(raw), &customHeaders); err != nil {
-			return config.Config{}, fmt.Errorf("decode agent runner custom headers: %w", err)
+	agentProvider := strings.TrimSpace(runtimeConfig.AgentRunner.Provider)
+	// 默认 CLI 必须能解析出一个完整槽位（Validate 已兜底，此处再语义复核，
+	// 防止绕过 Validate 的调用路径装出不可派发的生效配置）。
+	if _, _, err := ResolveCLIConnection(agentProvider, runtimeConfig.AgentRunner.Connections); err != nil {
+		return config.Config{}, fmt.Errorf("resolve default cli connection: %w", err)
+	}
+	connections := make(map[string]config.ConnectionSettings, len(runtimeConfig.AgentRunner.Connections))
+	for key, slot := range runtimeConfig.AgentRunner.Connections {
+		if !slotComplete(slot) {
+			continue
+		}
+		headers := map[string]string{}
+		if raw := strings.TrimSpace(slot.CustomHeadersJSON); raw != "" {
+			if err := json.Unmarshal([]byte(raw), &headers); err != nil {
+				return config.Config{}, fmt.Errorf("decode agent runner custom headers for %s: %w", key, err)
+			}
+		}
+		connections[key] = config.ConnectionSettings{
+			APIFormat: key,
+			BaseURL:   strings.TrimRight(strings.TrimSpace(slot.BaseURL), "/"),
+			APIKey:    slot.APIKey,
+			Model:     strings.TrimSpace(slot.Model),
+			Headers:   headers,
 		}
 	}
 
 	result := config.Config{
 		AgentRunner: config.AgentRunnerSettings{
-			ServiceURL:      strings.TrimRight(strings.TrimSpace(runtimeConfig.AgentRunner.ServiceURL), "/"),
-			Provider:        strings.TrimSpace(runtimeConfig.AgentRunner.Provider),
-			PiAPI:           strings.TrimSpace(runtimeConfig.AgentRunner.PiAPI),
-			ProviderBaseURL: strings.TrimRight(strings.TrimSpace(runtimeConfig.AgentRunner.ProviderBaseURL), "/"),
-			APIKey:          runtimeConfig.AgentRunner.APIKey,
-			CustomHeaders:   customHeaders,
-			Model:           strings.TrimSpace(runtimeConfig.AgentRunner.Model),
-			Effort:          strings.TrimSpace(runtimeConfig.AgentRunner.Effort),
-			TaskTimeout:     agentRunnerTaskTimeout,
+			ServiceURL:  strings.TrimRight(strings.TrimSpace(runtimeConfig.AgentRunner.ServiceURL), "/"),
+			Provider:    agentProvider,
+			Connections: connections,
+			Effort:      strings.TrimSpace(runtimeConfig.AgentRunner.Effort),
+			TaskTimeout: agentRunnerTaskTimeout,
 		},
 		HTTPAddr:     bootstrap.HTTPAddr,
 		DatabaseDSN:  bootstrap.DatabaseDSN,

@@ -41,16 +41,25 @@ type RuntimeConfig struct {
 	Scheduler   SchedulerConfig   `json:"scheduler"`
 }
 
-type AgentRunnerConfig struct {
-	ServiceURL        string `json:"service_url"`
-	Provider          string `json:"provider"`
-	PiAPI             string `json:"pi_api"`
-	ProviderBaseURL   string `json:"provider_base_url"`
+const (
+	APIFormatAnthropicMessages = "anthropic-messages"
+	APIFormatOpenAICompletions = "openai-completions"
+	APIFormatOpenAIResponses   = "openai-responses"
+)
+
+type ConnectionSlot struct {
+	BaseURL           string `json:"base_url"`
 	APIKey            string `json:"api_key"`
-	CustomHeadersJSON string `json:"custom_headers_json"`
 	Model             string `json:"model"`
-	Effort            string `json:"effort"`
-	TaskTimeout       string `json:"task_timeout"`
+	CustomHeadersJSON string `json:"custom_headers_json,omitempty"`
+}
+
+type AgentRunnerConfig struct {
+	ServiceURL  string                    `json:"service_url"`
+	Provider    string                    `json:"provider"`
+	Connections map[string]ConnectionSlot `json:"connections"`
+	Effort      string                    `json:"effort"`
+	TaskTimeout string                    `json:"task_timeout"`
 }
 
 type CodeHostConfig struct {
@@ -180,27 +189,38 @@ func Validate(cfg RuntimeConfig) ValidationErrors {
 	if agentProvider != "codex-cli" && agentProvider != "claude-cli" && agentProvider != "pi-cli" {
 		errs["agent_runner.provider"] = "执行 CLI 仅支持 codex-cli、claude-cli 或 pi-cli"
 	}
-	// pi_api 只与 pi-cli 绑定:空值由 ApplyDefaults 补默认,非空时必须是 pi
-	// 支持的三种网关协议之一。
-	switch strings.TrimSpace(cfg.AgentRunner.PiAPI) {
-	case "", "openai-completions", "openai-responses", "anthropic-messages":
-	default:
-		errs["agent_runner.pi_api"] = "仅支持 openai-completions、openai-responses 或 anthropic-messages"
+	completeSlots := map[string]bool{}
+	for key, slot := range cfg.AgentRunner.Connections {
+		field := "agent_runner.connections." + key
+		switch key {
+		case APIFormatAnthropicMessages, APIFormatOpenAICompletions, APIFormatOpenAIResponses:
+		default:
+			errs[field] = "接入格式仅支持 anthropic-messages、openai-completions 或 openai-responses"
+			continue
+		}
+		if !slotComplete(slot) {
+			errs[field] = "槽位必须同时配置 base_url、api_key 与 model"
+			continue
+		}
+		completeSlots[key] = true
+		requireAbsoluteHTTPURL(errs, field+".base_url", slot.BaseURL, true)
+		if raw := strings.TrimSpace(slot.CustomHeadersJSON); raw != "" {
+			var headers map[string]string
+			if err := json.Unmarshal([]byte(raw), &headers); err != nil || headers == nil {
+				errs[field+".custom_headers_json"] = "必须是字符串键值对 JSON 对象"
+			}
+		}
 	}
-	requireAbsoluteHTTPURL(errs, "agent_runner.provider_base_url", cfg.AgentRunner.ProviderBaseURL,
-		strings.TrimSpace(cfg.AgentRunner.Provider) == "pi-cli")
-	requireTrimmed(errs, "agent_runner.api_key", cfg.AgentRunner.APIKey)
-	requireTrimmed(errs, "agent_runner.model", cfg.AgentRunner.Model)
+	if len(completeSlots) == 0 {
+		errs["agent_runner.connections"] = "至少需要配置一个完整的接入槽位（base_url、api_key 与 model 齐全）"
+	}
+	if !errs.Has("agent_runner.provider") && agentProvider != "" && !CLISupportedBySlots(agentProvider, cfg.AgentRunner.Connections) {
+		errs["agent_runner.provider"] = fmt.Sprintf("默认执行 CLI %s 不被当前接入槽位支持", agentProvider)
+	}
 	if !validAgentRunnerEffort(cfg.AgentRunner.Effort) {
 		errs["agent_runner.effort"] = "仅支持 low、medium、high、xhigh 或 max"
 	}
 	validateDurationRange(errs, "agent_runner.task_timeout", cfg.AgentRunner.TaskTimeout, time.Minute, 4*time.Hour)
-	if raw := strings.TrimSpace(cfg.AgentRunner.CustomHeadersJSON); raw != "" {
-		var headers map[string]string
-		if err := json.Unmarshal([]byte(raw), &headers); err != nil || headers == nil {
-			errs["agent_runner.custom_headers_json"] = "必须是字符串键值对 JSON 对象"
-		}
-	}
 
 	requireAbsoluteHTTPURL(errs, "scheduler.callback_base_url", cfg.Scheduler.CallbackBaseURL, true)
 	validateDuration(errs, "scheduler.interval", cfg.Scheduler.Interval, 5*time.Second)
@@ -218,6 +238,10 @@ func requireTrimmed(errs ValidationErrors, field, value string) {
 	if strings.TrimSpace(value) == "" {
 		errs[field] = "不能为空"
 	}
+}
+
+func slotComplete(slot ConnectionSlot) bool {
+	return strings.TrimSpace(slot.BaseURL) != "" && strings.TrimSpace(slot.APIKey) != "" && strings.TrimSpace(slot.Model) != ""
 }
 
 func requireAbsoluteHTTPURL(errs ValidationErrors, field, value string, required bool) {

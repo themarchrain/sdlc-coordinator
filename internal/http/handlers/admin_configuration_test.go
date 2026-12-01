@@ -18,6 +18,121 @@ import (
 	"gorm.io/gorm"
 )
 
+type stubActiveRunGuard struct {
+	runs []configuration.ActiveRun
+	err  error
+}
+
+func (guard stubActiveRunGuard) ActiveRuns(context.Context) ([]configuration.ActiveRun, error) {
+	return guard.runs, guard.err
+}
+
+func TestUpdateConflictMappedTo409(t *testing.T) {
+	handler, service, _, _ := newAdminConfigurationHandlerTest(t)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/admin"))
+	service.SetActiveRunGuard(stubActiveRunGuard{runs: []configuration.ActiveRun{{
+		RunID: "run-1", Provider: "claude-cli",
+	}}})
+	input := service.Get().Config
+	slot := input.AgentRunner.Connections[configuration.APIFormatAnthropicMessages]
+	slot.BaseURL = "https://anthropic-changed.example"
+	input.AgentRunner.Connections[configuration.APIFormatAnthropicMessages] = slot
+
+	response := performAdminConfigurationRequest(t, router, http.MethodPut, "/api/admin/configuration", map[string]any{
+		"expected_revision": 1,
+		"config":            input,
+		"secrets":           map[string]any{},
+	})
+
+	if response.Code != http.StatusConflict {
+		t.Fatalf("unexpected conflict status %d: %s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+			Details struct {
+				Runs []struct {
+					RunID    string `json:"run_id"`
+					Provider string `json:"provider"`
+					API      string `json:"api"`
+				} `json:"runs"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode conflict response: %v", err)
+	}
+	if body.Error.Code != "active_runs_conflict" || body.Error.Message == "" {
+		t.Fatalf("unexpected conflict body: %s", response.Body.String())
+	}
+	if len(body.Error.Details.Runs) != 1 || body.Error.Details.Runs[0].RunID != "run-1" || body.Error.Details.Runs[0].Provider != "claude-cli" || body.Error.Details.Runs[0].API != configuration.APIFormatAnthropicMessages {
+		t.Fatalf("conflict details missing: %#v", body.Error.Details.Runs)
+	}
+	if service.Status().Revision != 1 {
+		t.Fatalf("conflict must not create a revision: %#v", service.Status())
+	}
+}
+
+func TestCapabilitiesEndpoint(t *testing.T) {
+	completionsOnly := configuration.RuntimeConfig{
+		AgentRunner: configuration.AgentRunnerConfig{
+			ServiceURL: "http://agent-runner:8081", Provider: "pi-cli",
+			Connections: map[string]configuration.ConnectionSlot{
+				configuration.APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "completions-model"},
+			},
+			Effort: "high", TaskTimeout: "45m",
+		},
+	}
+	handler, _, _, _ := newAdminConfigurationHandlerWithConfig(t, completionsOnly)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/admin"))
+
+	response := performAdminConfigurationRequest(t, router, http.MethodGet, "/api/admin/configuration/capabilities", nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("unexpected capabilities status %d: %s", response.Code, response.Body.String())
+	}
+	var capabilities struct {
+		SupportedCLIs []string          `json:"supported_clis"`
+		CLIReasons    map[string]string `json:"cli_reasons"`
+		PiProtocol    string            `json:"pi_protocol"`
+		PiModel       string            `json:"pi_model"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &capabilities); err != nil {
+		t.Fatalf("decode capabilities: %v", err)
+	}
+	if len(capabilities.SupportedCLIs) != 1 || capabilities.SupportedCLIs[0] != "pi-cli" {
+		t.Fatalf("only completions must support pi-cli only: %#v", capabilities.SupportedCLIs)
+	}
+	if capabilities.CLIReasons["codex-cli"] == "" || capabilities.CLIReasons["claude-cli"] == "" {
+		t.Fatalf("unsupported clis must carry reasons: %#v", capabilities.CLIReasons)
+	}
+	if capabilities.PiProtocol != configuration.APIFormatOpenAICompletions || capabilities.PiModel != "completions-model" {
+		t.Fatalf("pi derivation missing: %#v", capabilities)
+	}
+
+	allSlots := configurationHandlerRuntimeConfig()
+	allSlots.AgentRunner.Connections = map[string]configuration.ConnectionSlot{
+		configuration.APIFormatAnthropicMessages: {BaseURL: "https://anthropic.example", APIKey: "anthropic-key", Model: "anthropic-model"},
+		configuration.APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "completions-model"},
+		configuration.APIFormatOpenAIResponses:   {BaseURL: "https://responses.example", APIKey: "responses-key", Model: "responses-model"},
+	}
+	handler, _, _, _ = newAdminConfigurationHandlerWithConfig(t, allSlots)
+	router = gin.New()
+	handler.RegisterRoutes(router.Group("/api/admin"))
+	response = performAdminConfigurationRequest(t, router, http.MethodGet, "/api/admin/configuration/capabilities", nil)
+	if err := json.Unmarshal(response.Body.Bytes(), &capabilities); err != nil {
+		t.Fatalf("decode capabilities: %v", err)
+	}
+	if len(capabilities.SupportedCLIs) != 3 || capabilities.SupportedCLIs[0] != "codex-cli" || capabilities.SupportedCLIs[1] != "claude-cli" || capabilities.SupportedCLIs[2] != "pi-cli" {
+		t.Fatalf("all slots must support all three clis in fixed order: %#v", capabilities.SupportedCLIs)
+	}
+	if capabilities.PiProtocol != configuration.APIFormatOpenAICompletions {
+		t.Fatalf("pi must derive completions first: %#v", capabilities)
+	}
+}
+
 func TestAdminConfigurationGetMasksAllSecrets(t *testing.T) {
 	handler, _, _, _ := newAdminConfigurationHandlerTest(t)
 	router := gin.New()
@@ -35,7 +150,7 @@ func TestAdminConfigurationGetMasksAllSecrets(t *testing.T) {
 		}
 	}
 	for _, flag := range []string{
-		`"agent_runner_api_key_configured":true`,
+		`"api_key_configured":true`,
 		`"revision":1`,
 	} {
 		if !strings.Contains(body, flag) {
@@ -65,9 +180,13 @@ func TestAdminConfigurationPutRejectsStaleRevision(t *testing.T) {
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/admin"))
 	input := configuration.EditableFromRuntime(configurationHandlerRuntimeConfig())
-	input.AgentRunner.Model = "stale-model"
+	staleSlot := input.AgentRunner.Connections[configuration.APIFormatAnthropicMessages]
+	staleSlot.Model = "stale-model"
+	input.AgentRunner.Connections[configuration.APIFormatAnthropicMessages] = staleSlot
 	newer := service.Get().Config
-	newer.AgentRunner.Model = "newer-model"
+	newerSlot := newer.AgentRunner.Connections[configuration.APIFormatAnthropicMessages]
+	newerSlot.Model = "newer-model"
+	newer.AgentRunner.Connections[configuration.APIFormatAnthropicMessages] = newerSlot
 	expectedRevision := uint64(1)
 	if _, validationErrors, err := service.Update(context.Background(), configuration.UpdateRequest{Config: newer, ExpectedRevision: &expectedRevision}); err != nil || len(validationErrors) != 0 {
 		t.Fatalf("prepare newer runtime configuration: validation=%#v error=%v", validationErrors, err)
@@ -83,7 +202,7 @@ func TestAdminConfigurationPutRejectsStaleRevision(t *testing.T) {
 		t.Fatalf("unexpected stale revision response %d: %s", response.Code, response.Body.String())
 	}
 	latest := service.Get()
-	if latest.Config.AgentRunner.Model != "newer-model" || service.Status().Revision != 2 {
+	if latest.Config.AgentRunner.Connections[configuration.APIFormatAnthropicMessages].Model != "newer-model" || service.Status().Revision != 2 {
 		t.Fatalf("stale update changed runtime configuration: status=%#v config=%#v", service.Status(), latest.Config)
 	}
 }
@@ -108,8 +227,10 @@ func TestAdminConfigurationValidateReturnsFieldErrorsWithoutSaving(t *testing.T)
 func TestAdminConfigurationRevisionsListMasksSecrets(t *testing.T) {
 	handler, _, repository, _ := newAdminConfigurationHandlerTest(t)
 	second := configurationHandlerRuntimeConfig()
-	second.AgentRunner.APIKey = "rotated-key"
-	second.AgentRunner.Model = "model-b"
+	secondSlot := second.AgentRunner.Connections[configuration.APIFormatAnthropicMessages]
+	secondSlot.APIKey = "rotated-key"
+	secondSlot.Model = "model-b"
+	second.AgentRunner.Connections[configuration.APIFormatAnthropicMessages] = secondSlot
 	if _, err := repository.Save(context.Background(), configuration.StatusRestartRequired, configuration.SourceUI, second); err != nil {
 		t.Fatalf("seed second revision: %v", err)
 	}
@@ -188,7 +309,7 @@ func TestAdminConfigurationRevisionDetailMasksAndMapsNotFound(t *testing.T) {
 	if strings.Contains(body, "runner-key") {
 		t.Fatalf("revision detail leaked secret value: %s", body)
 	}
-	for _, flag := range []string{`"revision":1`, `"restorable":true`, `"agent_runner_api_key_configured":true`, "http://agent-runner:8081"} {
+	for _, flag := range []string{`"revision":1`, `"restorable":true`, `"api_key_configured":true`, "http://agent-runner:8081"} {
 		if !strings.Contains(body, flag) {
 			t.Fatalf("missing revision detail field %s: %s", flag, body)
 		}
@@ -210,12 +331,16 @@ func TestAdminConfigurationRestoreEndpointRestoresHistory(t *testing.T) {
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/admin"))
 	broken := service.Get().Config
-	broken.AgentRunner.Model = "model-b"
+	brokenSlot := broken.AgentRunner.Connections[configuration.APIFormatAnthropicMessages]
+	brokenSlot.Model = "model-b"
+	broken.AgentRunner.Connections[configuration.APIFormatAnthropicMessages] = brokenSlot
 	newerRevision := uint64(1)
 	rotatedKey := "rotated-runner-key"
 	if _, validationErrors, err := service.Update(context.Background(), configuration.UpdateRequest{
 		Config: broken, ExpectedRevision: &newerRevision,
-		Secrets: configuration.SecretChanges{AgentRunnerAPIKey: &rotatedKey},
+		Secrets: configuration.SecretChanges{Connections: map[string]configuration.ConnectionSecretChanges{
+			configuration.APIFormatAnthropicMessages: {APIKey: &rotatedKey},
+		}},
 	}); err != nil || len(validationErrors) != 0 {
 		t.Fatalf("prepare broken revision: validation=%#v error=%v", validationErrors, err)
 	}
@@ -239,7 +364,7 @@ func TestAdminConfigurationRestoreEndpointRestoresHistory(t *testing.T) {
 			t.Fatalf("missing restore response field %s: %s", flag, body)
 		}
 	}
-	if !strings.Contains(body, `"agent_runner_api_key_configured":true`) {
+	if !strings.Contains(body, `"api_key_configured":true`) {
 		t.Fatalf("restored secret state missing: %s", body)
 	}
 }
@@ -249,7 +374,9 @@ func TestAdminConfigurationRestoreMapsConflictValidationAndNotFound(t *testing.T
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/admin"))
 	broken := service.Get().Config
-	broken.AgentRunner.Model = "model-b"
+	brokenSlot := broken.AgentRunner.Connections[configuration.APIFormatAnthropicMessages]
+	brokenSlot.Model = "model-b"
+	broken.AgentRunner.Connections[configuration.APIFormatAnthropicMessages] = brokenSlot
 	newerRevision := uint64(1)
 	if _, validationErrors, err := service.Update(context.Background(), configuration.UpdateRequest{Config: broken, ExpectedRevision: &newerRevision}); err != nil || len(validationErrors) != 0 {
 		t.Fatalf("prepare broken revision: validation=%#v error=%v", validationErrors, err)
@@ -296,7 +423,9 @@ func TestAdminConfigurationRestoreRejectsHistoricalConfigFailingCurrentRules(t *
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api/admin"))
 	invalid := configurationHandlerRuntimeConfig()
-	invalid.AgentRunner.Model = ""
+	invalidSlot := invalid.AgentRunner.Connections[configuration.APIFormatAnthropicMessages]
+	invalidSlot.Model = ""
+	invalid.AgentRunner.Connections[configuration.APIFormatAnthropicMessages] = invalidSlot
 	payload, err := json.Marshal(invalid)
 	if err != nil {
 		t.Fatal(err)
@@ -315,11 +444,54 @@ func TestAdminConfigurationRestoreRejectsHistoricalConfigFailingCurrentRules(t *
 		"expected_revision": 2,
 	})
 
-	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "validation_failed") || !strings.Contains(response.Body.String(), "agent_runner.model") {
+	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "validation_failed") || !strings.Contains(response.Body.String(), "agent_runner.connections.anthropic-messages") {
 		t.Fatalf("restore must fail closed with field errors %d: %s", response.Code, response.Body.String())
 	}
 	if service.Status().Revision != 1 {
 		t.Fatalf("failed restore wrote a revision: %#v", service.Status())
+	}
+}
+
+func TestAdminConfigurationRestoreMapsActiveRunConflictTo409(t *testing.T) {
+	handler, service, _, _ := newAdminConfigurationHandlerTest(t)
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/admin"))
+	service.SetActiveRunGuard(stubActiveRunGuard{runs: []configuration.ActiveRun{{
+		RunID: "run-1", Provider: "claude-cli",
+	}}})
+
+	response := performAdminConfigurationRequest(t, router, http.MethodPost, "/api/admin/configuration/restore", map[string]any{
+		"revision":          1,
+		"expected_revision": 1,
+	})
+
+	if response.Code != http.StatusConflict {
+		t.Fatalf("unexpected conflict status %d: %s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+			Details struct {
+				Runs []struct {
+					RunID    string `json:"run_id"`
+					Provider string `json:"provider"`
+					API      string `json:"api"`
+				} `json:"runs"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode conflict response: %v", err)
+	}
+	if body.Error.Code != "active_runs_conflict" || body.Error.Message == "" {
+		t.Fatalf("unexpected conflict body: %s", response.Body.String())
+	}
+	if len(body.Error.Details.Runs) != 1 || body.Error.Details.Runs[0].RunID != "run-1" || body.Error.Details.Runs[0].API != configuration.APIFormatAnthropicMessages {
+		t.Fatalf("conflict details missing: %#v", body.Error.Details.Runs)
+	}
+	if service.Status().Revision != 1 {
+		t.Fatalf("conflict must not create a revision: %#v", service.Status())
 	}
 }
 
@@ -407,6 +579,11 @@ func (requester *recordingShutdownRequester) RequestShutdown() bool {
 }
 
 func newAdminConfigurationHandlerTest(t *testing.T) (*AdminConfigurationHandler, *configuration.Service, *configuration.Repository, *gorm.DB) {
+	handler, service, repository, db := newAdminConfigurationHandlerWithConfig(t, configurationHandlerRuntimeConfig())
+	return handler, service, repository, db
+}
+
+func newAdminConfigurationHandlerWithConfig(t *testing.T, runtimeConfig configuration.RuntimeConfig) (*AdminConfigurationHandler, *configuration.Service, *configuration.Repository, *gorm.DB) {
 	t.Helper()
 	db, err := store.Open("file:" + strings.ReplaceAll(t.Name(), "/", "-") + "?mode=memory&cache=shared")
 	if err != nil {
@@ -416,7 +593,6 @@ func newAdminConfigurationHandlerTest(t *testing.T) (*AdminConfigurationHandler,
 	if err := repository.Migrate(); err != nil {
 		t.Fatalf("migrate configuration repository: %v", err)
 	}
-	runtimeConfig := configurationHandlerRuntimeConfig()
 	snapshot, err := repository.Save(context.Background(), configuration.StatusReady, configuration.SourceUI, runtimeConfig)
 	if err != nil {
 		t.Fatalf("seed configuration: %v", err)
@@ -430,8 +606,11 @@ func newAdminConfigurationHandlerTest(t *testing.T) (*AdminConfigurationHandler,
 func configurationHandlerRuntimeConfig() configuration.RuntimeConfig {
 	return configuration.RuntimeConfig{
 		AgentRunner: configuration.AgentRunnerConfig{
-			ServiceURL: "http://agent-runner:8081", Provider: "claude-cli", ProviderBaseURL: "https://gateway.example",
-			APIKey: "runner-key", Model: "model-a", Effort: "high",
+			ServiceURL: "http://agent-runner:8081", Provider: "claude-cli",
+			Connections: map[string]configuration.ConnectionSlot{
+				configuration.APIFormatAnthropicMessages: {BaseURL: "https://gateway.example", APIKey: "runner-key", Model: "model-a"},
+			},
+			Effort: "high",
 		},
 		Scheduler: configuration.SchedulerConfig{
 			Enabled: true, Interval: "30s",

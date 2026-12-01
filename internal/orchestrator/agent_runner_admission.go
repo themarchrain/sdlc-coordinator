@@ -25,26 +25,33 @@ func dispatchSnapshot(request runner.CreateExecutionRequest) (string, error) {
 	return string(raw), err
 }
 
-func (c *AgentRunnerCoordinator) configureActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, current runner.ProviderConfig) {
+func (c *AgentRunnerCoordinator) configureActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, resolveIntentProvider func(runner.ProviderConfig) (runner.ProviderConfig, error)) {
 	c.SetActionAdmissions(admissions, leases)
+	if resolveIntentProvider == nil {
+		return
+	}
 	c.dispatchCredentials = func(_ context.Context, snapshot runner.ProviderConfig) (runner.ProviderConfig, error) {
+		current, err := resolveIntentProvider(snapshot)
+		if err != nil {
+			return runner.ProviderConfig{}, fmt.Errorf("resolve current provider credentials: %w", err)
+		}
 		return RefreshDispatchCredentials(current, snapshot)
 	}
 }
 
-func (c *DeveloperRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, current runner.ProviderConfig) {
-	c.core.configureActionAdmissions(admissions, leases, current)
+func (c *DeveloperRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, resolveIntentProvider func(runner.ProviderConfig) (runner.ProviderConfig, error)) {
+	c.core.configureActionAdmissions(admissions, leases, resolveIntentProvider)
 	c.channel.SetActionAdmissions(admissions)
 	c.channel.SetDeliveryExecutionRight(leases)
 }
 
-func (c *ReviewerRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, current runner.ProviderConfig) {
-	c.core.configureActionAdmissions(admissions, leases, current)
+func (c *ReviewerRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, resolveIntentProvider func(runner.ProviderConfig) (runner.ProviderConfig, error)) {
+	c.core.configureActionAdmissions(admissions, leases, resolveIntentProvider)
 	c.channel.SetActionAdmissions(admissions)
 }
 
-func (c *TesterRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, current runner.ProviderConfig) {
-	c.core.configureActionAdmissions(admissions, leases, current)
+func (c *TesterRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort, resolveIntentProvider func(runner.ProviderConfig) (runner.ProviderConfig, error)) {
+	c.core.configureActionAdmissions(admissions, leases, resolveIntentProvider)
 	c.channel.SetActionAdmissions(admissions)
 }
 
@@ -181,6 +188,9 @@ func (c *AgentRunnerCoordinator) pinnedExecutionClient(stored *model.AgentExecut
 }
 
 func RefreshDispatchCredentials(current runner.ProviderConfig, snapshot runner.ProviderConfig) (runner.ProviderConfig, error) {
+	if current.Revision < snapshot.Revision {
+		return runner.ProviderConfig{}, fmt.Errorf("provider credential revision predates the dispatch intent")
+	}
 	if strings.TrimRight(current.BaseURL, "/") != strings.TrimRight(snapshot.BaseURL, "/") {
 		return runner.ProviderConfig{}, fmt.Errorf("provider credential target has changed")
 	}

@@ -34,12 +34,13 @@ import (
 // engineShared 汇总跨引擎共享的平台级装配依赖：出网客户端、控制面、
 // 密钥与配置——这些与具体库无关，全部引擎共用一份。
 type engineShared struct {
-	cfg                 config.Config
-	logger              *zap.Logger
-	poolSource          *runnerpool.ControlPlanePoolSource
-	defaultRunner       *agentrunner.Client
-	runnerClientFactory func(endpoint string) orchestrator.ReviewerRunnerClient
-	resultTokenSecret   []byte
+	cfg                   config.Config
+	logger                *zap.Logger
+	poolSource            *runnerpool.ControlPlanePoolSource
+	defaultRunner         *agentrunner.Client
+	runnerClientFactory   func(endpoint string) orchestrator.ReviewerRunnerClient
+	resultTokenSecret     []byte
+	dispatchRevisionGuard orchestrator.DispatchRevisionGuard
 }
 
 // tenantEngine 是一个业务库（平台主库或租户库）的完整执行引擎：
@@ -102,6 +103,7 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 		orchestrator.WithWritebackRepository(writebackRepo),
 		orchestrator.WithEffectRepository(effectRepo),
 		orchestrator.WithResultSubmissionRepository(resultSubmissionRepo),
+		orchestrator.WithDispatchIntentSettler(agentExecutionRepo),
 		orchestrator.WithDeveloperClarificationIMTarget(""),
 	}
 
@@ -129,20 +131,21 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	// 事件必须命中注册仓,任务必须绑定注册仓。写回凭据取该仓 Token。
 	opts = append(opts, orchestrator.WithRepositoryLookup(repoStore))
 	// Agent Runner 执行层：reviewer/developer 都经 agent-runner 派发 CLI 子进程。
-	providerHeaders := make(map[string]string, len(shared.cfg.AgentRunner.CustomHeaders))
-	for name, value := range shared.cfg.AgentRunner.CustomHeaders {
-		providerHeaders[name] = value
-	}
+	// 接入连接不再静态写死：settings.Provider 只携带默认 CLI 名、快照 revision
+	// 与默认 effort，每次派发经 runnerProviderResolver 按最终 CLI（系统默认或
+	// 组织覆盖）从接入槽位现解析。
 	runnerSettings := orchestrator.ReviewerRunnerSettings{
 		TaskTimeout: shared.cfg.AgentRunner.TaskTimeout,
 		Provider: runner.ProviderConfig{
-			Name: shared.cfg.AgentRunner.Provider, Revision: int64(shared.cfg.AgentRunner.ProviderConfigRevision),
-			API:     shared.cfg.AgentRunner.PiAPI,
-			BaseURL: shared.cfg.AgentRunner.ProviderBaseURL, APIKey: shared.cfg.AgentRunner.APIKey,
-			Headers: providerHeaders, Model: shared.cfg.AgentRunner.Model, Effort: shared.cfg.AgentRunner.Effort,
+			Name:     shared.cfg.AgentRunner.Provider,
+			Revision: int64(shared.cfg.AgentRunner.ProviderConfigRevision),
+			Effort:   shared.cfg.AgentRunner.Effort,
 		},
 		ResolveRepository: runnerRepositoryResolver(repoStore),
 	}
+	providerResolver := runnerProviderResolver(shared.cfg.AgentRunner)
+	runnerProviderLookup := tenantRunnerProviderLookup(orgConfig, shared.logger, tenantID)
+	opts = append(opts, orchestrator.WithRunnerDispatchPreflight(shared.dispatchRevisionGuard, runnerProviderLookup, providerResolver))
 	recoveryReader := &orchestrator.RecoverySafetyReader{
 		Store:            taskRecoveryRepo,
 		RepositoryLookup: repoStore,
@@ -190,9 +193,10 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 		orchSubmitter,
 	)
 	testerRunnerCoordinator.SetTaskBundlePublisher(remoteWorkspace)
-	reviewerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, runnerSettings.Provider)
-	developerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, runnerSettings.Provider)
-	testerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, runnerSettings.Provider)
+	intentProviderResolver := runnerIntentProviderResolver(shared.cfg.AgentRunner)
+	reviewerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, intentProviderResolver)
+	developerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, intentProviderResolver)
+	testerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, intentProviderResolver)
 	opts = append(opts,
 		orchestrator.WithReviewerRunner(reviewerRunnerCoordinator, runnerSettings),
 		orchestrator.WithDeveloperRunner(developerRunnerCoordinator, runnerSettings),
@@ -265,10 +269,15 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	testerRunnerCoordinator.SetTenantRunnerRouter(tenantRunnerRouter)
 	// 组织段执行选择（CLI 与推理强度）：引擎派发时现取（保存即热生效），
 	// 未配置的字段回落系统默认。
-	runnerProviderLookup := tenantRunnerProviderLookup(orgConfig, shared.logger, tenantID)
 	reviewerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
 	developerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
 	testerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
+	reviewerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)
+	developerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)
+	testerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)
+	reviewerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)
+	developerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)
+	testerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)
 
 	return &tenantEngine{
 		tenantID:     tenantID,
@@ -337,24 +346,34 @@ func (p *enginePool) forTenantID(ctx context.Context, tenantID uint) *tenantEngi
 	if tenant.Status != controlplane.TenantStatusActive {
 		return nil
 	}
+	engine, err := p.engineForTenant(tenantID)
+	if err != nil {
+		p.logger.Warn("prepare tenant engine failed", zap.Uint("tenant_id", tenantID), zap.Error(err))
+		return nil
+	}
+	return engine
+}
+
+// engineForTenant 返回缓存中的租户引擎，未命中则打开租户库并构造。
+// 构造或打开失败返回错误，由调用方决定降级（webhook 路径记日志跳过）
+// 还是放弃（守卫路径 fail closed）。
+func (p *enginePool) engineForTenant(tenantID uint) (*tenantEngine, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if engine, ok := p.engines[tenantID]; ok {
-		return engine
+		return engine, nil
 	}
 	store, err := p.resolver.OpenUnmanaged(tenantID)
 	if err != nil {
-		p.logger.Warn("open tenant store for engine failed", zap.Uint("tenant_id", tenantID), zap.Error(err))
-		return nil
+		return nil, fmt.Errorf("open tenant store for engine: %w", err)
 	}
 	engine, err := buildTenantEngine(store.DB, tenantID, p.shared)
 	if err != nil {
-		p.logger.Warn("build tenant engine failed", zap.Uint("tenant_id", tenantID), zap.Error(err))
-		return nil
+		return nil, fmt.Errorf("build tenant engine: %w", err)
 	}
 	engine.store = store
 	p.engines[tenantID] = engine
-	return engine
+	return engine, nil
 }
 
 // CloseTenantEngines 关闭全部租户引擎持有的独立句柄并清空缓存。
@@ -392,6 +411,28 @@ func (p *enginePool) all(ctx context.Context) []*tenantEngine {
 		}
 	}
 	return result
+}
+
+// allStrict 返回全部活跃租户引擎，并把租户清单读取失败与单个租户引擎构造
+// 失败上抛：系统配置保存的守卫据此 fail closed，不把枚举失败当成"没有租户"。
+// tick 等尽力而为路径继续使用容错的 all。
+func (p *enginePool) allStrict(ctx context.Context) ([]*tenantEngine, error) {
+	tenants, err := p.control.ListTenants(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list tenants: %w", err)
+	}
+	result := make([]*tenantEngine, 0, len(tenants))
+	for _, tenant := range tenants {
+		if tenant.ID == 0 || tenant.Status != controlplane.TenantStatusActive {
+			continue
+		}
+		engine, err := p.engineForTenant(tenant.ID)
+		if err != nil {
+			return nil, fmt.Errorf("tenant %d: %w", tenant.ID, err)
+		}
+		result = append(result, engine)
+	}
+	return result, nil
 }
 
 // errTenantEngineUnavailable 表示路由索引已指认租户,但其引擎当前不可用

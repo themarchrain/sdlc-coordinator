@@ -9,25 +9,225 @@ import (
 	"testing"
 )
 
+type stubConsumerGuard struct {
+	consumers []ConsumerDependency
+	err       error
+}
+
+func (guard stubConsumerGuard) ListRunnerConsumers(context.Context) ([]ConsumerDependency, error) {
+	return guard.consumers, guard.err
+}
+
+func newConsumerDependencyTestService(t *testing.T, guard ConsumerGuard) *Service {
+	t.Helper()
+	repository := newConfigurationRepositoryTestDB(t)
+	initial := validRuntimeConfig()
+	initial.AgentRunner.Provider = "pi-cli"
+	initial.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: slotFixture(APIFormatOpenAICompletions, "m-completions"),
+		APIFormatOpenAIResponses:   slotFixture(APIFormatOpenAIResponses, "m-responses"),
+	}
+	saved, err := repository.Save(context.Background(), StatusReady, SourceUI, initial)
+	if err != nil {
+		t.Fatalf("seed runtime configuration: %v", err)
+	}
+	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: initial, Snapshot: saved})
+	service.SetConsumerGuard(guard)
+	return service
+}
+
+func TestUpdateBlocksConsumerDependencyLoss(t *testing.T) {
+	service := newConsumerDependencyTestService(t, stubConsumerGuard{consumers: []ConsumerDependency{{TenantID: 2, Provider: "codex-cli"}}})
+
+	withoutResponses := service.Get().Config
+	delete(withoutResponses.AgentRunner.Connections, APIFormatOpenAIResponses)
+	result, validationErrors, err := service.Update(context.Background(), UpdateRequest{Config: withoutResponses, ExpectedRevision: uint64Pointer(1)})
+	if err != nil {
+		t.Fatalf("consumer loss must be a field error, got %v", err)
+	}
+	if result != nil || !validationErrors.Has("agent_runner.connections") {
+		t.Fatalf("deleting a slot a consumer depends on must be blocked: result=%#v validation=%#v", result, validationErrors)
+	}
+	if message := validationErrors["agent_runner.connections"]; !strings.Contains(message, "2") || !strings.Contains(message, "codex-cli") {
+		t.Fatalf("validation message must list tenant id and cli: %q", message)
+	}
+
+	withInternalChange := service.Get().Config
+	completions := withInternalChange.AgentRunner.Connections[APIFormatOpenAICompletions]
+	completions.BaseURL = "https://completions-changed.example"
+	withInternalChange.AgentRunner.Connections[APIFormatOpenAICompletions] = completions
+	result, validationErrors, err = service.Update(context.Background(), UpdateRequest{Config: withInternalChange, ExpectedRevision: uint64Pointer(1)})
+	if err != nil || len(validationErrors) != 0 {
+		t.Fatalf("internal slot change must not be blocked: validation=%#v err=%v", validationErrors, err)
+	}
+	if result == nil || result.Revision != 2 {
+		t.Fatalf("internal slot change must save: %#v", result)
+	}
+}
+
+func TestUpdateAllowsSlotRemovalWithoutConsumers(t *testing.T) {
+	service := newConsumerDependencyTestService(t, stubConsumerGuard{})
+
+	withoutResponses := service.Get().Config
+	delete(withoutResponses.AgentRunner.Connections, APIFormatOpenAIResponses)
+	result, validationErrors, err := service.Update(context.Background(), UpdateRequest{Config: withoutResponses, ExpectedRevision: uint64Pointer(1)})
+	if err != nil || len(validationErrors) != 0 {
+		t.Fatalf("no consumers must allow slot removal: validation=%#v err=%v", validationErrors, err)
+	}
+	if result == nil || result.Revision != 2 {
+		t.Fatalf("slot removal must save without consumers: %#v", result)
+	}
+}
+
+func TestUpdateFailClosedOnConsumerGuardError(t *testing.T) {
+	service := newConsumerDependencyTestService(t, stubConsumerGuard{err: errors.New("guard unavailable")})
+
+	input := service.Get().Config
+	input.Scheduler.Interval = "60s"
+	result, validationErrors, err := service.Update(context.Background(), UpdateRequest{Config: input, ExpectedRevision: uint64Pointer(1)})
+	if err == nil {
+		t.Fatalf("consumer guard failure must fail closed, got result=%#v validation=%#v", result, validationErrors)
+	}
+	if result != nil || len(validationErrors) != 0 {
+		t.Fatalf("guard failure is not a field error: result=%#v validation=%#v", result, validationErrors)
+	}
+	if status := service.Status(); status.Revision != 1 || status.Mode != ModeReady {
+		t.Fatalf("failed save must not change service state: %#v", status)
+	}
+}
+
+func TestUpdateRejectsWithoutRevisionBump(t *testing.T) {
+	repository := newConfigurationRepositoryTestDB(t)
+	initial := twoSlotRuntimeConfig()
+	saved, err := repository.Save(context.Background(), StatusReady, SourceUI, initial)
+	if err != nil {
+		t.Fatalf("seed runtime configuration: %v", err)
+	}
+	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: initial, Snapshot: saved})
+	service.SetActiveRunGuard(stubActiveRunGuard{runs: []ActiveRun{{
+		RunID: "run-pi", Provider: "pi-cli", API: APIFormatOpenAICompletions,
+	}}})
+
+	changed := service.Get().Config
+	completions := changed.AgentRunner.Connections[APIFormatOpenAICompletions]
+	completions.BaseURL = "https://completions-changed.example"
+	changed.AgentRunner.Connections[APIFormatOpenAICompletions] = completions
+	result, validationErrors, err := service.Update(context.Background(), UpdateRequest{Config: changed, ExpectedRevision: uint64Pointer(1)})
+	if err == nil {
+		t.Fatalf("pinned slot edit must be rejected, got result=%#v validation=%#v", result, validationErrors)
+	}
+	var conflict *ActiveRunsConflictError
+	if !errors.As(err, &conflict) || len(conflict.Runs) != 1 || conflict.Runs[0].RunID != "run-pi" {
+		t.Fatalf("update must return structured active run conflict, got %v", err)
+	}
+	if result != nil || len(validationErrors) != 0 {
+		t.Fatalf("conflict is not a field error: result=%#v validation=%#v", result, validationErrors)
+	}
+	latest, err := repository.Latest(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.Revision != 1 || latest.Config.AgentRunner.Connections[APIFormatOpenAICompletions].BaseURL != "https://openai-completions.example" {
+		t.Fatalf("rejected save must not create a revision: %#v", latest)
+	}
+	var rows int64
+	if err := repository.db.Model(&SnapshotRecord{}).Count(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 {
+		t.Fatalf("rejected save must not append snapshot rows, got %d", rows)
+	}
+}
+
+func TestMergeUpdatePerSlotSecrets(t *testing.T) {
+	current := validRuntimeConfig()
+	current.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "completions-model", CustomHeadersJSON: `{"X-C":"old"}`},
+		APIFormatOpenAIResponses:   {BaseURL: "https://responses.example", APIKey: "responses-key", Model: "responses-model", CustomHeadersJSON: `{"X-R":"keep"}`},
+	}
+	request := UpdateRequest{
+		Config: EditableRuntimeConfig{
+			AgentRunner: EditableAgentRunnerConfig{
+				ServiceURL: current.AgentRunner.ServiceURL,
+				Provider:   current.AgentRunner.Provider,
+				Connections: map[string]EditableConnectionSlot{
+					APIFormatOpenAICompletions: {BaseURL: "https://completions.example", Model: "completions-model"},
+					APIFormatOpenAIResponses:   {BaseURL: "https://responses.example", Model: "responses-model"},
+				},
+				Effort:      current.AgentRunner.Effort,
+				TaskTimeout: current.AgentRunner.TaskTimeout,
+			},
+			Scheduler: current.Scheduler,
+		},
+		Secrets: SecretChanges{Connections: map[string]ConnectionSecretChanges{
+			APIFormatOpenAICompletions: {APIKey: stringPointer("new-completions-key"), ClearCustomHeadersJSON: true},
+		}},
+	}
+
+	merged := mergeUpdate(current, request)
+
+	completions := merged.AgentRunner.Connections[APIFormatOpenAICompletions]
+	if completions.APIKey != "new-completions-key" || completions.CustomHeadersJSON != "" {
+		t.Fatalf("completions slot secrets were not updated: %#v", completions)
+	}
+	if completions.BaseURL != "https://completions.example" || completions.Model != "completions-model" {
+		t.Fatalf("completions slot non-secret fields were not replaced: %#v", completions)
+	}
+	responses := merged.AgentRunner.Connections[APIFormatOpenAIResponses]
+	if responses.APIKey != "responses-key" || responses.CustomHeadersJSON != `{"X-R":"keep"}` {
+		t.Fatalf("responses slot secrets were not retained: %#v", responses)
+	}
+}
+
+func TestMaskRuntimeConfigPerSlotStatus(t *testing.T) {
+	cfg := validRuntimeConfig()
+	cfg.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "completions-model", CustomHeadersJSON: `{"X-Tenant":"example-tenant"}`},
+		APIFormatOpenAIResponses:   {BaseURL: "https://responses.example", Model: "responses-model"},
+	}
+
+	view := MaskRuntimeConfig(cfg)
+
+	encoded, err := json.Marshal(view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"completions-key", "example-tenant"} {
+		if strings.Contains(string(encoded), secret) {
+			t.Fatalf("masked view leaked secret %q: %s", secret, encoded)
+		}
+	}
+	completions, ok := view.Secrets.Connections[APIFormatOpenAICompletions]
+	if !ok || !completions.APIKeyConfigured || !completions.CustomHeadersConfigured {
+		t.Fatalf("configured slot status missing: %#v", view.Secrets.Connections)
+	}
+	responses, ok := view.Secrets.Connections[APIFormatOpenAIResponses]
+	if !ok || responses.APIKeyConfigured || responses.CustomHeadersConfigured {
+		t.Fatalf("unconfigured slot must appear with all-false status: %#v", view.Secrets.Connections)
+	}
+	if view.Config.AgentRunner.Connections[APIFormatOpenAICompletions].Model != "completions-model" {
+		t.Fatalf("non-secret slot values missing from editable view: %#v", view.Config.AgentRunner.Connections)
+	}
+}
+
 func TestServiceUpdateRetainsReplacesAndExplicitlyClearsSecrets(t *testing.T) {
 	repository := newConfigurationRepositoryTestDB(t)
 	initial := validRuntimeConfig()
-	initial.AgentRunner.APIKey = "old-runner-key"
-	initial.AgentRunner.CustomHeadersJSON = `{"X-Old":"secret"}`
 	saved, err := repository.Save(context.Background(), StatusReady, SourceUI, initial)
 	if err != nil {
 		t.Fatalf("seed runtime configuration: %v", err)
 	}
 	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: initial, Snapshot: saved})
 	input := EditableFromRuntime(initial)
-	input.AgentRunner.Model = "updated-model"
+	updatedSlot := input.AgentRunner.Connections[APIFormatOpenAIResponses]
+	updatedSlot.Model = "updated-model"
+	input.AgentRunner.Connections[APIFormatOpenAIResponses] = updatedSlot
 
 	result, validationErrors, err := service.Update(context.Background(), UpdateRequest{
 		Config: input, ExpectedRevision: uint64Pointer(1),
-		Secrets: SecretChanges{
-			AgentRunnerAPIKey:                 stringPointer("new-runner-key"),
-			ClearAgentRunnerCustomHeadersJSON: true,
-		},
+		Secrets: SecretChanges{Connections: map[string]ConnectionSecretChanges{
+			APIFormatOpenAIResponses: {APIKey: stringPointer("new-runner-key"), ClearCustomHeadersJSON: true},
+		}},
 	})
 	if err != nil || len(validationErrors) != 0 {
 		t.Fatalf("update runtime configuration: result=%#v validation=%#v error=%v", result, validationErrors, err)
@@ -37,10 +237,11 @@ func TestServiceUpdateRetainsReplacesAndExplicitlyClearsSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load latest snapshot: %v", err)
 	}
-	if latest.Config.AgentRunner.APIKey != "new-runner-key" || latest.Config.AgentRunner.CustomHeadersJSON != "" {
-		t.Fatalf("agent runner secret changes were not applied: %#v", latest.Config.AgentRunner)
+	slot := latest.Config.AgentRunner.Connections[APIFormatOpenAIResponses]
+	if slot.APIKey != "new-runner-key" || slot.CustomHeadersJSON != "" {
+		t.Fatalf("agent runner slot secret changes were not applied: %#v", slot)
 	}
-	if latest.Config.AgentRunner.Model != "updated-model" || latest.Status != StatusRestartRequired {
+	if slot.Model != "updated-model" || latest.Status != StatusRestartRequired {
 		t.Fatalf("unexpected latest configuration: %#v", latest)
 	}
 	if result.Mode != ModeRestartRequired || result.Revision != latest.Revision || result.Configuration.Revision != latest.Revision {
@@ -77,7 +278,9 @@ func TestServiceUpdateDoesNotPersistWorkspacePaths(t *testing.T) {
 	}
 	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: initial, Snapshot: saved})
 	request := UpdateRequest{Config: EditableFromRuntime(initial), ExpectedRevision: uint64Pointer(1)}
-	request.Config.AgentRunner.Model = "updated-model"
+	updatedSlot := request.Config.AgentRunner.Connections[APIFormatOpenAIResponses]
+	updatedSlot.Model = "updated-model"
+	request.Config.AgentRunner.Connections[APIFormatOpenAIResponses] = updatedSlot
 	result, validationErrors, err := service.Update(context.Background(), request)
 	if err != nil || len(validationErrors) != 0 {
 		t.Fatalf("update configuration: validation=%v error=%v", validationErrors, err)
@@ -100,7 +303,7 @@ func TestServiceUpdateDoesNotPersistWorkspacePaths(t *testing.T) {
 	if strings.Contains(string(raw), "workspace_root") {
 		t.Fatalf("configuration response exposes deployment-only workspace paths: %s", raw)
 	}
-	if latest.Config.AgentRunner.Model != "updated-model" || result.Revision != 2 {
+	if latest.Config.AgentRunner.Connections[APIFormatOpenAIResponses].Model != "updated-model" || result.Revision != 2 {
 		t.Fatal("configuration update was not persisted")
 	}
 }
@@ -127,10 +330,10 @@ func TestServiceViewNeverContainsSecretValues(t *testing.T) {
 
 	view := service.Get()
 
-	if !view.Secrets.AgentRunnerAPIKeyConfigured || !view.Secrets.AgentRunnerCustomHeadersConfigured {
+	if !view.Secrets.Connections[APIFormatOpenAIResponses].APIKeyConfigured || !view.Secrets.Connections[APIFormatOpenAIResponses].CustomHeadersConfigured {
 		t.Fatalf("configured flags are incomplete: %#v", view.Secrets)
 	}
-	if view.Config.AgentRunner.ServiceURL == "" || view.Config.AgentRunner.Model == "" {
+	if view.Config.AgentRunner.ServiceURL == "" || view.Config.AgentRunner.Connections[APIFormatOpenAIResponses].Model == "" {
 		t.Fatalf("non-secret agent runner values missing: %#v", view.Config.AgentRunner)
 	}
 }
@@ -173,10 +376,14 @@ func TestServiceRevisionsListsMaskedRestorableHistoryNewestFirst(t *testing.T) {
 	repository := newConfigurationRepositoryTestDB(t)
 	ctx := context.Background()
 	first := validRuntimeConfig()
-	first.AgentRunner.Model = "model-one"
+	firstSlot := first.AgentRunner.Connections[APIFormatOpenAIResponses]
+	firstSlot.Model = "model-one"
+	first.AgentRunner.Connections[APIFormatOpenAIResponses] = firstSlot
 	second := validRuntimeConfig()
-	second.AgentRunner.Model = "model-two"
-	second.AgentRunner.APIKey = "rotated-key"
+	secondSlot := second.AgentRunner.Connections[APIFormatOpenAIResponses]
+	secondSlot.Model = "model-two"
+	secondSlot.APIKey = "rotated-key"
+	second.AgentRunner.Connections[APIFormatOpenAIResponses] = secondSlot
 	if _, err := repository.Save(ctx, StatusReady, SourceEnvImport, first); err != nil {
 		t.Fatalf("save first snapshot: %v", err)
 	}
@@ -209,7 +416,7 @@ func TestServiceRevisionsListsMaskedRestorableHistoryNewestFirst(t *testing.T) {
 			t.Fatalf("decodable revision is missing masked view: %#v", view)
 		}
 	}
-	if !revisions[0].Secrets.AgentRunnerAPIKeyConfigured {
+	if !revisions[0].Secrets.Connections[APIFormatOpenAIResponses].APIKeyConfigured {
 		t.Fatalf("secret configured state missing: %#v", revisions[0].Secrets)
 	}
 	raw, err := json.Marshal(revisions)
@@ -255,7 +462,9 @@ func TestServiceRevisionsMarksSchemaExpiredRowUnrestorable(t *testing.T) {
 func TestServiceRevisionsMarksConfigFailingCurrentRulesUnrestorable(t *testing.T) {
 	repository := newConfigurationRepositoryTestDB(t)
 	invalid := validRuntimeConfig()
-	invalid.AgentRunner.Model = ""
+	invalidSlot := invalid.AgentRunner.Connections[APIFormatOpenAIResponses]
+	invalidSlot.Model = ""
+	invalid.AgentRunner.Connections[APIFormatOpenAIResponses] = invalidSlot
 	payload, err := json.Marshal(invalid)
 	if err != nil {
 		t.Fatal(err)
@@ -300,7 +509,7 @@ func TestServiceRevisionReturnsSingleMaskedViewAndNotFound(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load revision 1: %v", err)
 	}
-	if view.Revision != 1 || !view.Restorable || view.Config == nil || !view.Secrets.AgentRunnerAPIKeyConfigured {
+	if view.Revision != 1 || !view.Restorable || view.Config == nil || !view.Secrets.Connections[APIFormatOpenAIResponses].APIKeyConfigured {
 		t.Fatalf("unexpected revision view: %#v", view)
 	}
 
@@ -315,7 +524,9 @@ func TestServiceRevisionsPaginatesNewestFirst(t *testing.T) {
 	ctx := context.Background()
 	for index := 0; index < 3; index++ {
 		config := validRuntimeConfig()
-		config.AgentRunner.Model = fmt.Sprintf("model-%d", index)
+		slot := config.AgentRunner.Connections[APIFormatOpenAIResponses]
+		slot.Model = fmt.Sprintf("model-%d", index)
+		config.AgentRunner.Connections[APIFormatOpenAIResponses] = slot
 		if _, err := repository.Save(ctx, StatusReady, SourceUI, config); err != nil {
 			t.Fatalf("save snapshot %d: %v", index, err)
 		}
@@ -335,21 +546,29 @@ func TestServiceRestoreAppendsRestoredRevisionFromHistory(t *testing.T) {
 	repository := newConfigurationRepositoryTestDB(t)
 	ctx := context.Background()
 	initial := validRuntimeConfig()
-	initial.AgentRunner.APIKey = "old-runner-key"
-	initial.AgentRunner.CustomHeadersJSON = `{"X-Old":"v"}`
-	initial.AgentRunner.Model = "model-a"
+	initialSlot := initial.AgentRunner.Connections[APIFormatOpenAIResponses]
+	initialSlot.APIKey = "old-runner-key"
+	initialSlot.CustomHeadersJSON = `{"X-Old":"v"}`
+	initialSlot.Model = "model-a"
+	initial.AgentRunner.Connections[APIFormatOpenAIResponses] = initialSlot
 	if _, err := repository.Save(ctx, StatusReady, SourceUI, initial); err != nil {
 		t.Fatalf("seed revision 1: %v", err)
 	}
 	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: initial, Snapshot: mustLatest(t, repository)})
 	broken := EditableFromRuntime(initial)
-	broken.AgentRunner.Model = "model-b"
+	brokenSlot := broken.AgentRunner.Connections[APIFormatOpenAIResponses]
+	brokenSlot.Model = "model-b"
+	broken.AgentRunner.Connections[APIFormatOpenAIResponses] = brokenSlot
 	newerRevision := uint64(1)
 	result, validationErrors, err := service.Update(ctx, UpdateRequest{
 		Config: broken, ExpectedRevision: &newerRevision,
 		Secrets: SecretChanges{
-			AgentRunnerAPIKey:                 stringPointer("new-runner-key"),
-			ClearAgentRunnerCustomHeadersJSON: true,
+			Connections: map[string]ConnectionSecretChanges{
+				APIFormatOpenAIResponses: {
+					APIKey:                 stringPointer("new-runner-key"),
+					ClearCustomHeadersJSON: true,
+				},
+			},
 		},
 	})
 	if err != nil || len(validationErrors) != 0 {
@@ -385,13 +604,14 @@ func TestServiceRestoreAppendsRestoredRevisionFromHistory(t *testing.T) {
 	if latest.Revision != 3 || latest.Status != StatusRestartRequired || latest.Source != SourceRestore {
 		t.Fatalf("unexpected restored snapshot: %#v", latest)
 	}
-	if latest.Config.AgentRunner.Model != "model-a" {
+	restoredSlot := latest.Config.AgentRunner.Connections[APIFormatOpenAIResponses]
+	if restoredSlot.Model != "model-a" {
 		t.Fatalf("non-secret fields were not restored: %#v", latest.Config.AgentRunner)
 	}
-	if latest.Config.AgentRunner.APIKey != "old-runner-key" {
+	if restoredSlot.APIKey != "old-runner-key" {
 		t.Fatalf("historical api key was not restored: %#v", latest.Config.AgentRunner)
 	}
-	if latest.Config.AgentRunner.CustomHeadersJSON != `{"X-Old":"v"}` {
+	if restoredSlot.CustomHeadersJSON != `{"X-Old":"v"}` {
 		t.Fatalf("historical headers were not restored: %#v", latest.Config.AgentRunner)
 	}
 	for revision := uint64(1); revision <= 2; revision++ {
@@ -421,7 +641,9 @@ func TestServiceRestoreRejectsStaleExpectedRevisionWithoutWriting(t *testing.T) 
 	}
 	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: initial, Snapshot: mustLatest(t, repository)})
 	updated := EditableFromRuntime(initial)
-	updated.AgentRunner.Model = "model-b"
+	updatedSlot := updated.AgentRunner.Connections[APIFormatOpenAIResponses]
+	updatedSlot.Model = "model-b"
+	updated.AgentRunner.Connections[APIFormatOpenAIResponses] = updatedSlot
 	newerRevision := uint64(1)
 	if _, validationErrors, err := service.Update(ctx, UpdateRequest{Config: updated, ExpectedRevision: &newerRevision}); err != nil || len(validationErrors) != 0 {
 		t.Fatalf("prepare revision 2: validation=%#v error=%v", validationErrors, err)
@@ -440,7 +662,7 @@ func TestServiceRestoreRejectsStaleExpectedRevisionWithoutWriting(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if latest.Revision != 2 || latest.Config.AgentRunner.Model != "model-b" {
+	if latest.Revision != 2 || latest.Config.AgentRunner.Connections[APIFormatOpenAIResponses].Model != "model-b" {
 		t.Fatalf("stale restore wrote a revision: %#v", latest)
 	}
 }
@@ -511,7 +733,9 @@ func TestServiceRestoreRejectsHistoricalConfigFailingCurrentRules(t *testing.T) 
 		t.Fatalf("seed revision 1: %v", err)
 	}
 	invalid := validRuntimeConfig()
-	invalid.AgentRunner.Model = ""
+	invalidSlot := invalid.AgentRunner.Connections[APIFormatOpenAIResponses]
+	invalidSlot.Model = ""
+	invalid.AgentRunner.Connections[APIFormatOpenAIResponses] = invalidSlot
 	payload, err := json.Marshal(invalid)
 	if err != nil {
 		t.Fatal(err)
@@ -532,7 +756,7 @@ func TestServiceRestoreRejectsHistoricalConfigFailingCurrentRules(t *testing.T) 
 	if err != nil {
 		t.Fatalf("rule failures must come back as field errors, got %v", err)
 	}
-	if result != nil || !validationErrors.Has("agent_runner.model") {
+	if result != nil || !validationErrors.Has("agent_runner.connections.openai-responses") {
 		t.Fatalf("restore must fail closed with field errors: result=%#v validation=%#v", result, validationErrors)
 	}
 	latest, err := repository.Latest(ctx)
@@ -559,6 +783,50 @@ func TestServiceRestoreRequiresExpectedRevision(t *testing.T) {
 	}
 	if result != nil || validationErrors != nil {
 		t.Fatalf("missing expected revision must not carry a result: result=%#v validation=%#v", result, validationErrors)
+	}
+}
+
+func TestRestoreBlocksConsumerDependencyLoss(t *testing.T) {
+	repository := newConfigurationRepositoryTestDB(t)
+	ctx := context.Background()
+	historical := validRuntimeConfig()
+	historical.AgentRunner.Provider = "pi-cli"
+	historical.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: slotFixture(APIFormatOpenAICompletions, "m-completions"),
+	}
+	if _, err := repository.Save(ctx, StatusReady, SourceUI, historical); err != nil {
+		t.Fatalf("seed historical revision: %v", err)
+	}
+	current := historical
+	current.AgentRunner.Connections = map[string]ConnectionSlot{
+		APIFormatOpenAICompletions: slotFixture(APIFormatOpenAICompletions, "m-completions"),
+		APIFormatOpenAIResponses:   slotFixture(APIFormatOpenAIResponses, "m-responses"),
+	}
+	saved, err := repository.Save(ctx, StatusReady, SourceUI, current)
+	if err != nil {
+		t.Fatalf("seed current revision: %v", err)
+	}
+	service := NewService(repository, Resolution{Mode: ModeReady, Prefill: current, Snapshot: saved})
+	service.SetConsumerGuard(stubConsumerGuard{consumers: []ConsumerDependency{{TenantID: 2, Provider: "codex-cli"}}})
+
+	expected := uint64(2)
+	result, validationErrors, err := service.Restore(ctx, 1, &expected)
+
+	if err != nil {
+		t.Fatalf("consumer loss must be a field error, got %v", err)
+	}
+	if result != nil || !validationErrors.Has("agent_runner.connections") {
+		t.Fatalf("restore must inherit the consumer guard: result=%#v validation=%#v", result, validationErrors)
+	}
+	if message := validationErrors["agent_runner.connections"]; !strings.Contains(message, "2") || !strings.Contains(message, "codex-cli") {
+		t.Fatalf("validation message must list tenant id and cli: %q", message)
+	}
+	latest, err := repository.Latest(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.Revision != 2 {
+		t.Fatalf("blocked restore wrote a revision: %#v", latest)
 	}
 }
 

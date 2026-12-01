@@ -26,8 +26,7 @@ func (o *Orchestrator) DispatchDeveloperTask(ctx context.Context, taskID string)
 	if task.Status != model.TaskStatusPending && task.Status != model.TaskStatusRetryPending {
 		return nil, repository.ErrTaskNotClaimable
 	}
-	run := &model.Run{RunID: model.NewID("run"), TaskID: task.TaskID, WorkerRole: task.Role, Status: model.RunStatusPending}
-	run, task, err = o.StartRun(ctx, task.TaskID, run)
+	run, task, err := o.startRunnerRun(ctx, task, o.developerRunnerSettings)
 	if err != nil {
 		return nil, err
 	}
@@ -56,8 +55,7 @@ func (o *Orchestrator) DispatchDeveloperTask(ctx context.Context, taskID string)
 		Task: task, Run: run, Workspace: workspaceRequest,
 		Provider: o.developerRunnerSettings.Provider, Timeout: o.developerRunnerSettings.TaskTimeout,
 	}); err != nil {
-		o.recordDispatchFailure(ctx, task, run, err)
-		return nil, err
+		return nil, o.handleRunnerStartError(ctx, task, run, err)
 	}
 	if err := o.runs.UpdateDispatchProjection(ctx, run.RunID, run.ExternalSystem, run.ExternalID, run.InputJSON); err != nil {
 		return nil, err

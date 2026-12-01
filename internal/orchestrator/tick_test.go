@@ -61,6 +61,41 @@ func TestTickSkipsNonAgentRunnerRuns(t *testing.T) {
 	}
 }
 
+type fakeDispatchIntentSettler struct {
+	calls   int
+	settled int64
+	err     error
+}
+
+func (s *fakeDispatchIntentSettler) SettleOrphanedDispatchIntents(context.Context, time.Time) (int64, error) {
+	s.calls++
+	return s.settled, s.err
+}
+
+// TestTickSettlesOrphanedDispatchIntents dispatching 意图行的兜底收敛挂在恢复
+// 阶段之后：装配了结算端口的引擎每轮 tick 收敛孤儿意图行，结算失败要让本轮
+// tick 失败而不是静默留着僵尸行继续阻塞配置保存。
+func TestTickSettlesOrphanedDispatchIntents(t *testing.T) {
+	ctx := context.Background()
+	taskRepo, runRepo := newTickRepositories(t)
+
+	settler := &fakeDispatchIntentSettler{settled: 2}
+	orch := New(taskRepo, runRepo, WithDispatchIntentSettler(settler))
+	result, err := orch.Tick(ctx, TickRequest{PollLimit: 10, DispatchLimit: 10, RecoveryLimit: 10})
+	if err != nil {
+		t.Fatalf("tick with wired settler: %v", err)
+	}
+	if settler.calls != 1 || result.SettledDispatchIntents != 2 {
+		t.Fatalf("tick must settle orphaned dispatch intents once per round: calls=%d settled=%d", settler.calls, result.SettledDispatchIntents)
+	}
+
+	failing := &fakeDispatchIntentSettler{err: errors.New("settle failed")}
+	failingOrch := New(taskRepo, runRepo, WithDispatchIntentSettler(failing))
+	if _, err := failingOrch.Tick(ctx, TickRequest{PollLimit: 10}); err == nil {
+		t.Fatal("settlement failure must fail the tick instead of silently keeping zombies")
+	}
+}
+
 func TestTickMovesUnsupportedTasksToHumanRequiredAndStillExecutesEffects(t *testing.T) {
 	ctx := context.Background()
 	taskRepo, runRepo, effectRepo := newTickEffectRepositories(t)

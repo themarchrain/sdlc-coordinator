@@ -59,18 +59,18 @@ func (resolver *Resolver) resolveSnapshot(ctx context.Context, bootstrap config.
 			Mode:               ModeConfigurationError,
 			Prefill:            snapshot.Config,
 			Snapshot:           snapshot,
-			ConfigurationError: fmt.Sprintf("runtime configuration validation failed: %v", validationErrs),
+			ConfigurationError: fmt.Sprintf("runtime configuration validation failed（旧版本配置请按新 schema 重新配置）: %v", validationErrs),
 		}
 	}
 	if snapshot.Status == StatusRestartRequired {
 		if err := resolver.repository.MarkApplied(ctx, snapshot.Revision, resolver.now()); err != nil {
 			return Resolution{Mode: ModeConfigurationError, Prefill: snapshot.Config, Snapshot: snapshot, ConfigurationError: err.Error()}
 		}
-		refreshed, err := resolver.repository.Latest(ctx)
+		applied, err := resolver.repository.GetRecord(ctx, snapshot.Revision)
 		if err != nil {
 			return Resolution{Mode: ModeConfigurationError, Prefill: snapshot.Config, Snapshot: snapshot, ConfigurationError: err.Error()}
 		}
-		snapshot = refreshed
+		snapshot.Status, snapshot.AppliedAt, snapshot.UpdatedAt = SnapshotStatus(applied.Status), applied.AppliedAt, applied.UpdatedAt
 	} else if snapshot.Status != StatusReady {
 		return Resolution{
 			Mode:               ModeConfigurationError,

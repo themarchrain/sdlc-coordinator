@@ -417,13 +417,16 @@ export interface ConnectorConfigurationUpdate {
   preserve_secrets?: string[]
 }
 
+export interface EditableConnectionSlot {
+  base_url: string
+  model: string
+}
+
 export interface EditableRuntimeConfiguration {
   agent_runner: {
     service_url: string
     provider: 'codex-cli' | 'claude-cli' | 'pi-cli'
-    pi_api: string
-    provider_base_url: string
-    model: string
+    connections: Record<string, EditableConnectionSlot>
     effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max'
     task_timeout: string
   }
@@ -440,9 +443,27 @@ export interface EditableRuntimeConfiguration {
   }
 }
 
+export interface ConnectionSecretStatus {
+  api_key_configured: boolean
+  custom_headers_configured: boolean
+}
+
 export interface ConfigurationSecretStatus {
-  agent_runner_api_key_configured: boolean
-  agent_runner_custom_headers_configured: boolean
+  connections: Record<string, ConnectionSecretStatus>
+}
+
+export interface ConnectionSecretChanges {
+  api_key?: string
+  clear_api_key?: boolean
+  custom_headers_json?: string
+  clear_custom_headers_json?: boolean
+}
+
+export interface ConfigurationCapabilities {
+  supported_clis: string[]
+  cli_reasons: Record<string, string>
+  pi_protocol?: string
+  pi_model?: string
 }
 
 export interface TenantConfigurationConfig {
@@ -504,10 +525,7 @@ export interface ConfigurationView {
 }
 
 export interface ConfigurationSecretChanges {
-  agent_runner_api_key?: string
-  agent_runner_custom_headers_json?: string
-  clear_agent_runner_api_key?: boolean
-  clear_agent_runner_custom_headers_json?: boolean
+  connections?: Record<string, ConnectionSecretChanges>
 }
 
 export interface ConfigurationUpdateRequest {

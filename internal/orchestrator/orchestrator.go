@@ -57,6 +57,7 @@ type TaskRepository interface {
 	ListDispatchableAfter(context.Context, *model.Task, int, uint) ([]model.Task, error)
 	Claim(context.Context, string, string, time.Time) error
 	StartRunAtomic(context.Context, string, *model.Run, time.Time, time.Time) (*model.Task, error)
+	DeferRunnerDispatch(ctx context.Context, taskID, runID, reason string) error
 	RenewActiveLease(context.Context, string, string, time.Time) error
 	HasActiveReviewerTaskForDedupePrefix(context.Context, string, string) (bool, error)
 	ListByDeliveryBranch(context.Context, string) ([]model.Task, error)
@@ -191,6 +192,7 @@ type Orchestrator struct {
 	dependencies                   DependencyRepository
 	resultSubmissions              ResultSubmissionRepository
 	stops                          StopRepositoryPort
+	dispatchIntentSettler          DispatchIntentSettler
 	stopRunnerResolver             func(string) (StopRunnerClient, error)
 	stopWakeMu                     sync.Mutex
 	codeHostResolver               CodeHostBackendResolver
@@ -212,6 +214,7 @@ type Orchestrator struct {
 	developerRunnerSettings        ReviewerRunnerSettings
 	testerRunner                   TesterRunnerExecutionCoordinator
 	testerRunnerSettings           ReviewerRunnerSettings
+	runnerDispatchPreflight        func(context.Context, ReviewerRunnerSettings) error
 	verificationArtifacts          VerificationArtifactReader
 	mergeAudits                    MergeGateAuditRepository
 	autoMergeEnabled               func(context.Context) bool
@@ -242,6 +245,13 @@ type TesterRunnerExecutionCoordinator interface {
 
 type AgentExecutionLookup interface {
 	GetByRunID(context.Context, string) (*model.AgentExecution, error)
+}
+
+// DispatchIntentSettler 是 dispatching 意图行的兜底收敛出口：任务不再对应该
+// run（租约回收、改派、终态）的意图行由 tick 结算，不再充当在途执行阻塞
+// 配置保存与恢复。
+type DispatchIntentSettler interface {
+	SettleOrphanedDispatchIntents(ctx context.Context, now time.Time) (int64, error)
 }
 
 type RunnerArtifactStore interface {
@@ -340,6 +350,21 @@ func WithTesterRunner(coordinator TesterRunnerExecutionCoordinator, settings Rev
 	return func(o *Orchestrator) {
 		o.testerRunner = coordinator
 		o.testerRunnerSettings = settings
+	}
+}
+
+func WithRunnerDispatchPreflight(guard DispatchRevisionGuard, lookup func(context.Context) RunnerSelection, resolve func(string) (runner.ProviderConfig, error)) Option {
+	return func(o *Orchestrator) {
+		if guard == nil {
+			return
+		}
+		o.runnerDispatchPreflight = func(ctx context.Context, settings ReviewerRunnerSettings) error {
+			provider, _, err := resolveRunnerExecution(ctx, lookup, resolve, settings.Provider, settings.TaskTimeout, &model.Run{})
+			if err != nil {
+				return err
+			}
+			return guard.CheckDispatchRevision(ctx, provider.Revision, provider.Name, provider.API)
+		}
 	}
 }
 
@@ -566,6 +591,14 @@ func WithTaskRecoveryRepository(repo TaskRecoveryRepository) Option {
 	}
 }
 
+// WithDispatchIntentSettler 装配孤儿派发意图行的 tick 结算端口；未装配的
+// 最小引擎（测试、最小装配形态）跳过该阶段。
+func WithDispatchIntentSettler(settler DispatchIntentSettler) Option {
+	return func(o *Orchestrator) {
+		o.dispatchIntentSettler = settler
+	}
+}
+
 var (
 	ErrRepositoryNotEnabled = errors.New("repository_not_enabled")
 	ErrRepositoryNotBound   = errors.New("repository_not_bound")
@@ -709,6 +742,17 @@ type RecoveryResult struct {
 	Status         model.TaskStatus `json:"status"`
 	Recovered      bool             `json:"recovered"`
 	Reason         string           `json:"reason,omitempty"`
+}
+
+func (o *Orchestrator) handleRunnerStartError(ctx context.Context, task *model.Task, run *model.Run, cause error) error {
+	if !errors.Is(cause, ErrDispatchRevisionStale) {
+		o.recordDispatchFailure(ctx, task, run, cause)
+		return cause
+	}
+	if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
+		return fmt.Errorf("defer runner dispatch for run %s: %w", run.RunID, err)
+	}
+	return cause
 }
 
 func (o *Orchestrator) recordDispatchFailure(ctx context.Context, task *model.Task, run *model.Run, cause error) {
@@ -1041,6 +1085,15 @@ func (o *Orchestrator) RecoverExpiredTasks(ctx context.Context, limit int) ([]Re
 	}
 
 	return results, nil
+}
+
+func (o *Orchestrator) startRunnerRun(ctx context.Context, task *model.Task, settings ReviewerRunnerSettings) (*model.Run, *model.Task, error) {
+	if o.runnerDispatchPreflight != nil {
+		if err := o.runnerDispatchPreflight(ctx, settings); err != nil {
+			return nil, nil, err
+		}
+	}
+	return o.StartRun(ctx, task.TaskID, &model.Run{WorkerRole: task.Role, Status: model.RunStatusPending})
 }
 
 func (o *Orchestrator) StartRun(ctx context.Context, taskID string, run *model.Run) (*model.Run, *model.Task, error) {

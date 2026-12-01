@@ -1,21 +1,38 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 
+	"sdlc-coordinator/internal/configuration"
 	"sdlc-coordinator/internal/orgconfig"
 
 	"github.com/gin-gonic/gin"
 )
 
+// TenantCapabilityLookup 提供系统当前接入槽位集合（只读视图）：组织保存
+// 校验按它计算允许的执行 CLI 集合。app/router 装配期由 configuration.Service
+// 注入；未注入时组织保存跳过能力校验（派发侧校验兜底）。
+type TenantCapabilityLookup func(ctx context.Context) (map[string]configuration.ConnectionSlot, error)
+
 // AdminTenantConfigurationHandler 服务组织段运行配置：按会话组织作用域取
 // 租户库读写，保存即热生效（无 restart 端点）。
-type AdminTenantConfigurationHandler struct{}
+type AdminTenantConfigurationHandler struct {
+	capabilityLookup TenantCapabilityLookup
+}
 
 func NewAdminTenantConfigurationHandler() *AdminTenantConfigurationHandler {
 	return &AdminTenantConfigurationHandler{}
+}
+
+// WithCapabilityLookup 注入系统能力只读视图（链式装配）。
+func (handler *AdminTenantConfigurationHandler) WithCapabilityLookup(lookup TenantCapabilityLookup) *AdminTenantConfigurationHandler {
+	handler.capabilityLookup = lookup
+	return handler
 }
 
 func (handler *AdminTenantConfigurationHandler) RegisterRoutes(group *gin.RouterGroup) {
@@ -91,6 +108,15 @@ func (handler *AdminTenantConfigurationHandler) Update(c *gin.Context) {
 		}})
 		return
 	}
+	if errs, lookupFailed := handler.validateRunnerCapability(ctx, candidate.Runner.Provider); lookupFailed {
+		writeAdminError(c, http.StatusInternalServerError, "internal_error", "读取系统能力失败，保存被拒绝")
+		return
+	} else if len(errs) > 0 {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
+			"code": "validation_failed", "message": "组织配置校验失败", "request_id": "", "details": errs,
+		}})
+		return
+	}
 	if _, err := store.Save(ctx, candidate, request.ExpectedRevision); err != nil {
 		if errors.Is(err, orgconfig.ErrConfigConflict) {
 			writeAdminError(c, http.StatusConflict, "config_conflict", "配置已被他人更新，请刷新后重试")
@@ -100,6 +126,26 @@ func (handler *AdminTenantConfigurationHandler) Update(c *gin.Context) {
 		return
 	}
 	handler.Get(c)
+}
+
+// validateRunnerCapability 执行组织保存校验：非空 provider（空串继承
+// 系统默认）必须被系统当前完整槽位支持。能力视图读取失败按 fail closed
+// 处理——保存被拒（内部错误），绝不静默放行。
+func (handler *AdminTenantConfigurationHandler) validateRunnerCapability(ctx context.Context, provider string) (configuration.ValidationErrors, bool) {
+	provider = strings.TrimSpace(provider)
+	if provider == "" || handler.capabilityLookup == nil {
+		return nil, false
+	}
+	slots, err := handler.capabilityLookup(ctx)
+	if err != nil {
+		return nil, true
+	}
+	if configuration.CLISupportedBySlots(provider, slots) {
+		return nil, false
+	}
+	return configuration.ValidationErrors{
+		"runner.provider": fmt.Sprintf("系统未配置支持 %s 的接入槽位，请先由超管在系统配置中启用对应协议", provider),
+	}, false
 }
 
 // tenantConfigMaxRequestBytes 限制组织配置保存/校验请求体积：合法提交

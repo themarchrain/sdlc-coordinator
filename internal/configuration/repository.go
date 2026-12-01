@@ -2,14 +2,17 @@ package configuration
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
+	"sdlc-coordinator/internal/orchestrator"
 	"sdlc-coordinator/internal/store"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var (
@@ -87,21 +90,23 @@ func (repository *Repository) Save(ctx context.Context, status SnapshotStatus, s
 	return repository.SaveGuarded(ctx, status, source, cfg, expected)
 }
 
-// SaveGuarded 以期望 revision 为条件写入新快照：仅当库内当前最新 revision
-// 仍等于 expectedRevision 时才落 revision+1。调用方先读最新快照、以其为
-// 合并基线，再以该 revision 作期望写入——多实例下并发保存由此收敛为一个
-// 赢家，败者收到 ErrRevisionConflict 而不是基于旧快照覆盖新字段。revision
-// 列上的唯一索引是最终防线：读检查与插入之间的极端竞争由重复键映射为
-// 同一冲突哨兵。
+// SaveGuarded 只在库内最新 revision 仍是合并基线时追加新快照。
 func (repository *Repository) SaveGuarded(ctx context.Context, status SnapshotStatus, source SnapshotSource, cfg RuntimeConfig, expectedRevision uint64) (*Snapshot, error) {
+	return repository.SaveGuardedCheck(ctx, status, source, cfg, expectedRevision, nil)
+}
+
+type snapshotWriteTxKey struct{}
+
+// SaveGuardedCheck 持锁复核版本、检查在途执行并追加快照。
+func (repository *Repository) SaveGuardedCheck(ctx context.Context, status SnapshotStatus, source SnapshotSource, cfg RuntimeConfig, expectedRevision uint64, check func(context.Context) error) (*Snapshot, error) {
 	payload, err := json.Marshal(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("encode runtime configuration snapshot: %w", err)
 	}
 	var saved SnapshotRecord
-	err = repository.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = repository.withSnapshotLock(ctx, func(tx *gorm.DB) error {
 		var latest SnapshotRecord
-		findErr := tx.Order("revision DESC").First(&latest).Error
+		findErr := tx.Select("revision").Order("revision DESC").Take(&latest).Error
 		switch {
 		case errors.Is(findErr, gorm.ErrRecordNotFound):
 			if expectedRevision != 0 {
@@ -112,6 +117,11 @@ func (repository *Repository) SaveGuarded(ctx context.Context, status SnapshotSt
 		default:
 			if latest.Revision != expectedRevision {
 				return ErrRevisionConflict
+			}
+		}
+		if check != nil {
+			if err := check(context.WithValue(ctx, snapshotWriteTxKey{}, tx)); err != nil {
+				return err
 			}
 		}
 		saved = SnapshotRecord{
@@ -138,20 +148,119 @@ func (repository *Repository) SaveGuarded(ctx context.Context, status SnapshotSt
 	return decodeSnapshotRecord(saved)
 }
 
-func (repository *Repository) MarkApplied(ctx context.Context, revision uint64, appliedAt time.Time) error {
-	result := repository.db.WithContext(ctx).Model(&SnapshotRecord{}).
-		Where("revision = ?", revision).
-		Updates(map[string]any{
-			"status":     string(StatusReady),
-			"applied_at": appliedAt.UTC(),
-		})
-	if result.Error != nil {
-		return fmt.Errorf("mark runtime configuration applied: %w", result.Error)
+// withSnapshotLock 用首条历史快照串行化 MySQL 上的操作，追加版本不会改变锁行。
+// SQLite 在读快照前先取得数据库写锁。租户库仍有自己的事务。
+func (repository *Repository) withSnapshotLock(ctx context.Context, apply func(*gorm.DB) error) error {
+	mysql := repository.db.Dialector.Name() == "mysql"
+	options := &sql.TxOptions{}
+	if mysql {
+		options.Isolation = sql.LevelReadCommitted
 	}
-	if result.RowsAffected == 0 {
-		return ErrSnapshotNotFound
+	return repository.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if mysql {
+			var anchor SnapshotRecord
+			err := tx.Select("revision").Order("revision ASC").Clauses(clause.Locking{Strength: "UPDATE"}).Take(&anchor).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return fmt.Errorf("lock runtime configuration snapshot: %w", err)
+			}
+		} else if err := tx.Exec("UPDATE runtime_config_snapshots SET revision = revision WHERE revision = 1").Error; err != nil {
+			return fmt.Errorf("lock runtime configuration snapshot: %w", err)
+		}
+		return apply(tx)
+	}, options)
+}
+
+// CheckDispatchRevision 只读预检，避免为已经受配置变更影响的任务创建 run。
+func (repository *Repository) CheckDispatchRevision(ctx context.Context, revision int64, provider, api string) error {
+	latest, err := repository.Latest(ctx)
+	if errors.Is(err, ErrSnapshotNotFound) {
+		return orchestrator.ErrDispatchRevisionStale
+	}
+	if err != nil {
+		return err
+	}
+	switch latest.Status {
+	case StatusReady:
+		if int64(latest.Revision) != revision {
+			return orchestrator.ErrDispatchRevisionStale
+		}
+	case StatusRestartRequired:
+		applied, err := repository.latestApplied(ctx)
+		if errors.Is(err, ErrSnapshotNotFound) {
+			return orchestrator.ErrDispatchRevisionStale
+		}
+		if err != nil {
+			return err
+		}
+		if int64(applied.Revision) != revision {
+			return orchestrator.ErrDispatchRevisionStale
+		}
+		changed := evaluateSlotChanges(applied.Config, latest.Config, SecretChanges{})
+		protocol := pinnedRunnerProtocol(provider, api)
+		if len(changed) > 0 && (protocol == "" || changed[protocol]) {
+			return orchestrator.ErrDispatchRevisionStale
+		}
+	default:
+		return fmt.Errorf("unsupported runtime configuration status %q", latest.Status)
 	}
 	return nil
+}
+
+// WithDispatchIntent 持锁复核生效版本和待生效的接入变更，直到租户库意图提交。
+func (repository *Repository) WithDispatchIntent(ctx context.Context, revision int64, provider, api string, persist func(context.Context) error) error {
+	lockCtx, cancelLock := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelLock()
+	cancelOnRequest := context.AfterFunc(ctx, cancelLock)
+	defer cancelOnRequest()
+	return repository.withSnapshotLock(lockCtx, func(tx *gorm.DB) error {
+		if err := NewRepository(tx).CheckDispatchRevision(ctx, revision, provider, api); err != nil {
+			return err
+		}
+		// 租户事务开始后，即使调用取消，也等它返回再释放平台库锁。
+		cancelOnRequest()
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return persist(ctx)
+	})
+}
+
+func (repository *Repository) latestApplied(ctx context.Context) (*Snapshot, error) {
+	var record SnapshotRecord
+	if err := repository.db.WithContext(ctx).
+		Where("status = ?", string(StatusReady)).
+		Order("revision DESC").First(&record).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrSnapshotNotFound
+		}
+		return nil, fmt.Errorf("load latest applied runtime configuration snapshot: %w", err)
+	}
+	return decodeSnapshotRecord(record)
+}
+
+func (repository *Repository) MarkApplied(ctx context.Context, revision uint64, appliedAt time.Time) error {
+	return repository.withSnapshotLock(ctx, func(tx *gorm.DB) error {
+		var latest SnapshotRecord
+		if err := tx.Select("id", "revision", "status").Order("revision DESC").Take(&latest).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrSnapshotNotFound
+			}
+			return fmt.Errorf("load runtime configuration to apply: %w", err)
+		}
+		if latest.Revision != revision {
+			return ErrRevisionConflict
+		}
+		if latest.Status == string(StatusReady) {
+			return nil
+		}
+		if latest.Status != string(StatusRestartRequired) {
+			return fmt.Errorf("unsupported runtime configuration status %q", latest.Status)
+		}
+		if err := tx.Model(&latest).Updates(map[string]any{"status": string(StatusReady), "applied_at": appliedAt.UTC()}).Error; err != nil {
+			return fmt.Errorf("mark runtime configuration applied: %w", err)
+		}
+		return nil
+	})
 }
 
 func decodeSnapshotRecord(record SnapshotRecord) (*Snapshot, error) {

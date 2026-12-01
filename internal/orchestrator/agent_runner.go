@@ -37,6 +37,14 @@ func (f RunTokenIssuerFunc) IssueRunToken(taskID, runID, role string, taskTimeou
 	return f(taskID, runID, role, taskTimeout)
 }
 
+var ErrDispatchRevisionStale = errors.New("dispatch configuration is being replaced")
+
+type DispatchRevisionGuard interface {
+	CheckDispatchRevision(ctx context.Context, revision int64, provider, api string) error
+	// WithDispatchIntent 仅在未调用 persist 时可返回 ErrDispatchRevisionStale。
+	WithDispatchIntent(ctx context.Context, revision int64, provider, api string, persist func(context.Context) error) error
+}
+
 type AgentRunnerCoordinator struct {
 	admissions ActionAdmissionPort
 	leases     WorkItemLeasePort
@@ -49,13 +57,26 @@ type AgentRunnerCoordinator struct {
 	now    func() time.Time
 	// ingress enables the MCP result channel on dispatch; nil keeps the
 	// channel closed (text-only mode).
-	ingressIssuer       RunTokenIssuer
-	ingressEndpoint     string
-	dispatchCredentials func(context.Context, runner.ProviderConfig) (runner.ProviderConfig, error)
+	ingressIssuer         RunTokenIssuer
+	ingressEndpoint       string
+	dispatchCredentials   func(context.Context, runner.ProviderConfig) (runner.ProviderConfig, error)
+	dispatchRevisionGuard DispatchRevisionGuard
+	// providerResolver 按最终 CLI 从接入槽位现解析连接（app 装配注入）；
+	// nil 时沿用 fallback 携带的连接字段。
+	providerResolver func(string) (runner.ProviderConfig, error)
 }
 
 func (c *AgentRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort) {
 	c.admissions, c.leases = admissions, leases
+}
+
+func (c *AgentRunnerCoordinator) SetDispatchRevisionGuard(guard DispatchRevisionGuard) {
+	c.dispatchRevisionGuard = guard
+}
+
+// SetRunnerProviderResolver 在装配期接入槽位选路闭包；nil 保持既有行为。
+func (c *AgentRunnerCoordinator) SetRunnerProviderResolver(resolver func(string) (runner.ProviderConfig, error)) {
+	c.providerResolver = resolver
 }
 
 func NewAgentRunnerCoordinator(tasks TaskRepository, runs RunRepository, executions AgentExecutionProjectionRepository, runnerClient ReviewerRunnerClient) *AgentRunnerCoordinator {
@@ -110,9 +131,15 @@ type RunnerSelection struct {
 // 远端既有执行一致；未钉住的字段经 lookup 现取，lookup 未注入或零值时
 // 沿用系统默认值。候选字段仅在非空/非零时覆盖——BaseURL/APIKey/Model
 // 等其余字段保持系统值（组织段只租户化执行选择，不触碰模型凭据），组织
-// 只设其一时不覆盖另一个。覆盖必须发生在请求哈希计算之前，幂等重放与
-// 远端校验才能看到同一份请求。
-func resolveRunnerExecution(ctx context.Context, lookup func(context.Context) RunnerSelection, fallback runner.ProviderConfig, fallbackTimeout time.Duration, run *model.Run) (runner.ProviderConfig, time.Duration) {
+// resolveRunnerExecution 应用组织段执行选择（CLI、推理强度、单任务超时）：
+// run 行已钉住的字段（派发时写入）直接沿用不再查询——配置热切换后恢复/
+// 重建路径按钉住值重放，请求哈希（覆盖 CLI 名、推理强度与超时秒数）与
+// 远端既有执行一致；未钉住的字段经 lookup 现取，lookup 未注入或零值时
+// 沿用系统默认值。最终 CLI 的接入连接经 resolver 按槽位现解析（组织覆盖
+// 与系统默认统一走该路径，BaseURL/APIKey/Model/API/Revision 全部来自该
+// CLI 支持的槽位）；resolver 未注入时沿用 fallback 携带的连接字段。覆盖
+// 必须发生在请求哈希计算之前，幂等重放与远端校验才能看到同一份请求。
+func resolveRunnerExecution(ctx context.Context, lookup func(context.Context) RunnerSelection, resolver func(string) (runner.ProviderConfig, error), fallback runner.ProviderConfig, fallbackTimeout time.Duration, run *model.Run) (runner.ProviderConfig, time.Duration, error) {
 	provider := strings.TrimSpace(run.Provider)
 	effort := strings.TrimSpace(run.Effort)
 	timeout := time.Duration(0)
@@ -141,7 +168,15 @@ func resolveRunnerExecution(ctx context.Context, lookup func(context.Context) Ru
 	if timeout == 0 {
 		timeout = fallbackTimeout
 	}
-	return resolved, timeout
+	if resolver != nil {
+		connection, err := resolver(resolved.Name)
+		if err != nil {
+			return runner.ProviderConfig{}, 0, err
+		}
+		connection.Effort = resolved.Effort
+		resolved = connection
+	}
+	return resolved, timeout, nil
 }
 
 // pinRunnerSelectionOnRun 把本 run 实际使用的 CLI、推理强度与单任务超时
@@ -293,7 +328,24 @@ func (c *AgentRunnerCoordinator) persistIntent(ctx context.Context, run *model.R
 		}
 		create = guarded.CreateDispatchIntent
 	}
-	if err := create(ctx, intent); err != nil {
+	if c.dispatchRevisionGuard != nil {
+		persisted := false
+		err = c.dispatchRevisionGuard.WithDispatchIntent(ctx, request.Provider.Revision, request.Provider.Name, request.Provider.API, func(writeCtx context.Context) error {
+			writeErr := create(writeCtx, intent)
+			persisted = writeErr == nil
+			return writeErr
+		})
+		if err != nil && persisted {
+			log.Printf("orchestrator: release dispatch configuration lock for run %s: %v", run.RunID, err)
+			return intent, errDispatchOutcomeUnknown
+		}
+		if errors.Is(err, ErrDispatchRevisionStale) {
+			return nil, err
+		}
+	} else {
+		err = create(ctx, intent)
+	}
+	if err != nil {
 		stored, lookupErr := c.executions.GetByRunID(ctx, run.RunID)
 		if lookupErr == nil {
 			return stored, nil
@@ -407,6 +459,9 @@ func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, ru
 	// 先落目标再调用：意图行写入成功后才做有副作用的远端 Create；崩溃在
 	// 两者之间时，接管方按该端点回读/重发，不换 Runner、不产生第二个执行。
 	intent, err := c.persistIntent(ctx, run, request, attempt.Endpoint, expectedHash)
+	if errors.Is(err, errDispatchOutcomeUnknown) && intent != nil {
+		return intent, nil
+	}
 	if err != nil {
 		return nil, err
 	}

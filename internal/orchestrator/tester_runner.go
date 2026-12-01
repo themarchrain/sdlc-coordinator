@@ -74,6 +74,18 @@ func (c *TesterRunnerCoordinator) SetRunnerProviderLookup(lookup func(context.Co
 	c.runnerProviderLookup = lookup
 }
 
+// SetDispatchRevisionGuard 在装配期接入派发 revision 复核（透传给核心
+// coordinator，意图行写入前生效）；nil 保持既有行为。
+func (c *TesterRunnerCoordinator) SetDispatchRevisionGuard(guard DispatchRevisionGuard) {
+	c.core.SetDispatchRevisionGuard(guard)
+}
+
+// SetRunnerProviderResolver 在装配期接入槽位选路闭包（透传给核心
+// coordinator，派发时按最终 CLI 现解析连接）；nil 保持既有行为。
+func (c *TesterRunnerCoordinator) SetRunnerProviderResolver(resolver func(string) (runner.ProviderConfig, error)) {
+	c.core.SetRunnerProviderResolver(resolver)
+}
+
 func (c *TesterRunnerCoordinator) Start(ctx context.Context, request TesterRunnerStartRequest) (*model.AgentExecution, error) {
 	if err := c.validateDependencies(); err != nil {
 		return nil, err
@@ -91,7 +103,10 @@ func (c *TesterRunnerCoordinator) Start(ctx context.Context, request TesterRunne
 	runRoot := strings.TrimSpace(request.Run.RunnerWorkspacePath)
 	// 组织段执行选择覆盖请求 Provider 的 Name/Effort 与派发超时；run 已钉住
 	// 取值时钉住值优先，与 reviewer/developer 同一口径。
-	providerConfig, taskTimeout := resolveRunnerExecution(ctx, c.runnerProviderLookup, request.Provider, request.Timeout, request.Run)
+	providerConfig, taskTimeout, err := resolveRunnerExecution(ctx, c.runnerProviderLookup, c.core.providerResolver, request.Provider, request.Timeout, request.Run)
+	if err != nil {
+		return nil, err
+	}
 	executionRequest := runner.CreateExecutionRequest{
 		ExecutionID:    request.Run.RunID,
 		TaskID:         request.Task.TaskID,

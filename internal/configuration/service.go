@@ -16,13 +16,16 @@ type EditableRuntimeConfig struct {
 }
 
 type EditableAgentRunnerConfig struct {
-	ServiceURL      string `json:"service_url"`
-	Provider        string `json:"provider"`
-	PiAPI           string `json:"pi_api"`
-	ProviderBaseURL string `json:"provider_base_url"`
-	Model           string `json:"model"`
-	Effort          string `json:"effort"`
-	TaskTimeout     string `json:"task_timeout"`
+	ServiceURL  string                            `json:"service_url"`
+	Provider    string                            `json:"provider"`
+	Connections map[string]EditableConnectionSlot `json:"connections"`
+	Effort      string                            `json:"effort"`
+	TaskTimeout string                            `json:"task_timeout"`
+}
+
+type EditableConnectionSlot struct {
+	BaseURL string `json:"base_url"`
+	Model   string `json:"model"`
 }
 
 type EditableCodeHostConfig struct {
@@ -50,9 +53,13 @@ type EditableIMFeishu struct {
 	MentionMap map[string]string `json:"mention_map,omitempty"`
 }
 
+type ConnectionSecretStatus struct {
+	APIKeyConfigured        bool `json:"api_key_configured"`
+	CustomHeadersConfigured bool `json:"custom_headers_configured"`
+}
+
 type SecretStatus struct {
-	AgentRunnerAPIKeyConfigured        bool `json:"agent_runner_api_key_configured"`
-	AgentRunnerCustomHeadersConfigured bool `json:"agent_runner_custom_headers_configured"`
+	Connections map[string]ConnectionSecretStatus `json:"connections"`
 }
 
 type ConfigurationView struct {
@@ -84,12 +91,15 @@ type StatusView struct {
 	ConfigurationError string         `json:"configuration_error,omitempty"`
 }
 
-type SecretChanges struct {
-	AgentRunnerAPIKey            *string `json:"agent_runner_api_key,omitempty"`
-	AgentRunnerCustomHeadersJSON *string `json:"agent_runner_custom_headers_json,omitempty"`
+type ConnectionSecretChanges struct {
+	APIKey                 *string `json:"api_key,omitempty"`
+	ClearAPIKey            bool    `json:"clear_api_key,omitempty"`
+	CustomHeadersJSON      *string `json:"custom_headers_json,omitempty"`
+	ClearCustomHeadersJSON bool    `json:"clear_custom_headers_json,omitempty"`
+}
 
-	ClearAgentRunnerAPIKey            bool `json:"clear_agent_runner_api_key,omitempty"`
-	ClearAgentRunnerCustomHeadersJSON bool `json:"clear_agent_runner_custom_headers_json,omitempty"`
+type SecretChanges struct {
+	Connections map[string]ConnectionSecretChanges `json:"connections,omitempty"`
 }
 
 type UpdateRequest struct {
@@ -104,18 +114,39 @@ var ErrExpectedRevisionRequired = errors.New("expected runtime configuration rev
 // 对此 fail closed，历史视图里该条目标注"不可恢复（schema 过期）"。
 var ErrSnapshotSchemaExpired = errors.New("runtime configuration snapshot schema expired")
 
+// ConsumerDependency 是一个组织消费者的执行 CLI 依赖（Provider 空串 = 继承
+// 系统默认 CLI）。
+type ConsumerDependency struct {
+	TenantID uint
+	Provider string
+}
+
+// ConsumerGuard 是组织消费者依赖的只读视图：configuration 包不反向依赖
+// orchestrator / store，由 app 层注入实现。
+type ConsumerGuard interface {
+	ListRunnerConsumers(ctx context.Context) ([]ConsumerDependency, error)
+}
+
 type UpdateResult struct {
 	StatusView
 	Configuration ConfigurationView `json:"configuration"`
 }
 
+// defaultGuardScanBudget 是一次保存的守卫扫描预算：跨租户读取与在途扫描
+// 可能远慢于单次库读，超时即放弃保存（fail closed），避免配置写锁与平台
+// 写事务被慢租户无限期占用。
+const defaultGuardScanBudget = 30 * time.Second
+
 type Service struct {
 	mu                 sync.RWMutex
 	repository         *Repository
+	consumerGuard      ConsumerGuard
+	activeRunGuard     ActiveRunGuard
 	mode               Mode
 	current            RuntimeConfig
 	snapshot           *Snapshot
 	configurationError string
+	guardScanBudget    time.Duration
 }
 
 func NewService(repository *Repository, resolution Resolution) *Service {
@@ -125,7 +156,32 @@ func NewService(repository *Repository, resolution Resolution) *Service {
 		current:            resolution.Prefill,
 		snapshot:           resolution.Snapshot,
 		configurationError: resolution.ConfigurationError,
+		guardScanBudget:    defaultGuardScanBudget,
 	}
+}
+
+// guardBudget 返回守卫扫描预算；零值（字面构造）回落到默认预算。
+func (service *Service) guardBudget() time.Duration {
+	if service.guardScanBudget > 0 {
+		return service.guardScanBudget
+	}
+	return defaultGuardScanBudget
+}
+
+// SetConsumerGuard 注入组织消费者依赖视图（app 装配期注入；未注入视为没有
+// 已知消费者，消费者校验跳过）。
+func (service *Service) SetConsumerGuard(guard ConsumerGuard) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	service.consumerGuard = guard
+}
+
+// SetActiveRunGuard 注入在途执行只读视图（app 装配期注入；未注入视为没有
+// 在途执行，在途拦截跳过）。
+func (service *Service) SetActiveRunGuard(guard ActiveRunGuard) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	service.activeRunGuard = guard
 }
 
 func (service *Service) Status() StatusView {
@@ -149,6 +205,36 @@ func (service *Service) Runtime() RuntimeConfig {
 	service.mu.RLock()
 	defer service.mu.RUnlock()
 	return service.current
+}
+
+// CapabilitySlots 返回组织配置能力校验使用的接入槽位：派发当前生效
+// （applied）与重启后生效（latest）两组快照槽位的交集。组织配置跨重启
+// 存活，只有两边都完整的槽位才可被组织选择；只按一侧校验会在另一侧留下
+// 派发失败窗口。无已生效快照时回落到最新快照（此时尚无引擎派发）。
+func (service *Service) CapabilitySlots(ctx context.Context) (map[string]ConnectionSlot, error) {
+	latest, err := service.repository.Latest(ctx)
+	switch {
+	case errors.Is(err, ErrSnapshotNotFound):
+		return map[string]ConnectionSlot{}, nil
+	case err != nil:
+		return nil, fmt.Errorf("load latest runtime configuration: %w", err)
+	}
+	applied, err := service.repository.latestApplied(ctx)
+	switch {
+	case errors.Is(err, ErrSnapshotNotFound):
+		return latest.Config.AgentRunner.Connections, nil
+	case err != nil:
+		return nil, fmt.Errorf("load applied runtime configuration: %w", err)
+	}
+	slots := map[string]ConnectionSlot{}
+	for key, latestSlot := range latest.Config.AgentRunner.Connections {
+		appliedSlot, ok := applied.Config.AgentRunner.Connections[key]
+		if !ok || !slotComplete(latestSlot) || !slotComplete(appliedSlot) {
+			continue
+		}
+		slots[key] = latestSlot
+	}
+	return slots, nil
 }
 
 func (service *Service) HasNewerRevision(ctx context.Context) (bool, error) {
@@ -244,23 +330,32 @@ func (service *Service) Restore(ctx context.Context, revision uint64, expectedRe
 	return service.save(ctx, restoreRequestFromSnapshot(historical, *expectedRevision), SourceRestore)
 }
 
-// restoreRequestFromSnapshot 把历史配置原样构造成保存请求：密钥经 SecretChanges
-// 注入（非空 set、空 clear），保证候选与历史逐字段一致，不绕过任何校验。
+// restoreRequestFromSnapshot 把历史配置原样构造成保存请求：每个槽位的密钥与
+// 自定义 header 经 SecretChanges 注入（非空 set、空 clear），保证候选与历史
+// 逐字段一致，不绕过任何校验。
 func restoreRequestFromSnapshot(historical RuntimeConfig, expectedRevision uint64) UpdateRequest {
 	request := UpdateRequest{
 		Config:           EditableFromRuntime(historical),
 		ExpectedRevision: &expectedRevision,
 	}
-	if strings.TrimSpace(historical.AgentRunner.APIKey) != "" {
-		request.Secrets.AgentRunnerAPIKey = &historical.AgentRunner.APIKey
-	} else {
-		request.Secrets.ClearAgentRunnerAPIKey = true
+	secrets := make(map[string]ConnectionSecretChanges, len(historical.AgentRunner.Connections))
+	for key, slot := range historical.AgentRunner.Connections {
+		changes := ConnectionSecretChanges{}
+		if strings.TrimSpace(slot.APIKey) != "" {
+			apiKey := slot.APIKey
+			changes.APIKey = &apiKey
+		} else {
+			changes.ClearAPIKey = true
+		}
+		if strings.TrimSpace(slot.CustomHeadersJSON) != "" {
+			headers := slot.CustomHeadersJSON
+			changes.CustomHeadersJSON = &headers
+		} else {
+			changes.ClearCustomHeadersJSON = true
+		}
+		secrets[key] = changes
 	}
-	if strings.TrimSpace(historical.AgentRunner.CustomHeadersJSON) != "" {
-		request.Secrets.AgentRunnerCustomHeadersJSON = &historical.AgentRunner.CustomHeadersJSON
-	} else {
-		request.Secrets.ClearAgentRunnerCustomHeadersJSON = true
-	}
+	request.Secrets.Connections = secrets
 	return request
 }
 
@@ -295,7 +390,23 @@ func (service *Service) save(ctx context.Context, request UpdateRequest, source 
 	if len(validationErrors) > 0 {
 		return nil, validationErrors, nil
 	}
-	snapshot, err := service.repository.SaveGuarded(ctx, StatusRestartRequired, source, candidate, expectedRevision)
+	// 守卫扫描有预算：跨租户读取慢于单次库读时按超时放弃保存（fail closed），
+	// 不让配置写锁与平台写事务被无限期占用。
+	consumerCtx, cancelConsumer := context.WithTimeout(ctx, service.guardBudget())
+	consumerErrors, err := service.checkConsumerDependencies(consumerCtx, candidate)
+	cancelConsumer()
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(consumerErrors) > 0 {
+		return nil, consumerErrors, nil
+	}
+	// 在途扫描和快照提交与派发意图写入共用平台库锁，消费者扫描不占用此锁。
+	guardCtx, cancelGuard := context.WithTimeout(ctx, service.guardBudget())
+	defer cancelGuard()
+	snapshot, err := service.repository.SaveGuardedCheck(guardCtx, StatusRestartRequired, source, candidate, expectedRevision, func(checkCtx context.Context) error {
+		return service.checkActiveRuns(checkCtx, baseline, candidate, request)
+	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("save runtime configuration: %w", err)
 	}
@@ -312,25 +423,63 @@ func (service *Service) save(ctx context.Context, request UpdateRequest, source 
 }
 
 func EditableFromRuntime(cfg RuntimeConfig) EditableRuntimeConfig {
+	connections := map[string]EditableConnectionSlot{}
+	for key, slot := range cfg.AgentRunner.Connections {
+		connections[key] = EditableConnectionSlot{BaseURL: slot.BaseURL, Model: slot.Model}
+	}
 	return EditableRuntimeConfig{
 		AgentRunner: EditableAgentRunnerConfig{
-			ServiceURL: cfg.AgentRunner.ServiceURL,
-			Provider:   cfg.AgentRunner.Provider, PiAPI: cfg.AgentRunner.PiAPI,
-			ProviderBaseURL: cfg.AgentRunner.ProviderBaseURL,
-			Model:           cfg.AgentRunner.Model, Effort: cfg.AgentRunner.Effort, TaskTimeout: cfg.AgentRunner.TaskTimeout,
+			ServiceURL:  cfg.AgentRunner.ServiceURL,
+			Provider:    cfg.AgentRunner.Provider,
+			Connections: connections,
+			Effort:      cfg.AgentRunner.Effort,
+			TaskTimeout: cfg.AgentRunner.TaskTimeout,
 		},
 		Scheduler: cfg.Scheduler,
 	}
 }
 
 func MaskRuntimeConfig(cfg RuntimeConfig) ConfigurationView {
-	return ConfigurationView{
-		Config: EditableFromRuntime(cfg),
-		Secrets: SecretStatus{
-			AgentRunnerAPIKeyConfigured:        strings.TrimSpace(cfg.AgentRunner.APIKey) != "",
-			AgentRunnerCustomHeadersConfigured: strings.TrimSpace(cfg.AgentRunner.CustomHeadersJSON) != "",
-		},
+	secrets := SecretStatus{Connections: map[string]ConnectionSecretStatus{}}
+	for key, slot := range cfg.AgentRunner.Connections {
+		secrets.Connections[key] = ConnectionSecretStatus{
+			APIKeyConfigured:        strings.TrimSpace(slot.APIKey) != "",
+			CustomHeadersConfigured: strings.TrimSpace(slot.CustomHeadersJSON) != "",
+		}
 	}
+	return ConfigurationView{
+		Config:  EditableFromRuntime(cfg),
+		Secrets: secrets,
+	}
+}
+
+// checkConsumerDependencies 校验候选配置下每个组织消费者（Provider 空串按
+// 候选默认 CLI 判定）仍有完整槽位支持；guard 未注入视为没有已知消费者。
+// 消费者读取失败按内部错误返回（fail closed，不静默放行）。
+func (service *Service) checkConsumerDependencies(ctx context.Context, candidate RuntimeConfig) (ValidationErrors, error) {
+	if service.consumerGuard == nil {
+		return nil, nil
+	}
+	consumers, err := service.consumerGuard.ListRunnerConsumers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list runner consumers: %w", err)
+	}
+	stranded := []string{}
+	for _, consumer := range consumers {
+		cli := strings.TrimSpace(consumer.Provider)
+		if cli == "" {
+			cli = strings.TrimSpace(candidate.AgentRunner.Provider)
+		}
+		if !CLISupportedBySlots(cli, candidate.AgentRunner.Connections) {
+			stranded = append(stranded, fmt.Sprintf("组织 %d 的执行 CLI %s", consumer.TenantID, cli))
+		}
+	}
+	if len(stranded) == 0 {
+		return nil, nil
+	}
+	return ValidationErrors{
+		"agent_runner.connections": fmt.Sprintf("删除或更换槽位导致消费者失去依赖：%s", strings.Join(stranded, "；")),
+	}, nil
 }
 
 func (service *Service) statusLocked() StatusView {
@@ -344,13 +493,31 @@ func (service *Service) statusLocked() StatusView {
 }
 
 func mergeUpdate(current RuntimeConfig, request UpdateRequest) RuntimeConfig {
+	connections := map[string]ConnectionSlot{}
+	for key, slot := range request.Config.AgentRunner.Connections {
+		merged := ConnectionSlot{BaseURL: slot.BaseURL, Model: slot.Model}
+		if existing, ok := current.AgentRunner.Connections[key]; ok {
+			merged.APIKey = existing.APIKey
+			merged.CustomHeadersJSON = existing.CustomHeadersJSON
+		}
+		connections[key] = merged
+	}
+	for key, changes := range request.Secrets.Connections {
+		slot, ok := connections[key]
+		if !ok {
+			continue
+		}
+		applySecretChange(&slot.APIKey, changes.APIKey, changes.ClearAPIKey)
+		applySecretChange(&slot.CustomHeadersJSON, changes.CustomHeadersJSON, changes.ClearCustomHeadersJSON)
+		connections[key] = slot
+	}
 	result := RuntimeConfig{
 		AgentRunner: AgentRunnerConfig{
-			ServiceURL: request.Config.AgentRunner.ServiceURL,
-			Provider:   request.Config.AgentRunner.Provider, PiAPI: request.Config.AgentRunner.PiAPI,
-			ProviderBaseURL: request.Config.AgentRunner.ProviderBaseURL,
-			APIKey:          current.AgentRunner.APIKey, CustomHeadersJSON: current.AgentRunner.CustomHeadersJSON,
-			Model: request.Config.AgentRunner.Model, Effort: request.Config.AgentRunner.Effort, TaskTimeout: request.Config.AgentRunner.TaskTimeout,
+			ServiceURL:  request.Config.AgentRunner.ServiceURL,
+			Provider:    request.Config.AgentRunner.Provider,
+			Connections: connections,
+			Effort:      request.Config.AgentRunner.Effort,
+			TaskTimeout: request.Config.AgentRunner.TaskTimeout,
 		},
 		Scheduler: func() SchedulerConfig {
 			scheduler := request.Config.Scheduler
@@ -358,8 +525,6 @@ func mergeUpdate(current RuntimeConfig, request UpdateRequest) RuntimeConfig {
 			return scheduler
 		}(),
 	}
-	applySecretChange(&result.AgentRunner.APIKey, request.Secrets.AgentRunnerAPIKey, request.Secrets.ClearAgentRunnerAPIKey)
-	applySecretChange(&result.AgentRunner.CustomHeadersJSON, request.Secrets.AgentRunnerCustomHeadersJSON, request.Secrets.ClearAgentRunnerCustomHeadersJSON)
 	return ApplyDefaults(result)
 }
 
