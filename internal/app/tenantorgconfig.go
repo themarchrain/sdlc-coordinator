@@ -40,25 +40,40 @@ func (guard platformDispatchRevisionGuard) EnsureLatestRevision(ctx context.Cont
 // Headers 复制后返回，避免派发链路共享 map 引用。
 func runnerProviderResolver(settings config.AgentRunnerSettings) func(string) (runner.ProviderConfig, error) {
 	return func(cli string) (runner.ProviderConfig, error) {
-		slotViews := make(map[string]configuration.ConnectionSlot, len(settings.Connections))
-		for key, connection := range settings.Connections {
-			slotViews[key] = configuration.ConnectionSlot{BaseURL: connection.BaseURL, APIKey: connection.APIKey, Model: connection.Model}
-		}
-		_, format, err := configuration.ResolveCLIConnection(cli, slotViews)
-		if err != nil {
-			return runner.ProviderConfig{}, err
-		}
-		connection := settings.Connections[format]
-		headers := make(map[string]string, len(connection.Headers))
-		for name, value := range connection.Headers {
-			headers[name] = value
-		}
-		return runner.ProviderConfig{
-			Name: cli, Revision: int64(settings.ProviderConfigRevision), API: format,
-			BaseURL: connection.BaseURL, APIKey: connection.APIKey,
-			Headers: headers, Model: connection.Model,
-		}, nil
+		return resolveRunnerProvider(settings, cli, "")
 	}
+}
+
+func runnerIntentProviderResolver(settings config.AgentRunnerSettings) func(runner.ProviderConfig) (runner.ProviderConfig, error) {
+	return func(snapshot runner.ProviderConfig) (runner.ProviderConfig, error) {
+		if snapshot.Name == "pi-cli" && snapshot.API == "" {
+			return runner.ProviderConfig{}, configuration.ErrCLIUnsupported
+		}
+		return resolveRunnerProvider(settings, snapshot.Name, snapshot.API)
+	}
+}
+
+func resolveRunnerProvider(settings config.AgentRunnerSettings, cli, pinnedAPI string) (runner.ProviderConfig, error) {
+	slotViews := make(map[string]configuration.ConnectionSlot, len(settings.Connections))
+	for format, connection := range settings.Connections {
+		if pinnedAPI == "" || format == pinnedAPI {
+			slotViews[format] = configuration.ConnectionSlot{BaseURL: connection.BaseURL, APIKey: connection.APIKey, Model: connection.Model}
+		}
+	}
+	_, format, err := configuration.ResolveCLIConnection(cli, slotViews)
+	if err != nil {
+		return runner.ProviderConfig{}, err
+	}
+	connection := settings.Connections[format]
+	headers := make(map[string]string, len(connection.Headers))
+	for name, value := range connection.Headers {
+		headers[name] = value
+	}
+	return runner.ProviderConfig{
+		Name: cli, Revision: int64(settings.ProviderConfigRevision), API: format,
+		BaseURL: connection.BaseURL, APIKey: connection.APIKey,
+		Headers: headers, Model: connection.Model,
+	}, nil
 }
 
 // runnerConsumerGuard 收集所有活跃租户的执行 CLI 依赖，供系统配置保存时的

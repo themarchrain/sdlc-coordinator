@@ -191,9 +191,10 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 		orchSubmitter,
 	)
 	testerRunnerCoordinator.SetTaskBundlePublisher(remoteWorkspace)
-	reviewerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, providerResolver)
-	developerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, providerResolver)
-	testerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, providerResolver)
+	intentProviderResolver := runnerIntentProviderResolver(shared.cfg.AgentRunner)
+	reviewerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, intentProviderResolver)
+	developerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, intentProviderResolver)
+	testerRunnerCoordinator.SetActionAdmissions(actionAdmissions, workItemLeases, intentProviderResolver)
 	opts = append(opts,
 		orchestrator.WithReviewerRunner(reviewerRunnerCoordinator, runnerSettings),
 		orchestrator.WithDeveloperRunner(developerRunnerCoordinator, runnerSettings),

@@ -201,9 +201,10 @@ func TestWorkerActionAdmissionWiring(t *testing.T) {
 	developer := &DeveloperRunnerCoordinator{core: w.coord, channel: NewResultChannelCoordinator(nil, nil, ReviewerRunnerSettings{}, "test")}
 	reviewer := &ReviewerRunnerCoordinator{core: NewAgentRunnerCoordinator(w.tasks, w.runs, w.executions, w.runnerA), channel: NewResultChannelCoordinator(nil, nil, ReviewerRunnerSettings{}, "test")}
 	tester := &TesterRunnerCoordinator{core: NewAgentRunnerCoordinator(w.tasks, w.runs, w.executions, w.runnerA), channel: NewResultChannelCoordinator(nil, nil, ReviewerRunnerSettings{}, "test")}
-	developer.SetActionAdmissions(admissions, leases, func(string) (runner.ProviderConfig, error) { return w.request.Provider, nil })
-	reviewer.SetActionAdmissions(admissions, leases, func(string) (runner.ProviderConfig, error) { return w.request.Provider, nil })
-	tester.SetActionAdmissions(admissions, leases, func(string) (runner.ProviderConfig, error) { return w.request.Provider, nil })
+	resolve := func(runner.ProviderConfig) (runner.ProviderConfig, error) { return w.request.Provider, nil }
+	developer.SetActionAdmissions(admissions, leases, resolve)
+	reviewer.SetActionAdmissions(admissions, leases, resolve)
+	tester.SetActionAdmissions(admissions, leases, resolve)
 	for _, core := range []*AgentRunnerCoordinator{developer.core, reviewer.core, tester.core} {
 		if core.admissions != admissions || core.leases != leases || core.dispatchCredentials == nil {
 			t.Fatal("worker admission or recovery wiring missing")
