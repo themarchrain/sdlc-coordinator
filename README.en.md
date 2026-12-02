@@ -17,7 +17,7 @@ It assigns coding agents to repository work, keeps the official task/run state, 
 ## Stack
 
 - Go + Gin + Gorm + Zap
-- SQLite (`github.com/glebarez/sqlite`)
+- Storage: SQLite (`github.com/glebarez/sqlite`) for single-host development and tests, or MySQL for shared multi-instance state
 - Admin UI: React 18 + TypeScript + Vite + Ant Design (`web/`)
 
 ## Layout
@@ -58,12 +58,12 @@ flowchart TB
     subgraph execution ["Execution plane: Agent Runner"]
         direction LR
         subgraph runner_a ["Runner A"]
-            ra["HTTP API<br/>Codex / Claude CLI"]
+            ra["HTTP API<br/>Codex / Claude / Pi CLI"]
             va[("A: Separate storage<br/>Workspaces / Execution records<br/>Dependency caches")]
             ra --- va
         end
         subgraph runner_b ["Runner B"]
-            rb["HTTP API<br/>Codex / Claude CLI"]
+            rb["HTTP API<br/>Codex / Claude / Pi CLI"]
             vb[("B: Separate storage<br/>Workspaces / Execution records<br/>Dependency caches")]
             rb --- vb
         end
@@ -109,7 +109,7 @@ sequenceDiagram
     participant C as Coordinator
     participant D as Shared database
     participant R as Agent Runner
-    participant A as Codex / Claude CLI
+    participant A as Codex / Claude / Pi CLI
 
     H->>C: Webhook event
     C->>D: Persist event<br/>Create or deduplicate task
@@ -147,7 +147,7 @@ Build the coordinator image with `build.sh`. Compose expects an external Docker 
 docker network create sdlc-net
 ```
 
-Then start from `docker-compose.yml`. The Agent Runner image uses Alpine 3.24 with Go 1.25, JDK 8/17/21, Node.js 24, npm, pnpm 11, Maven 3.9, Python and pip. JDK 21 is the default. Codex is required under `deploy/agent-runner-runtime/`; Claude remains optional. Development tools are installed during the image build.
+Then start from `docker-compose.yml`. The Agent Runner image uses Alpine 3.24 with Go 1.25, JDK 8/17/21, Node.js 24, npm, pnpm 11, Maven 3.9, Python and pip. JDK 21 is the default. Codex and Pi are required under `deploy/agent-runner-runtime/`; Claude remains optional. Development tools are installed during the image build.
 
 Set `RESULT_CHANNEL_SECRET` to a stable 64-character hex string and `AGENT_RUNNER_INTERNAL_TOKEN` to the same nonempty token on the coordinator and Runner. These deployment credentials are required and are not stored in runtime configuration snapshots. Multiple coordinators must share the result-channel secret.
 

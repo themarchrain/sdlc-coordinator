@@ -15,7 +15,7 @@
 ## 技术栈
 
 - Go + Gin + Gorm + Zap
-- SQLite（`github.com/glebarez/sqlite`）
+- 存储：SQLite（`github.com/glebarez/sqlite`，单机开发与测试）或 MySQL（多实例共享状态）
 - 管理界面：React 18 + TypeScript + Vite + Ant Design（`web/`）
 
 ## 项目结构
@@ -56,12 +56,12 @@ flowchart TB
     subgraph execution ["执行平面：Agent Runner"]
         direction LR
         subgraph runner_a ["Runner A"]
-            ra["HTTP API<br/>Codex / Claude CLI"]
+            ra["HTTP API<br/>Codex / Claude / Pi CLI"]
             va[("A 独立存储<br/>工作区 / 执行记录<br/>依赖缓存")]
             ra --- va
         end
         subgraph runner_b ["Runner B"]
-            rb["HTTP API<br/>Codex / Claude CLI"]
+            rb["HTTP API<br/>Codex / Claude / Pi CLI"]
             vb[("B 独立存储<br/>工作区 / 执行记录<br/>依赖缓存")]
             rb --- vb
         end
@@ -107,7 +107,7 @@ sequenceDiagram
     participant C as Coordinator
     participant D as 共享数据库
     participant R as Agent Runner
-    participant A as Codex / Claude CLI
+    participant A as Codex / Claude / Pi CLI
 
     H->>C: Webhook 事件
     C->>D: 保存事件、创建或去重任务
@@ -145,7 +145,7 @@ sequenceDiagram
 docker network create sdlc-net
 ```
 
-然后从 `docker-compose.yml` 启动。Agent Runner 镜像基于 Alpine 3.24，包含 Go 1.25、JDK 8/17/21、Node.js 24、npm、pnpm 11、Maven 3.9、Python 和 pip。默认 JDK 是 21。Codex 必须投放到 `deploy/agent-runner-runtime/`；Claude 仍为可选依赖。开发工具链在镜像构建阶段安装。
+然后从 `docker-compose.yml` 启动。Agent Runner 镜像基于 Alpine 3.24，包含 Go 1.25、JDK 8/17/21、Node.js 24、npm、pnpm 11、Maven 3.9、Python 和 pip。默认 JDK 是 21。Codex 与 Pi 必须投放到 `deploy/agent-runner-runtime/`；Claude 仍为可选依赖。开发工具链在镜像构建阶段安装。
 
 设置 `RESULT_CHANNEL_SECRET` 为稳定的 64 位十六进制字符串，并在 Coordinator 与 Runner 上设置相同的非空 `AGENT_RUNNER_INTERNAL_TOKEN`。这些部署凭据是必需的，不会保存到运行时配置快照中。多个 Coordinator 必须共享同一个结果通道密钥。
 

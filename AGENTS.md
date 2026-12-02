@@ -19,7 +19,7 @@ It does not own:
 ## Stack
 
 - Go + Gin + Gorm + Zap
-- SQLite (`github.com/glebarez/sqlite`)
+- SQLite (`github.com/glebarez/sqlite`) for single-host development and tests, or MySQL for shared multi-instance state
 - Admin UI: React 18 + TypeScript + Vite + Ant Design + React Router
 
 ## Documents
