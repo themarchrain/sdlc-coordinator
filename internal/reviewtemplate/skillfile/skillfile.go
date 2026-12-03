@@ -22,6 +22,7 @@ import (
 const (
 	EntryPath      = "SKILL.md"
 	ReferenceDir   = "reference/"
+	BundlePrefix   = "review-skills/"
 	MaxFiles       = 64
 	MaxFileBytes   = 1 << 20
 	MaxBundleBytes = 4 << 20
@@ -29,6 +30,7 @@ const (
 	WarnCodePoints = 100_000
 	MaxSegments    = 4
 	MaxSegmentRune = 128
+	MaxSlugLen     = 64
 )
 
 var (
@@ -126,6 +128,42 @@ func validSegmentRune(r rune) bool {
 		}
 	}
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r)
+}
+
+// ValidSlug reports whether slug is safe as the single runner directory
+// component under review-skills/.
+func ValidSlug(slug string) bool {
+	if slug == "" || len(slug) > MaxSlugLen {
+		return false
+	}
+	for i, r := range slug {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+		case r == '-' && i != 0 && i != len(slug)-1:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// BundlePath maps a package-relative file path to its task-bundle path.
+func BundlePath(slug, pkgPath string) string {
+	return BundlePrefix + slug + "/" + pkgPath
+}
+
+// ParseBundlePath splits a task-bundle path into slug and package-relative
+// path, rejecting anything outside review-skills/<valid slug>/.
+func ParseBundlePath(bundlePath string) (slug, pkgPath string, ok bool) {
+	rest, found := strings.CutPrefix(bundlePath, BundlePrefix)
+	if !found {
+		return "", "", false
+	}
+	slug, pkgPath, found = strings.Cut(rest, "/")
+	if !found || !ValidSlug(slug) || !ValidPath(pkgPath) {
+		return "", "", false
+	}
+	return slug, pkgPath, true
 }
 
 // NormalizeContent validates a file body as text and applies the canonical

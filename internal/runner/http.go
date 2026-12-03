@@ -15,7 +15,7 @@ func NewHTTPHandler(service *Service, options ...HTTPOption) http.Handler {
 	registerWorkspaceRoutes(mux, opts)
 	mux.HandleFunc("POST /internal/executions/{execution_id}/cancel", opts.authorizeInternal(func(w http.ResponseWriter, r *http.Request) {
 		var request CancellationRequest
-		if !decodeWorkspaceRequest(w, r, &request) {
+		if !decodeWorkspaceRequest(w, r, &request, workspaceBodyLimit) {
 			return
 		}
 		ack, err := service.CancelDurable(r.PathValue("execution_id"), request)

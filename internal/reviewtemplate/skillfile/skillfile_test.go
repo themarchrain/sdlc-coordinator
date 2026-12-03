@@ -257,3 +257,32 @@ func TestSkillBundleHashStableAcrossOrder(t *testing.T) {
 		t.Fatal("path/content boundary is ambiguous in hash")
 	}
 }
+
+func TestReviewSkillBundlePath(t *testing.T) {
+	valid := map[string]string{
+		"review-skills/go-code-review/SKILL.md":        "go-code-review",
+		"review-skills/go-code-review/reference/中文.md": "go-code-review",
+	}
+	for path, wantSlug := range valid {
+		slug, pkgPath, ok := ParseBundlePath(path)
+		if !ok || slug != wantSlug || pkgPath == "" {
+			t.Errorf("ParseBundlePath(%q) = %q, %q, %v", path, slug, pkgPath, ok)
+		}
+	}
+	invalid := []string{
+		"review-skills//SKILL.md",
+		"review-skills/Go/SKILL.md",
+		"review-skills/go_code/SKILL.md",
+		"review-skills/go/SKILL.md/../x",
+		"review-skills/go/repo/x.md",
+		"review-skills/go/../../x",
+		"review-skills/go",
+		"review-skills/go/",
+		"other/go/SKILL.md",
+	}
+	for _, path := range invalid {
+		if _, _, ok := ParseBundlePath(path); ok {
+			t.Errorf("ParseBundlePath(%q) accepted", path)
+		}
+	}
+}
