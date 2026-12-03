@@ -205,7 +205,9 @@ func (service *Service) Status() StatusView {
 	gate := service.reviewTemplates
 	service.mu.RUnlock()
 	if gate != nil {
-		enabled, err := gate.ReviewTemplatesEnabled(context.Background())
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		enabled, err := gate.ReviewTemplatesEnabled(ctx)
 		status.ReviewTemplatesEnabled = err == nil && enabled
 	}
 	return status

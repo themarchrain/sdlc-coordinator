@@ -186,6 +186,7 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 			shared.reviewTemplates,
 			reviewtemplate.NewService(db, reviewtemplate.WithBuiltinResolver(reviewtemplate.NewBuiltinResolver())),
 			runnerSettings.ResolveRepository,
+			orchestrator.WithReviewBundleLogger(shared.logger),
 		))
 	}
 	developerRunnerCoordinator.SetTaskBundlePublisher(remoteWorkspace)

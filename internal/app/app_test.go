@@ -113,6 +113,12 @@ func TestNewBootstrapDoesNotAssembleRuntimeWorkersAndGatesWrites(t *testing.T) {
 	if application.Scheduler != nil {
 		t.Fatalf("runtime workers assembled in bootstrap mode: %#v", application)
 	}
+	if err := application.ControlPlane.SetReviewTemplatesEnabled(context.Background(), &controlplane.Actor{ID: 1, Username: "root"}, true); err != nil {
+		t.Fatalf("enable review templates in bootstrap: %v", err)
+	}
+	if !service.Status().ReviewTemplatesEnabled {
+		t.Fatal("bootstrap configuration status must read the review templates switch")
+	}
 
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/tasks", strings.NewReader(`{"dedupe_key":"must-not-run"}`))

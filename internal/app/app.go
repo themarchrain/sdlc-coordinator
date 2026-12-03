@@ -247,6 +247,9 @@ func NewBootstrap(bootstrap config.BootstrapConfig, logger *zap.Logger, db *gorm
 	if err != nil {
 		return nil, err
 	}
+	if configurationService != nil {
+		configurationService.SetReviewTemplatesGate(controlPlaneService)
+	}
 	tenantStores, err := newTenantResolver(db, config.Config{DatabaseDSN: bootstrap.DatabaseDSN}, &tenantdb.Store{DB: db}, config.DefaultTenantDataDir)
 	if err != nil {
 		return nil, err

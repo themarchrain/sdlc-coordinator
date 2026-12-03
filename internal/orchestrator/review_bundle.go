@@ -10,6 +10,8 @@ import (
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/reviewtemplate"
+
+	"go.uber.org/zap"
 )
 
 // ReviewTemplateGate reads the shared, hot review-template switch.
@@ -32,10 +34,24 @@ type templateReviewBundlePlanner struct {
 	gate         ReviewTemplateGate
 	templates    ReviewTemplateResolver
 	repositories func(context.Context, *model.Task) (*registeredrepo.RegisteredRepository, error)
+	logger       *zap.Logger
 }
 
-func NewReviewBundlePlanner(gate ReviewTemplateGate, templates ReviewTemplateResolver, repositories func(context.Context, *model.Task) (*registeredrepo.RegisteredRepository, error)) ReviewBundlePlanner {
-	return &templateReviewBundlePlanner{gate: gate, templates: templates, repositories: repositories}
+type ReviewBundlePlannerOption func(*templateReviewBundlePlanner)
+
+// WithReviewBundleLogger 注入坏模板数据的错误日志出口（装配期调用）。
+func WithReviewBundleLogger(logger *zap.Logger) ReviewBundlePlannerOption {
+	return func(planner *templateReviewBundlePlanner) {
+		planner.logger = logger
+	}
+}
+
+func NewReviewBundlePlanner(gate ReviewTemplateGate, templates ReviewTemplateResolver, repositories func(context.Context, *model.Task) (*registeredrepo.RegisteredRepository, error), options ...ReviewBundlePlannerOption) ReviewBundlePlanner {
+	planner := &templateReviewBundlePlanner{gate: gate, templates: templates, repositories: repositories}
+	for _, option := range options {
+		option(planner)
+	}
+	return planner
 }
 
 func (p *templateReviewBundlePlanner) PlanReviewBundle(ctx context.Context, task *model.Task, run *model.Run, base agent.TaskBundle) (agent.TaskBundle, model.ReviewBundleDecision, error) {
@@ -64,6 +80,7 @@ func (p *templateReviewBundlePlanner) PlanReviewBundle(ctx context.Context, task
 		case errors.Is(err, reviewtemplate.ErrTemplateNotFound):
 			return base, fallbackDecision(templateID, resolved, "模板不存在"), nil
 		case errors.Is(err, reviewtemplate.ErrTemplateInvalid):
+			p.logInvalidTemplate(task, run, templateID, err)
 			return base, fallbackDecision(templateID, resolved, "模板内容不可用"), nil
 		default:
 			return base, decision, fmt.Errorf("resolve review template %s: %w", templateID, err)
@@ -75,6 +92,7 @@ func (p *templateReviewBundlePlanner) PlanReviewBundle(ctx context.Context, task
 		Version: resolved.Revision, Files: resolved.Files,
 	})
 	if err != nil {
+		p.logInvalidTemplate(task, run, templateID, err)
 		return base, fallbackDecision(templateID, resolved, "模板内容不可用"), nil
 	}
 	prompt, err := insertReviewSkillPointer(base.Prompt, pointer)
@@ -91,6 +109,23 @@ func (p *templateReviewBundlePlanner) PlanReviewBundle(ctx context.Context, task
 		TemplateHash:     resolved.ContentHash,
 	}
 	return base, decision, nil
+}
+
+func (p *templateReviewBundlePlanner) logInvalidTemplate(task *model.Task, run *model.Run, templateID string, cause error) {
+	if p.logger == nil {
+		return
+	}
+	fields := []zap.Field{
+		zap.String("template_id", templateID),
+		zap.NamedError("error", cause),
+	}
+	if task != nil {
+		fields = append(fields, zap.String("task_id", task.TaskID))
+	}
+	if run != nil {
+		fields = append(fields, zap.String("run_id", run.RunID))
+	}
+	p.logger.Error("review template content is invalid", fields...)
 }
 
 func fallbackDecision(attemptedID string, resolved reviewtemplate.ResolvedTemplate, reason string) model.ReviewBundleDecision {

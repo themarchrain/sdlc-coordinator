@@ -11,6 +11,10 @@ import (
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/reviewtemplate"
 	"sdlc-coordinator/internal/reviewtemplate/skillfile"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 type fakeReviewTemplateGate struct {
@@ -187,5 +191,31 @@ func TestReviewBundlePlannerPropagatesSystemFailures(t *testing.T) {
 	if _, _, err := NewReviewBundlePlanner(&fakeReviewTemplateGate{enabled: true}, &fakeReviewTemplateResolver{err: resolveErr}, repositories).
 		PlanReviewBundle(context.Background(), task, &model.Run{RunID: "run-1"}, base); !errors.Is(err, resolveErr) {
 		t.Fatalf("resolve failure err = %v, want %v", err, resolveErr)
+	}
+}
+
+func TestReviewBundlePlannerLogsInvalidTemplateContent(t *testing.T) {
+	task, repo := plannerTask("rtpl_1")
+	gate := &fakeReviewTemplateGate{enabled: true}
+	resolver := &fakeReviewTemplateResolver{
+		resolved: reviewtemplate.ResolvedTemplate{TemplateID: "rtpl_1", Name: "Go 代码审查", Revision: 2, Source: reviewtemplate.SourceTenant},
+		err:      reviewtemplate.ErrTemplateInvalid,
+	}
+	core, recorded := observer.New(zapcore.ErrorLevel)
+	planner := NewReviewBundlePlanner(gate, resolver, func(context.Context, *model.Task) (*registeredrepo.RegisteredRepository, error) {
+		return repo, nil
+	}, WithReviewBundleLogger(zap.New(core)))
+
+	_, decision, err := planner.PlanReviewBundle(context.Background(), task, &model.Run{RunID: "run-1"}, plannerBase())
+	if err != nil || decision.Mode != model.ReviewTemplateModeFallback {
+		t.Fatalf("plan = %+v err=%v", decision, err)
+	}
+	entries := recorded.All()
+	if len(entries) != 1 || entries[0].Message != "review template content is invalid" {
+		t.Fatalf("log entries = %+v", entries)
+	}
+	fields := entries[0].ContextMap()
+	if fields["template_id"] != "rtpl_1" || fields["run_id"] != "run-1" || fields["task_id"] != "task-1" {
+		t.Fatalf("log fields = %#v", fields)
 	}
 }
