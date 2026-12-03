@@ -15,6 +15,7 @@ import (
 	"sdlc-coordinator/internal/people"
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/requirements"
+	"sdlc-coordinator/internal/reviewtemplate"
 	"sdlc-coordinator/internal/tenantdb"
 	adminweb "sdlc-coordinator/web"
 
@@ -39,10 +40,12 @@ type RouterOptions struct {
 	RepositoryService    *registeredrepo.Service
 	RequirementsService  *requirements.Service
 	ControlPlaneService  *controlplane.Service
-	PortalCookieSecure   *bool
-	TenantStores         tenantdb.Resolver
-	RouteIndexSync       registeredrepo.RouteIndexSync
-	Logger               *zap.Logger
+	// BuiltinReviewTemplates 是编译进二进制的只读模板目录（可空：无内置模板）。
+	BuiltinReviewTemplates reviewtemplate.BuiltinResolver
+	PortalCookieSecure     *bool
+	TenantStores           tenantdb.Resolver
+	RouteIndexSync         registeredrepo.RouteIndexSync
+	Logger                 *zap.Logger
 	// 写路径租户化端口（均可空：空时行为与单库形态一致）。
 	EngineViewFactory     handlers.EngineViewFactory
 	AdminOperationEngines handlers.AdminOperationEngines
@@ -55,6 +58,13 @@ type RouterOptions struct {
 func WithRouteIndexSync(sync registeredrepo.RouteIndexSync) RouterOption {
 	return func(options *RouterOptions) {
 		options.RouteIndexSync = sync
+	}
+}
+
+// WithBuiltinReviewTemplates 注入编译进二进制的只读审查模板目录。
+func WithBuiltinReviewTemplates(resolver reviewtemplate.BuiltinResolver) RouterOption {
+	return func(options *RouterOptions) {
+		options.BuiltinReviewTemplates = resolver
 	}
 }
 
@@ -286,13 +296,20 @@ func NewRouter(orch *orchestrator.Orchestrator, args ...any) *gin.Engine {
 			if options.ControlPlaneService != nil {
 				adminRepositoryHandler.SetReviewTemplatesSwitch(options.ControlPlaneService)
 			}
+			if options.BuiltinReviewTemplates != nil {
+				adminRepositoryHandler.SetBuiltinReviewTemplates(options.BuiltinReviewTemplates)
+			}
 			if options.RouteIndexSync != nil {
 				adminRepositoryHandler.SetRouteIndexSync(options.RouteIndexSync)
 			}
 			adminRepositoryHandler.RegisterRoutes(adminAPI)
 		}
 		if options.ControlPlaneService != nil {
-			handlers.NewAdminReviewTemplateHandler(options.ControlPlaneService).RegisterRoutes(adminAPI)
+			reviewTemplateHandler := handlers.NewAdminReviewTemplateHandler(options.ControlPlaneService)
+			if options.BuiltinReviewTemplates != nil {
+				reviewTemplateHandler.SetBuiltinResolver(options.BuiltinReviewTemplates)
+			}
+			reviewTemplateHandler.RegisterRoutes(adminAPI)
 		}
 		if options.RequirementsService != nil {
 			adminRequirementHandler := handlers.NewAdminRequirementHandler(options.RequirementsService)

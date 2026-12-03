@@ -75,11 +75,15 @@ func newReviewTemplateHTTPRouter(t *testing.T, db *gorm.DB, stub *reviewTemplate
 		c.Set(cpActorKey, &controlplane.Actor{ID: 1, Username: "admin"})
 	})
 	group := router.Group("/api/admin")
-	NewAdminReviewTemplateHandler(stub).RegisterRoutes(group)
+	builtins := reviewtemplate.NewBuiltinResolver()
+	templateHandler := NewAdminReviewTemplateHandler(stub)
+	templateHandler.SetBuiltinResolver(builtins)
+	templateHandler.RegisterRoutes(group)
 	repoService := registeredrepo.NewService(registeredrepo.NewStore(db), nil, nil)
 	repoService.WithProbeFactory(func(string) registeredrepo.ProjectProbe { return repoProbeStub{} })
 	repoHandler := NewAdminRepositoryHandler(repoService)
 	repoHandler.SetReviewTemplatesSwitch(stub)
+	repoHandler.SetBuiltinReviewTemplates(builtins)
 	repoHandler.RegisterRoutes(group)
 	return router
 }
@@ -333,5 +337,45 @@ func TestRepositoryMountChangeRequiresEnabledSwitch(t *testing.T) {
 	unavailable := performReviewTemplateJSON(t, router, http.MethodPatch, "/api/admin/repositories/repo_off", map[string]any{"review_template_id": published.TemplateID})
 	if unavailable.Code != http.StatusServiceUnavailable {
 		t.Fatalf("mount while switch unreadable = %d, want 503: %s", unavailable.Code, unavailable.Body.String())
+	}
+}
+
+func TestBuiltinTemplateVisibleAndCopiedToTenant(t *testing.T) {
+	db := openReviewTemplateHTTPDB(t)
+	stub := &reviewTemplateSwitchStub{enabled: true}
+	router := newReviewTemplateHTTPRouter(t, db, stub)
+
+	listed := performReviewTemplateJSON(t, router, http.MethodGet, "/api/admin/review-templates", nil)
+	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), reviewtemplate.BuiltinGoCodeReview) {
+		t.Fatalf("list = %d: %s", listed.Code, listed.Body.String())
+	}
+	detail := performReviewTemplateJSON(t, router, http.MethodGet, "/api/admin/review-templates/"+reviewtemplate.BuiltinGoCodeReview, nil)
+	if detail.Code != http.StatusOK || !strings.Contains(detail.Body.String(), "结论映射") || !strings.Contains(detail.Body.String(), "builtin") {
+		t.Fatalf("builtin detail = %d: %s", detail.Code, detail.Body.String())
+	}
+	if response := performReviewTemplateJSON(t, router, http.MethodGet, "/api/admin/review-templates/"+reviewtemplate.BuiltinGoCodeReview+"/repositories", nil); response.Code != http.StatusOK {
+		t.Fatalf("builtin repositories = %d: %s", response.Code, response.Body.String())
+	}
+
+	copied := performReviewTemplateJSON(t, router, http.MethodPost, "/api/admin/review-templates/"+reviewtemplate.BuiltinGoCodeReview+"/duplicate", map[string]any{"name": "我的 Go 审查"})
+	if copied.Code != http.StatusCreated {
+		t.Fatalf("duplicate builtin = %d: %s", copied.Code, copied.Body.String())
+	}
+	copiedID, _ := decodeTemplateResponse(t, copied)
+	if copiedID == "" || strings.HasPrefix(copiedID, "builtin:") {
+		t.Fatalf("copied template id = %q", copiedID)
+	}
+
+	repo := &registeredrepo.RegisteredRepository{
+		RepositoryID: "repo_builtin", DisplayName: "Builtin repo", Provider: "gitlab",
+		BaseURL: "https://gitlab.example.com", PathWithNamespace: "group/builtin",
+		Status: registeredrepo.StatusEnabled,
+	}
+	if err := registeredrepo.NewStore(db).Create(context.Background(), repo); err != nil {
+		t.Fatalf("seed repo: %v", err)
+	}
+	mounted := performReviewTemplateJSON(t, router, http.MethodPatch, "/api/admin/repositories/repo_builtin", map[string]any{"review_template_id": reviewtemplate.BuiltinGoCodeReview})
+	if mounted.Code != http.StatusOK || !strings.Contains(mounted.Body.String(), reviewtemplate.BuiltinGoCodeReview) {
+		t.Fatalf("mount builtin = %d: %s", mounted.Code, mounted.Body.String())
 	}
 }

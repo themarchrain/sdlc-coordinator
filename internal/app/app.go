@@ -188,6 +188,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 		api.WithRuntimeMode(configuration.ModeReady),
 		api.WithPeopleService(peopleService, peopleLookup),
 		api.WithRepositoryService(repositoryService),
+		api.WithBuiltinReviewTemplates(reviewtemplate.NewBuiltinResolver()),
 		api.WithRequirementsService(requirementsService),
 		api.WithMCPHandler(mcpHandler),
 		api.WithTenantStoreResolver(tenantStores),

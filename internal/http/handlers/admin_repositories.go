@@ -15,10 +15,16 @@ type AdminRepositoryHandler struct {
 	service         *registeredrepo.Service
 	routeSync       registeredrepo.RouteIndexSync
 	reviewTemplates registeredrepo.ReviewTemplatesSwitch
+	builtins        reviewtemplate.BuiltinResolver
 }
 
 func NewAdminRepositoryHandler(service *registeredrepo.Service) *AdminRepositoryHandler {
 	return &AdminRepositoryHandler{service: service}
+}
+
+// SetBuiltinReviewTemplates 注入内置模板目录，供挂载校验识别 builtin ID。
+func (handler *AdminRepositoryHandler) SetBuiltinReviewTemplates(resolver reviewtemplate.BuiltinResolver) {
+	handler.builtins = resolver
 }
 
 // SetReviewTemplatesSwitch 注入审查模板全站开关（装配期调用）；挂载变更
@@ -37,7 +43,11 @@ func (handler *AdminRepositoryHandler) reposFor(c *gin.Context) *registeredrepo.
 	if store, ok := TenantStoreFrom(c); ok {
 		service := registeredrepo.NewService(registeredrepo.NewStore(store.DB), nil, registeredrepo.NewSQLActivityChecker(store.DB))
 		service.SetReviewTemplatesSwitch(handler.reviewTemplates)
-		service.SetReviewTemplateMountGuard(reviewtemplate.NewService(store.DB))
+		options := make([]reviewtemplate.ServiceOption, 0, 1)
+		if handler.builtins != nil {
+			options = append(options, reviewtemplate.WithBuiltinResolver(handler.builtins))
+		}
+		service.SetReviewTemplateMountGuard(reviewtemplate.NewService(store.DB, options...))
 		if handler.routeSync != nil {
 			if info := CurrentPortalSession(c); info != nil && info.EffectiveTenant != nil {
 				service.SetRouteIndexSync(handler.routeSync, info.EffectiveTenant.ID)
