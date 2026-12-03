@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Button, Checkbox, Form, Input, Modal, Select, Space, Switch, Table, Tag, message } from 'antd'
+import { useEffect, useMemo, useState } from 'react'
+import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Switch, Table, Tag, message } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 
 import { adminApi } from '../api/client'
@@ -7,10 +7,14 @@ import type { RegisteredRepository, RepositoryCreateInput, RepositoryPatchInput 
 import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { StatusTag } from '../components/StatusTag'
+import { useReviewTemplatesEnabled } from '../app/configurationStatus'
 import { useRemote } from '../hooks/useRemote'
 
 export function RepositoriesPage() {
   const repositories = useRemote(() => adminApi.listRepositories(), [])
+  const reviewTemplatesEnabled = useReviewTemplatesEnabled()
+  const templates = useRemote(() => adminApi.listReviewTemplates(), [reviewTemplatesEnabled], reviewTemplatesEnabled)
+  const templatesByID = useMemo(() => new Map((templates.data?.items ?? []).map((template) => [template.template_id, template])), [templates.data])
   const [editing, setEditing] = useState<RegisteredRepository | 'new'>()
   const [busyID, setBusyID] = useState<string>()
 
@@ -63,6 +67,16 @@ export function RepositoriesPage() {
               { title: '状态', dataIndex: 'status', width: 130, render: (value: string) => <StatusTag status={value} /> },
               { title: 'Token', dataIndex: 'token_configured', width: 110, render: (value: boolean) => value ? '已配置' : '未配置' },
               { title: 'Webhook Secret', dataIndex: 'webhook_secret_configured', width: 140, render: (value: boolean) => value ? '已配置' : '未配置' },
+              { title: '审查模板', width: 220, render: (_, row) => {
+                if (!row.review_template_id) return <span className="muted-copy">未挂载</span>
+                if (!reviewTemplatesEnabled) return <Tag>已挂载（模板功能未开启）</Tag>
+                const template = templatesByID.get(row.review_template_id)
+                if (!template) return <Tag color="error">挂载已失效</Tag>
+                return <Space size={4} wrap>
+                  <Tag color={template.status === 'archived' ? 'warning' : 'blue'}>{template.name} · v{template.current_revision}</Tag>
+                  {template.status === 'archived' ? <Tag color="warning">已归档</Tag> : null}
+                </Space>
+              } },
               { title: 'Issue 标签', dataIndex: 'codehost_issue_labels', width: 200, ellipsis: true, render: (values?: string[]) => values?.length ? <Space size={4} wrap>{values.map((value) => <Tag key={value}>{value}</Tag>)}</Space> : '—' },
               { title: '操作', width: 160, render: (_, row) => {
                 const enabled = row.status !== 'disabled' && row.status !== 'configuring'
@@ -135,10 +149,27 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
   const [saving, setSaving] = useState(false)
   const creating = repository === 'new'
   const configuration = useRemote(() => adminApi.tenantConfiguration(), [])
+  const reviewTemplatesEnabled = useReviewTemplatesEnabled()
+  const templates = useRemote(() => adminApi.listReviewTemplates(), [reviewTemplatesEnabled], reviewTemplatesEnabled)
+  const currentMount = creating ? '' : (repository.review_template_id ?? '')
+  const archivedMount = templates.data?.items.some((template) => template.template_id === currentMount && template.status === 'archived') ?? false
+  const templateOptions = useMemo(() => {
+    const options = [{ value: '', label: '不挂载（使用通用审查）' }]
+    for (const template of templates.data?.items ?? []) {
+      if (template.status === 'archived' && template.template_id !== currentMount) continue
+      const source = template.source === 'builtin' ? ' · 内置' : ''
+      const archived = template.status === 'archived' ? '（已归档）' : ''
+      options.push({ value: template.template_id, label: `${template.name} · v${template.current_revision}${source}${archived}` })
+    }
+    if (currentMount && !options.some((option) => option.value === currentMount)) {
+      options.push({ value: currentMount, label: '当前挂载（状态未知）' })
+    }
+    return options
+  }, [templates.data, currentMount])
   const provider = Form.useWatch('provider', form) || 'gitlab'
   const initialValues = creating
-    ? { display_name: '', path_with_namespace: '', provider: 'gitlab', base_url: '', token: '', token_scope_attested: false, webhook_secret: '', verify_command: '', git_author_name: '', git_author_email: '' }
-    : { display_name: repository.display_name, path_with_namespace: repository.path_with_namespace, provider: repository.provider, base_url: repository.base_url, token: '', token_scope_attested: false, webhook_secret: '', verify_command: repository.verify_command ?? '', git_author_name: repository.git_author_name ?? '', git_author_email: repository.git_author_email ?? '' }
+    ? { display_name: '', path_with_namespace: '', provider: 'gitlab', base_url: '', token: '', token_scope_attested: false, webhook_secret: '', verify_command: '', git_author_name: '', git_author_email: '', review_template_id: '' }
+    : { display_name: repository.display_name, path_with_namespace: repository.path_with_namespace, provider: repository.provider, base_url: repository.base_url, token: '', token_scope_attested: false, webhook_secret: '', verify_command: repository.verify_command ?? '', git_author_name: repository.git_author_name ?? '', git_author_email: repository.git_author_email ?? '', review_template_id: currentMount }
 
   // 组织段 codehost 配置作为注册表单默认值:仅创建时注入,运行时不再消费。
   useEffect(() => {
@@ -174,6 +205,10 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
         patch.verify_command = values.verify_command
         patch.git_author_name = values.git_author_name
         patch.git_author_email = values.git_author_email
+        const nextMount = values.review_template_id ?? ''
+        if (reviewTemplatesEnabled && nextMount !== currentMount) {
+          patch.review_template_id = nextMount
+        }
         await adminApi.patchRepository(repository.repository_id, patch)
         message.success('仓库已更新')
       }
@@ -196,6 +231,19 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
           <Input className="mono" placeholder={platformBaseURLPlaceholder[provider] ?? 'https://gitlab.example.com'} />
         </Form.Item>
         <Form.Item name="path_with_namespace" label="仓库路径" rules={[{ required: true, message: '请输入仓库路径（owner/repo）' }]}><Input className="mono" placeholder="group/repository" /></Form.Item>
+        {reviewTemplatesEnabled ? <>
+          <Form.Item name="review_template_id" label="审查模板" tooltip="只影响新的 Reviewer Run；已有 Run 使用自己的快照">
+            <Select options={templateOptions} />
+          </Form.Item>
+          {archivedMount ? <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message="当前挂载的模板已归档，新的 Run 会回退到通用审查"
+            description="可以保持当前挂载不动并保存其他字段；如果改了下拉框，就必须选择可用模板或“不挂载”。表单不会把旧模板 ID 重新提交为一次新挂载。"
+          /> : null}
+          <p className="form-note">模板只规定审查方法，不改变执行现场、结果提交方式与结果格式。只影响新的 Reviewer Run。</p>
+        </> : null}
         <Form.Item
           name="token"
           label={<SecretConfiguredLabel label={provider === 'gitea' ? '访问令牌' : '项目级 Token'} configured={!creating && repository.token_configured} />}

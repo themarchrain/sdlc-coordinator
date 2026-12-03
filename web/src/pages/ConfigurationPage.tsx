@@ -78,12 +78,15 @@ export function ConfigurationPage() {
   const [conflictRuns, setConflictRuns] = useState<ActiveRunConflict[]>([])
   const [saving, setSaving] = useState(false)
   const [restarting, setRestarting] = useState(false)
+  const [reviewTemplatesEnabled, setReviewTemplatesEnabled] = useState(false)
+  const [switchingReviewTemplates, setSwitchingReviewTemplates] = useState(false)
   const isSetup = location.pathname === '/setup'
 
   useEffect(() => {
     Promise.all([adminApi.configurationStatus(), adminApi.configuration()])
       .then(([nextStatus, nextView]) => {
         setStatus(nextStatus)
+        setReviewTemplatesEnabled(nextStatus.review_templates_enabled === true)
         sync(nextStatus)
         setView(nextView)
         form.setFieldsValue(toFormValues(nextView))
@@ -172,6 +175,20 @@ export function ConfigurationPage() {
   if (error) return <ErrorState error={error} />
   if (!status || !view) return <ErrorState error={new Error('配置状态不完整')} />
 
+  const toggleReviewTemplates = async (enabled: boolean) => {
+    setSwitchingReviewTemplates(true)
+    try {
+      const result = await adminApi.updateReviewTemplatesSwitch(enabled)
+      setReviewTemplatesEnabled(result.review_templates_enabled)
+      sync({ ...status, review_templates_enabled: result.review_templates_enabled })
+      message.success(result.review_templates_enabled ? '审查模板已开启' : '审查模板已关闭')
+    } catch (reason) {
+      message.error(reason instanceof Error ? reason.message : '开关保存失败')
+    } finally {
+      setSwitchingReviewTemplates(false)
+    }
+  }
+
   return <div className="configuration-page">
     <PageHeading
       eyebrow={isSetup ? '首次启动' : '运行配置'}
@@ -180,6 +197,24 @@ export function ConfigurationPage() {
 
     {status.mode === 'configuration_error' ? <Alert className="configuration-alert" type="error" showIcon message="已保存配置无法装配" description={status.configuration_error || '请修正配置并重新启用。'} /> : null}
     {restarting ? <Alert className="configuration-alert" type="info" showIcon icon={<ReloadOutlined spin />} message="服务正在重启" description="页面会持续检查服务状态。Docker 部署会自动拉起；本地 go run 需要手工重新启动。" /> : null}
+
+    <section className="surface-panel configuration-alert">
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 24 }}>
+        <div>
+          <strong>审查模板</strong>
+          <p className="form-note">全站启用或停用租户自建审查模板，默认关闭。开启后，具备组织管理员权限的用户可管理模板并给仓库挂载。</p>
+          <p className="form-note">关闭时模板入口隐藏、模板接口返回 404；已有挂载、修订和历史 Run 的回退记录保留，新的 Reviewer Run 按通用审查运行。</p>
+        </div>
+        <Switch
+          checked={reviewTemplatesEnabled}
+          loading={switchingReviewTemplates}
+          checkedChildren="开启"
+          unCheckedChildren="关闭"
+          aria-label="审查模板全站开关"
+          onChange={(checked) => void toggleReviewTemplates(checked)}
+        />
+      </div>
+    </section>
 
     {/* 外观主题入口已迁至全局外壳顶栏（AppearanceDrawerButton），本页不再渲染主题块。 */}
 
