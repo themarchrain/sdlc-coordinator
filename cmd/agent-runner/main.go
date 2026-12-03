@@ -196,5 +196,5 @@ func newService(config config, logger *zap.Logger) (*runner.Service, error) {
 		"claude-cli": claudecli.New(config.ClaudeBinary),
 		"codex-cli":  codexcli.New(config.CodexBinary),
 		"pi-cli":     picli.New(config.PiBinary),
-	}, runner.WithLogger(logger))
+	}, runner.WithLogger(logger), runner.WithWorkspaceRoot(config.WorkspaceRoot))
 }

@@ -26,6 +26,7 @@ var executionIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 type Service struct {
 	mu            sync.Mutex
 	dataRoot      string
+	workspaceRoot string
 	providers     map[string]Provider
 	runtime       map[string]*executionRuntime
 	cancellations map[string]cancellationRecord
@@ -43,6 +44,15 @@ type Option func(*Service)
 func WithLogger(logger *zap.Logger) Option {
 	return func(service *Service) {
 		service.logger = logger
+	}
+}
+
+// WithWorkspaceRoot 限定执行请求的 WorkspacePath 只能指向
+// <workspaceRoot>/runs/<single-segment> 下的真实目录。未配置时跳过校验，
+// 仅用于最小装配与单测；生产入口 cmd/agent-runner 必须配置。
+func WithWorkspaceRoot(root string) Option {
+	return func(service *Service) {
+		service.workspaceRoot = strings.TrimSpace(root)
 	}
 }
 
@@ -115,6 +125,10 @@ func (s *Service) Create(_ context.Context, request CreateExecutionRequest) (*Ex
 		copy := existing.execution
 		s.mu.Unlock()
 		return &copy, nil
+	}
+	if err := s.validateWorkspacePath(normalized.WorkspacePath); err != nil {
+		s.mu.Unlock()
+		return nil, err
 	}
 	provider := s.providers[normalized.Provider.Name]
 	if provider == nil {
