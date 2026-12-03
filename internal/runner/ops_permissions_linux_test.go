@@ -209,16 +209,24 @@ func TestNewServiceCreatesExecutionArtifactsPrivate(t *testing.T) {
 	if _, err := service.Create(context.Background(), request); err != nil {
 		t.Fatalf("create execution: %v", err)
 	}
-	executionRoot := filepath.Join(dataRoot, "executions", request.ExecutionID)
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		if info, err := os.Stat(executionRoot); err == nil && info.Mode().Perm() == 0o700 {
+		execution, err := service.Get(request.ExecutionID)
+		if err == nil && execution.Status == StatusSucceeded {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("execution directory was not created with 0700")
+			t.Fatalf("execution %s did not succeed before cleanup", request.ExecutionID)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+	executionRoot := filepath.Join(dataRoot, "executions", request.ExecutionID)
+	dirInfo, err := os.Stat(executionRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := dirInfo.Mode().Perm(); got != 0o700 {
+		t.Fatalf("execution directory mode = %04o, want 0700", got)
 	}
 	eventsPath := filepath.Join(executionRoot, "events.jsonl")
 	info, err := os.Stat(eventsPath)
