@@ -80,6 +80,41 @@ func TestServiceCreateRejectsWorkspacePathsOutsideRunsRoot(t *testing.T) {
 	}
 }
 
+func TestServiceCreateRejectsSymlinkedRunsDirectory(t *testing.T) {
+	dataRoot := t.TempDir()
+	workspaceRoot := filepath.Join(t.TempDir(), "workspaces")
+	if err := os.MkdirAll(workspaceRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	runRoot := filepath.Join(outside, "run-target")
+	if err := os.MkdirAll(runRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(workspaceRoot, "runs")); err != nil {
+		t.Skipf("create symlink: %v", err)
+	}
+
+	provider := &recordingProvider{}
+	service, err := runner.NewService(dataRoot, map[string]runner.Provider{"fake": provider}, runner.WithWorkspaceRoot(workspaceRoot))
+	if err != nil {
+		t.Fatalf("new service: %v", err)
+	}
+	request := sampleRequest()
+	request.ExecutionID = "run-reject-runs-symlink"
+	request.TaskID = "task-reject-runs-symlink"
+	request.WorkspacePath = filepath.Join(workspaceRoot, "runs", "run-target")
+	if _, err := service.Create(context.Background(), request); err == nil {
+		t.Fatalf("Create accepted workspace path %q through a symlinked runs directory", request.WorkspacePath)
+	}
+	if calls := provider.calls.Load(); calls != 0 {
+		t.Fatalf("provider was called %d times for a symlinked runs directory", calls)
+	}
+	if _, err := os.Stat(filepath.Join(dataRoot, "executions", request.ExecutionID)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("rejected execution directory exists: %v", err)
+	}
+}
+
 func TestServiceCreateRejectsSymlinkedWorkspacePath(t *testing.T) {
 	dataRoot := t.TempDir()
 	workspaceRoot := filepath.Join(t.TempDir(), "workspaces")
