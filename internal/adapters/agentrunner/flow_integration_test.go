@@ -32,7 +32,7 @@ func TestReviewerFlowFromPreparedWorkspaceToCanonicalResult(t *testing.T) {
 	}
 	run := &model.Run{RunID: "run-flow", TaskID: task.TaskID, WorkerRole: task.Role}
 	task.CurrentRunID = &run.RunID
-	service, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"fake": fileCheckingProvider{}})
+	service, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"fake": fileCheckingProvider{}}, runner.WithWorkspaceRoot(root))
 	if err != nil {
 		t.Fatalf("new runner service: %v", err)
 	}

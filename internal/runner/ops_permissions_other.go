@@ -8,6 +8,6 @@ func (o *WorkspaceOps) ensureDeliveryWorkspaceAccess(context.Context, string) er
 
 func secureOperationsDirectory(string) error { return nil }
 
-func secureDataDirectory(string) error { return nil }
+func (s *Service) secureDataDirectory(string) error { return nil }
 
 func secureWorkspaceRunRoots(string) error { return nil }

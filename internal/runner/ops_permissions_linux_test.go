@@ -92,19 +92,41 @@ func TestNewServiceTightensExistingExecutionData(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	files := map[string]string{
-		filepath.Join(executionRoot, "events.jsonl"):           "{}",
-		filepath.Join(executionRoot, "execution.json"):         "{}",
-		filepath.Join(executionRoot, "structured-result.json"): "{}",
-		filepath.Join(cancellationsRoot, "run-legacy.json"):    "{}",
+	createdAt := time.Now().Add(-time.Minute).UTC()
+	structured := json.RawMessage(`{"ok":true}`)
+	files := map[string]any{
+		filepath.Join(executionRoot, "execution.json"): Execution{
+			ExecutionID: "run-legacy", TaskID: "task-legacy", Role: "ReviewerWorker", Provider: "fake",
+			Status: StatusFailed, RequestHash: strings.Repeat("a", 64), CreatedAt: createdAt,
+		},
+		filepath.Join(executionRoot, "structured-result.json"): Result{
+			ExecutionID: "run-legacy", ResultHash: hashStructuredOutput(structured),
+			StructuredOutput: structured, CompletedAt: createdAt,
+		},
+		filepath.Join(cancellationsRoot, "run-legacy.json"): cancellationRecord{
+			CancellationRequest: CancellationRequest{StopID: "stop-legacy", TaskID: "task-legacy"},
+			ExecutionID:         "run-legacy", RequestedAt: createdAt,
+		},
 	}
-	for path, content := range files {
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	for path, value := range files {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chmod(path, 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+	eventsPath := filepath.Join(executionRoot, "events.jsonl")
+	events := `{"execution_id":"run-legacy","seq":1,"type":"failed","at":"` + createdAt.Format(time.RFC3339Nano) + `"}` + "\n"
+	if err := os.WriteFile(eventsPath, []byte(events), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(eventsPath, 0o644); err != nil {
+		t.Fatal(err)
 	}
 
 	if _, err := NewService(dataRoot, nil); err != nil {
@@ -120,6 +142,7 @@ func TestNewServiceTightensExistingExecutionData(t *testing.T) {
 			t.Fatalf("%s mode = %04o, want 0700", directory, got)
 		}
 	}
+	files[eventsPath] = nil
 	for path := range files {
 		info, err := os.Stat(path)
 		if err != nil {
@@ -128,6 +151,47 @@ func TestNewServiceTightensExistingExecutionData(t *testing.T) {
 		if got := info.Mode().Perm(); got != 0o600 {
 			t.Fatalf("%s mode = %04o, want 0600", path, got)
 		}
+	}
+}
+
+func TestNewServiceToleratesForeignOwnedExecutionDirectory(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("changing directory ownership requires root")
+	}
+	dataRoot := t.TempDir()
+	executionsRoot := filepath.Join(dataRoot, "executions")
+	executionRoot := filepath.Join(executionsRoot, "run-foreign")
+	if err := os.MkdirAll(executionRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	execution := Execution{
+		ExecutionID: "run-foreign", TaskID: "task-foreign", Role: "ReviewerWorker", Provider: "fake",
+		Status: StatusFailed, RequestHash: strings.Repeat("b", 64), CreatedAt: time.Now().Add(-time.Minute).UTC(),
+	}
+	raw, err := json.Marshal(execution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(executionRoot, "execution.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(executionRoot, 10002, 10002); err != nil {
+		t.Fatal(err)
+	}
+
+	service, err := NewService(dataRoot, nil)
+	if err != nil {
+		t.Fatalf("a foreign-owned per-execution directory must not block startup: %v", err)
+	}
+	if _, err := service.Get("run-foreign"); err != nil {
+		t.Fatalf("valid execution was not loaded: %v", err)
+	}
+	info, err := os.Stat(executionsRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o700 {
+		t.Fatalf("executions directory mode = %04o, want 0700", got)
 	}
 }
 

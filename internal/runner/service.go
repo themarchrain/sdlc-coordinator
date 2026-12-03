@@ -95,9 +95,14 @@ func NewService(dataRoot string, providers map[string]Provider, options ...Optio
 		// Nop 意味着漏传时丢的是日志不是行为。
 		service.logger = zap.NewNop()
 	}
+	// CLI 身份隔离下工作区边界是安全不变量：漏配根目录必须拒绝启动，
+	// 不能让执行面悄悄退回无边界状态。未启用隔离的最小装配保持原行为。
+	if service.workspaceRoot == "" && cliIdentityIsolationEnabled() {
+		return nil, errors.New("workspace root is required when CLI identity isolation is enabled")
+	}
 	// 恢复前先收敛存量权限：旧版本写出的 0755 执行目录与 0644 事件文件
 	// 对同容器的 Agent 用户可读，必须在任何读取/追加之前收紧。
-	if err := secureDataDirectory(dataRoot); err != nil {
+	if err := service.secureDataDirectory(dataRoot); err != nil {
 		return nil, fmt.Errorf("secure runner data directory: %w", err)
 	}
 	if err := service.loadCancellations(); err != nil {

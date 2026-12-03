@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"go.uber.org/zap"
 )
 
 func (o *WorkspaceOps) ensureDeliveryWorkspaceAccess(ctx context.Context, runID string) error {
@@ -33,9 +35,13 @@ func secureOperationsDirectory(path string) error {
 var executionArtifactNames = []string{"execution.json", "structured-result.json", "events.jsonl"}
 
 // secureDataDirectory 在启动恢复前收敛 Runner 私有数据面的存量权限：
-// executions/、cancellations/ 与每个执行目录为 0700，执行产物为 0600。
-// 只遍历一级执行目录与已知文件名，启动开销与目录数线性相关。
-func secureDataDirectory(dataRoot string) error {
+// executions/、cancellations/ 与每个执行目录为 0700，执行产物与取消记录为
+// 0600。只遍历一级执行目录与已知文件名，启动开销与目录数线性相关。
+//
+// 顶层目录属于安全边界，收敛失败必须拒绝启动；单个执行目录不是边界
+// （父目录已是 0700，Agent 无法遍历），收敛失败只告警，交给持久化加载
+// 继续处理，避免一次升级让整个 Runner 起不来。
+func (s *Service) secureDataDirectory(dataRoot string) error {
 	for _, name := range []string{"executions", "cancellations"} {
 		path := filepath.Join(dataRoot, name)
 		if err := os.MkdirAll(path, 0o700); err != nil {
@@ -56,13 +62,30 @@ func secureDataDirectory(dataRoot string) error {
 		}
 		executionRoot := filepath.Join(executionsRoot, entry.Name())
 		if err := secureRunnerOwnedDirectory(executionRoot, 0o700); err != nil {
-			return fmt.Errorf("secure execution %q: %w", entry.Name(), err)
+			s.logger.Warn("secure execution directory failed",
+				zap.String("entry", entry.Name()), zap.Error(err))
+			continue
 		}
 		for _, artifact := range executionArtifactNames {
 			path := filepath.Join(executionRoot, artifact)
 			if err := secureRunnerOwnedFile(path, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("secure %s/%s: %w", entry.Name(), artifact, err)
+				s.logger.Warn("secure execution artifact failed",
+					zap.String("entry", entry.Name()), zap.String("artifact", artifact), zap.Error(err))
 			}
+		}
+	}
+	cancellationsRoot := filepath.Join(dataRoot, "cancellations")
+	entries, err = os.ReadDir(cancellationsRoot)
+	if err != nil {
+		return fmt.Errorf("read cancellations directory: %w", err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		path := filepath.Join(cancellationsRoot, entry.Name())
+		if err := secureRunnerOwnedFile(path, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
+			s.logger.Warn("secure cancellation record failed", zap.String("path", path), zap.Error(err))
 		}
 	}
 	return nil
