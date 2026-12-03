@@ -771,6 +771,7 @@ a:hover { color: var(--link-hover); }
 .review-template-editor { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; min-height: 430px; }
 .review-template-files { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--hairline); border-radius: var(--radius-lg); background: var(--surface-detail); }
 .review-template-files-title { padding: 0 6px 6px; color: var(--faint-note); font-size: 12px; }
+.review-template-files > .ant-btn { align-self: flex-start; margin: 0 6px 6px; }
 .review-template-file { display: block; width: 100%; padding: 7px 9px; border: none; border-radius: 6px; background: transparent; color: var(--ink-muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review-template-file:hover { background: var(--surface-tint); color: var(--ink); }
 .review-template-file.is-active { background: var(--surface-tint); color: var(--primary); font-weight: 600; }

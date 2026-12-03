@@ -59,6 +59,15 @@ function renderPage(items: ReviewTemplateSummary[] = summaries) {
   return render(<MemoryRouter><ReviewTemplatesPage /></MemoryRouter>)
 }
 
+function folderFile(path: string, content: string) {
+  const file = new File([content], path.split('/').pop() ?? path, { type: 'text/markdown' })
+  Object.defineProperty(file, 'webkitRelativePath', { value: path })
+  if (typeof file.arrayBuffer !== 'function') {
+    Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(new TextEncoder().encode(content).buffer) })
+  }
+  return file
+}
+
 describe('ReviewTemplatesPage', () => {
   it('lists source, status, revision and tenant mount counts', async () => {
     renderPage()
@@ -153,6 +162,26 @@ describe('ReviewTemplatesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '创建副本' }))
 
     await waitFor(() => expect(duplicate).toHaveBeenCalledWith('builtin:go-code-review', '我的 Go 审查'))
+  })
+
+  it('imports a folder, strips the common top level and reports skips', async () => {
+    renderPage([])
+    fireEvent.click(await screen.findByRole('button', { name: /新建模板/ }))
+    const input = screen.getByLabelText('导入模板文件夹')
+    fireEvent.change(input, {
+      target: {
+        files: [
+          folderFile('pkg/SKILL.md', '# 入口\n'),
+          folderFile('pkg/reference/guide.md', '# 指南\n'),
+          folderFile('pkg/.hidden.md', 'hidden'),
+        ],
+      },
+    })
+
+    expect(await screen.findByText('已导入 2 个文件，跳过 1 个：.hidden.md')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'SKILL.md' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'reference/guide.md' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '.hidden.md' })).not.toBeInTheDocument()
   })
 
   it('previews the rendered pointer and usage estimate', async () => {

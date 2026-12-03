@@ -71,7 +71,11 @@ export function RepositoriesPage() {
                 if (!row.review_template_id) return <span className="muted-copy">未挂载</span>
                 if (!reviewTemplatesEnabled) return <Tag>已挂载（模板功能未开启）</Tag>
                 const template = templatesByID.get(row.review_template_id)
-                if (!template) return <Tag color="error">挂载已失效</Tag>
+                if (!template) {
+                  if (templates.loading) return <span className="muted-copy">读取中</span>
+                  if (templates.error) return <Tag color="warning">读取失败</Tag>
+                  return <Tag color="error">挂载已失效</Tag>
+                }
                 return <Space size={4} wrap>
                   <Tag color={template.status === 'archived' ? 'warning' : 'blue'}>{template.name} · v{template.current_revision}</Tag>
                   {template.status === 'archived' ? <Tag color="warning">已归档</Tag> : null}

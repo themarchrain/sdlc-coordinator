@@ -46,7 +46,7 @@ const templates: ReviewTemplateSummary[] = [
   },
 ]
 
-function renderPage(enabled = true) {
+function renderPage(enabled = true, templateError?: Error) {
   vi.spyOn(adminApi, 'listRepositories').mockResolvedValue({ items: [archivedRepository] })
   vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue({
     config: {
@@ -58,7 +58,9 @@ function renderPage(enabled = true) {
     revision: 1,
     configured: true,
   })
-  const templateCalls = vi.spyOn(adminApi, 'listReviewTemplates').mockResolvedValue({ items: templates })
+  const templateCalls = templateError
+    ? vi.spyOn(adminApi, 'listReviewTemplates').mockRejectedValue(templateError)
+    : vi.spyOn(adminApi, 'listReviewTemplates').mockResolvedValue({ items: templates })
   render(
     <ConfigurationStatusProvider value={{ status: { mode: 'ready', revision: 1, review_templates_enabled: enabled }, sync: () => undefined }}>
       <MemoryRouter><RepositoriesPage /></MemoryRouter>
@@ -111,6 +113,14 @@ describe('RepositoriesPage review template mount', () => {
     fireEvent.click(await screen.findByText('不挂载（使用通用审查）'))
     fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
     await waitFor(() => expect(patch).toHaveBeenCalledWith('repo_archived', expect.objectContaining({ review_template_id: '' })))
+  })
+
+  it('separates template read failures from missing templates', async () => {
+    renderPage(true, new Error('读取失败'))
+
+    const row = await screen.findByText('库存服务').then((node) => node.closest('tr')!)
+    expect(await within(row).findByText('读取失败')).toBeInTheDocument()
+    expect(within(row).queryByText('挂载已失效')).not.toBeInTheDocument()
   })
 
   it('hides the mount selector and stops loading templates when the switch is off', async () => {

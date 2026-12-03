@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type ChangeEvent } from 'react'
 import { Button, Form, Input, Modal, Space, Table, Tag, message } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 
@@ -62,6 +62,8 @@ export function ReviewTemplatesPage() {
   const [draft, setDraft] = useState<EditorDraft>()
   const [activeFile, setActiveFile] = useState(0)
   const [newFilePath, setNewFilePath] = useState('reference/')
+  const [importSummary, setImportSummary] = useState<{ imported: number; skipped: string[] }>()
+  const folderInputRef = useRef<HTMLInputElement | null>(null)
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState<ReviewTemplatePreview>()
   const [previewTitle, setPreviewTitle] = useState('')
@@ -80,6 +82,7 @@ export function ReviewTemplatesPage() {
     setDraft(emptyDraft())
     setActiveFile(0)
     setNewFilePath('reference/')
+    setImportSummary(undefined)
   }
 
   const openEdit = async (summary: ReviewTemplateSummary) => {
@@ -88,9 +91,42 @@ export function ReviewTemplatesPage() {
       setDraft(draftFromDetail(detail))
       setActiveFile(0)
       setNewFilePath('reference/')
+      setImportSummary(undefined)
     } catch (error) {
       message.error(error instanceof Error ? error.message : '读取模板失败')
     }
+  }
+
+  const importFolder = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget
+    const selected = Array.from(input.files ?? [])
+    input.value = ''
+    if (selected.length === 0) return
+    const relativePath = (file: File) => (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name
+    const paths = selected.map(relativePath)
+    const roots = new Set(paths.map((path) => path.split('/')[0]))
+    const topLevel = roots.size === 1 && paths.every((path) => path.includes('/')) ? `${[...roots][0]}/` : ''
+    const imported: ReviewTemplateFile[] = []
+    const skipped: string[] = []
+    for (const file of selected) {
+      const path = relativePath(file).slice(topLevel.length)
+      if (!path || path.split('/').some((segment) => segment === '' || segment.startsWith('.'))) {
+        skipped.push(path || file.name)
+        continue
+      }
+      try {
+        const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+        imported.push({ path, content })
+      } catch {
+        skipped.push(path)
+      }
+    }
+    imported.sort((left, right) => left.path.localeCompare(right.path))
+    if (imported.length > 0) {
+      setDraft((current) => current ? { ...current, files: imported } : current)
+      setActiveFile(0)
+    }
+    setImportSummary({ imported: imported.length, skipped })
   }
 
   const updateFile = (index: number, patch: Partial<ReviewTemplateFile>) => {
@@ -319,6 +355,22 @@ export function ReviewTemplatesPage() {
           <div className="review-template-editor">
             <aside className="review-template-files">
               <div className="review-template-files-title">文件</div>
+              <Button size="small" onClick={() => folderInputRef.current?.click()}>导入文件夹</Button>
+              <input
+                ref={(node) => {
+                  folderInputRef.current = node
+                  if (node) {
+                    node.setAttribute('webkitdirectory', '')
+                    node.setAttribute('directory', '')
+                  }
+                }}
+                type="file"
+                multiple
+                hidden
+                aria-label="导入模板文件夹"
+                onChange={(event) => void importFolder(event)}
+              />
+              {importSummary ? <div className="muted-copy">已导入 {importSummary.imported} 个文件{importSummary.skipped.length > 0 ? `，跳过 ${importSummary.skipped.length} 个：${importSummary.skipped.slice(0, 3).join('、')}${importSummary.skipped.length > 3 ? ' 等' : ''}` : ''}</div> : null}
               {draft.files.map((file, index) => (
                 <button
                   key={`${file.path}-${index}`}
