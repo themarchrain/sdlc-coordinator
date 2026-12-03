@@ -232,7 +232,7 @@ func writeBytesAtomic(path string, raw []byte) error {
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
-	// umask 或宿主差异可能放宽 CreateTemp 的 0600；显式收敛后再发布。
+	// CreateTemp 以 0600 创建；发布前显式收敛一次，权限不依赖创建方式。
 	if err := os.Chmod(tmpPath, 0o600); err != nil {
 		_ = tmp.Close()
 		return err

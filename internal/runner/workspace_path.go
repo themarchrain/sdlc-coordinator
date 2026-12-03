@@ -9,8 +9,9 @@ import (
 )
 
 // ErrInvalidWorkspacePath marks a Create request whose workspace_path is not
-// the real <workspaceRoot>/runs/<single-segment> directory. HTTP callers map it
-// to 422 invalid_request.
+// the real <workspaceRoot>/runs/<single-segment> directory. The HTTP layer maps
+// it to 422 invalid_request through the default branch; tests and embedders can
+// match it with errors.Is.
 var ErrInvalidWorkspacePath = errors.New("workspace path is outside the allowed runs root")
 
 // validateWorkspacePath never rewrites the request path: it only decides

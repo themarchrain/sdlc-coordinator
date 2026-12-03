@@ -87,7 +87,7 @@ Runner 镜像自带 JDK 8/17/21（默认 21）、Node.js 24、npm、pnpm、Maven
    ```
 
    `MULTI_SECRET` 是 RESULT_CHANNEL_SECRET（MCP 回传签名）与
-   AGENT_RUNNER_INTERNAL_TOKEN（受控工作区通道）共用的部署级密钥：
+   AGENT_RUNNER_INTERNAL_TOKEN（受控工作区通道与执行面）共用的部署级密钥：
    双协调器、双 Runner、LB 之后的全部成员持同一值。缺省时协调器启动即失败。
 
 3. 拉起并验证：
@@ -230,12 +230,15 @@ A18 MySQL 断连/死锁/锁超时均报告
 | 密钥 | 注入点 | 说明 |
 |---|---|---|
 | `MULTI_SECRET`（→ `RESULT_CHANNEL_SECRET`） | 两个协调器 | MCP 回传 token 签名；双实例同值（A 签 B 验），缺省启动失败 |
-| `MULTI_SECRET`（→ `AGENT_RUNNER_INTERNAL_TOKEN`） | 两个协调器 + 两个 Runner | 受控工作区通道（/internal/*）与授权确认；全成员同值 |
+| `MULTI_SECRET`（→ `AGENT_RUNNER_INTERNAL_TOKEN`） | 两个协调器 + 两个 Runner | 受控工作区通道（/internal/*）、执行面（/api/v1/*）与授权确认；全成员同值 |
 | `MULTI_SUPERADMIN_PASSWORD` | 两个协调器 | 种子超管；仅在空库首次启动生效 |
 | `MULTI_MYSQL_PASSWORD` | MySQL + 全部成员 | 样例简化为 root 单账号；生产应建最小权限业务账号 |
 
 密钥只从环境注入（`.env` 不入库）；轮换 `MULTI_SECRET` 需滚动重启全部成员
 （会话 cookie 与在途回传 token 在旧密钥签发窗口内失效，属预期边界）。
+令牌不一致或 Runner 未配置时，受控通道与执行面按 fail-closed 返回 401/503，
+协调器把这类派发判为失败并记录原因。升级必须先替换 Coordinator 再替换
+Runner：旧 Coordinator 不发送执行面令牌，接上新 Runner 会得到 401。
 
 ## 跨机部署差异
 

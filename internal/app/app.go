@@ -85,7 +85,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	}()
 
 	if strings.TrimSpace(cfg.AgentRunner.InternalToken) == "" {
-		return nil, fmt.Errorf("runner workspace operations require AGENT_RUNNER_INTERNAL_TOKEN")
+		return nil, fmt.Errorf("runner workspace and execution APIs require AGENT_RUNNER_INTERNAL_TOKEN")
 	}
 	if strings.TrimSpace(cfg.ResultChannelSecret) == "" {
 		return nil, fmt.Errorf("result callbacks require RESULT_CHANNEL_SECRET (32 bytes of hex)")
