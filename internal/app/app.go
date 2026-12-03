@@ -24,6 +24,7 @@ import (
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/requirements"
 	"sdlc-coordinator/internal/resulttoken"
+	"sdlc-coordinator/internal/reviewtemplate"
 	"sdlc-coordinator/internal/runnerpool"
 	"sdlc-coordinator/internal/scheduler"
 	"sdlc-coordinator/internal/store"
@@ -297,7 +298,10 @@ func migrateBusinessStore(db *gorm.DB) error {
 		if err := people.NewRepository(db).Migrate(); err != nil {
 			return err
 		}
-		return orgconfig.NewStore(db).Migrate()
+		if err := orgconfig.NewStore(db).Migrate(); err != nil {
+			return err
+		}
+		return reviewtemplate.NewStore(db).Migrate()
 	})
 }
 

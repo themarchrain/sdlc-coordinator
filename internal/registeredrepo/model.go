@@ -49,6 +49,9 @@ type RegisteredRepository struct {
 	// VerifyCommand 是仓库级声明的验证命令下限,验证任务派发时并进处方;
 	// 空=仓库未声明下限,验证只复放开发者记录的命令。
 	VerifyCommand string `gorm:"column:verify_command;type:text"`
+	// ReviewTemplateID 是仓库挂载的审查模板 ID(空=未挂载)。模板资产在
+	// 租户库,挂载关系只记 ID,不按名称或 slug 关联。
+	ReviewTemplateID string `gorm:"column:review_template_id;index;size:64"`
 	// GitAuthorName/GitAuthorEmail 是 Developer 交付提交的作者与提交者身份,
 	// 成对配置、仅停用态可改;空=未配置,运行时降级使用内置身份。它们进入
 	// 公开 Git 提交元数据,不是凭据,与 Token 严格分域。

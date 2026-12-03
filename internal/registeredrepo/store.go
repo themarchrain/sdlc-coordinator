@@ -263,6 +263,59 @@ func (s *Store) List(ctx context.Context) ([]RegisteredRepository, error) {
 	return items, nil
 }
 
+// ListByReviewTemplateID 返回当前库中挂了指定模板的仓库（展示用，只读）。
+func (s *Store) ListByReviewTemplateID(ctx context.Context, templateID string) ([]RegisteredRepository, error) {
+	templateID = strings.TrimSpace(templateID)
+	if templateID == "" {
+		return nil, nil
+	}
+	var items []RegisteredRepository
+	if err := s.db.WithContext(ctx).
+		Where("review_template_id = ?", templateID).
+		Order("display_name ASC").Order("id ASC").
+		Find(&items).Error; err != nil {
+		return nil, fmt.Errorf("list repositories by review template: %w", err)
+	}
+	return items, nil
+}
+
+// CountByReviewTemplateID 统计当前库中挂了指定模板的仓库数。
+func (s *Store) CountByReviewTemplateID(ctx context.Context, templateID string) (int64, error) {
+	templateID = strings.TrimSpace(templateID)
+	if templateID == "" {
+		return 0, nil
+	}
+	var count int64
+	if err := s.db.WithContext(ctx).Model(&RegisteredRepository{}).
+		Where("review_template_id = ?", templateID).
+		Count(&count).Error; err != nil {
+		return 0, fmt.Errorf("count repositories by review template: %w", err)
+	}
+	return count, nil
+}
+
+// CountsByReviewTemplateID 一次聚合当前库各模板的挂载数（模板列表用，
+// 不逐模板查询）。
+func (s *Store) CountsByReviewTemplateID(ctx context.Context) (map[string]int64, error) {
+	type row struct {
+		ReviewTemplateID string
+		Total            int64
+	}
+	var rows []row
+	if err := s.db.WithContext(ctx).Model(&RegisteredRepository{}).
+		Select("review_template_id, count(*) AS total").
+		Where("review_template_id <> ''").
+		Group("review_template_id").
+		Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("count repositories by review template: %w", err)
+	}
+	counts := make(map[string]int64, len(rows))
+	for _, item := range rows {
+		counts[item.ReviewTemplateID] = item.Total
+	}
+	return counts, nil
+}
+
 func (s *Store) first(ctx context.Context, query string, args ...any) (*RegisteredRepository, error) {
 	var repo RegisteredRepository
 	if err := s.db.WithContext(ctx).Where(query, args...).First(&repo).Error; err != nil {
