@@ -242,6 +242,7 @@ func executionPlaneRoutes() []executionPlaneRoute {
 		{method: http.MethodGet, path: "/api/v1/executions/absent/events"},
 		{method: http.MethodGet, path: "/api/v1/executions/absent/result"},
 		{method: http.MethodPost, path: "/api/v1/executions/absent/cancel"},
+		{method: http.MethodDelete, path: "/api/v1/executions/absent"},
 	}
 }
 
