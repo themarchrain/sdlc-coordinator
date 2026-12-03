@@ -1,0 +1,173 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { adminApi } from '../api/client'
+import type { ReviewTemplateDetail, ReviewTemplateSummary } from '../api/types'
+import { ReviewTemplatesPage } from './ReviewTemplatesPage'
+
+afterEach(() => vi.restoreAllMocks())
+
+const summaries: ReviewTemplateSummary[] = [
+  {
+    template_id: 'builtin:go-code-review',
+    name: 'Go 语言代码审查样例',
+    slug: 'go-code-review',
+    source: 'builtin',
+    status: 'published',
+    current_revision: 1,
+    mounted_repository_count: 0,
+  },
+  {
+    template_id: 'rtpl_k2f9a1',
+    name: 'Go 服务审查',
+    slug: 'go-service-k2f9a1',
+    source: 'tenant',
+    status: 'published',
+    current_revision: 3,
+    updated_at: '2026-12-02T10:20:00Z',
+    mounted_repository_count: 3,
+  },
+  {
+    template_id: 'rtpl_m7c318',
+    name: '旧版安全审查',
+    slug: 'legacy-m7c318',
+    source: 'tenant',
+    status: 'archived',
+    current_revision: 2,
+    updated_at: '2026-11-18T01:05:00Z',
+    mounted_repository_count: 1,
+  },
+]
+
+const tenantDetail: ReviewTemplateDetail = {
+  template_id: 'rtpl_k2f9a1',
+  name: 'Go 服务审查',
+  slug: 'go-service-k2f9a1',
+  description: '服务端 Go 仓库的审查方法',
+  source: 'tenant',
+  status: 'published',
+  current_revision: 3,
+  files: [
+    { path: 'SKILL.md', content: '# Go 服务审查\n\n审查次序' },
+    { path: 'reference/checklist.md', content: '# 清单' },
+  ],
+}
+
+function renderPage(items: ReviewTemplateSummary[] = summaries) {
+  vi.spyOn(adminApi, 'listReviewTemplates').mockResolvedValue({ items })
+  return render(<MemoryRouter><ReviewTemplatesPage /></MemoryRouter>)
+}
+
+describe('ReviewTemplatesPage', () => {
+  it('lists source, status, revision and tenant mount counts', async () => {
+    renderPage()
+
+    expect(await screen.findByText('Go 语言代码审查样例')).toBeInTheDocument()
+    expect(screen.getByText('Go 服务审查')).toBeInTheDocument()
+    expect(screen.getByText('旧版安全审查')).toBeInTheDocument()
+    expect(screen.getByText('内置')).toBeInTheDocument()
+    expect(screen.getAllByText('自建')).toHaveLength(2)
+    expect(screen.getByText('v3')).toBeInTheDocument()
+    expect(screen.getByText('3 个仓库')).toBeInTheDocument()
+    expect(screen.getByText('仍有 1 个仓库挂载')).toBeInTheDocument()
+    const archivedRow = screen.getByText('旧版安全审查').closest('tr')!
+    expect(within(archivedRow).getByText('已归档')).toBeInTheDocument()
+    expect(within(archivedRow).getByRole('button', { name: /恢\s*复/ })).toBeInTheDocument()
+    const builtinRow = screen.getByText('Go 语言代码审查样例').closest('tr')!
+    expect(within(builtinRow).getByText('—')).toBeInTheDocument()
+    expect(within(builtinRow).queryByRole('button', { name: /编\s*辑/ })).not.toBeInTheDocument()
+    expect(within(builtinRow).queryByRole('button', { name: /归\s*档/ })).not.toBeInTheDocument()
+  })
+
+  it('loads the mounted repositories when opening the archive dialog', async () => {
+    renderPage()
+    vi.spyOn(adminApi, 'reviewTemplateRepositories').mockResolvedValue({
+      items: [
+        { repository_id: 'repo_a', display_name: '订单服务', path_with_namespace: 'acme/order-service' },
+        { repository_id: 'repo_b', display_name: '支付网关', path_with_namespace: 'acme/payment-gateway' },
+      ],
+    })
+    const archive = vi.spyOn(adminApi, 'archiveReviewTemplate').mockResolvedValue(tenantDetail)
+
+    const row = (await screen.findByText('Go 服务审查')).closest('tr')!
+    fireEvent.click(within(row).getByRole('button', { name: /归\s*档/ }))
+
+    expect(await screen.findByText('订单服务')).toBeInTheDocument()
+    expect(screen.getByText('支付网关')).toBeInTheDocument()
+    expect(screen.getByText(/当前有 3 个仓库挂载此模板/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '确认归档' }))
+    await waitFor(() => expect(archive).toHaveBeenCalledWith('rtpl_k2f9a1'))
+  })
+
+  it('edits an existing template and saves a new revision', async () => {
+    renderPage()
+    vi.spyOn(adminApi, 'getReviewTemplate').mockResolvedValue(tenantDetail)
+    const update = vi.spyOn(adminApi, 'updateReviewTemplate').mockResolvedValue(tenantDetail)
+
+    const row = (await screen.findByText('Go 服务审查')).closest('tr')!
+    fireEvent.click(within(row).getByRole('button', { name: /编\s*辑/ }))
+
+    const name = await screen.findByLabelText('模板名称')
+    await waitFor(() => expect(name).toHaveValue('Go 服务审查'))
+    fireEvent.change(name, { target: { value: 'Go 服务审查 v4' } })
+    fireEvent.change(screen.getByLabelText('模板正文'), { target: { value: '# 新正文\n' } })
+    expect(screen.getByText(/合计 \d+ 字符/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '保存为新版本' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('rtpl_k2f9a1', expect.objectContaining({
+      base_revision: 3,
+      name: 'Go 服务审查 v4',
+      files: [
+        { path: 'SKILL.md', content: '# 新正文\n' },
+        { path: 'reference/checklist.md', content: '# 清单' },
+      ],
+    })))
+  })
+
+  it('creates a new template with the entry file', async () => {
+    renderPage([])
+    const create = vi.spyOn(adminApi, 'createReviewTemplate').mockResolvedValue(tenantDetail)
+
+    fireEvent.click(await screen.findByRole('button', { name: /新建模板/ }))
+    const name = await screen.findByLabelText('模板名称')
+    fireEvent.change(name, { target: { value: '新模板' } })
+    fireEvent.change(screen.getByLabelText('模板正文'), { target: { value: '# 入口\n' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存为新版本' }))
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith({
+      name: '新模板',
+      description: '',
+      files: [{ path: 'SKILL.md', content: '# 入口\n' }],
+    }))
+  })
+
+  it('duplicates a builtin template into a tenant copy', async () => {
+    renderPage()
+    const duplicate = vi.spyOn(adminApi, 'duplicateReviewTemplate').mockResolvedValue(tenantDetail)
+
+    const row = (await screen.findByText('Go 语言代码审查样例')).closest('tr')!
+    fireEvent.click(within(row).getByRole('button', { name: /另\s*存/ }))
+    const name = await screen.findByDisplayValue('Go 语言代码审查样例（副本）')
+    fireEvent.change(name, { target: { value: '我的 Go 审查' } })
+    fireEvent.click(screen.getByRole('button', { name: '创建副本' }))
+
+    await waitFor(() => expect(duplicate).toHaveBeenCalledWith('builtin:go-code-review', '我的 Go 审查'))
+  })
+
+  it('previews the rendered pointer and usage estimate', async () => {
+    renderPage()
+    vi.spyOn(adminApi, 'previewReviewTemplate').mockResolvedValue({
+      pointer: '审查方法模板：\n- 入口：review-skills/go-service-k2f9a1/SKILL.md',
+      files: [{ path: 'review-skills/go-service-k2f9a1/SKILL.md', bytes: 120 }],
+      code_points: 3214,
+      code_points_warn: false,
+    })
+
+    const row = (await screen.findByText('Go 服务审查')).closest('tr')!
+    fireEvent.click(within(row).getByRole('button', { name: /预\s*览/ }))
+
+    expect(await screen.findByText(/审查方法模板/)).toBeInTheDocument()
+    expect(screen.getByText('内容用量 3214 字符')).toBeInTheDocument()
+  })
+})

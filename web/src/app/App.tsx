@@ -12,10 +12,12 @@ import { OrgConfigurationPage } from '../pages/OrgConfigurationPage'
 import { PeoplePage } from '../pages/PeoplePage'
 import { RepositoriesPage } from '../pages/RepositoriesPage'
 import { RequirementsPage } from '../pages/RequirementsPage'
+import { ReviewTemplatesPage } from '../pages/ReviewTemplatesPage'
 import { TasksPage } from '../pages/TasksPage'
 import { AppShell } from './AppShell'
 import { AuthenticationBoundary } from './AuthenticationBoundary'
 import { ConfigurationBoundary } from './ConfigurationBoundary'
+import { useReviewTemplatesEnabled } from './configurationStatus'
 import { LoginPage } from '../pages/LoginPage'
 import { AgentObservabilityPage } from '../pages/AgentObservabilityPage'
 import { PortalApp } from '../portal/PortalApp'
@@ -42,6 +44,13 @@ function SupportOnlyGate({ children }: { children: ReactNode }) {
   return children
 }
 
+// ReviewTemplatesGate：全站开关缺失或关闭时，模板页直达 URL 回到首页；
+// 导航入口同样按这个开关隐藏，后端仍逐次校验。
+function ReviewTemplatesGate({ children }: { children: ReactNode }) {
+  if (!useReviewTemplatesEnabled()) return <Navigate to="/" replace />
+  return children
+}
+
 // 首页按身份分流：超管看系统总览（组织规模），成员看工作台，
 // 组织管理员（含支持访问中的超管）看组织级运行总览。
 function HomeRoute() {
@@ -56,7 +65,7 @@ export function App() {
     <Routes>
       <Route path="login" element={<LoginPage />} />
       <Route path="portal/*" element={<PortalApp />} />
-      <Route path="*" element={<AuthenticationBoundary><AppShell><ConfigurationBoundary><AdminRoutes /></ConfigurationBoundary></AppShell></AuthenticationBoundary>} />
+      <Route path="*" element={<AuthenticationBoundary><ConfigurationBoundary><AppShell><AdminRoutes /></AppShell></ConfigurationBoundary></AuthenticationBoundary>} />
     </Routes>
   )
 }
@@ -74,6 +83,7 @@ function AdminRoutes() {
           <Route path="org/settings" element={<RoleGate min="tenant_admin"><OrgConfigurationPage /></RoleGate>} />
           <Route path="requirements" element={<SupportOnlyGate><RequirementsPage /></SupportOnlyGate>} />
           <Route path="repositories" element={<RoleGate min="tenant_admin"><SupportOnlyGate><RepositoriesPage /></SupportOnlyGate></RoleGate>} />
+          <Route path="review-templates" element={<RoleGate min="tenant_admin"><SupportOnlyGate><ReviewTemplatesGate><ReviewTemplatesPage /></ReviewTemplatesGate></SupportOnlyGate></RoleGate>} />
           <Route path="tasks" element={<SupportOnlyGate><TasksPage /></SupportOnlyGate>} />
           <Route path="explorer" element={<SupportOnlyGate><DataExplorerPage /></SupportOnlyGate>} />
           <Route path="connectors" element={<RoleGate min="tenant_admin"><SupportOnlyGate><ConnectorsPage /></SupportOnlyGate></RoleGate>} />

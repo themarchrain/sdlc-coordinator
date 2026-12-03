@@ -765,3 +765,23 @@ a:hover { color: var(--link-hover); }
 .agent-icon--pi { background-color: currentColor; -webkit-mask-image: url('../assets/agents/pi.svg'); mask-image: url('../assets/agents/pi.svg'); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; }
 .agent-icon--fallback { font-size: 14px; }
 .configuration-summary-grid .agent-provider-label { display: inline-flex; color: inherit; font-size: inherit; }
+
+/* 审查模板编辑器：左文件树、右等宽正文。 */
+.review-template-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.review-template-editor { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; min-height: 430px; }
+.review-template-files { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--hairline); border-radius: var(--radius-lg); background: var(--surface-detail); }
+.review-template-files-title { padding: 0 6px 6px; color: var(--faint-note); font-size: 12px; }
+.review-template-file { display: block; width: 100%; padding: 7px 9px; border: none; border-radius: 6px; background: transparent; color: var(--ink-muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-template-file:hover { background: var(--surface-tint); color: var(--ink); }
+.review-template-file.is-active { background: var(--surface-tint); color: var(--primary); font-weight: 600; }
+.review-template-add-file { display: flex; gap: 6px; margin-top: auto; padding-top: 8px; border-top: 1px dashed var(--hairline); }
+.review-template-add-file .ant-input { min-width: 0; font-family: var(--font-mono); font-size: 12px; }
+.review-template-code { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.review-template-code .ant-input-group-addon { font-family: var(--font-mono); }
+.review-template-textarea { font-family: var(--font-mono); font-size: 13px; line-height: 1.7; }
+.review-template-counter { display: flex; justify-content: space-between; gap: 12px; color: var(--faint-note); font-size: 12px; }
+.review-template-counter.is-warn { color: var(--warning, #fa8c16); }
+.review-template-preview { max-height: 320px; margin: 0 0 12px; padding: 14px; overflow: auto; border-radius: var(--radius-lg); background: #0f172a; color: #dbeafe; font: 12px/1.7 var(--font-mono); white-space: pre-wrap; }
+.review-template-usage { display: flex; justify-content: space-between; gap: 12px; color: var(--faint-note); font-size: 12px; }
+.review-template-preview-files { margin: 10px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.review-template-preview-files li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px dashed var(--hairline); }
