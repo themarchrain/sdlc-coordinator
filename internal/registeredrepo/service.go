@@ -49,6 +49,9 @@ var (
 	// ErrReviewTemplatesUnavailable 表示开关或挂载校验端口不可用；属于可重试的
 	// 系统故障,不能当成"功能被关闭"静默吞掉。
 	ErrReviewTemplatesUnavailable = errors.New("review_templates_unavailable")
+	// ErrReviewTemplateMountChanged 表示仓行挂载在本次读取后被并发修改；
+	// 整行保存会回滚并发结果，调用方必须刷新后重试。
+	ErrReviewTemplateMountChanged = errors.New("review_template_mount_changed")
 )
 
 // NormalizeProvider/ValidProvider 是 provider 的统一规范与枚举;仓行、事件
@@ -289,11 +292,20 @@ func (s *Service) ensureReviewTemplatesEnabled(ctx context.Context) error {
 	return nil
 }
 
-func (s *Service) mountGuard(ctx context.Context, templateID, currentMount string) func(*gorm.DB) error {
+func (s *Service) mountGuardForCreate(ctx context.Context, templateID string) func(*gorm.DB) error {
 	if templateID == "" || s.reviewMountGuard == nil {
 		return nil
 	}
 	return func(tx *gorm.DB) error {
+		return s.reviewMountGuard.GuardReviewTemplateMount(ctx, tx, templateID, "")
+	}
+}
+
+func (s *Service) mountGuard(ctx context.Context, templateID string) func(*gorm.DB, string) error {
+	if templateID == "" || s.reviewMountGuard == nil {
+		return nil
+	}
+	return func(tx *gorm.DB, currentMount string) error {
 		return s.reviewMountGuard.GuardReviewTemplateMount(ctx, tx, templateID, currentMount)
 	}
 }
@@ -424,7 +436,7 @@ func (s *Service) Create(ctx context.Context, request CreateRequest) (*View, err
 	if err := s.ensureRouteIdentityAvailable(ctx, repo); err != nil {
 		return nil, err
 	}
-	if err := s.store.CreateGuarded(ctx, repo, s.mountGuard(ctx, repo.ReviewTemplateID, "")); err != nil {
+	if err := s.store.CreateGuarded(ctx, repo, s.mountGuardForCreate(ctx, repo.ReviewTemplateID)); err != nil {
 		return nil, err
 	}
 	probeErr := s.refreshIdentity(ctx, repo)
@@ -647,12 +659,11 @@ func (s *Service) Patch(ctx context.Context, repositoryID string, request PatchR
 	if tokenChanged || pathChanged || providerChanged || baseURLChanged || strings.TrimSpace(request.WebhookSecret) != "" {
 		repo.Status = StatusConfiguring
 	}
-	var updateErr error
+	var guard func(*gorm.DB, string) error
 	if mountChanged {
-		updateErr = s.store.UpdateGuarded(ctx, repo, s.mountGuard(ctx, mountTarget, currentMount))
-	} else {
-		updateErr = s.store.Update(ctx, repo)
+		guard = s.mountGuard(ctx, mountTarget)
 	}
+	updateErr := s.store.UpdatePreservingMount(ctx, repo, currentMount, guard)
 	if updateErr != nil {
 		return nil, updateErr
 	}

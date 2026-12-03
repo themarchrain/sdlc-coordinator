@@ -11,6 +11,7 @@ import (
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/results"
 	"sdlc-coordinator/internal/runner"
+	"sdlc-coordinator/internal/store/repository"
 	"sdlc-coordinator/internal/workers"
 	"sdlc-coordinator/internal/workspace"
 )
@@ -357,11 +358,11 @@ func (c *ReviewerRunnerCoordinator) reviewBundleForDelivery(ctx context.Context,
 	case model.ReviewTemplateModePending:
 		if c.bundlePlanner == nil {
 			decision = model.ReviewBundleDecision{Mode: model.ReviewTemplateModeGeneric}
-			if err := c.runs.PinReviewerBundle(ctx, run.RunID, decision); err != nil {
-				return nil, decision, fmt.Errorf("pin reviewer bundle: %w", err)
-			}
 			files, err := agent.RenderTaskBundle(base)
-			return files, decision, err
+			if err != nil {
+				return nil, decision, err
+			}
+			return c.finishReviewBundlePin(ctx, run.RunID, decision, files)
 		}
 		planned, plannedDecision, err := c.bundlePlanner.PlanReviewBundle(ctx, task, run, base)
 		if err != nil {
@@ -372,10 +373,7 @@ func (c *ReviewerRunnerCoordinator) reviewBundleForDelivery(ctx context.Context,
 			return nil, plannedDecision, fmt.Errorf("render reviewer task bundle: %w", err)
 		}
 		plannedDecision.Files = renderedFilesToStrings(rendered)
-		if err := c.runs.PinReviewerBundle(ctx, run.RunID, plannedDecision); err != nil {
-			return nil, plannedDecision, fmt.Errorf("pin reviewer bundle: %w", err)
-		}
-		return rendered, plannedDecision, nil
+		return c.finishReviewBundlePin(ctx, run.RunID, plannedDecision, rendered)
 	case model.ReviewTemplateModeApplied, model.ReviewTemplateModeFallback:
 		files := decisionFilesToBytes(decision.Files)
 		if err := agent.ValidateRenderedTaskBundle(files); err != nil {
@@ -388,6 +386,33 @@ func (c *ReviewerRunnerCoordinator) reviewBundleForDelivery(ctx context.Context,
 	default:
 		return nil, decision, fmt.Errorf("unsupported review template mode %q", decision.Mode)
 	}
+}
+
+// finishReviewBundlePin 在首次投递前固定决定。并发派发/对账已先固定时，
+// 读取赢家的快照继续投递，而不是把竞速失败升级成这次的派发失败。
+func (c *ReviewerRunnerCoordinator) finishReviewBundlePin(ctx context.Context, runID string, decision model.ReviewBundleDecision, rendered map[string][]byte) (map[string][]byte, model.ReviewBundleDecision, error) {
+	if err := c.runs.PinReviewerBundle(ctx, runID, decision); err != nil {
+		if !errors.Is(err, repository.ErrReviewBundleNotPinnable) {
+			return nil, decision, fmt.Errorf("pin reviewer bundle: %w", err)
+		}
+		pinned, loadErr := c.runs.LoadReviewerBundle(ctx, runID)
+		if loadErr != nil {
+			return nil, decision, fmt.Errorf("load reviewer bundle after lost pin: %w", loadErr)
+		}
+		switch pinned.Mode {
+		case model.ReviewTemplateModeApplied, model.ReviewTemplateModeFallback:
+			files := decisionFilesToBytes(pinned.Files)
+			if err := agent.ValidateRenderedTaskBundle(files); err != nil {
+				return nil, pinned, fmt.Errorf("reviewer bundle snapshot is unusable: %w", err)
+			}
+			return files, pinned, nil
+		case model.ReviewTemplateModeGeneric:
+			return rendered, pinned, nil
+		default:
+			return nil, decision, fmt.Errorf("pin reviewer bundle: %w", err)
+		}
+	}
+	return rendered, decision, nil
 }
 
 func (c *ReviewerRunnerCoordinator) deliverRenderedTaskBundle(ctx context.Context, task *model.Task, run *model.Run, files map[string][]byte) (string, error) {

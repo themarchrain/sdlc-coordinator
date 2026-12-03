@@ -10,6 +10,7 @@ import (
 	"sdlc-coordinator/internal/store"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Store struct {
@@ -242,6 +243,41 @@ func (s *Store) UpdateGuarded(ctx context.Context, repo *RegisteredRepository, g
 	return nil
 }
 
+// UpdatePreservingMount 在同一事务内锁读仓行、确认挂载仍与调用方读取时
+// 一致，再执行 guard 并保存；并发修改过挂载则拒绝整行保存，避免把旧挂载
+// 写回去。MySQL 用行锁把挂载变更串行化；SQLite 单连接天然串行。
+func (s *Store) UpdatePreservingMount(ctx context.Context, repo *RegisteredRepository, expectedMount string, guard func(*gorm.DB, string) error) error {
+	if repo == nil {
+		return fmt.Errorf("registered repository is required")
+	}
+	if repo.Status != "" && !ValidStatus(repo.Status) {
+		return fmt.Errorf("invalid repository status")
+	}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var fresh RegisteredRepository
+		query := tx.WithContext(ctx)
+		if tx.Dialector.Name() == "mysql" {
+			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		if err := query.Where("repository_id = ?", repo.RepositoryID).Take(&fresh).Error; err != nil {
+			return err
+		}
+		if fresh.ReviewTemplateID != expectedMount {
+			return ErrReviewTemplateMountChanged
+		}
+		if guard != nil {
+			if err := guard(tx, fresh.ReviewTemplateID); err != nil {
+				return err
+			}
+		}
+		return tx.Save(repo).Error
+	})
+	if err != nil {
+		return store.RedactError("update registered repository: "+err.Error(), err, repo.Token, repo.WebhookSecret)
+	}
+	return nil
+}
+
 func (s *Store) Get(ctx context.Context, repositoryID string) (*RegisteredRepository, error) {
 	return s.first(ctx, "repository_id = ?", strings.TrimSpace(repositoryID))
 }
@@ -305,21 +341,6 @@ func (s *Store) ListByReviewTemplateID(ctx context.Context, templateID string) (
 		return nil, fmt.Errorf("list repositories by review template: %w", err)
 	}
 	return items, nil
-}
-
-// CountByReviewTemplateID 统计当前库中挂了指定模板的仓库数。
-func (s *Store) CountByReviewTemplateID(ctx context.Context, templateID string) (int64, error) {
-	templateID = strings.TrimSpace(templateID)
-	if templateID == "" {
-		return 0, nil
-	}
-	var count int64
-	if err := s.db.WithContext(ctx).Model(&RegisteredRepository{}).
-		Where("review_template_id = ?", templateID).
-		Count(&count).Error; err != nil {
-		return 0, fmt.Errorf("count repositories by review template: %w", err)
-	}
-	return count, nil
 }
 
 // CountsByReviewTemplateID 一次聚合当前库各模板的挂载数（模板列表用，

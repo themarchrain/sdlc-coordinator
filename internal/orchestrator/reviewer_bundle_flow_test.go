@@ -364,3 +364,74 @@ func TestRunStartMarksReviewerRunPending(t *testing.T) {
 		t.Fatalf("developer mode = %q, want empty", storedDeveloper.ReviewTemplateMode)
 	}
 }
+
+func TestLostReviewBundlePinUsesWinnerSnapshot(t *testing.T) {
+	fixture := newReviewBundleFixture(t, model.ReviewTemplateModePending)
+	ctx := context.Background()
+	fixture.planner.mutate = func(base agent.TaskBundle) (agent.TaskBundle, model.ReviewBundleDecision, error) {
+		winnerBundle, winnerDecision, err := appliedMutation("winner")(base)
+		if err != nil {
+			return base, winnerDecision, err
+		}
+		winnerFiles, err := agent.RenderTaskBundle(winnerBundle)
+		if err != nil {
+			return base, winnerDecision, err
+		}
+		winnerDecision.Files = renderedFilesToStrings(winnerFiles)
+		if err := fixture.runs.PinReviewerBundle(ctx, fixture.run.RunID, winnerDecision); err != nil {
+			return base, winnerDecision, err
+		}
+		return appliedMutation("loser")(base)
+	}
+
+	if _, err := fixture.coordinator.Start(ctx, fixture.startRequest()); err != nil {
+		t.Fatalf("lost pin must not fail dispatch: %v", err)
+	}
+	if fixture.sink.calls != 1 {
+		t.Fatalf("bundle sink calls = %d, want 1", fixture.sink.calls)
+	}
+	skill := string(fixture.sink.files[0]["review-skills/go-code-review/SKILL.md"])
+	if !strings.Contains(skill, "winner") || strings.Contains(skill, "loser") {
+		t.Fatalf("delivered snapshot = %q, want winner", skill)
+	}
+}
+
+func TestLargeReviewSnapshotReplaysExactly(t *testing.T) {
+	fixture := newReviewBundleFixture(t, model.ReviewTemplateModePending)
+	ctx := context.Background()
+	largeContent := "# Review\n\n" + strings.Repeat("大模板内容\n", 12000)
+	mutation := func(base agent.TaskBundle) (agent.TaskBundle, model.ReviewBundleDecision, error) {
+		pointer, files, err := agent.RenderSkill(agent.SkillBundle{
+			Name: "大模板", Slug: "large-template", Version: 1,
+			Files: []skillfile.File{{Path: "SKILL.md", Content: largeContent}},
+		})
+		if err != nil {
+			return base, model.ReviewBundleDecision{}, err
+		}
+		base.Prompt = strings.Replace(base.Prompt, "\n结果提交方式", pointer+"\n结果提交方式", 1)
+		base.ExtraFiles = files
+		return base, model.ReviewBundleDecision{
+			Mode: model.ReviewTemplateModeApplied, TemplateID: "rtpl_large", TemplateName: "大模板",
+			TemplateRevision: 1, TemplateHash: "hash-large",
+		}, nil
+	}
+	fixture.planner.mutate = mutation
+	if _, err := fixture.coordinator.Start(ctx, fixture.startRequest()); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	first := fixture.sink.files[0]
+
+	if err := fixture.db.Exec("DELETE FROM agent_executions").Error; err != nil {
+		t.Fatalf("drop execution projection: %v", err)
+	}
+	fixture.planner.mutate = appliedMutation("small")
+	if _, err := fixture.coordinator.Start(ctx, fixture.startRequest()); err != nil {
+		t.Fatalf("replay: %v", err)
+	}
+	if fixture.planner.calls != 1 {
+		t.Fatalf("replay re-planned the template: calls=%d", fixture.planner.calls)
+	}
+	if !reflect.DeepEqual(first, fixture.sink.files[1]) {
+		t.Fatalf("large snapshot replay changed bytes")
+	}
+}

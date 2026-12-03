@@ -173,6 +173,39 @@ func TestPatchMountChangeSemantics(t *testing.T) {
 	}
 }
 
+func TestUpdatePreservingMountRejectsConcurrentMountChange(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	ctx := context.Background()
+	repo := &RegisteredRepository{
+		DisplayName: "Mounted", Provider: "gitlab", BaseURL: "https://gitlab.example.com",
+		PathWithNamespace: "group/concurrent", Status: StatusEnabled, ReviewTemplateID: "rtpl_old",
+	}
+	if err := svc.store.Create(ctx, repo); err != nil {
+		t.Fatalf("seed repo: %v", err)
+	}
+	stale := *repo
+
+	concurrent, err := svc.store.Get(ctx, repo.RepositoryID)
+	if err != nil {
+		t.Fatalf("reload repo: %v", err)
+	}
+	concurrent.ReviewTemplateID = "rtpl_new"
+	if err := svc.store.Update(ctx, concurrent); err != nil {
+		t.Fatalf("concurrent mount update: %v", err)
+	}
+
+	if err := svc.store.UpdatePreservingMount(ctx, &stale, "rtpl_old", nil); !errors.Is(err, ErrReviewTemplateMountChanged) {
+		t.Fatalf("stale save err = %v, want %v", err, ErrReviewTemplateMountChanged)
+	}
+	stored, err := svc.store.Get(ctx, repo.RepositoryID)
+	if err != nil {
+		t.Fatalf("reload repo after stale save: %v", err)
+	}
+	if stored.ReviewTemplateID != "rtpl_new" || stored.DisplayName != "Mounted" {
+		t.Fatalf("stale save changed repository: %+v", stored)
+	}
+}
+
 func TestPatchMountChangeRejectedWhenSwitchOff(t *testing.T) {
 	svc, _ := newServiceWithProbe(t)
 	gate := &mountSwitchStub{enabled: false}
