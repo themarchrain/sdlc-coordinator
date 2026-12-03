@@ -362,7 +362,7 @@ func (c *ReviewerRunnerCoordinator) reviewBundleForDelivery(ctx context.Context,
 			if err != nil {
 				return nil, decision, err
 			}
-			return c.finishReviewBundlePin(ctx, run.RunID, decision, files)
+			return c.finishReviewBundlePin(ctx, run.RunID, decision, files, base)
 		}
 		planned, plannedDecision, err := c.bundlePlanner.PlanReviewBundle(ctx, task, run, base)
 		if err != nil {
@@ -373,7 +373,7 @@ func (c *ReviewerRunnerCoordinator) reviewBundleForDelivery(ctx context.Context,
 			return nil, plannedDecision, fmt.Errorf("render reviewer task bundle: %w", err)
 		}
 		plannedDecision.Files = renderedFilesToStrings(rendered)
-		return c.finishReviewBundlePin(ctx, run.RunID, plannedDecision, rendered)
+		return c.finishReviewBundlePin(ctx, run.RunID, plannedDecision, rendered, base)
 	case model.ReviewTemplateModeApplied, model.ReviewTemplateModeFallback:
 		files := decisionFilesToBytes(decision.Files)
 		if err := agent.ValidateRenderedTaskBundle(files); err != nil {
@@ -390,7 +390,7 @@ func (c *ReviewerRunnerCoordinator) reviewBundleForDelivery(ctx context.Context,
 
 // finishReviewBundlePin 在首次投递前固定决定。并发派发/对账已先固定时，
 // 读取赢家的快照继续投递，而不是把竞速失败升级成这次的派发失败。
-func (c *ReviewerRunnerCoordinator) finishReviewBundlePin(ctx context.Context, runID string, decision model.ReviewBundleDecision, rendered map[string][]byte) (map[string][]byte, model.ReviewBundleDecision, error) {
+func (c *ReviewerRunnerCoordinator) finishReviewBundlePin(ctx context.Context, runID string, decision model.ReviewBundleDecision, rendered map[string][]byte, base agent.TaskBundle) (map[string][]byte, model.ReviewBundleDecision, error) {
 	if err := c.runs.PinReviewerBundle(ctx, runID, decision); err != nil {
 		if !errors.Is(err, repository.ErrReviewBundleNotPinnable) {
 			return nil, decision, fmt.Errorf("pin reviewer bundle: %w", err)
@@ -407,7 +407,8 @@ func (c *ReviewerRunnerCoordinator) finishReviewBundlePin(ctx context.Context, r
 			}
 			return files, pinned, nil
 		case model.ReviewTemplateModeGeneric:
-			return rendered, pinned, nil
+			files, err := agent.RenderTaskBundle(base)
+			return files, pinned, err
 		default:
 			return nil, decision, fmt.Errorf("pin reviewer bundle: %w", err)
 		}

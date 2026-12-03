@@ -435,3 +435,25 @@ func TestLargeReviewSnapshotReplaysExactly(t *testing.T) {
 		t.Fatalf("large snapshot replay changed bytes")
 	}
 }
+
+func TestLostReviewBundlePinToGenericDeliversBaseBundle(t *testing.T) {
+	fixture := newReviewBundleFixture(t, model.ReviewTemplateModePending)
+	ctx := context.Background()
+	fixture.planner.mutate = func(base agent.TaskBundle) (agent.TaskBundle, model.ReviewBundleDecision, error) {
+		if err := fixture.runs.PinReviewerBundle(ctx, fixture.run.RunID, model.ReviewBundleDecision{Mode: model.ReviewTemplateModeGeneric}); err != nil {
+			return base, model.ReviewBundleDecision{}, err
+		}
+		return appliedMutation("loser")(base)
+	}
+
+	if _, err := fixture.coordinator.Start(ctx, fixture.startRequest()); err != nil {
+		t.Fatalf("lost pin must not fail dispatch: %v", err)
+	}
+	delivered := fixture.sink.files[0]
+	if bytes.Contains(delivered["prompt.md"], []byte("审查方法模板")) {
+		t.Fatalf("generic winner must not deliver a template pointer: %s", delivered["prompt.md"])
+	}
+	if _, exists := delivered["review-skills/go-code-review/SKILL.md"]; exists {
+		t.Fatal("generic winner must not deliver template files")
+	}
+}
