@@ -126,6 +126,7 @@ var routeMatrixCatalog = concatMatrix(
 	adminTenantConfigurationRows,
 	adminPeopleRows,
 	adminRepositoryRows,
+	adminReviewTemplateRows,
 	adminRequirementRows,
 	adminConnectorRows,
 	portalAuthRows,
@@ -244,6 +245,19 @@ var adminRepositoryRows = []MatrixRow{
 	mr("PATCH", "/api/admin/repositories/:repository_id", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "repositories 写"),
 	mr("POST", "/api/admin/repositories/:repository_id/disable", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "repositories 写"),
 	mr("POST", "/api/admin/repositories/:repository_id/enable", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "repositories 写"),
+}
+
+var adminReviewTemplateRows = []MatrixRow{
+	mr("GET", "/api/admin/review-templates", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "审查模板列表；tenant_admin 管理，member 不可见"),
+	mr("POST", "/api/admin/review-templates", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "审查模板写"),
+	mr("GET", "/api/admin/review-templates/:template_id", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "审查模板详情与当前文件"),
+	mr("PUT", "/api/admin/review-templates/:template_id", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "按 base_revision 保存新修订"),
+	mr("GET", "/api/admin/review-templates/:template_id/preview", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "指针块与内容用量预演，不运行 CLI"),
+	mr("GET", "/api/admin/review-templates/:template_id/repositories", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "当前租户挂载明细，供归档确认"),
+	mr("POST", "/api/admin/review-templates/:template_id/archive", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "归档模板，不解除旧挂载"),
+	mr("POST", "/api/admin/review-templates/:template_id/restore", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "恢复归档模板"),
+	mr("POST", "/api/admin/review-templates/:template_id/duplicate", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "另存为租户副本"),
+	mr("PUT", "/api/admin/configuration/review-templates", ClassAdmin, allow, deny, deny, deny, ChannelNone, false, mwPortalSuperAdmin, mwPortalSuperAdmin, "审查模板全站开关；仅 super_admin"),
 }
 
 var adminRequirementRows = []MatrixRow{

@@ -137,6 +137,47 @@ func TestFrozenRuntimeWebhookAndMCPRoutesStayFrozen(t *testing.T) {
 	}
 }
 
+func TestReviewTemplateRouteMatrixRoles(t *testing.T) {
+	rows := map[string]MatrixRow{}
+	for _, row := range HTTPRouteMatrix() {
+		rows[routeKey(row.Method, row.Path)] = row
+	}
+	tenantRoutes := []string{
+		"GET /api/admin/review-templates",
+		"POST /api/admin/review-templates",
+		"GET /api/admin/review-templates/:template_id",
+		"PUT /api/admin/review-templates/:template_id",
+		"GET /api/admin/review-templates/:template_id/preview",
+		"GET /api/admin/review-templates/:template_id/repositories",
+		"POST /api/admin/review-templates/:template_id/archive",
+		"POST /api/admin/review-templates/:template_id/restore",
+		"POST /api/admin/review-templates/:template_id/duplicate",
+	}
+	for _, key := range tenantRoutes {
+		row, ok := rows[key]
+		if !ok {
+			t.Fatalf("missing matrix row %s", key)
+		}
+		if row.SuperAdmin != AccessSupportOnly || row.TenantAdmin != AccessAllow || row.Member != AccessDeny || row.Unauthenticated != AccessDeny {
+			t.Fatalf("%s roles = sa:%s ta:%s member:%s anon:%s", key, row.SuperAdmin, row.TenantAdmin, row.Member, row.Unauthenticated)
+		}
+		if row.CurrentMiddleware != mwPortalTenantAdmin {
+			t.Fatalf("%s middleware = %q, want %q", key, row.CurrentMiddleware, mwPortalTenantAdmin)
+		}
+	}
+	switchKey := "PUT /api/admin/configuration/review-templates"
+	row, ok := rows[switchKey]
+	if !ok {
+		t.Fatalf("missing matrix row %s", switchKey)
+	}
+	if row.SuperAdmin != AccessAllow || row.TenantAdmin != AccessDeny || row.Member != AccessDeny || row.Unauthenticated != AccessDeny {
+		t.Fatalf("%s roles = sa:%s ta:%s member:%s anon:%s", switchKey, row.SuperAdmin, row.TenantAdmin, row.Member, row.Unauthenticated)
+	}
+	if row.CurrentMiddleware != mwPortalSuperAdmin {
+		t.Fatalf("%s middleware = %q, want %q", switchKey, row.CurrentMiddleware, mwPortalSuperAdmin)
+	}
+}
+
 func TestSPAPageMatrixCoversKnownAdminPages(t *testing.T) {
 	want := []string{
 		"GET /admin/login",

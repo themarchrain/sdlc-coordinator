@@ -3,6 +3,7 @@ package reviewtemplate
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	datastore "sdlc-coordinator/internal/store"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Service struct {
@@ -148,6 +150,23 @@ func (s *Service) Update(ctx context.Context, actor, templateID string, baseRevi
 }
 
 func (s *Service) Get(ctx context.Context, templateID string) (*TemplateDetail, error) {
+	if strings.HasPrefix(templateID, "builtin:") {
+		resolved, err := s.Resolve(ctx, templateID)
+		if err != nil {
+			return nil, err
+		}
+		return &TemplateDetail{
+			ReviewTemplate: ReviewTemplate{
+				TemplateID:      resolved.TemplateID,
+				Slug:            resolved.Slug,
+				Name:            resolved.Name,
+				Description:     resolved.Description,
+				Status:          StatusPublished,
+				CurrentRevision: resolved.Revision,
+			},
+			Files: resolved.Files,
+		}, nil
+	}
 	template, err := s.store.Get(ctx, templateID)
 	if err != nil {
 		return nil, err
@@ -262,6 +281,18 @@ func (s *Service) Restore(ctx context.Context, actor, templateID string) error {
 }
 
 func (s *Service) Duplicate(ctx context.Context, actor, templateID, newName string) (*ReviewTemplate, error) {
+	if strings.HasPrefix(templateID, "builtin:") {
+		resolved, err := s.Resolve(ctx, templateID)
+		if err != nil {
+			return nil, err
+		}
+		return s.Create(ctx, actor, TemplateInput{
+			Name:        newName,
+			Description: resolved.Description,
+			Note:        "duplicated from " + resolved.TemplateID,
+			Files:       resolved.Files,
+		})
+	}
 	source, err := s.store.Get(ctx, templateID)
 	if err != nil {
 		return nil, err
@@ -276,6 +307,37 @@ func (s *Service) Duplicate(ctx context.Context, actor, templateID, newName stri
 		Note:        "duplicated from " + source.TemplateID,
 		Files:       files,
 	})
+}
+
+// GuardReviewTemplateMount 在仓库行写入的同一事务内复验目标模板：
+// MySQL 行锁把绑定与归档并发序列化；已归档模板只允许保留旧挂载，
+// 新增挂载一律拒绝。空 ID 表示解除挂载，不查模板。
+func (s *Service) GuardReviewTemplateMount(ctx context.Context, tx *gorm.DB, templateID, currentMount string) error {
+	if templateID == "" {
+		return nil
+	}
+	if strings.HasPrefix(templateID, "builtin:") {
+		if s.builtins == nil {
+			return ErrTemplateNotFound
+		}
+		_, err := s.builtins.ResolveBuiltin(templateID)
+		return err
+	}
+	var template ReviewTemplate
+	query := tx.WithContext(ctx)
+	if tx.Dialector.Name() == "mysql" {
+		query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	if err := query.Where("template_id = ?", templateID).Take(&template).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrTemplateNotFound
+		}
+		return fmt.Errorf("lock review template %s: %w", templateID, err)
+	}
+	if template.Status == StatusArchived && templateID != currentMount {
+		return ErrTemplateArchived
+	}
+	return nil
 }
 
 func (s *Service) MountedRepositories(ctx context.Context, templateID string) ([]MountedRepository, error) {

@@ -145,6 +145,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	if configurationService != nil {
 		configurationService.SetConsumerGuard(runnerConsumerGuard{pool: pool})
 		configurationService.SetActiveRunGuard(runnerActiveRunGuard{pool: pool})
+		configurationService.SetReviewTemplatesGate(controlPlaneService)
 	}
 
 	// 以下为路由注册载体（构造期默认服务）：生产请求一律按绑定库重建

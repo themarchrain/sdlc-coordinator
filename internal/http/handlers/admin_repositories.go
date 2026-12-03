@@ -6,17 +6,25 @@ import (
 	"strings"
 
 	"sdlc-coordinator/internal/registeredrepo"
+	"sdlc-coordinator/internal/reviewtemplate"
 
 	"github.com/gin-gonic/gin"
 )
 
 type AdminRepositoryHandler struct {
-	service   *registeredrepo.Service
-	routeSync registeredrepo.RouteIndexSync
+	service         *registeredrepo.Service
+	routeSync       registeredrepo.RouteIndexSync
+	reviewTemplates registeredrepo.ReviewTemplatesSwitch
 }
 
 func NewAdminRepositoryHandler(service *registeredrepo.Service) *AdminRepositoryHandler {
 	return &AdminRepositoryHandler{service: service}
+}
+
+// SetReviewTemplatesSwitch 注入审查模板全站开关（装配期调用）；挂载变更
+// 逐次校验，关闭时明确拒绝。
+func (handler *AdminRepositoryHandler) SetReviewTemplatesSwitch(gate registeredrepo.ReviewTemplatesSwitch) {
+	handler.reviewTemplates = gate
 }
 
 // SetRouteIndexSync 注入控制面路由索引写穿端口；租户作用域
@@ -28,6 +36,8 @@ func (handler *AdminRepositoryHandler) SetRouteIndexSync(sync registeredrepo.Rou
 func (handler *AdminRepositoryHandler) reposFor(c *gin.Context) *registeredrepo.Service {
 	if store, ok := TenantStoreFrom(c); ok {
 		service := registeredrepo.NewService(registeredrepo.NewStore(store.DB), nil, registeredrepo.NewSQLActivityChecker(store.DB))
+		service.SetReviewTemplatesSwitch(handler.reviewTemplates)
+		service.SetReviewTemplateMountGuard(reviewtemplate.NewService(store.DB))
 		if handler.routeSync != nil {
 			if info := CurrentPortalSession(c); info != nil && info.EffectiveTenant != nil {
 				service.SetRouteIndexSync(handler.routeSync, info.EffectiveTenant.ID)
@@ -60,6 +70,7 @@ type createRepositoryBody struct {
 	VerifyCommand       string   `json:"verify_command"`
 	GitAuthorName       string   `json:"git_author_name"`
 	GitAuthorEmail      string   `json:"git_author_email"`
+	ReviewTemplateID    string   `json:"review_template_id"`
 }
 
 type patchRepositoryBody struct {
@@ -75,6 +86,7 @@ type patchRepositoryBody struct {
 	VerifyCommand       *string   `json:"verify_command"`
 	GitAuthorName       *string   `json:"git_author_name"`
 	GitAuthorEmail      *string   `json:"git_author_email"`
+	ReviewTemplateID    *string   `json:"review_template_id"`
 }
 
 func (handler *AdminRepositoryHandler) List(c *gin.Context) {
@@ -108,6 +120,7 @@ func (handler *AdminRepositoryHandler) Create(c *gin.Context) {
 		VerifyCommand:       body.VerifyCommand,
 		GitAuthorName:       body.GitAuthorName,
 		GitAuthorEmail:      body.GitAuthorEmail,
+		ReviewTemplateID:    body.ReviewTemplateID,
 	})
 	if err != nil && view == nil {
 		writeAdminRepositoryError(c, err)
@@ -143,6 +156,7 @@ func (handler *AdminRepositoryHandler) Patch(c *gin.Context) {
 		VerifyCommand:       body.VerifyCommand,
 		GitAuthorName:       body.GitAuthorName,
 		GitAuthorEmail:      body.GitAuthorEmail,
+		ReviewTemplateID:    body.ReviewTemplateID,
 	})
 	if err != nil && view == nil {
 		writeAdminRepositoryError(c, err)
@@ -194,6 +208,7 @@ func repositoryResponse(view registeredrepo.View) gin.H {
 		"verify_command":            view.VerifyCommand,
 		"git_author_name":           view.GitAuthorName,
 		"git_author_email":          view.GitAuthorEmail,
+		"review_template_id":        view.ReviewTemplateID,
 	}
 }
 
@@ -225,6 +240,14 @@ func writeAdminRepositoryError(c *gin.Context, err error) {
 		writeAdminError(c, http.StatusBadRequest, "invalid_repository", "仓库配置不合法")
 	case errors.Is(err, registeredrepo.ErrVerifyCommandTooLong):
 		writeAdminError(c, http.StatusUnprocessableEntity, "verify_command_too_long", "验证命令不能超过 512 个字符")
+	case errors.Is(err, registeredrepo.ErrReviewTemplatesDisabled):
+		writeAdminError(c, http.StatusBadRequest, "review_templates_disabled", "审查模板功能未开启，无法变更仓库挂载")
+	case errors.Is(err, registeredrepo.ErrReviewTemplatesUnavailable):
+		writeAdminError(c, http.StatusServiceUnavailable, "review_templates_unavailable", "审查模板开关暂不可读，请稍后重试")
+	case errors.Is(err, reviewtemplate.ErrTemplateArchived):
+		writeAdminError(c, http.StatusConflict, "review_template_archived", "目标审查模板已归档，不能新增挂载")
+	case errors.Is(err, reviewtemplate.ErrTemplateNotFound):
+		writeAdminError(c, http.StatusNotFound, "review_template_not_found", "目标审查模板不存在")
 	default:
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			writeAdminError(c, http.StatusConflict, "repository_conflict", "仓库路径或项目 ID 已存在")

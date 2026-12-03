@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -282,4 +283,21 @@ func (s *Service) ReviewTemplatesEnabled(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	return value == "true", nil
+}
+
+// SetReviewTemplatesEnabled 写全站审查模板开关，与审计同事务。
+func (s *Service) SetReviewTemplatesEnabled(ctx context.Context, actor *Actor, enabled bool) error {
+	if actor == nil {
+		return ErrForbidden
+	}
+	value := "false"
+	if enabled {
+		value = "true"
+	}
+	return s.inTx(ctx, func(ctx context.Context) error {
+		if err := s.repo(ctx).SetSetting(ctx, ReviewTemplatesEnabledSetting, value, actor.Username); err != nil {
+			return fmt.Errorf("write review templates switch: %w", err)
+		}
+		return s.writeAudit(ctx, actor, 0, "review_templates.switch", "enabled="+value)
+	})
 }

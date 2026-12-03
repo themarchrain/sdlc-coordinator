@@ -283,10 +283,16 @@ func NewRouter(orch *orchestrator.Orchestrator, args ...any) *gin.Engine {
 		}
 		if options.RepositoryService != nil {
 			adminRepositoryHandler := handlers.NewAdminRepositoryHandler(options.RepositoryService)
+			if options.ControlPlaneService != nil {
+				adminRepositoryHandler.SetReviewTemplatesSwitch(options.ControlPlaneService)
+			}
 			if options.RouteIndexSync != nil {
 				adminRepositoryHandler.SetRouteIndexSync(options.RouteIndexSync)
 			}
 			adminRepositoryHandler.RegisterRoutes(adminAPI)
+		}
+		if options.ControlPlaneService != nil {
+			handlers.NewAdminReviewTemplateHandler(options.ControlPlaneService).RegisterRoutes(adminAPI)
 		}
 		if options.RequirementsService != nil {
 			adminRequirementHandler := handlers.NewAdminRequirementHandler(options.RequirementsService)

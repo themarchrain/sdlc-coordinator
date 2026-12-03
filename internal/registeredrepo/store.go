@@ -188,13 +188,27 @@ func NormalizeBaseURL(raw string) (string, error) {
 }
 
 func (s *Store) Create(ctx context.Context, repo *RegisteredRepository) error {
+	return s.CreateGuarded(ctx, repo, nil)
+}
+
+// CreateGuarded 在同一事务内先执行 guard（模板挂载校验）再插入仓行；
+// guard 失败则仓行不落库。
+func (s *Store) CreateGuarded(ctx context.Context, repo *RegisteredRepository, guard func(*gorm.DB) error) error {
 	if repo == nil {
 		return fmt.Errorf("registered repository is required")
 	}
 	if repo.Status != "" && !ValidStatus(repo.Status) {
 		return fmt.Errorf("invalid repository status")
 	}
-	if err := s.db.WithContext(ctx).Create(repo).Error; err != nil {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			if err := guard(tx); err != nil {
+				return err
+			}
+		}
+		return tx.Create(repo).Error
+	})
+	if err != nil {
 		// 脱敏展示但保留错误链：调用方按驱动错误码分类（重复键等）。
 		return store.RedactError("create registered repository: "+err.Error(), err, repo.Token, repo.WebhookSecret)
 	}
@@ -202,13 +216,27 @@ func (s *Store) Create(ctx context.Context, repo *RegisteredRepository) error {
 }
 
 func (s *Store) Update(ctx context.Context, repo *RegisteredRepository) error {
+	return s.UpdateGuarded(ctx, repo, nil)
+}
+
+// UpdateGuarded 在同一事务内先执行 guard（模板挂载校验）再保存仓行；
+// guard 失败则仓行保持原值。
+func (s *Store) UpdateGuarded(ctx context.Context, repo *RegisteredRepository, guard func(*gorm.DB) error) error {
 	if repo == nil {
 		return fmt.Errorf("registered repository is required")
 	}
 	if repo.Status != "" && !ValidStatus(repo.Status) {
 		return fmt.Errorf("invalid repository status")
 	}
-	if err := s.db.WithContext(ctx).Save(repo).Error; err != nil {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			if err := guard(tx); err != nil {
+				return err
+			}
+		}
+		return tx.Save(repo).Error
+	})
+	if err != nil {
 		return store.RedactError("update registered repository: "+err.Error(), err, repo.Token, repo.WebhookSecret)
 	}
 	return nil
