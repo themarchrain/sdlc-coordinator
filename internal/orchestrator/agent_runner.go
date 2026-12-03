@@ -249,13 +249,44 @@ func (c *AgentRunnerCoordinator) resolveAndPinEndpoint(ctx context.Context, task
 // 无法按原端点回读）：意图行保持待对账，不得判失败重派新执行。
 var errDispatchOutcomeUnknown = errors.New("dispatch outcome unknown")
 
+// runnerCreateDefinitelyRejected 报告 Create 是否为确定性未接纳：参数校验
+// 拒绝、鉴权拒绝与通道未配置都发生在业务 handler 之前，不可能产生执行。
 func runnerCreateDefinitelyRejected(err error) bool {
-	return runnerHTTPStatus(err, http.StatusBadRequest) || runnerHTTPStatus(err, http.StatusUnprocessableEntity)
+	return runnerHTTPStatus(err, http.StatusBadRequest) ||
+		runnerHTTPStatus(err, http.StatusUnprocessableEntity) ||
+		runnerAuthenticationRejected(err)
 }
 
-// createOnPool 在端点池上派发执行：每轮先 Create，失败后同端点 Get 崩溃恢复
-// （既有语义）；仅 Create 明确返回请求校验 400/422 且 Get 返回 404 时，才
-// 能确认未接纳并轮换下一端点。传输错误、5xx 和其他歧义响应都保持 pending。
+// runnerAuthenticationRejected 报告错误是否为部署令牌鉴权失败：401/403 由
+// 鉴权层直接返回，503 channel_closed 表示 Runner 未配置令牌。
+func runnerAuthenticationRejected(err error) bool {
+	return runnerHTTPStatus(err, http.StatusUnauthorized) ||
+		runnerHTTPStatus(err, http.StatusForbidden) ||
+		runnerChannelClosed(err)
+}
+
+// runnerChannelClosed 报告 Runner 是否因未配置部署令牌而 fail-closed：该响应
+// 在 handler 之前生成，不改变任何执行状态。
+func runnerChannelClosed(err error) bool {
+	var httpErr *runner.HTTPError
+	if !errors.As(err, &httpErr) || httpErr.StatusCode != http.StatusServiceUnavailable {
+		return false
+	}
+	var payload struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(httpErr.Body), &payload) != nil {
+		return false
+	}
+	return payload.Error.Code == "channel_closed"
+}
+
+// createOnPool 在端点池上派发执行：每轮先 Create，失败后同端点 Get 做崩溃
+// 恢复；Create 明确未受理（400/422 校验拒绝、401/403 鉴权拒绝、503
+// channel_closed 通道未配置）时，Get 失败不改变结论，直接轮换下一端点。
+// 传输错误、普通 5xx 和其他歧义响应都不轮换、不判失败，保持待对账。
 // 池耗尽返回首个 Create 错误。返回实际承接执行
 // 的端点，供 projection 做观测亲和；definite 报告失败是否为全部端点确定性
 // 未接纳——只有它才允许上层按失败处理（判失败/重试），否则结果不确定。
@@ -282,26 +313,30 @@ func (c *AgentRunnerCoordinator) createOnPool(ctx context.Context, attempt Runne
 		if getErr == nil {
 			return recovered, attempt.Endpoint, true, nil
 		}
+		if runnerCreateDefinitelyRejected(createErr) {
+			// Create 已在 handler 之前被拒绝：回读失败（鉴权层会同样拒绝）
+			// 不改变“未受理”的结论。
+			next, ok := attempt.Next()
+			if !ok {
+				return nil, "", true, fmt.Errorf("create runner execution: %w", firstErr)
+			}
+			if repin != nil {
+				if err := repin(ctx, persistedEndpoint, next.Endpoint); err != nil {
+					// 新目标未能持久化：绝不换端点，保持不确定语义让接管方
+					// 按既有记录对账。
+					return nil, "", false, fmt.Errorf("%w: persist fallback runner endpoint %q: %v", errDispatchOutcomeUnknown, next.Endpoint, err)
+				}
+			}
+			persistedEndpoint = next.Endpoint
+			attempt = next
+			continue
+		}
 		if !runnerNotFound(getErr) {
 			// 结果不确定：不轮换、不判失败，交上层保持意图待对账。
-			return nil, "", false, fmt.Errorf("%w: create runner execution: %v", errDispatchOutcomeUnknown, firstErr)
+			return nil, "", false, fmt.Errorf("%w: create runner execution: %v; execution read-back on %q failed: %v", errDispatchOutcomeUnknown, firstErr, attempt.Endpoint, getErr)
 		}
-		if !runnerCreateDefinitelyRejected(createErr) {
-			return nil, "", false, fmt.Errorf("%w: create runner execution: %v; execution read-back returned 404 on %q", errDispatchOutcomeUnknown, firstErr, attempt.Endpoint)
-		}
-		next, ok := attempt.Next()
-		if !ok {
-			return nil, "", true, fmt.Errorf("create runner execution: %w", firstErr)
-		}
-		if repin != nil {
-			if err := repin(ctx, persistedEndpoint, next.Endpoint); err != nil {
-				// 新目标未能持久化：绝不换端点，保持不确定语义让接管方
-				// 按既有记录对账。
-				return nil, "", false, fmt.Errorf("%w: persist fallback runner endpoint %q: %v", errDispatchOutcomeUnknown, next.Endpoint, err)
-			}
-		}
-		persistedEndpoint = next.Endpoint
-		attempt = next
+		// Create 本身是歧义失败，回读 404 不能证明未被受理。
+		return nil, "", false, fmt.Errorf("%w: create runner execution: %v; execution read-back returned 404 on %q", errDispatchOutcomeUnknown, firstErr, attempt.Endpoint)
 	}
 }
 
@@ -401,6 +436,9 @@ func (c *AgentRunnerCoordinator) reconcileIntentWithRequest(ctx context.Context,
 		return c.projectRemoteIntoIntent(ctx, stored, remote, stored.LastEventSeq)
 	}
 	if !runnerNotFound(getErr) {
+		if runnerAuthenticationRejected(getErr) {
+			return nil, fmt.Errorf("%w: read back execution %s on %q: runner authentication failed; verify AGENT_RUNNER_INTERNAL_TOKEN matches on the coordinator and runner: %v", errDispatchOutcomeUnknown, stored.ExecutionID, stored.RunnerEndpoint, getErr)
+		}
 		return nil, fmt.Errorf("%w: read back execution %s on %q: %v", errDispatchOutcomeUnknown, stored.ExecutionID, stored.RunnerEndpoint, getErr)
 	}
 	if c.admissions != nil {
@@ -493,6 +531,7 @@ func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, ru
 		if !definite {
 			// 结果不确定：保持意图待对账（轮询按原端点收敛），本函数按
 			// 已受理返回意图行，不判失败、不重派新执行。
+			log.Printf("orchestrator: runner dispatch outcome unknown for run %s on %q: %v", run.RunID, intent.RunnerEndpoint, err)
 			return intent, nil
 		}
 		c.settleIntentFailure(ctx, intent, err)

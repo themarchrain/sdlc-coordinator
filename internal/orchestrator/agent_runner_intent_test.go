@@ -403,3 +403,137 @@ func TestStartDoesNotReplayUnknownIntentAfterRunFinalizes(t *testing.T) {
 		t.Fatalf("terminal unknown intent must not be replayed or settled: execution=%+v creates=%d err=%v", stored, w.runnerA.createCalls, err)
 	}
 }
+
+// TestRunnerCreateDefinitelyRejectedClassifiesAuthFailures Create 的确定性
+// 未接纳判定：鉴权拒绝与通道未配置发生在 handler 之前，必须与参数校验同样
+// 视为未受理；普通 503 与其他状态保持歧义。
+func TestRunnerCreateDefinitelyRejectedClassifiesAuthFailures(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "bad request", err: &runner.HTTPError{StatusCode: http.StatusBadRequest}, want: true},
+		{name: "invalid request", err: &runner.HTTPError{StatusCode: http.StatusUnprocessableEntity}, want: true},
+		{name: "unauthorized", err: &runner.HTTPError{StatusCode: http.StatusUnauthorized}, want: true},
+		{name: "forbidden", err: &runner.HTTPError{StatusCode: http.StatusForbidden}, want: true},
+		{name: "channel closed", err: &runner.HTTPError{StatusCode: http.StatusServiceUnavailable, Body: `{"error":{"code":"channel_closed"}}`}, want: true},
+		{name: "generic service unavailable", err: &runner.HTTPError{StatusCode: http.StatusServiceUnavailable, Body: `{"error":{"code":"upstream_unavailable"}}`}, want: false},
+		{name: "conflict", err: &runner.HTTPError{StatusCode: http.StatusConflict}, want: false},
+		{name: "transport", err: errors.New("connection reset"), want: false},
+		{name: "nil", err: nil, want: false},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if got := runnerCreateDefinitelyRejected(test.err); got != test.want {
+				t.Fatalf("runnerCreateDefinitelyRejected(%v) = %v, want %v", test.err, got, test.want)
+			}
+		})
+	}
+}
+
+// TestStartSettlesIntentWhenRunnerRejectsDeploymentToken 部署令牌不一致时
+// Create 在鉴权层被拒：这是确定性未接纳，必须落 failed 并返回错误，不能
+// 静默保持 dispatching 让任务悬挂；回读只做一次同端点确认。
+func TestStartSettlesIntentWhenRunnerRejectsDeploymentToken(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			w := newIntentWorld(t)
+			w.router.attempt = NewRunnerAttempt(w.runnerA, "runner-a", nil)
+			w.runnerA.createErr = &runner.HTTPError{StatusCode: status, Body: "deployment token rejected"}
+			w.runnerA.getErr = w.runnerA.createErr
+
+			_, err := w.coord.Start(context.Background(), w.task, w.run, w.request)
+			if !runnerHTTPStatus(err, status) {
+				t.Fatalf("start error = %v, want HTTP %d", err, status)
+			}
+			if w.runnerA.getCalls != 1 {
+				t.Fatalf("deterministic auth rejection must use one confirming read back: get calls = %d", w.runnerA.getCalls)
+			}
+			stored, lookupErr := w.executions.GetByRunID(context.Background(), w.run.RunID)
+			if lookupErr != nil || stored.Status != model.AgentExecutionStatusFailed {
+				t.Fatalf("intent not settled as failed: execution=%+v err=%v", stored, lookupErr)
+			}
+		})
+	}
+}
+
+// TestStartSettlesIntentWhenRunnerExecutionChannelClosed Runner 未配置部署令牌
+// 时执行面返回 503 channel_closed：拒绝发生在 handler 之前，同样按确定性
+// 未接纳处理，不能把配置错误伪装成待对账。
+func TestStartSettlesIntentWhenRunnerExecutionChannelClosed(t *testing.T) {
+	w := newIntentWorld(t)
+	w.router.attempt = NewRunnerAttempt(w.runnerA, "runner-a", nil)
+	w.runnerA.createErr = &runner.HTTPError{
+		StatusCode: http.StatusServiceUnavailable,
+		Body:       `{"error":{"code":"channel_closed","message":"runner internal token is not configured"}}`,
+	}
+	w.runnerA.getErr = w.runnerA.createErr
+
+	_, err := w.coord.Start(context.Background(), w.task, w.run, w.request)
+	if err == nil || !strings.Contains(err.Error(), "channel_closed") {
+		t.Fatalf("start error = %v, want channel_closed rejection", err)
+	}
+	if w.runnerA.getCalls != 1 {
+		t.Fatalf("channel_closed must use one confirming read back: get calls = %d", w.runnerA.getCalls)
+	}
+	stored, lookupErr := w.executions.GetByRunID(context.Background(), w.run.RunID)
+	if lookupErr != nil || stored.Status != model.AgentExecutionStatusFailed {
+		t.Fatalf("intent not settled as failed: execution=%+v err=%v", stored, lookupErr)
+	}
+}
+
+// TestStartKeepsIntentOnGenericServiceUnavailable 非 channel_closed 的 503 可能
+// 来自代理或未知故障：保持歧义语义，不判失败、不轮换。
+func TestStartKeepsIntentOnGenericServiceUnavailable(t *testing.T) {
+	w := newIntentWorld(t)
+	w.runnerA.createErr = &runner.HTTPError{
+		StatusCode: http.StatusServiceUnavailable,
+		Body:       `{"error":{"code":"upstream_unavailable"}}`,
+	}
+	w.runnerA.getErr = w.runnerA.createErr
+
+	projection, err := w.coord.Start(context.Background(), w.task, w.run, w.request)
+	if err != nil {
+		t.Fatalf("generic 503 must stay ambiguous: %v", err)
+	}
+	if projection.Status != model.AgentExecutionStatusDispatching {
+		t.Fatalf("projection status = %s, want dispatching", projection.Status)
+	}
+	if w.runnerB.createCalls != 0 || w.runnerB.getCalls != 0 {
+		t.Fatalf("generic 503 rotated endpoints: create=%d get=%d", w.runnerB.createCalls, w.runnerB.getCalls)
+	}
+	stored, lookupErr := w.executions.GetByRunID(context.Background(), w.run.RunID)
+	if lookupErr != nil || stored.Status != model.AgentExecutionStatusDispatching {
+		t.Fatalf("intent must stay dispatching: execution=%+v err=%v", stored, lookupErr)
+	}
+}
+
+// TestObserveDispatchingIntentReportsAuthenticationHint 已有派发意图时回读
+// 遇鉴权失败：Create 可能早已被接受，结果仍不确定，但错误要指向令牌配置，
+// 不能只暴露裸 401。
+func TestObserveDispatchingIntentReportsAuthenticationHint(t *testing.T) {
+	w := newIntentWorld(t)
+	hash, err := runner.RequestHash(w.request)
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	w.insertIntent(t, "runner-a", hash)
+	stored, lookupErr := w.executions.GetByRunID(context.Background(), w.run.RunID)
+	if lookupErr != nil {
+		t.Fatalf("load intent: %v", lookupErr)
+	}
+	w.runnerA.getErr = &runner.HTTPError{StatusCode: http.StatusUnauthorized}
+
+	_, err = w.coord.reconcileIntentWithRequest(context.Background(), stored, nil)
+	if !errors.Is(err, errDispatchOutcomeUnknown) {
+		t.Fatalf("reconcile error = %v, want unknown dispatch outcome", err)
+	}
+	if !strings.Contains(err.Error(), "AGENT_RUNNER_INTERNAL_TOKEN") {
+		t.Fatalf("reconcile error lacks the token configuration hint: %v", err)
+	}
+	stored, lookupErr = w.executions.GetByRunID(context.Background(), w.run.RunID)
+	if lookupErr != nil || stored.Status != model.AgentExecutionStatusDispatching {
+		t.Fatalf("authentication failure must preserve the intent: execution=%+v err=%v", stored, lookupErr)
+	}
+}
