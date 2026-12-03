@@ -129,9 +129,9 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 		cfg:           cfg,
 		logger:        logger,
 		poolSource:    runnerpool.NewControlPlanePoolSource(controlPlaneService, []string{defaultRunnerEndpoint}),
-		defaultRunner: agentrunner.NewClient(cfg.AgentRunner.ServiceURL, nil),
+		defaultRunner: agentrunner.NewAuthenticatedClient(cfg.AgentRunner.ServiceURL, cfg.AgentRunner.InternalToken, nil),
 		runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
-			return agentrunner.NewClient(endpoint, nil)
+			return agentrunner.NewAuthenticatedClient(endpoint, cfg.AgentRunner.InternalToken, nil)
 		},
 		resultTokenSecret: resultTokenSecret,
 	}

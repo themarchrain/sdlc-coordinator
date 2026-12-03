@@ -190,8 +190,8 @@ func TestDeveloperDispatchDeliversTaskBundleAcrossFilesystemBoundary(t *testing.
 		return strings.TrimSpace(record.RunnerEndpoint), nil
 	})
 	preparer := agentrunner.NewRemoteDeveloperPreparer(remote)
-	defaultClient := agentrunner.NewClient(defaultEndpoint.server.URL, nil)
-	poolClient := agentrunner.NewClient(targetEndpoint.server.URL, nil)
+	defaultClient := agentrunner.NewAuthenticatedClient(defaultEndpoint.server.URL, probeToken, nil)
+	poolClient := agentrunner.NewAuthenticatedClient(targetEndpoint.server.URL, probeToken, nil)
 	settings := orchestrator.ReviewerRunnerSettings{
 		Provider: runner.ProviderConfig{Name: "probe-cli", Revision: 1},
 		ResolveRepository: func(context.Context, *model.Task) (*registeredrepo.RegisteredRepository, error) {

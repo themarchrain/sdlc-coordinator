@@ -48,7 +48,7 @@ func TestReviewerFlowFromPreparedWorkspaceToCanonicalResult(t *testing.T) {
 	const internalToken = "flow-integration-token"
 	server := httptest.NewServer(runner.NewHTTPHandler(service, runner.WithWorkspaceOperations(ops, internalToken)))
 	defer server.Close()
-	client := agentrunner.NewClient(server.URL, server.Client())
+	client := agentrunner.NewAuthenticatedClient(server.URL, internalToken, server.Client())
 	remote := agentrunner.NewRemoteWorkspace(server.URL, internalToken, 1, server.Client())
 	manifest, err := agentrunner.NewRemoteReadOnlyPreparer(remote).Prepare(context.Background(), workspace.ReviewerRequest{
 		TaskID: task.TaskID, RunID: run.RunID, Project: task.TargetRepo,

@@ -85,7 +85,7 @@ func tenantEngineStopIntegration(t *testing.T, useMySQL bool, role string) {
 			t.Fatal(err)
 		}
 	}
-	shared := engineShared{cfg: config.Config{AgentRunner: config.AgentRunnerSettings{ServiceURL: fallback.URL, InternalToken: "test-token"}}, logger: zap.NewNop(), defaultRunner: agentrunner.NewClient(fallback.URL, nil)}
+	shared := engineShared{cfg: config.Config{AgentRunner: config.AgentRunnerSettings{ServiceURL: fallback.URL, InternalToken: "test-token"}}, logger: zap.NewNop(), defaultRunner: agentrunner.NewAuthenticatedClient(fallback.URL, "test-token", nil)}
 	engine, err := buildTenantEngine(db, 7, shared)
 	if err != nil {
 		t.Fatal(err)
