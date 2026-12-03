@@ -127,10 +127,11 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	// 不存在平台兜底引擎。
 	defaultRunnerEndpoint := strings.TrimRight(strings.TrimSpace(cfg.AgentRunner.ServiceURL), "/")
 	shared := engineShared{
-		cfg:           cfg,
-		logger:        logger,
-		poolSource:    runnerpool.NewControlPlanePoolSource(controlPlaneService, []string{defaultRunnerEndpoint}),
-		defaultRunner: agentrunner.NewAuthenticatedClient(cfg.AgentRunner.ServiceURL, cfg.AgentRunner.InternalToken, nil),
+		cfg:             cfg,
+		logger:          logger,
+		reviewTemplates: controlPlaneService,
+		poolSource:      runnerpool.NewControlPlanePoolSource(controlPlaneService, []string{defaultRunnerEndpoint}),
+		defaultRunner:   agentrunner.NewAuthenticatedClient(cfg.AgentRunner.ServiceURL, cfg.AgentRunner.InternalToken, nil),
 		runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
 			return agentrunner.NewAuthenticatedClient(endpoint, cfg.AgentRunner.InternalToken, nil)
 		},
@@ -280,7 +281,7 @@ func NewBootstrap(bootstrap config.BootstrapConfig, logger *zap.Logger, db *gorm
 // （MySQL；SQLite 单写者直落），多副本同时启动/冷建引擎不会并发执行 DDL。
 func migrateBusinessStore(db *gorm.DB) error {
 	return store.MigrateGuarded(context.Background(), db, "business", func() error {
-		if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.AgentExecutionEvent{}, &model.Artifact{}, &model.Dependency{}, &model.Writeback{}, &model.Effect{}, &model.InboundEvent{}, &model.ResultSubmission{}, &model.ResultSubmissionRejection{}, &model.ConnectorInstance{}, &model.MergeGateAudit{}, &model.DeveloperDeliveryCheckpoint{}, &model.WorkItemLease{}, &model.StopRequest{}, &model.ActionAdmission{}, &model.TaskRecovery{}, &model.ExecutionExitConfirmation{}); err != nil {
+		if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.AgentExecutionEvent{}, &model.Artifact{}, &model.Dependency{}, &model.Writeback{}, &model.Effect{}, &model.InboundEvent{}, &model.ResultSubmission{}, &model.ResultSubmissionRejection{}, &model.ConnectorInstance{}, &model.MergeGateAudit{}, &model.DeveloperDeliveryCheckpoint{}, &model.WorkItemLease{}, &model.StopRequest{}, &model.ActionAdmission{}, &model.TaskRecovery{}, &model.ExecutionExitConfirmation{}, &model.RunReviewSkill{}); err != nil {
 			return err
 		}
 		repoStore := registeredrepo.NewStore(db)

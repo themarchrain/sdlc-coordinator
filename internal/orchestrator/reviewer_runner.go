@@ -57,6 +57,9 @@ type ReviewerRunnerCoordinator struct {
 	core       *AgentRunnerCoordinator
 	channel    *ResultChannelCoordinator
 	bundleSink TaskBundlePublisher
+	// bundlePlanner 在 pending run 首次投递前决定模板/通用/回退；nil 时
+	// pending run 固定为通用，保持最小装配可用。
+	bundlePlanner ReviewBundlePlanner
 	// runnerProviderLookup 是组织段执行选择（CLI 与推理强度）的动态来源
 	// （派发时现取）；nil 或字段为空串 = 沿用系统默认。
 	runnerProviderLookup func(context.Context) RunnerSelection
@@ -110,6 +113,12 @@ func (c *ReviewerRunnerCoordinator) SetTenantRunnerRouter(router TenantRunnerRou
 
 func (c *ReviewerRunnerCoordinator) SetTaskBundlePublisher(publisher TaskBundlePublisher) {
 	c.bundleSink = publisher
+}
+
+// SetReviewBundlePlanner 在装配期接入模板决定（开关、挂载与模板读取）；
+// nil 表示不启用模板规划，pending run 固定为通用。
+func (c *ReviewerRunnerCoordinator) SetReviewBundlePlanner(planner ReviewBundlePlanner) {
+	c.bundlePlanner = planner
 }
 
 // SetRunnerProviderLookup 在装配期接入组织段执行选择（派发时现取，
@@ -189,7 +198,12 @@ func (c *ReviewerRunnerCoordinator) Start(ctx context.Context, request ReviewerR
 		if err != nil {
 			return nil, fmt.Errorf("build reviewer task bundle: %w", err)
 		}
-		workspacePath, err := c.deliverTaskBundle(ctx, request.Task, request.Run, bundle)
+		files, decision, err := c.reviewBundleForDelivery(ctx, request.Task, request.Run, bundle)
+		if err != nil {
+			return nil, err
+		}
+		applyReviewBundleDecision(request.Run, decision)
+		workspacePath, err := c.deliverRenderedTaskBundle(ctx, request.Task, request.Run, files)
 		if err != nil {
 			return nil, err
 		}
@@ -331,11 +345,52 @@ func projectRunnerStatus(status runner.Status) (model.AgentExecutionStatus, erro
 	}
 }
 
-func (c *ReviewerRunnerCoordinator) deliverTaskBundle(ctx context.Context, task *model.Task, run *model.Run, bundle agent.TaskBundle) (string, error) {
-	files, err := agent.RenderTaskBundle(bundle)
+// reviewBundleForDelivery 在首次投递前固定决定并返回要投递的确切字节：
+// pending 才规划并固定；已固定的 applied/fallback 只读快照；generic/旧 run
+// 走普通渲染，重建时不补绑模板。
+func (c *ReviewerRunnerCoordinator) reviewBundleForDelivery(ctx context.Context, task *model.Task, run *model.Run, base agent.TaskBundle) (map[string][]byte, model.ReviewBundleDecision, error) {
+	decision, err := c.runs.LoadReviewerBundle(ctx, run.RunID)
 	if err != nil {
-		return "", fmt.Errorf("render task bundle: %w", err)
+		return nil, decision, fmt.Errorf("load reviewer bundle: %w", err)
 	}
+	switch decision.Mode {
+	case model.ReviewTemplateModePending:
+		if c.bundlePlanner == nil {
+			decision = model.ReviewBundleDecision{Mode: model.ReviewTemplateModeGeneric}
+			if err := c.runs.PinReviewerBundle(ctx, run.RunID, decision); err != nil {
+				return nil, decision, fmt.Errorf("pin reviewer bundle: %w", err)
+			}
+			files, err := agent.RenderTaskBundle(base)
+			return files, decision, err
+		}
+		planned, plannedDecision, err := c.bundlePlanner.PlanReviewBundle(ctx, task, run, base)
+		if err != nil {
+			return nil, plannedDecision, err
+		}
+		rendered, err := agent.RenderTaskBundle(planned)
+		if err != nil {
+			return nil, plannedDecision, fmt.Errorf("render reviewer task bundle: %w", err)
+		}
+		plannedDecision.Files = renderedFilesToStrings(rendered)
+		if err := c.runs.PinReviewerBundle(ctx, run.RunID, plannedDecision); err != nil {
+			return nil, plannedDecision, fmt.Errorf("pin reviewer bundle: %w", err)
+		}
+		return rendered, plannedDecision, nil
+	case model.ReviewTemplateModeApplied, model.ReviewTemplateModeFallback:
+		files := decisionFilesToBytes(decision.Files)
+		if err := agent.ValidateRenderedTaskBundle(files); err != nil {
+			return nil, decision, fmt.Errorf("reviewer bundle snapshot is unusable: %w", err)
+		}
+		return files, decision, nil
+	case model.ReviewTemplateModeGeneric, "":
+		files, err := agent.RenderTaskBundle(base)
+		return files, decision, err
+	default:
+		return nil, decision, fmt.Errorf("unsupported review template mode %q", decision.Mode)
+	}
+}
+
+func (c *ReviewerRunnerCoordinator) deliverRenderedTaskBundle(ctx context.Context, task *model.Task, run *model.Run, files map[string][]byte) (string, error) {
 	workspacePath, err := c.bundleSink.PublishTaskBundle(ctx, task.TaskID, run.RunID, files)
 	if err != nil {
 		return "", fmt.Errorf("publish task bundle: %w", err)
@@ -344,4 +399,32 @@ func (c *ReviewerRunnerCoordinator) deliverTaskBundle(ctx context.Context, task 
 		return "", errors.New("runner did not report the run workspace path for the task bundle")
 	}
 	return workspacePath, nil
+}
+
+func renderedFilesToStrings(files map[string][]byte) map[string]string {
+	result := make(map[string]string, len(files))
+	for name, content := range files {
+		result[name] = string(content)
+	}
+	return result
+}
+
+func decisionFilesToBytes(files map[string]string) map[string][]byte {
+	result := make(map[string][]byte, len(files))
+	for name, content := range files {
+		result[name] = []byte(content)
+	}
+	return result
+}
+
+func applyReviewBundleDecision(run *model.Run, decision model.ReviewBundleDecision) {
+	if run == nil {
+		return
+	}
+	run.ReviewTemplateMode = decision.Mode
+	run.ReviewTemplateID = decision.TemplateID
+	run.ReviewTemplateName = decision.TemplateName
+	run.ReviewTemplateRevision = decision.TemplateRevision
+	run.ReviewTemplateHash = decision.TemplateHash
+	run.ReviewTemplateFallbackReason = decision.FallbackReason
 }

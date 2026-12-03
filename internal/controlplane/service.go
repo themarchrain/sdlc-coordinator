@@ -268,3 +268,18 @@ func (service *Service) writeAudit(ctx context.Context, actor *Actor, tenantID u
 	}
 	return service.repo(ctx).CreateAuditLog(ctx, entry)
 }
+
+// ReviewTemplatesEnabledSetting 是审查模板总开关的共享设置键。
+const ReviewTemplatesEnabledSetting = "review_templates_enabled"
+
+// ReviewTemplatesEnabled 读取全站审查模板开关；未写入视为关闭。
+func (s *Service) ReviewTemplatesEnabled(ctx context.Context) (bool, error) {
+	value, found, err := s.repository.GetSetting(ctx, ReviewTemplatesEnabledSetting)
+	if err != nil {
+		return false, err
+	}
+	if !found {
+		return false, nil
+	}
+	return value == "true", nil
+}

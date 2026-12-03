@@ -136,3 +136,14 @@ type Session struct {
 }
 
 func (Session) TableName() string { return "sessions" }
+
+// Setting 是共享控制面的键值设置（跨副本热读）；当前用于审查模板总开关。
+// 键名用 setting_key 避开 MySQL 保留字。
+type Setting struct {
+	Key       string `gorm:"column:setting_key;primaryKey;size:128"`
+	Value     string `gorm:"not null;type:text"`
+	UpdatedBy string `gorm:"not null;default:'';size:128"`
+	UpdatedAt time.Time
+}
+
+func (Setting) TableName() string { return "settings" }

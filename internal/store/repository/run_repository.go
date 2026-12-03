@@ -2,13 +2,29 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"sdlc-coordinator/internal/model"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+var (
+	// ErrReviewBundleNotPinnable 表示 run 不是当前可派发且仍为 pending 的
+	// reviewer run：决定一旦固定即只读，首次固定只能由有效接手者完成。
+	ErrReviewBundleNotPinnable = errors.New("review bundle cannot be pinned")
+	// ErrReviewBundleSnapshotMissing 表示应有快照却缺失或损坏：恢复路径必须
+	// 报错，不得重新渲染。
+	ErrReviewBundleSnapshotMissing = errors.New("review bundle snapshot is missing or corrupt")
+)
+
+// requiredBundleFiles 是任务包三个保留文件名（与 internal/agent 的渲染器
+// 常量一致）；快照缺任一文件即视为不可重放。
+var requiredBundleFiles = []string{"task-context.json", "result-schema.json", "prompt.md"}
 
 type RunRepository struct {
 	db *gorm.DB
@@ -224,11 +240,126 @@ func (r *RunRepository) MarkArtifactsPurgingIfUnclean(ctx context.Context, runID
 }
 
 func (r *RunRepository) CompleteArtifactsPurging(ctx context.Context, runID, claimID string, now time.Time) (bool, error) {
-	result := r.db.WithContext(ctx).Model(&model.Run{}).
-		Where("run_id = ? AND artifacts_purge_claim_id = ? AND artifacts_purged_at IS NULL", runID, claimID).
-		Updates(map[string]any{"artifacts_purged_at": now, "artifacts_purge_started_at": nil, "artifacts_purge_claim_id": ""})
-	if result.Error != nil {
-		return false, fmt.Errorf("complete artifacts purging: %w", result.Error)
+	completed := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&model.Run{}).
+			Where("run_id = ? AND artifacts_purge_claim_id = ? AND artifacts_purged_at IS NULL", runID, claimID).
+			Updates(map[string]any{"artifacts_purged_at": now, "artifacts_purge_started_at": nil, "artifacts_purge_claim_id": ""})
+		if result.Error != nil {
+			return fmt.Errorf("complete artifacts purging: %w", result.Error)
+		}
+		if result.RowsAffected != 1 {
+			return nil
+		}
+		// 快照与清理标记同事务：标记成功而快照残留，或快照已删而标记未落，
+		// 都会让重放/重试看到不一致的状态。
+		if err := tx.Where("run_id = ?", runID).Delete(&model.RunReviewSkill{}).Error; err != nil {
+			return fmt.Errorf("delete review bundle snapshot: %w", err)
+		}
+		completed = true
+		return nil
+	})
+	if err != nil {
+		return false, err
 	}
-	return result.RowsAffected == 1, nil
+	return completed, nil
+}
+
+// PinReviewerBundle 原子固定 reviewer run 的模板决定与重放快照：只有仍为
+// pending、仍在途且仍是任务当前 run 的 run 才能首次固定；决定固定后只读。
+func (r *RunRepository) PinReviewerBundle(ctx context.Context, runID string, decision model.ReviewBundleDecision) error {
+	switch decision.Mode {
+	case model.ReviewTemplateModeGeneric, model.ReviewTemplateModeApplied, model.ReviewTemplateModeFallback:
+	default:
+		return fmt.Errorf("%w: mode %q is not a final decision", ErrReviewBundleNotPinnable, decision.Mode)
+	}
+	filesJSON := ""
+	if decision.Mode == model.ReviewTemplateModeApplied || decision.Mode == model.ReviewTemplateModeFallback {
+		for _, name := range requiredBundleFiles {
+			if _, ok := decision.Files[name]; !ok {
+				return fmt.Errorf("%w: %s is missing", ErrReviewBundleSnapshotMissing, name)
+			}
+		}
+		raw, err := json.Marshal(decision.Files)
+		if err != nil {
+			return fmt.Errorf("encode review bundle snapshot: %w", err)
+		}
+		filesJSON = string(raw)
+	}
+
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&model.Run{}).
+			Where("run_id = ? AND review_template_mode = ?", runID, model.ReviewTemplateModePending).
+			Where("status IN ?", []model.RunStatus{model.RunStatusPending, model.RunStatusRunning}).
+			Where("EXISTS (SELECT 1 FROM tasks WHERE tasks.task_id = runs.task_id AND tasks.current_run_id = runs.run_id)").
+			Updates(map[string]any{
+				"review_template_mode":            decision.Mode,
+				"review_template_id":              decision.TemplateID,
+				"review_template_name":            decision.TemplateName,
+				"review_template_revision":        decision.TemplateRevision,
+				"review_template_hash":            decision.TemplateHash,
+				"review_template_fallback_reason": decision.FallbackReason,
+			})
+		if result.Error != nil {
+			return fmt.Errorf("pin review bundle: %w", result.Error)
+		}
+		if result.RowsAffected != 1 {
+			var count int64
+			if err := tx.Model(&model.Run{}).Where("run_id = ?", runID).Count(&count).Error; err != nil {
+				return fmt.Errorf("check reviewer run: %w", err)
+			}
+			if count == 0 {
+				return ErrNotFound
+			}
+			return ErrReviewBundleNotPinnable
+		}
+		if filesJSON == "" {
+			return nil
+		}
+		return tx.Clauses(clause.OnConflict{UpdateAll: true}).
+			Create(&model.RunReviewSkill{RunID: runID, FilesJSON: filesJSON}).Error
+	})
+}
+
+// LoadReviewerBundle 读取已固定的决定；applied/fallback 必须带完整快照，
+// 缺失或损坏即恢复错误，绝不回退到重新渲染。
+func (r *RunRepository) LoadReviewerBundle(ctx context.Context, runID string) (model.ReviewBundleDecision, error) {
+	var run model.Run
+	err := r.db.WithContext(ctx).Where("run_id = ?", runID).First(&run).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.ReviewBundleDecision{}, ErrNotFound
+	}
+	if err != nil {
+		return model.ReviewBundleDecision{}, fmt.Errorf("load reviewer run: %w", err)
+	}
+	decision := model.ReviewBundleDecision{
+		Mode:             run.ReviewTemplateMode,
+		TemplateID:       run.ReviewTemplateID,
+		TemplateName:     run.ReviewTemplateName,
+		TemplateRevision: run.ReviewTemplateRevision,
+		TemplateHash:     run.ReviewTemplateHash,
+		FallbackReason:   run.ReviewTemplateFallbackReason,
+	}
+	if decision.Mode != model.ReviewTemplateModeApplied && decision.Mode != model.ReviewTemplateModeFallback {
+		return decision, nil
+	}
+	var snapshot model.RunReviewSkill
+	err = r.db.WithContext(ctx).Where("run_id = ?", runID).First(&snapshot).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.ReviewBundleDecision{}, ErrReviewBundleSnapshotMissing
+	}
+	if err != nil {
+		return model.ReviewBundleDecision{}, fmt.Errorf("load review bundle snapshot: %w", err)
+	}
+	var files map[string]string
+	if err := json.Unmarshal([]byte(snapshot.FilesJSON), &files); err != nil {
+		return model.ReviewBundleDecision{}, ErrReviewBundleSnapshotMissing
+	}
+	for _, name := range requiredBundleFiles {
+		if _, ok := files[name]; !ok {
+			return model.ReviewBundleDecision{}, ErrReviewBundleSnapshotMissing
+		}
+	}
+	decision.Files = files
+	return decision, nil
 }

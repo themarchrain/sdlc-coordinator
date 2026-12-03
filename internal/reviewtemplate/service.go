@@ -215,16 +215,25 @@ func (s *Service) Resolve(ctx context.Context, templateID string) (ResolvedTempl
 	if err != nil {
 		return ResolvedTemplate{}, err
 	}
+	partial := ResolvedTemplate{
+		TemplateID:  template.TemplateID,
+		Name:        template.Name,
+		Slug:        template.Slug,
+		Description: template.Description,
+		Revision:    template.CurrentRevision,
+		Source:      SourceTenant,
+	}
 	if template.Status == StatusArchived {
-		return ResolvedTemplate{}, ErrTemplateArchived
+		return partial, ErrTemplateArchived
 	}
 	revision, err := s.store.Revision(ctx, templateID, template.CurrentRevision)
 	if err != nil {
-		return ResolvedTemplate{}, err
+		return partial, err
 	}
 	files, err := decodeFiles(revision.FilesJSON)
 	if err != nil {
-		return ResolvedTemplate{}, err
+		partial.ContentHash = revision.ContentHash
+		return partial, err
 	}
 	return ResolvedTemplate{
 		TemplateID:  template.TemplateID,

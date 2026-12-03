@@ -100,6 +100,11 @@ type RunRepository interface {
 	// staleBefore 之前的哨兵可被接管）。
 	MarkArtifactsPurgingIfUnclean(ctx context.Context, runID, claimID string, now, staleBefore time.Time) (bool, error)
 	CompleteArtifactsPurging(ctx context.Context, runID, claimID string, now time.Time) (bool, error)
+	// PinReviewerBundle / LoadReviewerBundle 固定并读取 reviewer run 的模板
+	// 决定与重放快照：首次固定只对 pending、在途且仍是任务当前 run 生效，
+	// 固定后只读。
+	PinReviewerBundle(ctx context.Context, runID string, decision model.ReviewBundleDecision) error
+	LoadReviewerBundle(ctx context.Context, runID string) (model.ReviewBundleDecision, error)
 	GetByRunID(context.Context, string) (*model.Run, error)
 	ListRunning(context.Context, int) ([]model.Run, error)
 	ListTerminalWithActiveExecution(context.Context, int) ([]model.Run, error)
@@ -1105,6 +1110,11 @@ func (o *Orchestrator) StartRun(ctx context.Context, taskID string, run *model.R
 		run.RunID = model.NewID("run")
 	}
 	run.TaskID = taskID
+	// 新 Reviewer Run 在认领事务里记为 pending，与旧 Run 的 NULL/空值区分：
+	// 只有 pending 才允许在首次投递前固定模板决定。
+	if run.WorkerRole == "ReviewerWorker" && run.ReviewTemplateMode == "" {
+		run.ReviewTemplateMode = model.ReviewTemplateModePending
+	}
 
 	startedAt := o.now()
 	_, err := o.tasks.StartRunAtomic(ctx, taskID, run, o.policy.LeaseUntil(startedAt), startedAt)

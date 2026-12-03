@@ -18,6 +18,16 @@ const (
 	RunStatusInterrupted RunStatus = "interrupted"
 )
 
+// Review template modes on a run. Legacy runs keep the column NULL/empty and
+// never bind a template; new reviewer runs start as pending and are fixed to
+// exactly one final decision before the first delivery.
+const (
+	ReviewTemplateModePending  = "pending"
+	ReviewTemplateModeGeneric  = "generic"
+	ReviewTemplateModeApplied  = "applied"
+	ReviewTemplateModeFallback = "fallback"
+)
+
 type Run struct {
 	ID                 uint      `gorm:"primaryKey"`
 	RunID              string    `gorm:"uniqueIndex;not null;size:128"`
@@ -49,14 +59,23 @@ type Run struct {
 	RunnerEndpoint string `gorm:"column:runner_endpoint;size:512"`
 	// RunnerWorkspacePath 记录 runner 侧 run 工作区路径（prepare 返回值）：
 	// 独立文件系统下两侧路径不共享，执行请求必须用 runner 自己的路径。
-	RunnerWorkspacePath     string     `gorm:"column:runner_workspace_path;size:1024"`
-	StartedAt               *time.Time `gorm:"index"`
-	CompletedAt             *time.Time `gorm:"index"`
-	ArtifactsPurgedAt       *time.Time `gorm:"index"`
-	ArtifactsPurgeStartedAt *time.Time `gorm:"index"`
-	ArtifactsPurgeClaimID   string     `gorm:"size:128"`
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
+	RunnerWorkspacePath string `gorm:"column:runner_workspace_path;size:1024"`
+	// ReviewTemplateMode 固定本次审查使用的方法来源：pending 表示尚未固定，
+	// generic/applied/fallback 为最终决定。它不是 run 的执行状态；旧 run 为
+	// NULL，永不补绑模板。
+	ReviewTemplateMode           string     `gorm:"column:review_template_mode;index;size:16"`
+	ReviewTemplateID             string     `gorm:"column:review_template_id;size:128"`
+	ReviewTemplateName           string     `gorm:"column:review_template_name;size:256"`
+	ReviewTemplateRevision       int        `gorm:"column:review_template_revision"`
+	ReviewTemplateHash           string     `gorm:"column:review_template_hash;size:64"`
+	ReviewTemplateFallbackReason string     `gorm:"column:review_template_fallback_reason;type:text"`
+	StartedAt                    *time.Time `gorm:"index"`
+	CompletedAt                  *time.Time `gorm:"index"`
+	ArtifactsPurgedAt            *time.Time `gorm:"index"`
+	ArtifactsPurgeStartedAt      *time.Time `gorm:"index"`
+	ArtifactsPurgeClaimID        string     `gorm:"size:128"`
+	CreatedAt                    time.Time
+	UpdatedAt                    time.Time
 }
 
 func (r *Run) BeforeCreate(tx *gorm.DB) error {

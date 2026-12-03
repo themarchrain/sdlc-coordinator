@@ -53,6 +53,25 @@ func RenderTaskBundle(bundle TaskBundle) (map[string][]byte, error) {
 	return files, nil
 }
 
+// ValidateRenderedTaskBundle checks a rendered bundle map: the three reserved
+// files must exist and extra files must form one valid review skill package.
+func ValidateRenderedTaskBundle(files map[string][]byte) error {
+	for _, name := range []string{TaskContextFileName, ResultSchemaFileName, PromptFileName} {
+		if _, ok := files[name]; !ok {
+			return fmt.Errorf("task bundle is missing %s", name)
+		}
+	}
+	extra := map[string][]byte{}
+	for name, content := range files {
+		switch name {
+		case TaskContextFileName, ResultSchemaFileName, PromptFileName:
+			continue
+		}
+		extra[name] = content
+	}
+	return mergeExtraFiles(map[string][]byte{}, extra)
+}
+
 func mergeExtraFiles(files map[string][]byte, extra map[string][]byte) error {
 	if len(extra) == 0 {
 		return nil

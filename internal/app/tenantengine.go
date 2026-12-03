@@ -21,6 +21,7 @@ import (
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/requirements"
 	"sdlc-coordinator/internal/resulttoken"
+	"sdlc-coordinator/internal/reviewtemplate"
 	"sdlc-coordinator/internal/runner"
 	"sdlc-coordinator/internal/runnerpool"
 	"sdlc-coordinator/internal/store/repository"
@@ -41,6 +42,7 @@ type engineShared struct {
 	runnerClientFactory   func(endpoint string) orchestrator.ReviewerRunnerClient
 	resultTokenSecret     []byte
 	dispatchRevisionGuard orchestrator.DispatchRevisionGuard
+	reviewTemplates       orchestrator.ReviewTemplateGate
 }
 
 // tenantEngine 是一个业务库（平台主库或租户库）的完整执行引擎：
@@ -179,6 +181,11 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 		runnerSettings,
 	)
 	reviewerRunnerCoordinator.SetTaskBundlePublisher(remoteWorkspace)
+	if shared.reviewTemplates != nil {
+		reviewerRunnerCoordinator.SetReviewBundlePlanner(orchestrator.NewReviewBundlePlanner(
+			shared.reviewTemplates, reviewtemplate.NewService(db), runnerSettings.ResolveRepository,
+		))
+	}
 	developerRunnerCoordinator.SetTaskBundlePublisher(remoteWorkspace)
 	// 交付检查点(租户库):派发时钉基线,commit 与 push 之间写交付 SHA,
 	// 是"提交由 Coordinator 创建"的唯一归属凭据;Agent 不可写租户库。
