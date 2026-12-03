@@ -124,16 +124,19 @@ func (handler *AdminReviewTemplateHandler) List(c *gin.Context) {
 	}
 	items := make([]gin.H, 0, len(summaries))
 	for _, summary := range summaries {
-		items = append(items, gin.H{
+		item := gin.H{
 			"template_id":              summary.TemplateID,
 			"name":                     summary.Name,
 			"slug":                     summary.Slug,
 			"source":                   summary.Source,
 			"status":                   summary.Status,
 			"current_revision":         summary.CurrentRevision,
-			"updated_at":               summary.UpdatedAt,
 			"mounted_repository_count": summary.MountedRepositories,
-		})
+		}
+		if !summary.UpdatedAt.IsZero() {
+			item["updated_at"] = summary.UpdatedAt
+		}
+		items = append(items, item)
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }

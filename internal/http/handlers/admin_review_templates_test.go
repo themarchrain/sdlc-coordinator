@@ -349,6 +349,9 @@ func TestBuiltinTemplateVisibleAndCopiedToTenant(t *testing.T) {
 	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), reviewtemplate.BuiltinGoCodeReview) {
 		t.Fatalf("list = %d: %s", listed.Code, listed.Body.String())
 	}
+	if strings.Contains(listed.Body.String(), "0001-01-01") {
+		t.Fatalf("builtin list must omit zero updated_at: %s", listed.Body.String())
+	}
 	detail := performReviewTemplateJSON(t, router, http.MethodGet, "/api/admin/review-templates/"+reviewtemplate.BuiltinGoCodeReview, nil)
 	if detail.Code != http.StatusOK || !strings.Contains(detail.Body.String(), "结论映射") || !strings.Contains(detail.Body.String(), "builtin") {
 		t.Fatalf("builtin detail = %d: %s", detail.Code, detail.Body.String())
