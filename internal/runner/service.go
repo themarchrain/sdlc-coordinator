@@ -95,6 +95,11 @@ func NewService(dataRoot string, providers map[string]Provider, options ...Optio
 		// Nop 意味着漏传时丢的是日志不是行为。
 		service.logger = zap.NewNop()
 	}
+	// 恢复前先收敛存量权限：旧版本写出的 0755 执行目录与 0644 事件文件
+	// 对同容器的 Agent 用户可读，必须在任何读取/追加之前收紧。
+	if err := secureDataDirectory(dataRoot); err != nil {
+		return nil, fmt.Errorf("secure runner data directory: %w", err)
+	}
 	if err := service.loadCancellations(); err != nil {
 		return nil, err
 	}
@@ -141,7 +146,13 @@ func (s *Service) Create(_ context.Context, request CreateExecutionRequest) (*Ex
 		Provider: normalized.Provider.Name, Status: StatusAccepted, RequestHash: hash, CreatedAt: createdAt,
 	}, request: normalized, nextEventSeq: 1}
 	s.runtime[normalized.ExecutionID] = runtime
-	if err := os.MkdirAll(s.executionRoot(normalized.ExecutionID), 0o755); err != nil {
+	executionRoot := s.executionRoot(normalized.ExecutionID)
+	if err := os.MkdirAll(executionRoot, 0o700); err != nil {
+		delete(s.runtime, normalized.ExecutionID)
+		s.mu.Unlock()
+		return nil, err
+	}
+	if err := os.Chmod(executionRoot, 0o700); err != nil {
 		delete(s.runtime, normalized.ExecutionID)
 		s.mu.Unlock()
 		return nil, err
@@ -470,7 +481,7 @@ func (s *Service) appendEventLocked(runtime *executionRuntime, eventType string,
 		return err
 	}
 	path := filepath.Join(s.executionRoot(runtime.execution.ExecutionID), "events.jsonl")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}

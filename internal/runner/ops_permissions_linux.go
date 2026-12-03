@@ -29,6 +29,45 @@ func secureOperationsDirectory(path string) error {
 	return secureRunnerOwnedDirectory(path, 0o700)
 }
 
+// executionArtifactNames 是执行目录下可能由旧版本以宽松权限写出的已知文件。
+var executionArtifactNames = []string{"execution.json", "structured-result.json", "events.jsonl"}
+
+// secureDataDirectory 在启动恢复前收敛 Runner 私有数据面的存量权限：
+// executions/、cancellations/ 与每个执行目录为 0700，执行产物为 0600。
+// 只遍历一级执行目录与已知文件名，启动开销与目录数线性相关。
+func secureDataDirectory(dataRoot string) error {
+	for _, name := range []string{"executions", "cancellations"} {
+		path := filepath.Join(dataRoot, name)
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			return fmt.Errorf("create %s directory: %w", name, err)
+		}
+		if err := secureRunnerOwnedDirectory(path, 0o700); err != nil {
+			return fmt.Errorf("secure %s directory: %w", name, err)
+		}
+	}
+	executionsRoot := filepath.Join(dataRoot, "executions")
+	entries, err := os.ReadDir(executionsRoot)
+	if err != nil {
+		return fmt.Errorf("read executions directory: %w", err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		executionRoot := filepath.Join(executionsRoot, entry.Name())
+		if err := secureRunnerOwnedDirectory(executionRoot, 0o700); err != nil {
+			return fmt.Errorf("secure execution %q: %w", entry.Name(), err)
+		}
+		for _, artifact := range executionArtifactNames {
+			path := filepath.Join(executionRoot, artifact)
+			if err := secureRunnerOwnedFile(path, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("secure %s/%s: %w", entry.Name(), artifact, err)
+			}
+		}
+	}
+	return nil
+}
+
 func secureWorkspaceRunRoots(workspaceRoot string) error {
 	if err := secureRunnerOwnedDirectory(workspaceRoot, 0o755); err != nil {
 		return fmt.Errorf("secure workspace root: %w", err)
@@ -53,6 +92,21 @@ func secureWorkspaceRunRoots(workspaceRoot string) error {
 		}
 	}
 	return nil
+}
+
+func secureRunnerOwnedFile(path string, mode os.FileMode) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("runner data path must be a regular file")
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(stat.Uid) != os.Geteuid() || int(stat.Gid) != os.Getegid() {
+		return fmt.Errorf("file must be owned by Runner %d:%d", os.Geteuid(), os.Getegid())
+	}
+	return os.Chmod(path, mode)
 }
 
 func secureRunnerOwnedDirectory(path string, mode os.FileMode) error {

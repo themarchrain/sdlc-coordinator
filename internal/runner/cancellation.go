@@ -71,6 +71,9 @@ func (s *Service) loadCancellations() error {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return err
 	}
+	if err := os.Chmod(root, 0o700); err != nil {
+		return err
+	}
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return err

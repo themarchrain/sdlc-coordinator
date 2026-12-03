@@ -48,8 +48,13 @@ func (s *Service) loadDurableExecutions() error {
 func (s *Service) quarantineDurableEntry(root, name string, cause error) {
 	quarantineRoot := filepath.Join(root, quarantineDirName)
 	target := filepath.Join(quarantineRoot, fmt.Sprintf("%s-%d", name, time.Now().UnixNano()))
-	if err := os.MkdirAll(quarantineRoot, 0o755); err != nil {
+	if err := os.MkdirAll(quarantineRoot, 0o700); err != nil {
 		s.logger.Error("create quarantine directory failed",
+			zap.String("entry", name), zap.Error(err), zap.NamedError("cause", cause))
+		return
+	}
+	if err := os.Chmod(quarantineRoot, 0o700); err != nil {
+		s.logger.Error("secure quarantine directory failed",
 			zap.String("entry", name), zap.Error(err), zap.NamedError("cause", cause))
 		return
 	}
@@ -227,6 +232,11 @@ func writeBytesAtomic(path string, raw []byte) error {
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
+	// umask 或宿主差异可能放宽 CreateTemp 的 0600；显式收敛后再发布。
+	if err := os.Chmod(tmpPath, 0o600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
 	if _, err := tmp.Write(raw); err != nil {
 		_ = tmp.Close()
 		return err

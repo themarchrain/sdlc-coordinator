@@ -4,11 +4,13 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 const testCLILauncherPath = "/usr/local/bin/agent-runner-cli-launcher"
@@ -75,6 +77,99 @@ func TestNewServiceTightensExistingExecutionsDirectory(t *testing.T) {
 	if got := info.Mode().Perm(); got != 0o700 {
 		t.Fatalf("executions directory mode = %04o, want 0700", got)
 	}
+}
+
+func TestNewServiceTightensExistingExecutionData(t *testing.T) {
+	dataRoot := t.TempDir()
+	executionRoot := filepath.Join(dataRoot, "executions", "run-legacy")
+	quarantineRoot := filepath.Join(dataRoot, "executions", "quarantine")
+	cancellationsRoot := filepath.Join(dataRoot, "cancellations")
+	for _, path := range []string{executionRoot, quarantineRoot, cancellationsRoot} {
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := map[string]string{
+		filepath.Join(executionRoot, "events.jsonl"):           "{}",
+		filepath.Join(executionRoot, "execution.json"):         "{}",
+		filepath.Join(executionRoot, "structured-result.json"): "{}",
+		filepath.Join(cancellationsRoot, "run-legacy.json"):    "{}",
+	}
+	for path, content := range files {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := NewService(dataRoot, nil); err != nil {
+		t.Fatalf("new service: %v", err)
+	}
+
+	for _, directory := range []string{filepath.Join(dataRoot, "executions"), executionRoot, quarantineRoot, cancellationsRoot} {
+		info, err := os.Stat(directory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != 0o700 {
+			t.Fatalf("%s mode = %04o, want 0700", directory, got)
+		}
+	}
+	for path := range files {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != 0o600 {
+			t.Fatalf("%s mode = %04o, want 0600", path, got)
+		}
+	}
+}
+
+func TestNewServiceCreatesExecutionArtifactsPrivate(t *testing.T) {
+	dataRoot := t.TempDir()
+	service, err := NewService(dataRoot, map[string]Provider{"fake": privateArtifactProvider{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := CreateExecutionRequest{
+		ExecutionID: "run-private-artifacts", TaskID: "task-private-artifacts", Role: "ReviewerWorker",
+		WorkspacePath: "/app/workspaces/runs/run-private-artifacts", PromptFile: "prompt.md", SchemaFile: "result-schema.json",
+		Provider: ProviderConfig{Name: "fake", Revision: 1, APIKey: "secret"},
+	}
+	if _, err := service.Create(context.Background(), request); err != nil {
+		t.Fatalf("create execution: %v", err)
+	}
+	executionRoot := filepath.Join(dataRoot, "executions", request.ExecutionID)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if info, err := os.Stat(executionRoot); err == nil && info.Mode().Perm() == 0o700 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("execution directory was not created with 0700")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	eventsPath := filepath.Join(executionRoot, "events.jsonl")
+	info, err := os.Stat(eventsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Fatalf("events.jsonl mode = %04o, want 0600", got)
+	}
+}
+
+type privateArtifactProvider struct{}
+
+func (privateArtifactProvider) Execute(context.Context, ProviderRequest, EmitFunc) (json.RawMessage, error) {
+	return json.RawMessage(`{"ok":true}`), nil
 }
 
 func TestNewWorkspaceOpsTightensRunnerOwnedOperationsDirectory(t *testing.T) {
