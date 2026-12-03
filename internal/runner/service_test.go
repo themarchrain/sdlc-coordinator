@@ -580,6 +580,42 @@ func TestServiceRestartQuarantinesSucceededExecutionWithoutDurableResult(t *test
 	}
 }
 
+func TestServiceLoadsLegacyDurableExecutionWithCancellation(t *testing.T) {
+	dataRoot := t.TempDir()
+	executionRoot := filepath.Join(dataRoot, "executions", "run-legacy")
+	if err := os.MkdirAll(executionRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	createdAt := time.Now().Add(-time.Minute).UTC()
+	writeRunnerTestJSON(t, filepath.Join(executionRoot, "execution.json"), runner.Execution{
+		ExecutionID: "run-legacy", TaskID: "task-legacy", Role: "ReviewerWorker", Provider: "fake",
+		Status: runner.StatusFailed, RequestHash: strings.Repeat("a", 64), CreatedAt: createdAt,
+	})
+	writeRunnerTestEvents(t, filepath.Join(executionRoot, "events.jsonl"), []runner.Event{
+		{ExecutionID: "run-legacy", Seq: 1, Type: "failed", At: createdAt},
+	})
+	cancellationsRoot := filepath.Join(dataRoot, "cancellations")
+	if err := os.MkdirAll(cancellationsRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cancellation := `{"stop_id":"stop-legacy","task_id":"task-legacy","execution_id":"run-legacy","requested_at":"` +
+		createdAt.Format(time.RFC3339Nano) + `"}`
+	if err := os.WriteFile(filepath.Join(cancellationsRoot, "run-legacy.json"), []byte(cancellation), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	service, err := runner.NewService(dataRoot, nil)
+	if err != nil {
+		t.Fatalf("legacy durable fixture must load: %v", err)
+	}
+	if _, err := service.Get("run-legacy"); err != nil {
+		t.Fatalf("legacy execution was not loaded: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dataRoot, "executions", "quarantine")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("legacy execution was quarantined: %v", err)
+	}
+}
+
 type successfulProvider struct {
 	result json.RawMessage
 }

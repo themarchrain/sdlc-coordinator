@@ -85,7 +85,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	}()
 
 	if strings.TrimSpace(cfg.AgentRunner.InternalToken) == "" {
-		return nil, fmt.Errorf("runner workspace operations require AGENT_RUNNER_INTERNAL_TOKEN")
+		return nil, fmt.Errorf("runner workspace and execution APIs require AGENT_RUNNER_INTERNAL_TOKEN")
 	}
 	if strings.TrimSpace(cfg.ResultChannelSecret) == "" {
 		return nil, fmt.Errorf("result callbacks require RESULT_CHANNEL_SECRET (32 bytes of hex)")
@@ -129,9 +129,9 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 		cfg:           cfg,
 		logger:        logger,
 		poolSource:    runnerpool.NewControlPlanePoolSource(controlPlaneService, []string{defaultRunnerEndpoint}),
-		defaultRunner: agentrunner.NewClient(cfg.AgentRunner.ServiceURL, nil),
+		defaultRunner: agentrunner.NewAuthenticatedClient(cfg.AgentRunner.ServiceURL, cfg.AgentRunner.InternalToken, nil),
 		runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
-			return agentrunner.NewClient(endpoint, nil)
+			return agentrunner.NewAuthenticatedClient(endpoint, cfg.AgentRunner.InternalToken, nil)
 		},
 		resultTokenSecret: resultTokenSecret,
 	}

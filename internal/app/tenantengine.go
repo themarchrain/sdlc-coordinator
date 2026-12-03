@@ -219,7 +219,7 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 				}
 				return shared.defaultRunner, nil
 			}
-			return agentrunner.NewClient(endpoint, nil), nil
+			return agentrunner.NewAuthenticatedClient(endpoint, shared.cfg.AgentRunner.InternalToken, nil), nil
 		}),
 		orchestrator.WithRecoveryFactsReader(recoveryReader),
 		orchestrator.WithRecoveryObjectReader(recoveryReader.ObjectReader),

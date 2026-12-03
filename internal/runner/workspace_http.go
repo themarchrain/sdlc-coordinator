@@ -20,8 +20,16 @@ type httpOptions struct {
 	internalToken string
 }
 
+// WithInternalToken 配置执行面的部署级令牌：令牌为空表示通道未配置，
+// 所有需要鉴权的路由 fail-closed 503，绝不静默放行。
+func WithInternalToken(internalToken string) HTTPOption {
+	return func(options *httpOptions) {
+		options.internalToken = strings.TrimSpace(internalToken)
+	}
+}
+
 // WithWorkspaceOperations 挂载受控工作区操作面与部署级令牌：令牌为空表示
-// 通道未配置（所有 /internal/* 请求 fail-closed 503），绝不静默放行。
+// 通道未配置（所有 /internal/* 与执行面请求 fail-closed 503），绝不静默放行。
 func WithWorkspaceOperations(ops *WorkspaceOps, internalToken string) HTTPOption {
 	return func(options *httpOptions) {
 		options.workspaceOps = ops

@@ -37,8 +37,9 @@ type config struct {
 	WorkspaceRoot string
 	LogLevel      string
 	LogDir        string
-	// InternalToken 是受控工作区操作面的部署级令牌；空值表示通道未配置
-	//（/internal/* fail-closed 503，不静态放行）。
+	// InternalToken 是 Runner 内部通信的部署级令牌（覆盖执行面与受控工作区
+	// 操作面）；空值表示通道未配置（/internal/* 与 /api/v1/* 一律 fail-closed
+	// 503，不静态放行）。
 	InternalToken string
 	// AuthorizationURL 是协调器的当前授权确认入口；空值表示状态改变类操作
 	// 未配置确认通道（commit/push/cleanup 一律拒绝）。
@@ -132,7 +133,7 @@ func run(ctx context.Context, stop func()) int {
 	}
 	handler := runner.NewHTTPHandler(service, runner.WithWorkspaceOperations(workspaceOps, config.InternalToken))
 	if config.InternalToken == "" {
-		logger.Warn("agent runner internal workspace channel is not configured: /internal/* will answer 503")
+		logger.Warn("agent runner internal token is not configured: /internal/* and /api/v1/* will answer 503")
 	}
 	server := newServer(config, logger, handler)
 
@@ -195,5 +196,5 @@ func newService(config config, logger *zap.Logger) (*runner.Service, error) {
 		"claude-cli": claudecli.New(config.ClaudeBinary),
 		"codex-cli":  codexcli.New(config.CodexBinary),
 		"pi-cli":     picli.New(config.PiBinary),
-	}, runner.WithLogger(logger))
+	}, runner.WithLogger(logger), runner.WithWorkspaceRoot(config.WorkspaceRoot))
 }

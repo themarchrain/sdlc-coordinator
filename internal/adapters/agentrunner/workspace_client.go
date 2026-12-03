@@ -20,9 +20,7 @@ func NewWorkspaceClient(baseURL, internalToken string, httpClient *http.Client) 
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: workspaceOperationTimeout}
 	}
-	client := NewClient(baseURL, httpClient)
-	client.internalToken = strings.TrimSpace(internalToken)
-	return client
+	return NewAuthenticatedClient(baseURL, internalToken, httpClient)
 }
 
 func (c *Client) PrepareWorkspace(ctx context.Context, request workspaceproto.PrepareRequest) (*workspaceproto.PrepareResult, error) {

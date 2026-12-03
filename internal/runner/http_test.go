@@ -18,7 +18,7 @@ func TestHTTPHandlerCreatesAndQueriesExecution(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
-	server := httptest.NewServer(runner.NewHTTPHandler(service))
+	server := httptest.NewServer(runner.NewHTTPHandler(service, runner.WithInternalToken("deployment")))
 	defer server.Close()
 
 	response, err := http.Get(server.URL + "/healthz")
@@ -31,7 +31,9 @@ func TestHTTPHandlerCreatesAndQueriesExecution(t *testing.T) {
 	request.ExecutionID = "run-http"
 	request.TaskID = "task-http"
 	raw, _ := json.Marshal(request)
-	response, err = http.Post(server.URL+"/api/v1/executions", "application/json", bytes.NewReader(raw))
+	createRequest := authorizedRunnerRequest(t, http.MethodPost, server.URL+"/api/v1/executions", raw)
+	createRequest.Header.Set("Content-Type", "application/json")
+	response, err = http.DefaultClient.Do(createRequest)
 	if err != nil {
 		t.Fatalf("create request: %v", err)
 	}
@@ -46,7 +48,7 @@ func TestHTTPHandlerCreatesAndQueriesExecution(t *testing.T) {
 		"/api/v1/executions/run-http/events?after_seq=0",
 		"/api/v1/executions/run-http/result",
 	} {
-		response, err = http.Get(server.URL + path)
+		response, err = http.DefaultClient.Do(authorizedRunnerRequest(t, http.MethodGet, server.URL+path, nil))
 		if err != nil {
 			t.Fatalf("GET %s: %v", path, err)
 		}
@@ -56,7 +58,7 @@ func TestHTTPHandlerCreatesAndQueriesExecution(t *testing.T) {
 		_ = response.Body.Close()
 	}
 
-	missing, err := http.Get(server.URL + "/api/v1/executions/missing")
+	missing, err := http.DefaultClient.Do(authorizedRunnerRequest(t, http.MethodGet, server.URL+"/api/v1/executions/missing", nil))
 	if err != nil {
 		t.Fatalf("missing execution request: %v", err)
 	}
@@ -72,14 +74,16 @@ func TestHTTPHandlerDeletesSucceededExecution(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
-	server := httptest.NewServer(runner.NewHTTPHandler(service, runner.WithWorkspaceOperations(nil, "deployment")))
+	server := httptest.NewServer(runner.NewHTTPHandler(service, runner.WithInternalToken("deployment")))
 	defer server.Close()
 
 	request := sampleRequest()
 	request.ExecutionID = "run-http-delete"
 	request.TaskID = "task-http-delete"
 	raw, _ := json.Marshal(request)
-	response, err := http.Post(server.URL+"/api/v1/executions", "application/json", bytes.NewReader(raw))
+	createRequest := authorizedRunnerRequest(t, http.MethodPost, server.URL+"/api/v1/executions", raw)
+	createRequest.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(createRequest)
 	if err != nil {
 		t.Fatalf("create request: %v", err)
 	}
@@ -111,7 +115,7 @@ func TestHTTPArtifactDeletionRequiresInternalToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(runner.NewHTTPHandler(service, runner.WithWorkspaceOperations(nil, "deployment")))
+	server := httptest.NewServer(runner.NewHTTPHandler(service, runner.WithInternalToken("deployment")))
 	defer server.Close()
 	for _, token := range []string{"", "wrong", "deployment"} {
 		request, _ := http.NewRequest(http.MethodDelete, server.URL+"/api/v1/executions/absent", nil)
@@ -131,6 +135,125 @@ func TestHTTPArtifactDeletionRequiresInternalToken(t *testing.T) {
 			t.Fatalf("token=%q status=%v want=%v", token, response.StatusCode, want)
 		}
 	}
+}
+
+func TestHTTPExecutionPlaneRejectsMissingOrWrongToken(t *testing.T) {
+	service, err := runner.NewService(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(runner.NewHTTPHandler(service, runner.WithWorkspaceOperations(nil, "deployment")))
+	defer server.Close()
+
+	for _, route := range executionPlaneRoutes() {
+		for _, authorization := range []string{"", "Bearer wrong"} {
+			request, err := http.NewRequest(route.method, server.URL+route.path, bytes.NewReader(route.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if authorization != "" {
+				request.Header.Set("Authorization", authorization)
+			}
+			response, err := server.Client().Do(request)
+			if err != nil {
+				t.Fatalf("%s %s authorization=%q: %v", route.method, route.path, authorization, err)
+			}
+			response.Body.Close()
+			if response.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("%s %s authorization=%q returned %d, want 401", route.method, route.path, authorization, response.StatusCode)
+			}
+		}
+		request, err := http.NewRequest(route.method, server.URL+route.path, bytes.NewReader(route.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Authorization", "Bearer deployment")
+		response, err := server.Client().Do(request)
+		if err != nil {
+			t.Fatalf("%s %s with valid token: %v", route.method, route.path, err)
+		}
+		response.Body.Close()
+		if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusServiceUnavailable {
+			t.Fatalf("%s %s with valid token returned %d", route.method, route.path, response.StatusCode)
+		}
+	}
+}
+
+func TestHTTPExecutionPlaneFailsClosedWithoutConfiguredToken(t *testing.T) {
+	service, err := runner.NewService(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(runner.NewHTTPHandler(service))
+	defer server.Close()
+
+	for _, route := range executionPlaneRoutes() {
+		request, err := http.NewRequest(route.method, server.URL+route.path, bytes.NewReader(route.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Authorization", "Bearer anything")
+		response, err := server.Client().Do(request)
+		if err != nil {
+			t.Fatalf("%s %s: %v", route.method, route.path, err)
+		}
+		response.Body.Close()
+		if response.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("%s %s returned %d, want 503", route.method, route.path, response.StatusCode)
+		}
+	}
+}
+
+func TestHTTPHealthzStaysPublic(t *testing.T) {
+	service, err := runner.NewService(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, handler := range map[string]http.Handler{
+		"without token": runner.NewHTTPHandler(service),
+		"with token":    runner.NewHTTPHandler(service, runner.WithWorkspaceOperations(nil, "deployment")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(handler)
+			defer server.Close()
+			response, err := http.Get(server.URL + "/healthz")
+			if err != nil {
+				t.Fatal(err)
+			}
+			response.Body.Close()
+			if response.StatusCode != http.StatusOK {
+				t.Fatalf("healthz returned %d, want 200", response.StatusCode)
+			}
+		})
+	}
+}
+
+type executionPlaneRoute struct {
+	method string
+	path   string
+	body   []byte
+}
+
+func executionPlaneRoutes() []executionPlaneRoute {
+	return []executionPlaneRoute{
+		{method: http.MethodGet, path: "/api/v1/providers"},
+		{method: http.MethodPost, path: "/api/v1/executions", body: []byte(`{}`)},
+		{method: http.MethodGet, path: "/api/v1/executions/absent"},
+		{method: http.MethodGet, path: "/api/v1/executions/absent/events"},
+		{method: http.MethodGet, path: "/api/v1/executions/absent/result"},
+		{method: http.MethodPost, path: "/api/v1/executions/absent/cancel"},
+		{method: http.MethodDelete, path: "/api/v1/executions/absent"},
+	}
+}
+
+func authorizedRunnerRequest(t *testing.T, method, url string, body []byte) *http.Request {
+	t.Helper()
+	request, err := http.NewRequest(method, url, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer deployment")
+	return request
 }
 
 func statusCode(response *http.Response) int {

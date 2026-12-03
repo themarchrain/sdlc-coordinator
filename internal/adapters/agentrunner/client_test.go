@@ -34,9 +34,10 @@ func TestClientCreatesPollsEventsAndReadsResult(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
-	server := httptest.NewServer(runner.NewHTTPHandler(service))
+	const internalToken = "client-test-token"
+	server := httptest.NewServer(runner.NewHTTPHandler(service, runner.WithInternalToken(internalToken)))
 	defer server.Close()
-	client := agentrunner.NewClient(server.URL, server.Client())
+	client := agentrunner.NewAuthenticatedClient(server.URL, internalToken, server.Client())
 	request := runner.CreateExecutionRequest{
 		ExecutionID: "run-client", TaskID: "task-client", Role: "ReviewerWorker",
 		WorkspacePath: "/workspaces/run-client", PromptFile: "prompt.md", SchemaFile: "result-schema.json",

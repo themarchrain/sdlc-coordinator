@@ -23,6 +23,7 @@ if [ -z "$IMAGE" ]; then
     exit 2
 fi
 WORKSPACE_ROOT=${RUNNER_WORKSPACE_ROOT:-/app/workspaces}
+RUNNER_INTERNAL_TOKEN=${RUNNER_INTERNAL_TOKEN:-faultsuite-internal-token}
 SUFFIX="$(date -u +%Y%m%d%H%M%S)-$$"
 CONTAINER="a11-runner-restart-${SUFFIX}"
 VOLUME="a11-runner-data-${SUFFIX}"
@@ -100,6 +101,7 @@ start_runner() {
     docker run -d --name "$CONTAINER" \
         --mount "type=volume,source=${VOLUME},target=/app/runner-data" \
         -e "AGENT_RUNNER_WORKSPACE_ROOT=${WORKSPACE_ROOT}" \
+        -e "AGENT_RUNNER_INTERNAL_TOKEN=${RUNNER_INTERNAL_TOKEN}" \
         --entrypoint /bin/sh \
         "$IMAGE" -c "$RUNNER_BOOTSTRAP" >/dev/null
     CONTAINER_CREATED=1
@@ -156,11 +158,14 @@ def record(assertion, result, **details):
 
 def request(method, path, payload=None):
     data = None if payload is None else json.dumps(payload).encode("utf-8")
+    headers = {"Authorization": "Bearer " + os.environ["AGENT_RUNNER_INTERNAL_TOKEN"]}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
     req = urllib.request.Request(
         base + path,
         data=data,
         method=method,
-        headers={"Content-Type": "application/json"} if data is not None else {},
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req, timeout=5) as response:

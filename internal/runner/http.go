@@ -32,10 +32,10 @@ func NewHTTPHandler(service *Service, options ...HTTPOption) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 	})
-	mux.HandleFunc("GET /api/v1/providers", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /api/v1/providers", opts.authorizeInternal(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"items": service.ProviderNames()})
-	})
-	mux.HandleFunc("POST /api/v1/executions", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /api/v1/executions", opts.authorizeInternal(func(w http.ResponseWriter, r *http.Request) {
 		var request CreateExecutionRequest
 		decoder := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
 		decoder.DisallowUnknownFields()
@@ -49,16 +49,16 @@ func NewHTTPHandler(service *Service, options ...HTTPOption) http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusAccepted, execution)
-	})
-	mux.HandleFunc("GET /api/v1/executions/{execution_id}", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("GET /api/v1/executions/{execution_id}", opts.authorizeInternal(func(w http.ResponseWriter, r *http.Request) {
 		execution, err := service.Get(r.PathValue("execution_id"))
 		if err != nil {
 			writeServiceError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, execution)
-	})
-	mux.HandleFunc("GET /api/v1/executions/{execution_id}/events", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("GET /api/v1/executions/{execution_id}/events", opts.authorizeInternal(func(w http.ResponseWriter, r *http.Request) {
 		after, err := strconv.ParseInt(r.URL.Query().Get("after_seq"), 10, 64)
 		if r.URL.Query().Get("after_seq") == "" {
 			after = 0
@@ -74,23 +74,23 @@ func NewHTTPHandler(service *Service, options ...HTTPOption) http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"items": events})
-	})
-	mux.HandleFunc("GET /api/v1/executions/{execution_id}/result", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("GET /api/v1/executions/{execution_id}/result", opts.authorizeInternal(func(w http.ResponseWriter, r *http.Request) {
 		result, err := service.Result(r.PathValue("execution_id"))
 		if err != nil {
 			writeServiceError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, result)
-	})
-	mux.HandleFunc("POST /api/v1/executions/{execution_id}/cancel", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /api/v1/executions/{execution_id}/cancel", opts.authorizeInternal(func(w http.ResponseWriter, r *http.Request) {
 		execution, err := service.Cancel(r.PathValue("execution_id"))
 		if err != nil {
 			writeServiceError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusAccepted, execution)
-	})
+	}))
 	mux.HandleFunc("DELETE /api/v1/executions/{execution_id}", opts.authorizeInternal(func(w http.ResponseWriter, r *http.Request) {
 		if err := service.Delete(r.PathValue("execution_id")); err != nil {
 			writeServiceError(w, err)

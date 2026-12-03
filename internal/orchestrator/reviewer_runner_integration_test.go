@@ -99,11 +99,11 @@ func testReviewerRunnerPersistedFlow(t *testing.T, providerName string, provider
 		WithResultSubmissionRepository(submissions),
 		WithCodeHostBackendResolver(backendResolverFor(fixtureRepositoryID, backend)),
 	)
-	runnerService, err := runner.NewService(t.TempDir(), map[string]runner.Provider{providerName: provider})
+	workspaceRoot := t.TempDir()
+	runnerService, err := runner.NewService(t.TempDir(), map[string]runner.Provider{providerName: provider}, runner.WithWorkspaceRoot(workspaceRoot))
 	if err != nil {
 		t.Fatalf("new runner service: %v", err)
 	}
-	workspaceRoot := t.TempDir()
 	ops, err := runner.NewWorkspaceOps(runner.WorkspaceOpsConfig{
 		DataRoot: t.TempDir(), WorkspaceRoot: workspaceRoot,
 		Authorize: func(context.Context, workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error) {
@@ -116,7 +116,7 @@ func testReviewerRunnerPersistedFlow(t *testing.T, providerName string, provider
 	const internalToken = "reviewer-integration-token"
 	server := httptest.NewServer(runner.NewHTTPHandler(runnerService, runner.WithWorkspaceOperations(ops, internalToken)))
 	defer server.Close()
-	client := agentrunner.NewClient(server.URL, server.Client())
+	client := agentrunner.NewAuthenticatedClient(server.URL, internalToken, server.Client())
 	remote := agentrunner.NewRemoteWorkspace(server.URL, internalToken, 1, server.Client())
 	coordinator := NewReviewerRunnerCoordinator(tasks, runs, executions, agentrunner.NewRemoteReadOnlyPreparer(remote), client, orch)
 	coordinator.SetTaskBundlePublisher(remote)

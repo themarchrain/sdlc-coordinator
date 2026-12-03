@@ -20,8 +20,8 @@ const defaultHTTPTimeout = 30 * time.Second
 type Client struct {
 	baseURL string
 	http    *http.Client
-	// internalToken 是受控工作区操作面的部署级令牌（协调器专属）；空值表示
-	// 未配置，服务端会以 503 fail-closed。
+	// internalToken 是 Runner 内部通信的部署级令牌（协调器专属，覆盖执行面
+	// 与受控工作区操作面）；空值表示未配置，服务端会以 503 fail-closed。
 	internalToken string
 }
 
@@ -30,6 +30,14 @@ func NewClient(baseURL string, httpClient *http.Client) *Client {
 		httpClient = &http.Client{Timeout: defaultHTTPTimeout}
 	}
 	return &Client{baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"), http: httpClient}
+}
+
+// NewAuthenticatedClient 返回执行面客户端：部署级内部令牌随请求头发送，
+// 与 NewWorkspaceClient 使用同一身份，超时保持执行面轮询的 30s。
+func NewAuthenticatedClient(baseURL, internalToken string, httpClient *http.Client) *Client {
+	client := NewClient(baseURL, httpClient)
+	client.internalToken = strings.TrimSpace(internalToken)
+	return client
 }
 
 func (c *Client) Create(ctx context.Context, request runner.CreateExecutionRequest) (*runner.Execution, error) {

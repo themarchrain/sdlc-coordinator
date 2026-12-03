@@ -64,10 +64,6 @@ func newProbeRunnerEndpoint(t *testing.T) (*probeEndpointWorld, string) {
 	t.Helper()
 	dataRoot := t.TempDir()
 	provider := &bundleReadingProvider{}
-	service, err := runner.NewService(filepath.Join(t.TempDir(), "executions"), map[string]runner.Provider{"probe-cli": provider})
-	if err != nil {
-		t.Fatalf("runner service: %v", err)
-	}
 	ops, err := runner.NewWorkspaceOps(runner.WorkspaceOpsConfig{
 		DataRoot: dataRoot,
 		Authorize: func(context.Context, workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error) {
@@ -76,6 +72,10 @@ func newProbeRunnerEndpoint(t *testing.T) (*probeEndpointWorld, string) {
 	})
 	if err != nil {
 		t.Fatalf("workspace ops: %v", err)
+	}
+	service, err := runner.NewService(filepath.Join(t.TempDir(), "executions"), map[string]runner.Provider{"probe-cli": provider}, runner.WithWorkspaceRoot(ops.WorkspaceRoot()))
+	if err != nil {
+		t.Fatalf("runner service: %v", err)
 	}
 	world := &probeEndpointWorld{provider: provider}
 	handler := runner.NewHTTPHandler(service, runner.WithWorkspaceOperations(ops, probeToken))
@@ -190,8 +190,8 @@ func TestDeveloperDispatchDeliversTaskBundleAcrossFilesystemBoundary(t *testing.
 		return strings.TrimSpace(record.RunnerEndpoint), nil
 	})
 	preparer := agentrunner.NewRemoteDeveloperPreparer(remote)
-	defaultClient := agentrunner.NewClient(defaultEndpoint.server.URL, nil)
-	poolClient := agentrunner.NewClient(targetEndpoint.server.URL, nil)
+	defaultClient := agentrunner.NewAuthenticatedClient(defaultEndpoint.server.URL, probeToken, nil)
+	poolClient := agentrunner.NewAuthenticatedClient(targetEndpoint.server.URL, probeToken, nil)
 	settings := orchestrator.ReviewerRunnerSettings{
 		Provider: runner.ProviderConfig{Name: "probe-cli", Revision: 1},
 		ResolveRepository: func(context.Context, *model.Task) (*registeredrepo.RegisteredRepository, error) {

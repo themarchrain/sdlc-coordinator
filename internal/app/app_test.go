@@ -196,7 +196,8 @@ func TestNewWiresEnabledScheduler(t *testing.T) {
 
 func TestNewWiresReviewerDispatchToConfiguredAgentRunner(t *testing.T) {
 	reviewerBaseURL, headSHA := createAppReviewerOrigin(t)
-	runnerService, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"codex-cli": appReviewerProvider{}})
+	workspaceRoot := t.TempDir()
+	runnerService, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"codex-cli": appReviewerProvider{}}, runner.WithWorkspaceRoot(workspaceRoot))
 	if err != nil {
 		t.Fatalf("new runner service: %v", err)
 	}
@@ -206,7 +207,7 @@ func TestNewWiresReviewerDispatchToConfiguredAgentRunner(t *testing.T) {
 		runnerService.Shutdown(ctx)
 	}()
 	ops, err := runner.NewWorkspaceOps(runner.WorkspaceOpsConfig{
-		DataRoot: t.TempDir(), WorkspaceRoot: t.TempDir(),
+		DataRoot: t.TempDir(), WorkspaceRoot: workspaceRoot,
 		Authorize: func(context.Context, workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error) {
 			return workspaceproto.AuthorizationDecision{Authorized: true}, nil
 		},

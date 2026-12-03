@@ -7,9 +7,9 @@ log_dir="${AGENT_RUNNER_LOG_DIR:-/app/logs/agent-runner}"
 log_dir="$(printf '%s' "$log_dir" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
 [ -n "$log_dir" ] || log_dir=/app/logs/agent-runner
 
-mkdir -p /app/runner-data/operations /app/workspaces "$log_dir"
-chown -h runner:runner /app/runner-data /app/workspaces /app/runner-data/operations "$log_dir"
-chmod 0700 /app/runner-data/operations
+mkdir -p /app/runner-data/operations /app/runner-data/executions /app/runner-data/cancellations /app/workspaces "$log_dir"
+chown -h runner:runner /app/runner-data /app/workspaces /app/runner-data/operations /app/runner-data/executions /app/runner-data/cancellations "$log_dir"
+chmod 0700 /app/runner-data/operations /app/runner-data/executions /app/runner-data/cancellations
 
 cache_root="${AGENT_RUNNER_CACHE_ROOT:-/app/dependency-cache}"
 cache_root="$(printf '%s' "$cache_root" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
@@ -35,9 +35,11 @@ if su-exec agent /bin/sh -c 'test -x /usr/local/bin/agent-runner-cli-launcher'; 
 	printf '%s\n' 'agent user must not be able to execute the privileged CLI launcher' >&2
 	exit 1
 fi
-if su-exec agent test -r /app/runner-data/operations; then
-	printf '%s\n' 'agent user must not be able to read Runner operation logs' >&2
-	exit 1
-fi
+for private_dir in operations executions cancellations; do
+	if su-exec agent test -r "/app/runner-data/$private_dir"; then
+		printf '%s\n' "agent user must not be able to read Runner data: $private_dir" >&2
+		exit 1
+	fi
+done
 
 exec su-exec runner "$@"

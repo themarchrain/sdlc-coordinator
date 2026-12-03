@@ -26,6 +26,7 @@ var executionIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 type Service struct {
 	mu            sync.Mutex
 	dataRoot      string
+	workspaceRoot string
 	providers     map[string]Provider
 	runtime       map[string]*executionRuntime
 	cancellations map[string]cancellationRecord
@@ -43,6 +44,15 @@ type Option func(*Service)
 func WithLogger(logger *zap.Logger) Option {
 	return func(service *Service) {
 		service.logger = logger
+	}
+}
+
+// WithWorkspaceRoot 限定执行请求的 WorkspacePath 只能指向
+// <workspaceRoot>/runs/<single-segment> 下的真实目录。未配置时跳过校验，
+// 仅用于最小装配与单测；生产入口 cmd/agent-runner 必须配置。
+func WithWorkspaceRoot(root string) Option {
+	return func(service *Service) {
+		service.workspaceRoot = strings.TrimSpace(root)
 	}
 }
 
@@ -85,6 +95,16 @@ func NewService(dataRoot string, providers map[string]Provider, options ...Optio
 		// Nop 意味着漏传时丢的是日志不是行为。
 		service.logger = zap.NewNop()
 	}
+	// CLI 身份隔离下工作区边界是安全不变量：漏配根目录必须拒绝启动，
+	// 不能让执行面悄悄退回无边界状态。未启用隔离的最小装配保持原行为。
+	if service.workspaceRoot == "" && cliIdentityIsolationEnabled() {
+		return nil, errors.New("workspace root is required when CLI identity isolation is enabled")
+	}
+	// 恢复前先收敛存量权限：旧版本写出的 0755 执行目录与 0644 事件文件
+	// 对同容器的 Agent 用户可读，必须在任何读取/追加之前收紧。
+	if err := service.secureDataDirectory(dataRoot); err != nil {
+		return nil, fmt.Errorf("secure runner data directory: %w", err)
+	}
 	if err := service.loadCancellations(); err != nil {
 		return nil, err
 	}
@@ -116,6 +136,10 @@ func (s *Service) Create(_ context.Context, request CreateExecutionRequest) (*Ex
 		s.mu.Unlock()
 		return &copy, nil
 	}
+	if err := s.validateWorkspacePath(normalized.WorkspacePath); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
 	provider := s.providers[normalized.Provider.Name]
 	if provider == nil {
 		s.mu.Unlock()
@@ -127,7 +151,13 @@ func (s *Service) Create(_ context.Context, request CreateExecutionRequest) (*Ex
 		Provider: normalized.Provider.Name, Status: StatusAccepted, RequestHash: hash, CreatedAt: createdAt,
 	}, request: normalized, nextEventSeq: 1}
 	s.runtime[normalized.ExecutionID] = runtime
-	if err := os.MkdirAll(s.executionRoot(normalized.ExecutionID), 0o755); err != nil {
+	executionRoot := s.executionRoot(normalized.ExecutionID)
+	if err := os.MkdirAll(executionRoot, 0o700); err != nil {
+		delete(s.runtime, normalized.ExecutionID)
+		s.mu.Unlock()
+		return nil, err
+	}
+	if err := os.Chmod(executionRoot, 0o700); err != nil {
 		delete(s.runtime, normalized.ExecutionID)
 		s.mu.Unlock()
 		return nil, err
@@ -456,7 +486,7 @@ func (s *Service) appendEventLocked(runtime *executionRuntime, eventType string,
 		return err
 	}
 	path := filepath.Join(s.executionRoot(runtime.execution.ExecutionID), "events.jsonl")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}

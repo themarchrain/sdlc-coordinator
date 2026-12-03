@@ -32,7 +32,7 @@ func TestReviewerFlowFromPreparedWorkspaceToCanonicalResult(t *testing.T) {
 	}
 	run := &model.Run{RunID: "run-flow", TaskID: task.TaskID, WorkerRole: task.Role}
 	task.CurrentRunID = &run.RunID
-	service, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"fake": fileCheckingProvider{}})
+	service, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"fake": fileCheckingProvider{}}, runner.WithWorkspaceRoot(root))
 	if err != nil {
 		t.Fatalf("new runner service: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestReviewerFlowFromPreparedWorkspaceToCanonicalResult(t *testing.T) {
 	const internalToken = "flow-integration-token"
 	server := httptest.NewServer(runner.NewHTTPHandler(service, runner.WithWorkspaceOperations(ops, internalToken)))
 	defer server.Close()
-	client := agentrunner.NewClient(server.URL, server.Client())
+	client := agentrunner.NewAuthenticatedClient(server.URL, internalToken, server.Client())
 	remote := agentrunner.NewRemoteWorkspace(server.URL, internalToken, 1, server.Client())
 	manifest, err := agentrunner.NewRemoteReadOnlyPreparer(remote).Prepare(context.Background(), workspace.ReviewerRequest{
 		TaskID: task.TaskID, RunID: run.RunID, Project: task.TargetRepo,

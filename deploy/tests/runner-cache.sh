@@ -64,10 +64,10 @@ probe() {
         printf "%s" '\''{"type":"object","properties":{"verdict":{"type":"string"}},"required":["verdict"]}'\'' > schema.json
     ' cache-probe "$phase" "$cache_root" "$go_proxy"
     printf '{"execution_id":"%s","task_id":"cache-probe","role":"ReviewerWorker","workspace_path":"/app/workspaces/runs/probe","prompt_file":"prompt.md","schema_file":"schema.json","timeout_seconds":1200,"provider":{"name":"%s"}}' "$execution" "$provider" |
-        docker exec -i "$first" curl -fsS -H 'Content-Type: application/json' -d @- http://127.0.0.1:8081/api/v1/executions > "$evidence/$execution-accepted.json"
+        docker exec -i "$first" curl -fsS -H 'Authorization: Bearer must-not-reach-agent' -H 'Content-Type: application/json' -d @- http://127.0.0.1:8081/api/v1/executions > "$evidence/$execution-accepted.json"
     tries=0
     while :; do
-        docker exec "$first" curl -fsS "http://127.0.0.1:8081/api/v1/executions/$execution" > "$evidence/$execution.json"
+        docker exec "$first" curl -fsS -H 'Authorization: Bearer must-not-reach-agent' "http://127.0.0.1:8081/api/v1/executions/$execution" > "$evidence/$execution.json"
         status=$(docker exec -i "$first" jq -r .status < "$evidence/$execution.json")
         case "$status" in succeeded|failed|cancelled|interrupted) break ;; esac
         tries=$((tries + 1))
@@ -76,7 +76,7 @@ probe() {
     done
     docker cp "$first:/app/workspaces/runs/probe" "$evidence/$execution" >/dev/null
     if [ "$status" != succeeded ]; then cat "$evidence/$execution.json"; tail -n 40 "$evidence/$execution/agent-probe.log"; return 1; fi
-    docker exec "$first" curl -fsS "http://127.0.0.1:8081/api/v1/executions/$execution/result" > "$evidence/$execution-result.json"
+    docker exec "$first" curl -fsS -H 'Authorization: Bearer must-not-reach-agent' "http://127.0.0.1:8081/api/v1/executions/$execution/result" > "$evidence/$execution-result.json"
     home=$(docker exec -u runner "$first" cat /app/workspaces/runs/probe/home.path)
     docker exec -u runner "$first" test ! -e "$home"
     test "$(docker exec -u runner "$first" stat -c '%u:%g %a' /app/workspaces/runs/probe)" = '10001:10001 700'
