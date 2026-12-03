@@ -197,6 +197,10 @@ func TestReviewTemplateRoutesFollowSwitch(t *testing.T) {
 	if response := performReviewTemplateJSON(t, router, http.MethodPost, "/api/admin/review-templates/"+templateID+"/archive", nil); response.Code != http.StatusOK {
 		t.Fatalf("archive = %d: %s", response.Code, response.Body.String())
 	}
+	archivedPreview := performReviewTemplateJSON(t, router, http.MethodGet, "/api/admin/review-templates/"+templateID+"/preview", nil)
+	if archivedPreview.Code != http.StatusOK || !strings.Contains(archivedPreview.Body.String(), "review-skills/") {
+		t.Fatalf("archived preview = %d: %s", archivedPreview.Code, archivedPreview.Body.String())
+	}
 	if response := performReviewTemplateJSON(t, router, http.MethodPost, "/api/admin/review-templates/"+templateID+"/restore", nil); response.Code != http.StatusOK {
 		t.Fatalf("restore = %d: %s", response.Code, response.Body.String())
 	}
@@ -208,6 +212,20 @@ func TestReviewTemplateRoutesFollowSwitch(t *testing.T) {
 	enabled := performReviewTemplateJSON(t, router, http.MethodPut, "/api/admin/configuration/review-templates", map[string]any{"enabled": true})
 	if enabled.Code != http.StatusOK || stub.setCalls != 1 || !stub.lastEnabled {
 		t.Fatalf("switch write = %d calls=%d enabled=%v: %s", enabled.Code, stub.setCalls, stub.lastEnabled, enabled.Body.String())
+	}
+}
+
+func TestReviewTemplateWriteRejectsOversizedBody(t *testing.T) {
+	db := openReviewTemplateHTTPDB(t)
+	router := newReviewTemplateHTTPRouter(t, db, &reviewTemplateSwitchStub{enabled: true})
+
+	oversized := `{"name":"` + strings.Repeat("a", (8<<20)+1) + `","files":[]}`
+	request := httptest.NewRequest(http.MethodPost, "/api/admin/review-templates", strings.NewReader(oversized))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusRequestEntityTooLarge || !strings.Contains(response.Body.String(), "request_too_large") {
+		t.Fatalf("oversized template body = %d: %s", response.Code, response.Body.String())
 	}
 }
 
@@ -355,6 +373,9 @@ func TestBuiltinTemplateVisibleAndCopiedToTenant(t *testing.T) {
 	detail := performReviewTemplateJSON(t, router, http.MethodGet, "/api/admin/review-templates/"+reviewtemplate.BuiltinGoCodeReview, nil)
 	if detail.Code != http.StatusOK || !strings.Contains(detail.Body.String(), "结论映射") || !strings.Contains(detail.Body.String(), "builtin") {
 		t.Fatalf("builtin detail = %d: %s", detail.Code, detail.Body.String())
+	}
+	if strings.Contains(detail.Body.String(), "0001-01-01") {
+		t.Fatalf("builtin detail must omit zero timestamps: %s", detail.Body.String())
 	}
 	if response := performReviewTemplateJSON(t, router, http.MethodGet, "/api/admin/review-templates/"+reviewtemplate.BuiltinGoCodeReview+"/repositories", nil); response.Code != http.StatusOK {
 		t.Fatalf("builtin repositories = %d: %s", response.Code, response.Body.String())

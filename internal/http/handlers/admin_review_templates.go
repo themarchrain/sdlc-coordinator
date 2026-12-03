@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"sort"
 	"strings"
@@ -14,6 +16,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+// reviewTemplateMaxRequestBytes 是模板写请求体的硬上限（8 MiB）。
+const reviewTemplateMaxRequestBytes = 8 << 20
 
 // ReviewTemplatesService 是审查模板管理面依赖的控制面开关端口：
 // 逐请求读取全站开关，超管写入口另需 Set 能力。
@@ -77,6 +82,31 @@ type duplicateReviewTemplateBody struct {
 
 type reviewTemplatesSwitchBody struct {
 	Enabled *bool `json:"enabled"`
+}
+
+func decodeReviewTemplateBody(c *gin.Context, target any) bool {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, reviewTemplateMaxRequestBytes)
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeAdminError(c, http.StatusRequestEntityTooLarge, "request_too_large", "请求体超过 8 MiB")
+			return false
+		}
+		writeAdminError(c, http.StatusBadRequest, "invalid_body", "请求 JSON 非法")
+		return false
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeAdminError(c, http.StatusRequestEntityTooLarge, "request_too_large", "请求体超过 8 MiB")
+			return false
+		}
+		writeAdminError(c, http.StatusBadRequest, "invalid_body", "请求只能包含一个 JSON 对象")
+		return false
+	}
+	return true
 }
 
 func (handler *AdminReviewTemplateHandler) requireEnabled(c *gin.Context) bool {
@@ -150,7 +180,7 @@ func (handler *AdminReviewTemplateHandler) Create(c *gin.Context) {
 		return
 	}
 	var body createReviewTemplateBody
-	if !decodeAdminConnectorBody(c, &body) {
+	if !decodeReviewTemplateBody(c, &body) {
 		return
 	}
 	template, err := service.Create(c.Request.Context(), reviewTemplateActor(c), reviewtemplate.TemplateInput{
@@ -196,7 +226,7 @@ func (handler *AdminReviewTemplateHandler) Update(c *gin.Context) {
 		return
 	}
 	var body updateReviewTemplateBody
-	if !decodeAdminConnectorBody(c, &body) {
+	if !decodeReviewTemplateBody(c, &body) {
 		return
 	}
 	template, err := service.Update(c.Request.Context(), reviewTemplateActor(c), c.Param("template_id"), body.BaseRevision, reviewtemplate.TemplateInput{
@@ -256,23 +286,23 @@ func (handler *AdminReviewTemplateHandler) Preview(c *gin.Context) {
 	if !ok {
 		return
 	}
-	resolved, err := service.Resolve(c.Request.Context(), c.Param("template_id"))
+	detail, err := service.Get(c.Request.Context(), c.Param("template_id"))
 	if err != nil {
 		writeReviewTemplateError(c, err)
 		return
 	}
 	pointer, rendered, err := agent.RenderSkill(agent.SkillBundle{
-		Name:        resolved.Name,
-		Description: resolved.Description,
-		Slug:        resolved.Slug,
-		Version:     resolved.Revision,
-		Files:       resolved.Files,
+		Name:        detail.Name,
+		Description: detail.Description,
+		Slug:        detail.Slug,
+		Version:     detail.CurrentRevision,
+		Files:       detail.Files,
 	})
 	if err != nil {
 		writeReviewTemplateError(c, err)
 		return
 	}
-	usage, err := skillfile.Validate(resolved.Files)
+	usage, err := skillfile.Validate(detail.Files)
 	if err != nil {
 		writeReviewTemplateError(c, err)
 		return
@@ -338,7 +368,7 @@ func (handler *AdminReviewTemplateHandler) Duplicate(c *gin.Context) {
 		return
 	}
 	var body duplicateReviewTemplateBody
-	if !decodeAdminConnectorBody(c, &body) {
+	if !decodeReviewTemplateBody(c, &body) {
 		return
 	}
 	template, err := service.Duplicate(c.Request.Context(), reviewTemplateActor(c), c.Param("template_id"), body.Name)
@@ -360,7 +390,7 @@ func (handler *AdminReviewTemplateHandler) SetEnabled(c *gin.Context) {
 		return
 	}
 	var body reviewTemplatesSwitchBody
-	if !decodeAdminConnectorBody(c, &body) {
+	if !decodeReviewTemplateBody(c, &body) {
 		return
 	}
 	if body.Enabled == nil {
@@ -394,7 +424,7 @@ func reviewTemplateActor(c *gin.Context) string {
 }
 
 func reviewTemplateJSON(template reviewtemplate.ReviewTemplate) gin.H {
-	return gin.H{
+	payload := gin.H{
 		"template_id":      template.TemplateID,
 		"name":             template.Name,
 		"slug":             template.Slug,
@@ -402,9 +432,14 @@ func reviewTemplateJSON(template reviewtemplate.ReviewTemplate) gin.H {
 		"source":           reviewtemplate.SourceTenant,
 		"status":           template.Status,
 		"current_revision": template.CurrentRevision,
-		"created_at":       template.CreatedAt,
-		"updated_at":       template.UpdatedAt,
 	}
+	if !template.CreatedAt.IsZero() {
+		payload["created_at"] = template.CreatedAt
+	}
+	if !template.UpdatedAt.IsZero() {
+		payload["updated_at"] = template.UpdatedAt
+	}
+	return payload
 }
 
 func reviewTemplateDetailJSON(detail *reviewtemplate.TemplateDetail) gin.H {

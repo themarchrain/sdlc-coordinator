@@ -187,6 +187,7 @@ func TestSPAPageMatrixCoversKnownAdminPages(t *testing.T) {
 		"GET /admin/people",
 		"GET /admin/requirements",
 		"GET /admin/repositories",
+		"GET /admin/review-templates",
 		"GET /admin/tasks",
 		"GET /admin/explorer",
 		"GET /admin/connectors",

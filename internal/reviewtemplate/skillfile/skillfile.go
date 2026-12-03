@@ -91,6 +91,15 @@ func ValidPath(p string) bool {
 	return true
 }
 
+func hasParentSegment(value string) bool {
+	for _, segment := range strings.Split(value, "/") {
+		if segment == ".." {
+			return true
+		}
+	}
+	return false
+}
+
 func validSegment(segment string) bool {
 	if segment == "" || segment == "." || segment == ".." {
 		return false
@@ -306,7 +315,7 @@ func validateReferences(files []File) error {
 			if unescaped == "" {
 				continue
 			}
-			if strings.HasPrefix(unescaped, "/") || strings.Contains(unescaped, "..") {
+			if strings.HasPrefix(unescaped, "/") || hasParentSegment(unescaped) {
 				return fmt.Errorf("%w: %q escapes the package", ErrBrokenReference, unescaped)
 			}
 			cleaned := path.Clean(unescaped)

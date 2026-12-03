@@ -334,6 +334,7 @@ var spaPageRows = []MatrixRow{
 	mr("GET", "/admin/people", ClassSPA, allow, allow, deny, deny, ChannelNone, false, "AuthenticationBoundary", mwPortalTenantAdmin, "人员资产；member 隐藏"),
 	mr("GET", "/admin/requirements", ClassSPA, allow, allow, allow, deny, ChannelNone, false, "AuthenticationBoundary", mwPortalMember, "member 只读；写入口按角色隐藏"),
 	mr("GET", "/admin/repositories", ClassSPA, allow, allow, deny, deny, ChannelNone, false, "AuthenticationBoundary", mwPortalTenantAdmin, "仓库管理页；member 隐藏（API GET 仍放行给筛选器）"),
+	mr("GET", "/admin/review-templates", ClassSPA, support_only, allow, deny, deny, ChannelNone, false, "AuthenticationBoundary", "RoleGate + SupportOnlyGate + review templates switch gate", "审查模板页；member 隐藏；超管需支持访问；开关关闭时前端重定向"),
 	mr("GET", "/admin/tasks", ClassSPA, allow, allow, allow, deny, ChannelNone, false, "AuthenticationBoundary", mwPortalMember, "任务查询"),
 	mr("GET", "/admin/explorer", ClassSPA, allow, allow, allow, deny, ChannelNone, false, "AuthenticationBoundary", mwPortalMember, "数据查询"),
 	mr("GET", "/admin/connectors", ClassSPA, allow, allow, deny, deny, ChannelNone, false, "AuthenticationBoundary", mwPortalTenantAdmin, "连接器；member 隐藏"),

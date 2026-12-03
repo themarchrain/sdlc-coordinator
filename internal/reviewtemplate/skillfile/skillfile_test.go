@@ -195,6 +195,16 @@ func TestValidateSkillBundleReferences(t *testing.T) {
 		}
 	})
 
+	t.Run("accepts dots inside file names", func(t *testing.T) {
+		_, err := Validate([]File{
+			{Path: "SKILL.md", Content: "见 [清单](reference/a..b.md)\n"},
+			{Path: "reference/a..b.md", Content: "# 清单\n"},
+		})
+		if err != nil {
+			t.Fatalf("validate: %v", err)
+		}
+	})
+
 	t.Run("rejects broken reference link", func(t *testing.T) {
 		_, err := Validate([]File{{Path: "SKILL.md", Content: "见 [缺失](reference/missing.md)\n"}})
 		if !errors.Is(err, ErrBrokenReference) {

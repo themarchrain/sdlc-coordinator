@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"sdlc-coordinator/internal/controlplane"
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/reviewtemplate"
 
@@ -107,7 +108,7 @@ func (handler *AdminRepositoryHandler) List(c *gin.Context) {
 	}
 	payload := make([]gin.H, 0, len(items))
 	for _, item := range items {
-		payload = append(payload, repositoryResponse(item))
+		payload = append(payload, repositoryResponse(c, item))
 	}
 	c.JSON(http.StatusOK, gin.H{"items": payload})
 }
@@ -136,7 +137,7 @@ func (handler *AdminRepositoryHandler) Create(c *gin.Context) {
 		writeAdminRepositoryError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, repositoryResponse(*view))
+	c.JSON(http.StatusCreated, repositoryResponse(c, *view))
 }
 
 func (handler *AdminRepositoryHandler) Get(c *gin.Context) {
@@ -145,7 +146,7 @@ func (handler *AdminRepositoryHandler) Get(c *gin.Context) {
 		writeAdminRepositoryError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, repositoryResponse(*view))
+	c.JSON(http.StatusOK, repositoryResponse(c, *view))
 }
 
 func (handler *AdminRepositoryHandler) Patch(c *gin.Context) {
@@ -176,7 +177,7 @@ func (handler *AdminRepositoryHandler) Patch(c *gin.Context) {
 		writeAdminRepositoryError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, repositoryResponse(*view))
+	c.JSON(http.StatusOK, repositoryResponse(c, *view))
 }
 
 func (handler *AdminRepositoryHandler) Disable(c *gin.Context) {
@@ -189,7 +190,7 @@ func (handler *AdminRepositoryHandler) Disable(c *gin.Context) {
 		writeAdminRepositoryError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, repositoryResponse(*view))
+	c.JSON(http.StatusOK, repositoryResponse(c, *view))
 }
 
 func (handler *AdminRepositoryHandler) Enable(c *gin.Context) {
@@ -198,11 +199,11 @@ func (handler *AdminRepositoryHandler) Enable(c *gin.Context) {
 		writeAdminRepositoryError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, repositoryResponse(*view))
+	c.JSON(http.StatusOK, repositoryResponse(c, *view))
 }
 
-func repositoryResponse(view registeredrepo.View) gin.H {
-	return gin.H{
+func repositoryResponse(c *gin.Context, view registeredrepo.View) gin.H {
+	payload := gin.H{
 		"repository_id":             view.RepositoryID,
 		"display_name":              view.DisplayName,
 		"provider":                  view.Provider,
@@ -218,8 +219,18 @@ func repositoryResponse(view registeredrepo.View) gin.H {
 		"verify_command":            view.VerifyCommand,
 		"git_author_name":           view.GitAuthorName,
 		"git_author_email":          view.GitAuthorEmail,
-		"review_template_id":        view.ReviewTemplateID,
 	}
+	if canManageReviewTemplates(c) {
+		payload["review_template_id"] = view.ReviewTemplateID
+	}
+	return payload
+}
+
+// canManageReviewTemplates 用于成员只读仓库接口的字段裁剪：模板管理字段
+// 只对组织管理员（或支持访问中的超管）回显。
+func canManageReviewTemplates(c *gin.Context) bool {
+	info := CurrentPortalSession(c)
+	return info != nil && (info.SupportMode || info.EffectiveRole == controlplane.RoleTenantAdmin)
 }
 
 func writeAdminRepositoryError(c *gin.Context, err error) {
@@ -234,6 +245,8 @@ func writeAdminRepositoryError(c *gin.Context, err error) {
 		writeAdminError(c, http.StatusBadRequest, "platform_identity_required", "请补齐该仓库的平台身份（平台与平台地址），启用前必须配置")
 	case errors.Is(err, registeredrepo.ErrInvalidPlatformIdentity):
 		writeAdminError(c, http.StatusBadRequest, "invalid_platform_identity", "平台必须是 gitlab、gitea 或 github，平台地址必须是 http(s) 地址")
+	case errors.Is(err, registeredrepo.ErrReviewTemplateMountChanged):
+		writeAdminError(c, http.StatusConflict, "review_template_mount_changed", "仓库模板挂载已被其他管理员修改，请刷新后重试")
 	case errors.Is(err, registeredrepo.ErrRouteIdentityClaimed):
 		writeAdminError(c, http.StatusConflict, "route_identity_claimed", "该仓库身份已被其他组织注册占用；路由按先注册方归属，请联系管理员裁决")
 	case errors.Is(err, registeredrepo.ErrRepositoryBusy):
