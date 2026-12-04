@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -53,6 +53,17 @@ function renderPage(status: ConfigurationStatus) {
 }
 
 describe('ConfigurationPage review templates switch', () => {
+  it('groups the switch into a hot feature-flags card below runtime configuration', async () => {
+    renderPage({ mode: 'ready', revision: 2, source: 'ui', review_templates_enabled: true })
+    const card = (await screen.findByText('功能开关')).closest('section')
+    expect(card).not.toBeNull()
+    expect(within(card!).getByText('即时生效 · 不重启')).toBeInTheDocument()
+    expect(within(card!).getByRole('switch', { name: '审查模板全站开关' })).toBeInTheDocument()
+    const runtime = screen.getByText('当前模式').closest('section')
+    expect(runtime).not.toBeNull()
+    expect(runtime!.compareDocumentPosition(card!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('treats a missing switch field as disabled and writes the switch', async () => {
     renderPage({ mode: 'ready', revision: 2, source: 'ui' })
     const toggle = await screen.findByRole('switch', { name: '审查模板全站开关' })

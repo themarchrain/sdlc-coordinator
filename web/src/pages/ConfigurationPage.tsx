@@ -198,26 +198,6 @@ export function ConfigurationPage() {
     {status.mode === 'configuration_error' ? <Alert className="configuration-alert" type="error" showIcon message="已保存配置无法装配" description={status.configuration_error || '请修正配置并重新启用。'} /> : null}
     {restarting ? <Alert className="configuration-alert" type="info" showIcon icon={<ReloadOutlined spin />} message="服务正在重启" description="页面会持续检查服务状态。Docker 部署会自动拉起；本地 go run 需要手工重新启动。" /> : null}
 
-    <section className="surface-panel configuration-alert">
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 24 }}>
-        <div>
-          <strong>审查模板</strong>
-          <p className="form-note">全站启用或停用租户自建审查模板，默认关闭。开启后，具备组织管理员权限的用户可管理模板并给仓库挂载。</p>
-          <p className="form-note">关闭时模板入口隐藏、模板接口返回 404；已有挂载、修订和历史 Run 的回退记录保留，新的 Reviewer Run 按通用审查运行。</p>
-        </div>
-        <Switch
-          checked={reviewTemplatesEnabled}
-          loading={switchingReviewTemplates}
-          checkedChildren="开启"
-          unCheckedChildren="关闭"
-          aria-label="审查模板全站开关"
-          onChange={(checked) => void toggleReviewTemplates(checked)}
-        />
-      </div>
-    </section>
-
-    {/* 外观主题入口已迁至全局外壳顶栏（AppearanceDrawerButton），本页不再渲染主题块。 */}
-
     <section className="surface-panel configuration-shell">
       <div className="configuration-status-rail">
         <div><span>当前模式</span><Tag color={status.mode === 'ready' ? 'success' : status.mode === 'configuration_error' ? 'error' : 'processing'}>{modeLabel(status.mode)}</Tag></div>
@@ -251,6 +231,29 @@ export function ConfigurationPage() {
             : <Button type="primary" icon={<CheckCircleOutlined />} loading={saving || restarting} onClick={saveAndRestart}>保存并启用</Button>}
         </div>
       </div>
+    </section>
+
+    <section className="surface-panel configuration-switch-card">
+      <div className="configuration-switch-head">
+        <strong>功能开关</strong>
+        <Tag color="success">即时生效 · 不重启</Tag>
+      </div>
+      <p className="form-note configuration-switch-note">只影响功能入口和新的 Reviewer Run；已有 Run 使用自己的快照。</p>
+      <div className="configuration-switch-row">
+        <div>
+          <strong>审查模板</strong>
+          <p className="form-note">允许组织管理员管理审查模板并给仓库挂载。</p>
+        </div>
+        <Switch
+          checked={reviewTemplatesEnabled}
+          loading={switchingReviewTemplates}
+          checkedChildren="开启"
+          unCheckedChildren="关闭"
+          aria-label="审查模板全站开关"
+          onChange={(checked) => void toggleReviewTemplates(checked)}
+        />
+      </div>
+      <p className="form-note configuration-switch-foot">写入共享控制面并记录审计；不进入运行配置 revision 历史。</p>
     </section>
 
     {status.revision > 0 && view ? <ConfigurationHistoryPanel current={view} onRestored={handleRestored} /> : null}

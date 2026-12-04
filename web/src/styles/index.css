@@ -470,6 +470,14 @@ a:hover { color: var(--link-hover); }
 
 /* Configuration is a guarded setup workbench, not another operational dashboard. */
 .configuration-alert { margin-bottom: 14px; }
+.configuration-switch-card { margin: 14px 0; }
+.configuration-switch-head { display: flex; align-items: center; gap: 10px; }
+.configuration-switch-head strong { font-size: 15px; }
+.configuration-switch-note { margin: 6px 0 0; }
+.configuration-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hairline-soft); }
+.configuration-switch-row strong { font-size: 14px; }
+.configuration-switch-row .form-note { margin: 2px 0 0; }
+.configuration-switch-foot { margin: 12px 0 0; }
 .configuration-shell { min-height: 610px; padding: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr); overflow: hidden; }
 /* 组织配置向导复用 shell/workbench 但没有状态侧栏子元素：退化单列，
    避免整个表单掉进 230px 侧栏列（宽度塌陷成逐字竖排）。 */
