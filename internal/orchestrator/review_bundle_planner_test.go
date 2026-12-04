@@ -194,6 +194,56 @@ func TestReviewBundlePlannerPropagatesSystemFailures(t *testing.T) {
 	}
 }
 
+// TestReviewBundlePlannerPreflightMirrorsPlanFailureClasses 锁定预检与规划
+// 的失败分类一致：系统级故障（开关、仓行、模板解析）在预检显性失败，让
+// 派发层在 run 创建之前延后；业务态回退（归档/缺失/内容非法）不算预检失败。
+func TestReviewBundlePlannerPreflightMirrorsPlanFailureClasses(t *testing.T) {
+	task, repo := plannerTask("rtpl_1")
+	repositories := func(context.Context, *model.Task) (*registeredrepo.RegisteredRepository, error) {
+		return repo, nil
+	}
+
+	gateErr := errors.New("control plane down")
+	gate := &fakeReviewTemplateGate{err: gateErr}
+	if err := NewReviewBundlePlanner(gate, &fakeReviewTemplateResolver{}, repositories).
+		PreflightReviewBundle(context.Background(), task); !errors.Is(err, gateErr) {
+		t.Fatalf("switch failure err = %v, want %v", err, gateErr)
+	}
+	if gate.calls != 1 {
+		t.Fatalf("gate calls = %d, want 1", gate.calls)
+	}
+
+	resolver := &fakeReviewTemplateResolver{resolved: resolvedTemplateFixture()}
+	if err := NewReviewBundlePlanner(&fakeReviewTemplateGate{}, resolver, repositories).
+		PreflightReviewBundle(context.Background(), task); err != nil {
+		t.Fatalf("disabled switch preflight: %v", err)
+	}
+	if resolver.calls != 0 {
+		t.Fatalf("disabled preflight resolved the template %d times, want 0", resolver.calls)
+	}
+
+	for _, businessErr := range []error{reviewtemplate.ErrTemplateArchived, reviewtemplate.ErrTemplateNotFound, reviewtemplate.ErrTemplateInvalid} {
+		fallbackResolver := &fakeReviewTemplateResolver{err: businessErr}
+		if err := NewReviewBundlePlanner(&fakeReviewTemplateGate{enabled: true}, fallbackResolver, repositories).
+			PreflightReviewBundle(context.Background(), task); err != nil {
+			t.Fatalf("business fallback %v must not fail preflight: %v", businessErr, err)
+		}
+	}
+
+	resolveErr := errors.New("tenant db down")
+	if err := NewReviewBundlePlanner(&fakeReviewTemplateGate{enabled: true}, &fakeReviewTemplateResolver{err: resolveErr}, repositories).
+		PreflightReviewBundle(context.Background(), task); !errors.Is(err, resolveErr) {
+		t.Fatalf("resolve failure err = %v, want %v", err, resolveErr)
+	}
+
+	repoErr := errors.New("repository store down")
+	if err := NewReviewBundlePlanner(&fakeReviewTemplateGate{enabled: true}, &fakeReviewTemplateResolver{}, func(context.Context, *model.Task) (*registeredrepo.RegisteredRepository, error) {
+		return nil, repoErr
+	}).PreflightReviewBundle(context.Background(), task); !errors.Is(err, repoErr) {
+		t.Fatalf("repository failure err = %v, want %v", err, repoErr)
+	}
+}
+
 func TestReviewBundlePlannerLogsInvalidTemplateContent(t *testing.T) {
 	task, repo := plannerTask("rtpl_1")
 	gate := &fakeReviewTemplateGate{enabled: true}

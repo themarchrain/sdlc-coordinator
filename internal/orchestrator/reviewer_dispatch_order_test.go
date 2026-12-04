@@ -52,6 +52,37 @@ func TestDispatchReviewerTaskDefersToActivePredecessorOnSameMR(t *testing.T) {
 	}
 }
 
+// TestDispatchReviewerTaskDefersWhenTemplatePreflightFails 锁定模板预检时机：
+// 开关/模板库系统故障必须在 run 创建之前显性失败并按延后处理，不落 run、
+// 不触达执行面、不消耗尝试额度，下个 Tick 开关恢复后自然重试。
+func TestDispatchReviewerTaskDefersWhenTemplatePreflightFails(t *testing.T) {
+	ctx := context.Background()
+	tasks, runs := newTickRepositories(t)
+	runner := &fakeReviewerRunnerCoordinator{preflightErr: errors.New("control plane down")}
+	orch := New(tasks, runs, WithReviewerRunner(runner, ReviewerRunnerSettings{ResolveRepository: stubRunnerRepository()}))
+	task := reviewerRunnerTickTask("task-preflight-down", model.TaskStatusPending)
+	task.DedupeKey = "gitlab:mr-review:24207:31:preflightaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	if err := tasks.Create(ctx, task); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+
+	if _, err := orch.DispatchReviewerTask(ctx, "task-preflight-down"); !errors.Is(err, ErrReviewerDispatchDeferred) {
+		t.Fatalf("preflight failure must defer the dispatch: %v", err)
+	}
+	if runner.preflightCalls != 1 || runner.startCalls != 0 {
+		t.Fatalf("preflight calls = %d, start calls = %d, want 1 and 0", runner.preflightCalls, runner.startCalls)
+	}
+	stored, err := tasks.GetByTaskID(ctx, "task-preflight-down")
+	if err != nil || stored.Status != model.TaskStatusPending || stored.CurrentRunID != nil {
+		t.Fatalf("deferred preflight must not claim the task or create a run: task=%#v err=%v", stored, err)
+	}
+
+	runner.preflightErr = nil
+	if _, err := orch.DispatchReviewerTask(ctx, "task-preflight-down"); err != nil {
+		t.Fatalf("dispatch after recovery: %v", err)
+	}
+}
+
 func TestReviewerDedupePrefixUsesPersistedIdentity(t *testing.T) {
 	for _, platform := range []string{"github", "gitlab", "gitea"} {
 		t.Run(platform, func(t *testing.T) {

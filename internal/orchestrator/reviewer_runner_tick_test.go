@@ -316,6 +316,13 @@ type fakeReviewerRunnerCoordinator struct {
 	reconcileCalls  int
 	reconcileErrors []error
 	reconcileResult *ReviewerRunnerReconcileResult
+	preflightCalls  int
+	preflightErr    error
+}
+
+func (f *fakeReviewerRunnerCoordinator) PreflightReviewBundle(_ context.Context, _ *model.Task) error {
+	f.preflightCalls++
+	return f.preflightErr
 }
 
 type fakeDeveloperRunnerCoordinator struct {

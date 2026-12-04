@@ -27,6 +27,10 @@ func (f *blockingReviewerCoordinator) Reconcile(context.Context, string) (*Revie
 	return &ReviewerRunnerReconcileResult{Execution: &model.AgentExecution{RunID: "run-single-flight", ExecutionID: "run-single-flight", Status: model.AgentExecutionStatusRunning}}, nil
 }
 
+func (f *blockingReviewerCoordinator) PreflightReviewBundle(context.Context, *model.Task) error {
+	return nil
+}
+
 func TestTickIsSingleFlight(t *testing.T) {
 	ctx := context.Background()
 	tasks, runs := newTickRepositories(t)

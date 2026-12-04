@@ -53,6 +53,10 @@ func (f *fakeReviewBundlePlanner) PlanReviewBundle(_ context.Context, _ *model.T
 	return f.mutate(base)
 }
 
+func (f *fakeReviewBundlePlanner) PreflightReviewBundle(context.Context, *model.Task) error {
+	return nil
+}
+
 type reviewBundleFixture struct {
 	db          *gorm.DB
 	task        *model.Task

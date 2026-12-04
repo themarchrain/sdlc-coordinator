@@ -28,6 +28,10 @@ type ReviewTemplateResolver interface {
 // first delivery. It never treats system failures as a generic fallback.
 type ReviewBundlePlanner interface {
 	PlanReviewBundle(ctx context.Context, task *model.Task, run *model.Run, base agent.TaskBundle) (agent.TaskBundle, model.ReviewBundleDecision, error)
+	// PreflightReviewBundle 复演规划中的纯读段（开关、仓行、模板解析），在
+	// run 创建之前暴露系统级故障。归档/缺失/内容非法是业务态回退，不算
+	// 预检失败。
+	PreflightReviewBundle(ctx context.Context, task *model.Task) error
 }
 
 type templateReviewBundlePlanner struct {
@@ -52,6 +56,39 @@ func NewReviewBundlePlanner(gate ReviewTemplateGate, templates ReviewTemplateRes
 		option(planner)
 	}
 	return planner
+}
+
+// PreflightReviewBundle 在 run 创建之前复演 PlanReviewBundle 的纯读段：
+// 开关读失败、仓行读失败或模板解析的系统错误在这里显性失败，派发层据此
+// 把本轮按延后处理，而不是在 run 已创建、工作区已 clone 之后烧掉尝试额度。
+// 规划本身仍在 pin 前照常执行，以当时读值为准。
+func (p *templateReviewBundlePlanner) PreflightReviewBundle(ctx context.Context, task *model.Task) error {
+	enabled, err := p.gate.ReviewTemplatesEnabled(ctx)
+	if err != nil {
+		return fmt.Errorf("read review template switch: %w", err)
+	}
+	if !enabled {
+		return nil
+	}
+	repo, err := p.repositories(ctx, task)
+	if err != nil {
+		return err
+	}
+	templateID := strings.TrimSpace(repo.ReviewTemplateID)
+	if templateID == "" {
+		return nil
+	}
+	if _, err := p.templates.Resolve(ctx, templateID); err != nil {
+		switch {
+		case errors.Is(err, reviewtemplate.ErrTemplateArchived),
+			errors.Is(err, reviewtemplate.ErrTemplateNotFound),
+			errors.Is(err, reviewtemplate.ErrTemplateInvalid):
+			return nil
+		default:
+			return fmt.Errorf("resolve review template %s: %w", templateID, err)
+		}
+	}
+	return nil
 }
 
 func (p *templateReviewBundlePlanner) PlanReviewBundle(ctx context.Context, task *model.Task, run *model.Run, base agent.TaskBundle) (agent.TaskBundle, model.ReviewBundleDecision, error) {

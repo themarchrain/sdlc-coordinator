@@ -236,6 +236,9 @@ type Orchestrator struct {
 type ReviewerRunnerExecutionCoordinator interface {
 	Start(context.Context, ReviewerRunnerStartRequest) (*model.AgentExecution, error)
 	Reconcile(context.Context, string) (*ReviewerRunnerReconcileResult, error)
+	// PreflightReviewBundle 在 run 创建之前复演模板纯读段；派发层把系统级
+	// 预检失败按延后处理，不落 run、不 clone、不消耗尝试额度。
+	PreflightReviewBundle(ctx context.Context, task *model.Task) error
 }
 
 type DeveloperRunnerExecutionCoordinator interface {

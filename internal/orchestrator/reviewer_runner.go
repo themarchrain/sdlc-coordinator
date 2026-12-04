@@ -122,6 +122,15 @@ func (c *ReviewerRunnerCoordinator) SetReviewBundlePlanner(planner ReviewBundleP
 	c.bundlePlanner = planner
 }
 
+// PreflightReviewBundle 在 run 创建之前复演模板纯读段（开关、挂载、模板
+// 解析）。未装配 planner 时模板能力整体关闭，恒通过。
+func (c *ReviewerRunnerCoordinator) PreflightReviewBundle(ctx context.Context, task *model.Task) error {
+	if c == nil || c.bundlePlanner == nil {
+		return nil
+	}
+	return c.bundlePlanner.PreflightReviewBundle(ctx, task)
+}
+
 // SetRunnerProviderLookup 在装配期接入组织段执行选择（派发时现取，
 // 保存即热生效）；lookup 为 nil 或字段返回空串时保留系统默认值。
 func (c *ReviewerRunnerCoordinator) SetRunnerProviderLookup(lookup func(context.Context) RunnerSelection) {
