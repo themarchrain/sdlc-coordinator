@@ -21,14 +21,13 @@ import (
 
 const (
 	EntryPath      = "SKILL.md"
-	ReferenceDir   = "reference/"
 	BundlePrefix   = "review-skills/"
 	MaxFiles       = 64
 	MaxFileBytes   = 1 << 20
 	MaxBundleBytes = 4 << 20
 	MaxCodePoints  = 200_000
 	WarnCodePoints = 100_000
-	MaxSegments    = 4
+	MaxSegments    = 8
 	MaxSegmentRune = 128
 	MaxSlugLen     = 64
 )
@@ -37,7 +36,7 @@ var (
 	ErrInvalidPath       = errors.New("invalid skill file path")
 	ErrInvalidContent    = errors.New("invalid skill file content")
 	ErrMissingEntry      = errors.New("skill bundle requires SKILL.md")
-	ErrInvalidLayout     = errors.New("skill bundle layout is invalid")
+	ErrForbiddenPath     = errors.New("skill bundle contains system junk files")
 	ErrTooManyFiles      = errors.New("too many skill files")
 	ErrFileTooLarge      = errors.New("skill file exceeds size limit")
 	ErrBundleTooLarge    = errors.New("skill bundle exceeds size limit")
@@ -71,20 +70,19 @@ var reservedNames = map[string]bool{
 }
 
 // ValidPath reports whether path is an allowed package-relative file path:
-// the entry at the root, or a file under reference/.
+// the entry at the root, or any file under an allowed directory. Directory
+// names are unrestricted apart from segment rules and the system junk
+// blacklist.
 func ValidPath(p string) bool {
 	if p == EntryPath {
 		return true
-	}
-	if !strings.HasPrefix(p, ReferenceDir) {
-		return false
 	}
 	segments := strings.Split(p, "/")
 	if len(segments) > MaxSegments {
 		return false
 	}
 	for _, segment := range segments {
-		if !validSegment(segment) {
+		if !validSegment(segment) || junkSegment(segment) {
 			return false
 		}
 	}
@@ -137,6 +135,41 @@ func validSegmentRune(r rune) bool {
 		}
 	}
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r)
+}
+
+// junkSegmentNames lists cross-platform system junk; any match rejects the
+// path. The admin import keeps the same skip list.
+var junkSegmentNames = map[string]bool{
+	"__macosx":                  true,
+	"node_modules":              true,
+	"__pycache__":               true,
+	"thumbs.db":                 true,
+	"ehthumbs.db":               true,
+	"desktop.ini":               true,
+	"$recycle.bin":              true,
+	"system volume information": true,
+}
+
+func junkSegment(segment string) bool {
+	lowered := strings.ToLower(segment)
+	if strings.HasPrefix(lowered, ".") {
+		return true
+	}
+	if junkSegmentNames[lowered] {
+		return true
+	}
+	return strings.HasSuffix(lowered, "~") ||
+		strings.HasSuffix(lowered, ".pyc") ||
+		strings.HasSuffix(lowered, ".pyo")
+}
+
+func forbiddenPath(p string) bool {
+	for _, segment := range strings.Split(p, "/") {
+		if junkSegment(segment) {
+			return true
+		}
+	}
+	return false
 }
 
 // ValidSlug reports whether slug is safe as the single runner directory
@@ -210,8 +243,8 @@ func Validate(files []File) (Bundle, error) {
 	folded := make(map[string]string, len(files))
 	hasEntry := false
 	for _, file := range files {
-		if file.Path != EntryPath && !strings.HasPrefix(file.Path, ReferenceDir) {
-			return Bundle{}, fmt.Errorf("%w: %q is outside %s", ErrInvalidLayout, file.Path, ReferenceDir)
+		if forbiddenPath(file.Path) {
+			return Bundle{}, fmt.Errorf("%w: %q", ErrForbiddenPath, file.Path)
 		}
 		if !ValidPath(file.Path) {
 			return Bundle{}, fmt.Errorf("%w: %q", ErrInvalidPath, file.Path)

@@ -43,8 +43,10 @@ func TestTenantReviewTemplateSaveMountDispatchRestore(t *testing.T) {
 		Name:        "Go 中文审查",
 		Description: "含中文文件与引用",
 		Files: []skillfile.File{
-			{Path: "SKILL.md", Content: "# 审查\n\n见 [清单](reference/清单.md)。\n"},
-			{Path: "reference/清单.md", Content: "# 中文清单\n"},
+			{Path: "SKILL.md", Content: "# 审查\n\n见 [清单](references/清单.md) 与 [脚本](scripts/run.sh)。\n"},
+			{Path: "references/清单.md", Content: "# 中文清单\n"},
+			{Path: "scripts/run.sh", Content: "echo ok\n"},
+			{Path: "agents/openai.yaml", Content: "interface: {}\n"},
 		},
 	})
 	if err != nil {

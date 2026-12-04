@@ -11,8 +11,14 @@ func TestReviewSkillPathValidation(t *testing.T) {
 	valid := []string{
 		"SKILL.md",
 		"reference/guide.md",
+		"references/chain-tracing.md",
+		"agents/openai.yaml",
+		"scripts/run.sh",
+		"scripts/lib/util.sh",
+		"docs/a.md",
 		"reference/中文/说明.md",
 		"reference/a/b/c.md",
+		"reference/a/b/c/d/e/f/g.md",
 		"reference/with space.md",
 		"reference/数字123.md",
 		"reference/combining-e\u0301.md",
@@ -25,7 +31,6 @@ func TestReviewSkillPathValidation(t *testing.T) {
 
 	invalid := []string{
 		"",
-		"skill.md",
 		"/SKILL.md",
 		"SKILL.md/",
 		"../SKILL.md",
@@ -33,8 +38,7 @@ func TestReviewSkillPathValidation(t *testing.T) {
 		"reference/./a.md",
 		"reference/a/../b.md",
 		"reference\\a.md",
-		"docs/a.md",
-		"reference/a/b/c/d.md",
+		"reference/a/b/c/d/e/f/g/h.md",
 		"reference/" + strings.Repeat("a", 129) + ".md",
 		"reference/a\x00.md",
 		"reference/a\n.md",
@@ -48,6 +52,20 @@ func TestReviewSkillPathValidation(t *testing.T) {
 		"reference/a.md ",
 		"reference/😀.md",
 		"reference/，.md",
+		".git/config",
+		".DS_Store",
+		"reference/.DS_Store",
+		"node_modules/a.js",
+		"scripts/node_modules/a.js",
+		"__MACOSX/x/SKILL.md",
+		"__pycache__/a.pyc",
+		"scripts/tool.pyc",
+		"scripts/tool.pyo",
+		"notes.md~",
+		"Thumbs.db",
+		"desktop.ini",
+		"System Volume Information/x",
+		"$RECYCLE.BIN/x",
 	}
 	for _, path := range invalid {
 		if ValidPath(path) {
@@ -66,10 +84,25 @@ func TestValidateSkillBundleStructure(t *testing.T) {
 		}
 	})
 
-	t.Run("file outside allowed layout", func(t *testing.T) {
-		_, err := Validate([]File{entry, {Path: "docs/a.md", Content: "a\n"}})
-		if !errors.Is(err, ErrInvalidLayout) {
-			t.Fatalf("err = %v, want ErrInvalidLayout", err)
+	t.Run("allows arbitrary sibling directories", func(t *testing.T) {
+		bundle, err := Validate([]File{
+			entry,
+			{Path: "references/chain-tracing.md", Content: "a\n"},
+			{Path: "agents/openai.yaml", Content: "interface: {}\n"},
+			{Path: "scripts/run.sh", Content: "echo hi\n"},
+		})
+		if err != nil {
+			t.Fatalf("validate: %v", err)
+		}
+		if len(bundle.Files) != 4 {
+			t.Fatalf("files = %d, want 4", len(bundle.Files))
+		}
+	})
+
+	t.Run("rejects system junk path", func(t *testing.T) {
+		_, err := Validate([]File{entry, {Path: "node_modules/a.js", Content: "a\n"}})
+		if !errors.Is(err, ErrForbiddenPath) {
+			t.Fatalf("err = %v, want ErrForbiddenPath", err)
 		}
 	})
 
@@ -186,9 +219,10 @@ func TestValidateSkillBundleReferences(t *testing.T) {
 
 	t.Run("resolves relative reference links", func(t *testing.T) {
 		_, err := Validate([]File{
-			{Path: "SKILL.md", Content: validEntry},
+			{Path: "SKILL.md", Content: validEntry + "\n运行 [脚本](scripts/run.sh)。\n"},
 			{Path: "reference/guide.md", Content: "# Guide\n"},
 			{Path: "reference/中文/说明.md", Content: "# 说明\n"},
+			{Path: "scripts/run.sh", Content: "echo hi\n"},
 		})
 		if err != nil {
 			t.Fatalf("validate: %v", err)
@@ -270,8 +304,12 @@ func TestSkillBundleHashStableAcrossOrder(t *testing.T) {
 
 func TestReviewSkillBundlePath(t *testing.T) {
 	valid := map[string]string{
-		"review-skills/go-code-review/SKILL.md":        "go-code-review",
-		"review-skills/go-code-review/reference/中文.md": "go-code-review",
+		"review-skills/go-code-review/SKILL.md":           "go-code-review",
+		"review-skills/go-code-review/reference/中文.md":    "go-code-review",
+		"review-skills/go-code-review/references/a.md":    "go-code-review",
+		"review-skills/go-code-review/scripts/run.sh":     "go-code-review",
+		"review-skills/go-code-review/agents/openai.yaml": "go-code-review",
+		"review-skills/go-code-review/repo/x.md":          "go-code-review",
 	}
 	for path, wantSlug := range valid {
 		slug, pkgPath, ok := ParseBundlePath(path)
@@ -284,8 +322,9 @@ func TestReviewSkillBundlePath(t *testing.T) {
 		"review-skills/Go/SKILL.md",
 		"review-skills/go_code/SKILL.md",
 		"review-skills/go/SKILL.md/../x",
-		"review-skills/go/repo/x.md",
 		"review-skills/go/../../x",
+		"review-skills/go/node_modules/a.js",
+		"review-skills/go/.git/config",
 		"review-skills/go",
 		"review-skills/go/",
 		"other/go/SKILL.md",

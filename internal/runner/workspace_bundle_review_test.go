@@ -17,8 +17,11 @@ func reviewSkillFiles(t *testing.T, slug, marker string) (string, map[string]str
 	_, rendered, err := agent.RenderSkill(agent.SkillBundle{
 		Name: "Go 代码审查", Slug: slug, Version: 1,
 		Files: []skillfile.File{
-			{Path: "SKILL.md", Content: "# Review " + marker + "\n\n见 [清单](reference/checklist.md)。\n"},
+			{Path: "SKILL.md", Content: "# Review " + marker + "\n\n见 [清单](reference/checklist.md) 与 [脚本](scripts/run.sh)。\n"},
 			{Path: "reference/checklist.md", Content: "# 清单 " + marker + "\n"},
+			{Path: "references/notes.md", Content: "# 备注 " + marker + "\n"},
+			{Path: "scripts/run.sh", Content: "echo " + marker + "\n"},
+			{Path: "agents/openai.yaml", Content: "interface: {}\n"},
 		},
 	})
 	if err != nil {
@@ -107,8 +110,13 @@ func TestPublishTaskBundleRejectsReviewSkillPaths(t *testing.T) {
 		"missing entry": {
 			"review-skills/a/reference/x.md": "x\n",
 		},
-		"reserved name": {
-			"review-skills/a/prompt.md": "x\n",
+		"junk path": {
+			"review-skills/a/SKILL.md":          "# a\n",
+			"review-skills/a/node_modules/x.js": "x\n",
+		},
+		"hidden path": {
+			"review-skills/a/SKILL.md":    "# a\n",
+			"review-skills/a/.git/config": "x\n",
 		},
 		"unsafe reference name": {
 			"review-skills/a/SKILL.md":         "# a\n",

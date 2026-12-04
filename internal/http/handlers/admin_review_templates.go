@@ -469,7 +469,7 @@ func writeReviewTemplateError(c *gin.Context, err error) {
 		errors.Is(err, skillfile.ErrInvalidPath),
 		errors.Is(err, skillfile.ErrInvalidContent),
 		errors.Is(err, skillfile.ErrMissingEntry),
-		errors.Is(err, skillfile.ErrInvalidLayout),
+		errors.Is(err, skillfile.ErrForbiddenPath),
 		errors.Is(err, skillfile.ErrTooManyFiles),
 		errors.Is(err, skillfile.ErrFileTooLarge),
 		errors.Is(err, skillfile.ErrBundleTooLarge),

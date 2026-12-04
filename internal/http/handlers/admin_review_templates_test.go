@@ -128,6 +128,46 @@ func decodeTemplateResponse(t *testing.T, response *httptest.ResponseRecorder) (
 	return payload.TemplateID, payload.CurrentRevision
 }
 
+func TestReviewTemplateCreateAcceptsArbitrarySkillDirectories(t *testing.T) {
+	db := openReviewTemplateHTTPDB(t)
+	stub := &reviewTemplateSwitchStub{enabled: true}
+	router := newReviewTemplateHTTPRouter(t, db, stub)
+
+	created := performReviewTemplateJSON(t, router, http.MethodPost, "/api/admin/review-templates", map[string]any{
+		"name":        "Robustness",
+		"description": "样例",
+		"files": []map[string]string{
+			{"path": "SKILL.md", "content": "# Review\n\n见 [清单](references/checklist.md) 与 [脚本](scripts/run.sh)。\n"},
+			{"path": "references/checklist.md", "content": "# 清单\n"},
+			{"path": "scripts/run.sh", "content": "echo hi\n"},
+			{"path": "agents/openai.yaml", "content": "interface: {}\n"},
+		},
+	})
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create = %d: %s", created.Code, created.Body.String())
+	}
+	templateID, _ := decodeTemplateResponse(t, created)
+	detail := performReviewTemplateJSON(t, router, http.MethodGet, "/api/admin/review-templates/"+templateID, nil)
+	if detail.Code != http.StatusOK ||
+		!strings.Contains(detail.Body.String(), "references/checklist.md") ||
+		!strings.Contains(detail.Body.String(), "scripts/run.sh") ||
+		!strings.Contains(detail.Body.String(), "agents/openai.yaml") {
+		t.Fatalf("detail = %d: %s", detail.Code, detail.Body.String())
+	}
+
+	rejected := performReviewTemplateJSON(t, router, http.MethodPost, "/api/admin/review-templates", map[string]any{
+		"name":        "Junk",
+		"description": "样例",
+		"files": []map[string]string{
+			{"path": "SKILL.md", "content": "# Review\n"},
+			{"path": "node_modules/x.js", "content": "x\n"},
+		},
+	})
+	if rejected.Code != http.StatusUnprocessableEntity || !strings.Contains(rejected.Body.String(), "node_modules/x.js") {
+		t.Fatalf("junk create = %d: %s", rejected.Code, rejected.Body.String())
+	}
+}
+
 func TestReviewTemplateRoutesFollowSwitch(t *testing.T) {
 	db := openReviewTemplateHTTPDB(t)
 	stub := &reviewTemplateSwitchStub{enabled: false}
