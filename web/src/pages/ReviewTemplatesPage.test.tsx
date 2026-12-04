@@ -297,4 +297,33 @@ describe('ReviewTemplatesPage', () => {
     expect(screen.getByText('内容用量 3214 字符')).toBeInTheDocument()
     expect(screen.queryByText(/以下内容会插入提示词/)).not.toBeInTheDocument()
   })
+
+  it('stacks the pointer preview above the editor when opened from the editor', async () => {
+    renderPage()
+    vi.spyOn(adminApi, 'getReviewTemplate').mockResolvedValue(tenantDetail)
+    vi.spyOn(adminApi, 'previewReviewTemplate').mockResolvedValue({
+      pointer: '审查方法模板：\n- 入口：review-skills/go-service-k2f9a1/SKILL.md',
+      files: [{ path: 'review-skills/go-service-k2f9a1/SKILL.md', bytes: 120 }],
+      code_points: 3214,
+      code_points_warn: false,
+    })
+
+    const row = (await screen.findByText('Go 服务审查')).closest('tr')!
+    fireEvent.click(within(row).getByRole('button', { name: /预\s*览/ }))
+    expect(await screen.findByText(/审查方法模板/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /关\s*闭/ }))
+
+    fireEvent.click(within(row).getByRole('button', { name: /编\s*辑/ }))
+    const name = await screen.findByLabelText('模板名称')
+    await waitFor(() => expect(name).toHaveValue('Go 服务审查'))
+    fireEvent.click(screen.getByRole('button', { name: '预览指针' }))
+    expect(await screen.findByText(/审查方法模板/)).toBeInTheDocument()
+
+    const previewWrap = screen.getByText(/预览 · Go 服务审查/).closest('.ant-modal-wrap') as HTMLElement
+    const editWrap = screen.getByText(/编辑模板 · Go 服务审查/).closest('.ant-modal-wrap') as HTMLElement
+    const previewZIndex = Number(previewWrap.style.zIndex)
+    const editZIndex = Number(editWrap.style.zIndex)
+    const previewAfterEdit = Boolean(editWrap.compareDocumentPosition(previewWrap) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(previewZIndex > editZIndex || (previewZIndex === editZIndex && previewAfterEdit)).toBe(true)
+  })
 })

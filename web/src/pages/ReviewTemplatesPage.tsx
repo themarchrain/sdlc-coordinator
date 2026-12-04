@@ -464,6 +464,7 @@ export function ReviewTemplatesPage() {
         onCancel={() => setPreview(undefined)}
         footer={<Button type="primary" onClick={() => setPreview(undefined)}>关闭</Button>}
         width={760}
+        zIndex={1200}
       >
         {preview ? <div>
           <pre className="review-template-preview">{preview.pointer}</pre>
