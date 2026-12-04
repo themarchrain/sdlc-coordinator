@@ -33,7 +33,7 @@ Templates are versioned. Every save produces a new revision and old revisions ar
 
 ## File contract
 
-A template is a set of files where `SKILL.md` is the entry point and the `reference/` directory holds referenced material. Paths and content are validated on save:
+A template is a set of files that must contain a root `SKILL.md`; every other file may live under any valid directory, for example `references/`, `agents/`, or `scripts/`, and is no longer limited to `reference/`. On import the template root is the single directory — the archive or folder root, or one wrapper folder below it — that holds `SKILL.md`; files outside it are not imported. Paths and content are validated on save:
 
 | Constraint | Value |
 | --- | --- |
@@ -41,9 +41,11 @@ A template is a set of files where `SKILL.md` is the entry point and the `refere
 | Bytes per file | 1 MiB |
 | Bytes per bundle | 4 MiB |
 | Code points per bundle | 200,000 |
-| Path segments | 4 |
+| Path segments | 8 |
 | Length per segment | 128 characters |
-| Path characters | lowercase letters, digits, hyphen, underscore, dot, `/` |
+| Path characters | letters, digits, hyphen, underscore, dot, space and `/`; no `..` and no absolute paths |
+
+System junk paths are rejected: any path segment starting with `.` (such as `.git/`, `.DS_Store`, `.env`), `__MACOSX/`, `node_modules/`, `__pycache__/`, `Thumbs.db`, `ehthumbs.db`, `desktop.ini`, `$RECYCLE.BIN/`, `System Volume Information/`, names ending with `~`, and `.pyc`/`.pyo` artifacts. Every file is treated as UTF-8 text; binary files (images, archives, executables) are not supported.
 
 A save request is rejected when `SKILL.md` is missing, a path is invalid, a limit is exceeded, or a reference is incomplete, and the error names the specific violation. Content is normalized to LF line endings with exactly one trailing newline.
 
@@ -98,6 +100,8 @@ The upgrade order is therefore fixed:
 1. Upgrade **every** Runner first and confirm each one accepts the new task bundle format;
 2. then upgrade Coordinator;
 3. finally turn the review template switch on in the system configuration.
+
+Any relaxation of the file layout lives in the shared `skillfile` package, so such an upgrade must rebuild both the Runner and Coordinator images and still follows the Runner-first order; upgrading only the Coordinator makes old Runners reject templates that use the new layout.
 
 Turning the switch on while some Runners are still old makes old Runners reject reviewer dispatches for mounted repositories, and tasks park waiting for a human once the retry budget is exhausted. To recover: turn the switch off, upgrade the remaining Runners, then turn it back on.
 
