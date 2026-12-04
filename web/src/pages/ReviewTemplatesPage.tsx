@@ -13,6 +13,12 @@ import type {
 import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { useRemote } from '../hooks/useRemote'
+import {
+  compareTemplatePaths,
+  readTemplateArchive,
+  singleTopLevelPrefix,
+  type TemplateImportResult,
+} from './reviewTemplateImport'
 
 type EditorDraft = {
   templateID: string
@@ -64,6 +70,7 @@ export function ReviewTemplatesPage() {
   const [newFilePath, setNewFilePath] = useState('reference/')
   const [importSummary, setImportSummary] = useState<{ imported: number; skipped: string[] }>()
   const folderInputRef = useRef<HTMLInputElement | null>(null)
+  const archiveInputRef = useRef<HTMLInputElement | null>(null)
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState<ReviewTemplatePreview>()
   const [previewTitle, setPreviewTitle] = useState('')
@@ -97,19 +104,25 @@ export function ReviewTemplatesPage() {
     }
   }
 
+  const applyImport = (result: TemplateImportResult) => {
+    if (result.files.length > 0) {
+      setDraft((current) => current ? { ...current, files: result.files } : current)
+      setActiveFile(0)
+    }
+    setImportSummary({ imported: result.files.length, skipped: result.skipped })
+  }
+
   const importFolder = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget
     const selected = Array.from(input.files ?? [])
     input.value = ''
     if (selected.length === 0) return
     const relativePath = (file: File) => (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name
-    const paths = selected.map(relativePath)
-    const roots = new Set(paths.map((path) => path.split('/')[0]))
-    const topLevel = roots.size === 1 && paths.every((path) => path.includes('/')) ? `${[...roots][0]}/` : ''
+    const prefix = singleTopLevelPrefix(selected.map(relativePath))
     const imported: ReviewTemplateFile[] = []
     const skipped: string[] = []
     for (const file of selected) {
-      const path = relativePath(file).slice(topLevel.length)
+      const path = relativePath(file).slice(prefix.length)
       if (!path || path.split('/').some((segment) => segment === '' || segment.startsWith('.'))) {
         skipped.push(path || file.name)
         continue
@@ -121,12 +134,20 @@ export function ReviewTemplatesPage() {
         skipped.push(path)
       }
     }
-    imported.sort((left, right) => left.path.localeCompare(right.path))
-    if (imported.length > 0) {
-      setDraft((current) => current ? { ...current, files: imported } : current)
-      setActiveFile(0)
+    imported.sort((left, right) => compareTemplatePaths(left.path, right.path))
+    applyImport({ files: imported, skipped })
+  }
+
+  const importArchive = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget
+    const [file] = Array.from(input.files ?? [])
+    input.value = ''
+    if (!file) return
+    try {
+      applyImport(await readTemplateArchive(file))
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '读取压缩包失败')
     }
-    setImportSummary({ imported: imported.length, skipped })
   }
 
   const updateFile = (index: number, patch: Partial<ReviewTemplateFile>) => {
@@ -355,6 +376,7 @@ export function ReviewTemplatesPage() {
             <aside className="review-template-files">
               <div className="review-template-files-title">文件</div>
               <Button size="small" onClick={() => folderInputRef.current?.click()}>导入文件夹</Button>
+              <Button size="small" onClick={() => archiveInputRef.current?.click()}>导入压缩包</Button>
               <input
                 ref={(node) => {
                   folderInputRef.current = node
@@ -368,6 +390,14 @@ export function ReviewTemplatesPage() {
                 hidden
                 aria-label="导入模板文件夹"
                 onChange={(event) => void importFolder(event)}
+              />
+              <input
+                ref={archiveInputRef}
+                type="file"
+                hidden
+                accept=".zip,application/zip"
+                aria-label="导入压缩包"
+                onChange={(event) => void importArchive(event)}
               />
               {importSummary ? <div className="muted-copy">已导入 {importSummary.imported} 个文件{importSummary.skipped.length > 0 ? `，跳过 ${importSummary.skipped.length} 个：${importSummary.skipped.slice(0, 3).join('、')}${importSummary.skipped.length > 3 ? ' 等' : ''}` : ''}</div> : null}
               {draft.files.map((file, index) => (

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { strToU8, zipSync } from 'fflate'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -66,6 +67,11 @@ function folderFile(path: string, content: string) {
     Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(new TextEncoder().encode(content).buffer) })
   }
   return file
+}
+
+function archiveFile(entries: Record<string, string>) {
+  const bytes = zipSync(Object.fromEntries(Object.entries(entries).map(([path, content]) => [path, strToU8(content)])))
+  return new File([bytes], 'template.zip', { type: 'application/zip' })
 }
 
 describe('ReviewTemplatesPage', () => {
@@ -184,6 +190,37 @@ describe('ReviewTemplatesPage', () => {
     expect(screen.getByRole('button', { name: 'SKILL.md' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'reference/guide.md' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '.hidden.md' })).not.toBeInTheDocument()
+  })
+
+  it('imports a .zip archive and strips a single wrapper folder', async () => {
+    renderPage([])
+    fireEvent.click(await screen.findByRole('button', { name: /新建模板/ }))
+    const input = screen.getByLabelText('导入压缩包')
+    fireEvent.change(input, {
+      target: {
+        files: [archiveFile({
+          'go-review/SKILL.md': '# 入口\n',
+          'go-review/reference/guide.md': '# 指南\n',
+        })],
+      },
+    })
+
+    expect(await screen.findByText('已导入 2 个文件')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'SKILL.md' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'reference/guide.md' })).toBeInTheDocument()
+  })
+
+  it('rejects a .zip archive whose bytes are not a zip', async () => {
+    renderPage([])
+    fireEvent.click(await screen.findByRole('button', { name: /新建模板/ }))
+    const input = screen.getByLabelText('导入压缩包')
+    fireEvent.change(input, {
+      target: { files: [new File(['not a zip'], 'template.zip', { type: 'application/zip' })] },
+    })
+
+    expect(await screen.findByText('文件内容不是有效的 ZIP 压缩包')).toBeInTheDocument()
+    expect(screen.queryByText(/已导入/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'SKILL.md' })).toBeInTheDocument()
   })
 
   it('previews the rendered pointer and usage estimate', async () => {
