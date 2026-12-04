@@ -134,6 +134,8 @@ sequenceDiagram
 - [GitHub Repository Integration (English)](./docs/github-repository-integration.en.md)
 - [Gitea 仓库集成（中文）](./docs/gitea-repository-integration.zh-CN.md)
 - [Gitea Repository Integration (English)](./docs/gitea-repository-integration.en.md)
+- [审查模板（中文）](./docs/review-templates.zh-CN.md)
+- [Review Templates (English)](./docs/review-templates.en.md)
 - [多实例部署说明](./deploy/multi-instance/README.md)
 - [Agent Runner 投放目录](./deploy/agent-runner-runtime/README.md)
 
