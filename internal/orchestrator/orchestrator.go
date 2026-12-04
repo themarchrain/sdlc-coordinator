@@ -109,6 +109,10 @@ type RunRepository interface {
 	ListRunning(context.Context, int) ([]model.Run, error)
 	ListTerminalWithActiveExecution(context.Context, int) ([]model.Run, error)
 	ListSucceededForArtifactCleanup(context.Context, time.Time, time.Time, int) ([]model.Run, error)
+	// ListReviewSkillSnapshotsForRetention / DeleteReviewSkillSnapshots 按
+	// 保留期回收失败终态 run 的模板快照（run 行与决定列保留审计）。
+	ListReviewSkillSnapshotsForRetention(ctx context.Context, before time.Time, limit int) ([]string, error)
+	DeleteReviewSkillSnapshots(ctx context.Context, runIDs []string) (int64, error)
 }
 
 type ArtifactRepository interface {

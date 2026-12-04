@@ -265,6 +265,41 @@ func (r *RunRepository) CompleteArtifactsPurging(ctx context.Context, runID, cla
 	return completed, nil
 }
 
+// ListReviewSkillSnapshotsForRetention 列出失败终态 run 的过期快照：这些
+// run 不满足任何产物清理候选口径（成功全绿或已确认停止），快照会永久残留。
+// 只返回 run_id，删除范围由 DeleteReviewSkillSnapshots 承接。
+func (r *RunRepository) ListReviewSkillSnapshotsForRetention(ctx context.Context, before time.Time, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	var runIDs []string
+	if err := r.db.WithContext(ctx).
+		Model(&model.Run{}).
+		Where("runs.status IN ?", []model.RunStatus{model.RunStatusFailed, model.RunStatusBlocked, model.RunStatusInterrupted}).
+		Where("runs.completed_at IS NOT NULL AND runs.completed_at <= ?", before).
+		Where("EXISTS (SELECT 1 FROM run_review_skills rs WHERE rs.run_id = runs.run_id)").
+		Order("runs.completed_at ASC").
+		Order("runs.id ASC").
+		Limit(limit).
+		Pluck("runs.run_id", &runIDs).Error; err != nil {
+		return nil, fmt.Errorf("list review snapshots for retention: %w", err)
+	}
+	return runIDs, nil
+}
+
+// DeleteReviewSkillSnapshots 删除指定 run 的模板快照行。run 行与其
+// review_template_* 决定列保留，作为该 run 用过哪个模板的审计证据。
+func (r *RunRepository) DeleteReviewSkillSnapshots(ctx context.Context, runIDs []string) (int64, error) {
+	if len(runIDs) == 0 {
+		return 0, nil
+	}
+	result := r.db.WithContext(ctx).Where("run_id IN ?", runIDs).Delete(&model.RunReviewSkill{})
+	if result.Error != nil {
+		return 0, fmt.Errorf("delete review skill snapshots: %w", result.Error)
+	}
+	return result.RowsAffected, nil
+}
+
 // PinReviewerBundle 原子固定 reviewer run 的模板决定与重放快照：只有仍为
 // pending、仍在途且仍是任务当前 run 的 run 才能首次固定；决定固定后只读。
 func (r *RunRepository) PinReviewerBundle(ctx context.Context, runID string, decision model.ReviewBundleDecision) error {
