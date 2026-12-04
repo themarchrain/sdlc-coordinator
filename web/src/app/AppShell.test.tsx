@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
 import { AppShell } from './AppShell'
+import { ConfigurationStatusProvider } from './configurationStatus'
 import { PageHeading } from '../components/PageHeading'
 import { WorkspaceSessionProvider, type WorkspaceSessionValue } from './workspaceSession'
 import '../styles/index.css'
@@ -61,6 +62,26 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: /人员资产/ })).toHaveAttribute('href', '/people')
     expect(screen.getByRole('link', { name: /组织管理/ })).toHaveAttribute('href', '/org')
     expect(screen.queryByRole('link', { name: /系统配置/ })).not.toBeInTheDocument()
+  })
+
+  it('places review templates directly after people when the switch is on', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter initialEntries={['/people']}>
+        <ConfigurationStatusProvider value={{ status: { mode: 'ready', revision: 1, review_templates_enabled: true }, sync: () => undefined }}>
+          <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+            <AppShell><div>人员内容</div></AppShell>
+          </WorkspaceSessionProvider>
+        </ConfigurationStatusProvider>
+      </MemoryRouter>,
+    )
+
+    const titles = [...container.querySelectorAll('.workspace-nav a')].map((link) => link.getAttribute('title'))
+    expect(titles).toEqual([
+      '运行总览', '需求管理', '仓库管理', '任务查询', '数据查询',
+      'Agent 运行',
+      '人员资产', '审查模板', '安全操作', '连接器实例', '组织管理',
+    ])
   })
 
   it('converges the super admin menu to system-level entries only', () => {

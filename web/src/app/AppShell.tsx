@@ -73,6 +73,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // 组织管理+审计日志），Agent 观测组对超管隐藏；支持访问中的超管 role 视作
   // tenant_admin，走组织侧完整菜单，不受此收敛影响。
   const superAdminSolo = role === 'super_admin'
+  // 支持访问中的超管（superAdmin 标记仍在）可继续直达系统配置排障。
+  const visibleAdminWorkspaces = adminWorkspaces.filter((item) => item.to !== '/settings' || superAdmin)
   const workspaceItems = member
     ? [
         { to: '/', label: '工作台', icon: <AppstoreOutlined />, end: true },
@@ -88,12 +90,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     : superAdminSolo
       ? superAdminAdminWorkspaces
       : [
-          // 支持访问中的超管（superAdmin 标记仍在）可继续直达系统配置排障。
-          ...adminWorkspaces.filter((item) => item.to !== '/settings' || superAdmin),
-          ...(role === 'tenant_admin' ? [
-            ...(reviewTemplatesEnabled ? [{ to: '/review-templates', label: '审查模板', icon: <ReadOutlined /> }] : []),
-            { to: '/org', label: '组织管理', icon: <BankOutlined /> },
-          ] : []),
+          ...visibleAdminWorkspaces.slice(0, 1),
+          ...(role === 'tenant_admin' && reviewTemplatesEnabled ? [{ to: '/review-templates', label: '审查模板', icon: <ReadOutlined /> }] : []),
+          ...visibleAdminWorkspaces.slice(1),
+          ...(role === 'tenant_admin' ? [{ to: '/org', label: '组织管理', icon: <BankOutlined /> }] : []),
         ]
   const agentItems = superAdminSolo ? [] : agentWorkspaces
 
