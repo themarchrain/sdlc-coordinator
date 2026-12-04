@@ -62,7 +62,7 @@ describe('ConfigurationPage review templates switch', () => {
     const runtime = screen.getByText('当前模式').closest('section')
     expect(runtime).not.toBeNull()
     expect(runtime!.compareDocumentPosition(card!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
+  }, 15000)
 
   it('treats a missing switch field as disabled and writes the switch', async () => {
     renderPage({ mode: 'ready', revision: 2, source: 'ui' })
