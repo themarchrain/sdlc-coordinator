@@ -193,6 +193,63 @@ describe('readTemplateArchive', () => {
 
     await expect(readTemplateArchive(file)).rejects.toThrow('.zip')
   })
+
+  it('rejects an entry that expands beyond 1 MiB', async () => {
+    const file = archiveFile('template.zip', archiveBytes({
+      'SKILL.md': strToU8('# 审查\n'),
+      'references/huge.md': new Uint8Array(1024 * 1024 + 1),
+    }))
+
+    await expect(readTemplateArchive(file)).rejects.toThrow('1 MiB')
+  })
+
+  it('rejects an archive that expands beyond 8 MiB in total', async () => {
+    const entries: Record<string, Uint8Array> = { 'SKILL.md': strToU8('# 审查\n') }
+    for (let index = 0; index < 8; index += 1) {
+      entries[`references/part-${index}.md`] = new Uint8Array(1024 * 1024)
+    }
+    const bytes = archiveBytes(entries)
+    const file = archiveFile('template.zip', bytes)
+
+    await expect(readTemplateArchive(file)).rejects.toThrow('8 MiB')
+  })
+
+  it('rejects an archive with too many entries', async () => {
+    const entries: Record<string, Uint8Array> = { 'SKILL.md': strToU8('# 审查\n') }
+    for (let index = 0; index < 512; index += 1) {
+      entries[`references/f${index}.md`] = strToU8('x')
+    }
+    const bytes = archiveBytes(entries)
+    const file = archiveFile('template.zip', bytes)
+
+    await expect(readTemplateArchive(file)).rejects.toThrow('512')
+  })
+
+  it('skips junk entries before they consume the decompression budget', async () => {
+    const file = archiveFile('template.zip', archiveBytes({
+      'SKILL.md': strToU8('# 审查\n'),
+      'node_modules/huge.js': new Uint8Array(2 * 1024 * 1024),
+      'references/a.md': strToU8('# a\n'),
+    }))
+
+    const result = await readTemplateArchive(file)
+
+    expect(result.files).toEqual([
+      { path: 'SKILL.md', content: '# 审查\n' },
+      { path: 'references/a.md', content: '# a\n' },
+    ])
+    expect(result.skipped).toEqual(['node_modules/huge.js'])
+  })
+
+  it('rejects an archive whose assembled files exceed the file count limit', async () => {
+    const entries: Record<string, Uint8Array> = { 'SKILL.md': strToU8('# 审查\n') }
+    for (let index = 0; index < 64; index += 1) {
+      entries[`references/f${index}.md`] = strToU8('x')
+    }
+    const file = archiveFile('template.zip', archiveBytes(entries))
+
+    await expect(readTemplateArchive(file)).rejects.toThrow('64')
+  })
 })
 
 describe('readTemplateFolder', () => {
@@ -229,5 +286,64 @@ describe('readTemplateFolder', () => {
     await expect(readTemplateFolder([
       folderFile('pkg/references/a.md', '# a\n'),
     ], relativePath)).rejects.toThrow('SKILL.md')
+  })
+
+  it('rejects a folder with more than 64 files', async () => {
+    const files = [folderFile('pkg/SKILL.md', '# 入口\n')]
+    for (let index = 0; index < 64; index += 1) {
+      files.push(folderFile(`pkg/references/f${index}.md`, 'x'))
+    }
+
+    await expect(readTemplateFolder(files, relativePath)).rejects.toThrow('64')
+  })
+
+  it('rejects a file above 1 MiB', async () => {
+    await expect(readTemplateFolder([
+      folderFile('pkg/SKILL.md', '# 入口\n'),
+      folderFile('pkg/big.md', 'a'.repeat((1 << 20) + 1)),
+    ], relativePath)).rejects.toThrow('1 MiB')
+  })
+
+  it('rejects a bundle above 4 MiB in total', async () => {
+    const files = [folderFile('pkg/SKILL.md', '# 入口\n')]
+    for (let index = 0; index < 4; index += 1) {
+      files.push(folderFile(`pkg/references/part-${index}.md`, 'a'.repeat(1 << 20)))
+    }
+
+    await expect(readTemplateFolder(files, relativePath)).rejects.toThrow('4 MiB')
+  })
+
+  it('rejects a bundle above 200000 code points', async () => {
+    await expect(readTemplateFolder([
+      folderFile('pkg/SKILL.md', 'a'.repeat(200_001)),
+    ], relativePath)).rejects.toThrow('200000')
+  })
+
+  it('rejects a path with more than 8 segments', async () => {
+    await expect(readTemplateFolder([
+      folderFile('pkg/SKILL.md', '# 入口\n'),
+      folderFile('pkg/a/b/c/d/e/f/g/h/i.md', 'x'),
+    ], relativePath)).rejects.toThrow('8 段')
+  })
+
+  it('rejects a segment above 128 characters', async () => {
+    await expect(readTemplateFolder([
+      folderFile('pkg/SKILL.md', '# 入口\n'),
+      folderFile(`pkg/references/${'a'.repeat(129)}.md`, 'x'),
+    ], relativePath)).rejects.toThrow('128')
+  })
+
+  it('rejects an invalid path character', async () => {
+    await expect(readTemplateFolder([
+      folderFile('pkg/SKILL.md', '# 入口\n'),
+      folderFile('pkg/references/a?.md', 'x'),
+    ], relativePath)).rejects.toThrow('非法字符')
+  })
+
+  it('rejects a reserved segment name', async () => {
+    await expect(readTemplateFolder([
+      folderFile('pkg/SKILL.md', '# 入口\n'),
+      folderFile('pkg/references/CON.md', 'x'),
+    ], relativePath)).rejects.toThrow('保留名称')
   })
 })

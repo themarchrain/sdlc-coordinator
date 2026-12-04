@@ -225,6 +225,31 @@ describe('ReviewTemplatesPage', () => {
     expect(await screen.findByText('未在根目录或第一层目录中找到 SKILL.md')).toBeInTheDocument()
   })
 
+  it('keeps the current draft when an imported file exceeds the size limit', async () => {
+    renderPage()
+    vi.spyOn(adminApi, 'getReviewTemplate').mockResolvedValue(tenantDetail)
+
+    const row = (await screen.findByText('Go 服务审查')).closest('tr')!
+    fireEvent.click(within(row).getByRole('button', { name: /编\s*辑/ }))
+    const name = await screen.findByLabelText('模板名称')
+    await waitFor(() => expect(name).toHaveValue('Go 服务审查'))
+
+    const input = screen.getByLabelText('导入模板文件夹')
+    fireEvent.change(input, {
+      target: {
+        files: [
+          folderFile('pkg/SKILL.md', '# 入口\n'),
+          folderFile('pkg/big.md', 'a'.repeat((1 << 20) + 1)),
+        ],
+      },
+    })
+
+    expect(await screen.findByText(/超过 1 MiB 上限/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'SKILL.md' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'reference/checklist.md' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'big.md' })).not.toBeInTheDocument()
+  })
+
   it('imports a .zip archive and strips a single wrapper folder', async () => {
     renderPage([])
     fireEvent.click(await screen.findByRole('button', { name: /新建模板/ }))

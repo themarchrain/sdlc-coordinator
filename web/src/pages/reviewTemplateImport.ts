@@ -3,6 +3,20 @@ import { unzipSync } from 'fflate'
 import type { ReviewTemplateFile } from '../api/types'
 
 export const maxTemplateArchiveBytes = 8 << 20
+const maxArchiveEntries = 512
+const maxArchiveUncompressedBytes = 8 << 20
+const maxTemplateFiles = 64
+const maxTemplateFileBytes = 1 << 20
+const maxTemplateBundleBytes = 4 << 20
+const maxTemplateCodePoints = 200_000
+const maxTemplateSegments = 8
+const maxTemplateSegmentRunes = 128
+
+const reservedNames = new Set([
+  'CON', 'PRN', 'AUX', 'NUL',
+  'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+  'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9',
+])
 
 const zipSignatures = [
   [0x50, 0x4b, 0x03, 0x04],
@@ -81,8 +95,69 @@ function compareTemplatePaths(left: string, right: string): number {
   return left < right ? -1 : 1
 }
 
-async function collectTemplateFiles(entries: ImportEntry[]): Promise<TemplateImportResult> {
-  const skipped: string[] = []
+function validSegmentRune(rune: string): boolean {
+  if (/^[A-Za-z0-9._ -]$/.test(rune)) return true
+  return /^[\p{L}\p{N}\p{M}]$/u.test(rune)
+}
+
+function validateTemplatePath(path: string): string | undefined {
+  if (path === 'SKILL.md') return undefined
+  const segments = path.split('/')
+  if (segments.length > maxTemplateSegments) {
+    return `路径 "${path}" 超过 ${maxTemplateSegments} 段上限`
+  }
+  for (const segment of segments) {
+    if (segment === '' || segment === '.' || segment === '..') {
+      return `路径 "${path}" 含有非法路径段`
+    }
+    if ([...segment].length > maxTemplateSegmentRunes) {
+      return `路径 "${path}" 的路径段超过 ${maxTemplateSegmentRunes} 字符上限`
+    }
+    if (segment.startsWith(' ') || segment.endsWith(' ') || segment.endsWith('.')) {
+      return `路径 "${path}" 含有非法路径段`
+    }
+    const stem = segment.split('.')[0] ?? segment
+    if (reservedNames.has(stem.toUpperCase())) {
+      return `路径 "${path}" 使用了保留名称`
+    }
+    for (const rune of segment) {
+      if (!validSegmentRune(rune)) {
+        return `路径 "${path}" 含有非法字符`
+      }
+    }
+  }
+  return undefined
+}
+
+function validateTemplateFiles(files: ReviewTemplateFile[]): void {
+  if (!files.some((file) => file.path === 'SKILL.md')) {
+    throw new Error('模板缺少 SKILL.md')
+  }
+  if (files.length > maxTemplateFiles) {
+    throw new Error(`模板文件数 ${files.length} 超过 ${maxTemplateFiles} 上限`)
+  }
+  let totalBytes = 0
+  let totalCodePoints = 0
+  for (const file of files) {
+    const pathError = validateTemplatePath(file.path)
+    if (pathError) throw new Error(pathError)
+    const fileBytes = new TextEncoder().encode(file.content).length
+    if (fileBytes > maxTemplateFileBytes) {
+      throw new Error(`文件 "${file.path}" 超过 1 MiB 上限`)
+    }
+    totalBytes += fileBytes
+    totalCodePoints += Array.from(file.content).length
+  }
+  if (totalBytes > maxTemplateBundleBytes) {
+    throw new Error('模板总大小超过 4 MiB 上限')
+  }
+  if (totalCodePoints > maxTemplateCodePoints) {
+    throw new Error('模板字符数超过 200000 上限')
+  }
+}
+
+async function collectTemplateFiles(entries: ImportEntry[], initialSkipped: string[] = []): Promise<TemplateImportResult> {
+  const skipped: string[] = [...initialSkipped]
   const candidates: ImportEntry[] = []
   for (const entry of entries) {
     if (isJunkPath(entry.path)) {
@@ -110,6 +185,7 @@ async function collectTemplateFiles(entries: ImportEntry[]): Promise<TemplateImp
     files.push({ path: entry.path.slice(root.length), content })
   }
   files.sort((left, right) => compareTemplatePaths(left.path, right.path))
+  validateTemplateFiles(files)
   return { files, skipped }
 }
 
@@ -125,18 +201,45 @@ export async function readTemplateArchive(file: File): Promise<TemplateImportRes
     throw new Error('文件内容不是有效的 ZIP 压缩包')
   }
   let entries: Record<string, Uint8Array>
+  const skippedJunk: string[] = []
+  let exceeded: string | undefined
+  let entryCount = 0
+  let totalBytes = 0
   try {
-    entries = unzipSync(bytes)
+    entries = unzipSync(bytes, {
+      filter: (entry) => {
+        if (entry.name.endsWith('/')) return false
+        if (isJunkPath(entry.name)) {
+          skippedJunk.push(entry.name)
+          return false
+        }
+        entryCount += 1
+        if (entryCount > maxArchiveEntries) {
+          exceeded = `压缩包条目数超过 ${maxArchiveEntries} 上限`
+          return false
+        }
+        if (entry.originalSize > maxTemplateFileBytes) {
+          exceeded = `文件 "${entry.name}" 解压后超过 1 MiB 上限`
+          return false
+        }
+        totalBytes += entry.originalSize
+        if (totalBytes > maxArchiveUncompressedBytes) {
+          exceeded = '压缩包解压后超过 8 MiB 上限'
+          return false
+        }
+        return true
+      },
+    })
   } catch {
     throw new Error('压缩包内容无法解压')
   }
+  if (exceeded) throw new Error(exceeded)
 
   const importEntries: ImportEntry[] = []
   for (const [path, content] of Object.entries(entries)) {
-    if (path.endsWith('/')) continue
     importEntries.push({ path, read: () => Promise.resolve(content) })
   }
-  return collectTemplateFiles(importEntries)
+  return collectTemplateFiles(importEntries, skippedJunk)
 }
 
 export async function readTemplateFolder(
