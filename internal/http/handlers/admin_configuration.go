@@ -153,7 +153,7 @@ func parseRevisionPageParams(c *gin.Context) (int, int, bool) {
 }
 
 func (handler *AdminConfigurationHandler) Status(c *gin.Context) {
-	c.JSON(http.StatusOK, handler.service.Status())
+	c.JSON(http.StatusOK, handler.service.StatusWithSwitch())
 }
 
 func (handler *AdminConfigurationHandler) Get(c *gin.Context) {

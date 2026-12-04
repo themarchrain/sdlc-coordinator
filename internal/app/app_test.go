@@ -116,7 +116,7 @@ func TestNewBootstrapDoesNotAssembleRuntimeWorkersAndGatesWrites(t *testing.T) {
 	if err := application.ControlPlane.SetReviewTemplatesEnabled(context.Background(), &controlplane.Actor{ID: 1, Username: "root"}, true); err != nil {
 		t.Fatalf("enable review templates in bootstrap: %v", err)
 	}
-	if !service.Status().ReviewTemplatesEnabled {
+	if !service.StatusWithSwitch().ReviewTemplatesEnabled {
 		t.Fatal("bootstrap configuration status must read the review templates switch")
 	}
 
