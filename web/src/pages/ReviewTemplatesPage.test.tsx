@@ -87,6 +87,7 @@ describe('ReviewTemplatesPage', () => {
     expect(within(builtinRow).getByText('—')).toBeInTheDocument()
     expect(within(builtinRow).queryByRole('button', { name: /编\s*辑/ })).not.toBeInTheDocument()
     expect(within(builtinRow).queryByRole('button', { name: /归\s*档/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/归档是可恢复的停用/)).not.toBeInTheDocument()
   })
 
   it('loads the mounted repositories when opening the archive dialog', async () => {
@@ -162,6 +163,7 @@ describe('ReviewTemplatesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '创建副本' }))
 
     await waitFor(() => expect(duplicate).toHaveBeenCalledWith('builtin:go-code-review', '我的 Go 审查'))
+    expect(screen.queryByText(/复制当前版本的文件内容/)).not.toBeInTheDocument()
   })
 
   it('imports a folder, strips the common top level and reports skips', async () => {
@@ -198,5 +200,6 @@ describe('ReviewTemplatesPage', () => {
 
     expect(await screen.findByText(/审查方法模板/)).toBeInTheDocument()
     expect(screen.getByText('内容用量 3214 字符')).toBeInTheDocument()
+    expect(screen.queryByText(/以下内容会插入提示词/)).not.toBeInTheDocument()
   })
 })

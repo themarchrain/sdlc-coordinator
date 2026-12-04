@@ -337,7 +337,6 @@ export function ReviewTemplatesPage() {
           />
         )}
       </section>
-      <p className="form-note">归档是可恢复的停用，不删除资产；归档不解除旧挂载。挂着已归档模板的仓库，新的 Reviewer Run 会回退到通用审查并在 Run 上标记原因。</p>
 
       <Modal
         title={draft?.templateID ? `编辑模板 · ${draft.name || '未命名'}` : '新建模板'}
@@ -451,7 +450,6 @@ export function ReviewTemplatesPage() {
         width={760}
       >
         {preview ? <div>
-          <p className="form-note">以下内容会插入提示词的「执行现场」之后、「结果提交方式」之前；不会运行 CLI。</p>
           <pre className="review-template-preview">{preview.pointer}</pre>
           <div className="review-template-usage">
             <span>内容用量 {preview.code_points} 字符{preview.code_points_warn ? '（超过提醒线）' : ''}</span>
@@ -473,7 +471,6 @@ export function ReviewTemplatesPage() {
         confirmLoading={duplicating}
         width={520}
       >
-        <p className="form-note">复制当前版本的文件内容，生成一个新的自建模板；源模板后续变化不会影响副本。</p>
         <Input value={duplicateName} maxLength={256} onChange={(event) => setDuplicateName(event.target.value)} />
       </Modal>
     </div>
