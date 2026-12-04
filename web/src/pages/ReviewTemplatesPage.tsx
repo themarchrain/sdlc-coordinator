@@ -14,9 +14,8 @@ import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { useRemote } from '../hooks/useRemote'
 import {
-  compareTemplatePaths,
   readTemplateArchive,
-  singleTopLevelPrefix,
+  readTemplateFolder,
   type TemplateImportResult,
 } from './reviewTemplateImport'
 
@@ -118,24 +117,11 @@ export function ReviewTemplatesPage() {
     input.value = ''
     if (selected.length === 0) return
     const relativePath = (file: File) => (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name
-    const prefix = singleTopLevelPrefix(selected.map(relativePath))
-    const imported: ReviewTemplateFile[] = []
-    const skipped: string[] = []
-    for (const file of selected) {
-      const path = relativePath(file).slice(prefix.length)
-      if (!path || path.split('/').some((segment) => segment === '' || segment.startsWith('.'))) {
-        skipped.push(path || file.name)
-        continue
-      }
-      try {
-        const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
-        imported.push({ path, content })
-      } catch {
-        skipped.push(path)
-      }
+    try {
+      applyImport(await readTemplateFolder(selected, relativePath))
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '读取文件夹失败')
     }
-    imported.sort((left, right) => compareTemplatePaths(left.path, right.path))
-    applyImport({ files: imported, skipped })
   }
 
   const importArchive = async (event: ChangeEvent<HTMLInputElement>) => {

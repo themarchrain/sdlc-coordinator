@@ -10,9 +10,26 @@ const zipSignatures = [
   [0x50, 0x4b, 0x07, 0x08],
 ]
 
+// Mirrors the backend skill bundle junk rules.
+const junkNames = new Set([
+  '__macosx',
+  'node_modules',
+  '__pycache__',
+  'thumbs.db',
+  'ehthumbs.db',
+  'desktop.ini',
+  '$recycle.bin',
+  'system volume information',
+])
+
 export type TemplateImportResult = {
   files: ReviewTemplateFile[]
   skipped: string[]
+}
+
+type ImportEntry = {
+  path: string
+  read: () => Promise<Uint8Array>
 }
 
 function readBlobBytes(blob: Blob): Promise<Uint8Array> {
@@ -29,8 +46,26 @@ function hasZipSignature(bytes: Uint8Array): boolean {
   return zipSignatures.some((signature) => signature.every((byte, index) => bytes[index] === byte))
 }
 
-function isIgnoredPath(path: string): boolean {
-  return path.split('/').some((segment) => segment === '' || segment === '__MACOSX' || segment.startsWith('.'))
+export function isJunkPath(path: string): boolean {
+  return path.split('/').some((segment) => {
+    const lowered = segment.toLowerCase()
+    return segment === '' ||
+      lowered.startsWith('.') ||
+      junkNames.has(lowered) ||
+      lowered.endsWith('~') ||
+      lowered.endsWith('.pyc') ||
+      lowered.endsWith('.pyo')
+  })
+}
+
+export function findTemplateRoot(paths: string[]): string | undefined {
+  if (paths.includes('SKILL.md')) return ''
+  const roots = new Set<string>()
+  for (const path of paths) {
+    const parts = path.split('/')
+    if (parts.length === 2 && parts[1] === 'SKILL.md') roots.add(parts[0])
+  }
+  return roots.size === 1 ? `${[...roots][0]}/` : undefined
 }
 
 function decodeUtf8(bytes: Uint8Array): string | undefined {
@@ -41,14 +76,41 @@ function decodeUtf8(bytes: Uint8Array): string | undefined {
   }
 }
 
-export function singleTopLevelPrefix(paths: string[]): string {
-  const roots = new Set(paths.map((path) => path.split('/')[0]))
-  return roots.size === 1 && paths.every((path) => path.includes('/')) ? `${[...roots][0]}/` : ''
-}
-
-export function compareTemplatePaths(left: string, right: string): number {
+function compareTemplatePaths(left: string, right: string): number {
   if (left === right) return 0
   return left < right ? -1 : 1
+}
+
+async function collectTemplateFiles(entries: ImportEntry[]): Promise<TemplateImportResult> {
+  const skipped: string[] = []
+  const candidates: ImportEntry[] = []
+  for (const entry of entries) {
+    if (isJunkPath(entry.path)) {
+      skipped.push(entry.path)
+    } else {
+      candidates.push(entry)
+    }
+  }
+  const root = findTemplateRoot(candidates.map((entry) => entry.path))
+  if (root === undefined) {
+    throw new Error('未在根目录或第一层目录中找到 SKILL.md')
+  }
+
+  const files: ReviewTemplateFile[] = []
+  for (const entry of candidates) {
+    if (!entry.path.startsWith(root)) {
+      skipped.push(entry.path)
+      continue
+    }
+    const content = decodeUtf8(await entry.read())
+    if (content === undefined) {
+      skipped.push(entry.path)
+      continue
+    }
+    files.push({ path: entry.path.slice(root.length), content })
+  }
+  files.sort((left, right) => compareTemplatePaths(left.path, right.path))
+  return { files, skipped }
 }
 
 export async function readTemplateArchive(file: File): Promise<TemplateImportResult> {
@@ -69,32 +131,20 @@ export async function readTemplateArchive(file: File): Promise<TemplateImportRes
     throw new Error('压缩包内容无法解压')
   }
 
-  const skipped: string[] = []
-  const candidates: Array<{ path: string; content: Uint8Array }> = []
+  const importEntries: ImportEntry[] = []
   for (const [path, content] of Object.entries(entries)) {
     if (path.endsWith('/')) continue
-    if (isIgnoredPath(path)) {
-      skipped.push(path)
-      continue
-    }
-    candidates.push({ path, content })
+    importEntries.push({ path, read: () => Promise.resolve(content) })
   }
-  const prefix = singleTopLevelPrefix(candidates.map((entry) => entry.path))
+  return collectTemplateFiles(importEntries)
+}
 
-  const files: ReviewTemplateFile[] = []
-  for (const entry of candidates) {
-    const path = entry.path.slice(prefix.length)
-    if (!path) {
-      skipped.push(entry.path)
-      continue
-    }
-    const content = decodeUtf8(entry.content)
-    if (content === undefined) {
-      skipped.push(entry.path)
-      continue
-    }
-    files.push({ path, content })
-  }
-  files.sort((left, right) => compareTemplatePaths(left.path, right.path))
-  return { files, skipped }
+export async function readTemplateFolder(
+  files: File[],
+  relativePath: (file: File) => string,
+): Promise<TemplateImportResult> {
+  return collectTemplateFiles(files.map((file) => ({
+    path: relativePath(file),
+    read: () => readBlobBytes(file),
+  })))
 }

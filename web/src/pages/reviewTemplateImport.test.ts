@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 
-import { readTemplateArchive } from './reviewTemplateImport'
+import { findTemplateRoot, readTemplateArchive, readTemplateFolder } from './reviewTemplateImport'
 
 function archiveBytes(entries: Record<string, Uint8Array>): Uint8Array {
   return zipSync(entries)
@@ -11,45 +11,159 @@ function archiveFile(name: string, bytes: Uint8Array): File {
   return new File([bytes], name, { type: 'application/zip' })
 }
 
+function folderFile(path: string, content: string): File {
+  const file = new File([content], path.split('/').pop() ?? path, { type: 'text/markdown' })
+  Object.defineProperty(file, 'webkitRelativePath', { value: path })
+  return file
+}
+
+const relativePath = (file: File) => (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name
+
+describe('findTemplateRoot', () => {
+  it('uses the archive root when SKILL.md sits there', () => {
+    expect(findTemplateRoot(['SKILL.md', 'references/a.md', 'scripts/run.sh'])).toBe('')
+  })
+
+  it('uses the single wrapper folder that holds SKILL.md', () => {
+    expect(findTemplateRoot(['pkg/SKILL.md', 'pkg/references/a.md'])).toBe('pkg/')
+  })
+
+  it('reports no root when two top level directories both hold SKILL.md', () => {
+    expect(findTemplateRoot(['a/SKILL.md', 'b/SKILL.md'])).toBeUndefined()
+  })
+
+  it('reports no root when SKILL.md sits two levels deep', () => {
+    expect(findTemplateRoot(['a/b/SKILL.md'])).toBeUndefined()
+  })
+})
+
 describe('readTemplateArchive', () => {
-  it('keeps the entry paths when SKILL.md sits at the root', async () => {
+  it('keeps arbitrary directories next to a root SKILL.md', async () => {
     const file = archiveFile('template.zip', archiveBytes({
       'SKILL.md': strToU8('# 审查\n'),
-      'reference/checklist.md': strToU8('# 清单\n'),
+      'references/chain-tracing.md': strToU8('# 链路\n'),
+      'agents/openai.yaml': strToU8('interface: {}\n'),
+      'scripts/run.sh': strToU8('echo hi\n'),
     }))
 
     const result = await readTemplateArchive(file)
 
     expect(result.files).toEqual([
       { path: 'SKILL.md', content: '# 审查\n' },
-      { path: 'reference/checklist.md', content: '# 清单\n' },
+      { path: 'agents/openai.yaml', content: 'interface: {}\n' },
+      { path: 'references/chain-tracing.md', content: '# 链路\n' },
+      { path: 'scripts/run.sh', content: 'echo hi\n' },
     ])
     expect(result.skipped).toEqual([])
   })
 
-  it('strips a single wrapper folder above the template root', async () => {
+  it('strips the single wrapper folder above the template root', async () => {
     const file = archiveFile('template.zip', archiveBytes({
       'go-review/SKILL.md': strToU8('# 审查\n'),
-      'go-review/reference/checklist.md': strToU8('# 清单\n'),
+      'go-review/references/checklist.md': strToU8('# 清单\n'),
+      'go-review/scripts/run.sh': strToU8('echo hi\n'),
     }))
 
     const result = await readTemplateArchive(file)
 
     expect(result.files).toEqual([
       { path: 'SKILL.md', content: '# 审查\n' },
-      { path: 'reference/checklist.md', content: '# 清单\n' },
+      { path: 'references/checklist.md', content: '# 清单\n' },
+      { path: 'scripts/run.sh', content: 'echo hi\n' },
     ])
   })
 
-  it('keeps paths untouched when the archive has several top level entries', async () => {
+  it('takes the wrapper root and skips stray entries beside it', async () => {
     const file = archiveFile('template.zip', archiveBytes({
-      'SKILL.md': strToU8('# 审查\n'),
-      'extra/notes.md': strToU8('# 备注\n'),
+      'go-review/SKILL.md': strToU8('# 审查\n'),
+      'README.md': strToU8('# 散落文件\n'),
     }))
 
     const result = await readTemplateArchive(file)
 
-    expect(result.files.map((entry) => entry.path)).toEqual(['SKILL.md', 'extra/notes.md'])
+    expect(result.files).toEqual([{ path: 'SKILL.md', content: '# 审查\n' }])
+    expect(result.skipped).toEqual(['README.md'])
+  })
+
+  it('skips macOS metadata and junk entries', async () => {
+    const file = archiveFile('template.zip', archiveBytes({
+      'go-review/SKILL.md': strToU8('# 审查\n'),
+      'go-review/.DS_Store': strToU8('junk'),
+      'go-review/node_modules/x.js': strToU8('junk'),
+      'go-review/scripts/tool.pyc': strToU8('junk'),
+      'go-review/notes.md~': strToU8('junk'),
+      '__MACOSX/go-review/SKILL.md': strToU8('# shadow\n'),
+    }))
+
+    const result = await readTemplateArchive(file)
+
+    expect(result.files).toEqual([{ path: 'SKILL.md', content: '# 审查\n' }])
+    expect(result.skipped).toEqual([
+      'go-review/.DS_Store',
+      'go-review/node_modules/x.js',
+      'go-review/scripts/tool.pyc',
+      'go-review/notes.md~',
+      '__MACOSX/go-review/SKILL.md',
+    ])
+  })
+
+  it('does not treat a junk directory as the template root', async () => {
+    const file = archiveFile('template.zip', archiveBytes({
+      'node_modules/SKILL.md': strToU8('# 依赖\n'),
+    }))
+
+    await expect(readTemplateArchive(file)).rejects.toThrow('SKILL.md')
+  })
+
+  it('rejects an archive without SKILL.md at the root or one level down', async () => {
+    const file = archiveFile('template.zip', archiveBytes({
+      'references/a.md': strToU8('# a\n'),
+    }))
+
+    await expect(readTemplateArchive(file)).rejects.toThrow('SKILL.md')
+  })
+
+  it('rejects an empty archive', async () => {
+    const file = archiveFile('empty.zip', archiveBytes({}))
+
+    await expect(readTemplateArchive(file)).rejects.toThrow('SKILL.md')
+  })
+
+  it('rejects an archive with two wrapper roots', async () => {
+    const file = archiveFile('template.zip', archiveBytes({
+      'a/SKILL.md': strToU8('# a\n'),
+      'b/SKILL.md': strToU8('# b\n'),
+    }))
+
+    await expect(readTemplateArchive(file)).rejects.toThrow('SKILL.md')
+  })
+
+  it('skips entries that are not valid UTF-8', async () => {
+    const file = archiveFile('template.zip', archiveBytes({
+      'SKILL.md': strToU8('# 审查\n'),
+      'references/binary.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe]),
+    }))
+
+    const result = await readTemplateArchive(file)
+
+    expect(result.files).toEqual([{ path: 'SKILL.md', content: '# 审查\n' }])
+    expect(result.skipped).toEqual(['references/binary.png'])
+  })
+
+  it('sorts imported files by path', async () => {
+    const file = archiveFile('template.zip', archiveBytes({
+      'pkg/references/zeta.md': strToU8('z'),
+      'pkg/SKILL.md': strToU8('s'),
+      'pkg/references/alpha.md': strToU8('a'),
+    }))
+
+    const result = await readTemplateArchive(file)
+
+    expect(result.files.map((entry) => entry.path)).toEqual([
+      'SKILL.md',
+      'references/alpha.md',
+      'references/zeta.md',
+    ])
   })
 
   it('accepts an upper case extension', async () => {
@@ -58,51 +172,6 @@ describe('readTemplateArchive', () => {
     const result = await readTemplateArchive(file)
 
     expect(result.files).toEqual([{ path: 'SKILL.md', content: '# 审查\n' }])
-  })
-
-  it('skips macOS metadata and directory entries', async () => {
-    const file = archiveFile('template.zip', archiveBytes({
-      'go-review/SKILL.md': strToU8('# 审查\n'),
-      'go-review/reference/': new Uint8Array(0),
-      '__MACOSX/go-review/SKILL.md': strToU8('# shadow\n'),
-      'go-review/.DS_Store': strToU8('junk'),
-    }))
-
-    const result = await readTemplateArchive(file)
-
-    expect(result.files).toEqual([{ path: 'SKILL.md', content: '# 审查\n' }])
-    expect(result.skipped).toEqual([
-      '__MACOSX/go-review/SKILL.md',
-      'go-review/.DS_Store',
-    ])
-  })
-
-  it('skips entries that are not valid UTF-8', async () => {
-    const file = archiveFile('template.zip', archiveBytes({
-      'SKILL.md': strToU8('# 审查\n'),
-      'reference/binary.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe]),
-    }))
-
-    const result = await readTemplateArchive(file)
-
-    expect(result.files).toEqual([{ path: 'SKILL.md', content: '# 审查\n' }])
-    expect(result.skipped).toEqual(['reference/binary.png'])
-  })
-
-  it('sorts imported files by path', async () => {
-    const file = archiveFile('template.zip', archiveBytes({
-      'pkg/reference/zeta.md': strToU8('z'),
-      'pkg/SKILL.md': strToU8('s'),
-      'pkg/reference/alpha.md': strToU8('a'),
-    }))
-
-    const result = await readTemplateArchive(file)
-
-    expect(result.files.map((entry) => entry.path)).toEqual([
-      'SKILL.md',
-      'reference/alpha.md',
-      'reference/zeta.md',
-    ])
   })
 
   it('rejects an archive above the size limit', async () => {
@@ -124,13 +193,41 @@ describe('readTemplateArchive', () => {
 
     await expect(readTemplateArchive(file)).rejects.toThrow('.zip')
   })
+})
 
-  it('reports nothing imported for an empty archive', async () => {
-    const file = archiveFile('empty.zip', archiveBytes({}))
+describe('readTemplateFolder', () => {
+  it('strips the picked folder and keeps arbitrary directories', async () => {
+    const result = await readTemplateFolder([
+      folderFile('robustness-review/SKILL.md', '# 入口\n'),
+      folderFile('robustness-review/references/chain-tracing.md', '# 链路\n'),
+      folderFile('robustness-review/agents/openai.yaml', 'interface: {}\n'),
+      folderFile('robustness-review/scripts/run.sh', 'echo hi\n'),
+    ], relativePath)
 
-    const result = await readTemplateArchive(file)
-
-    expect(result.files).toEqual([])
+    expect(result.files.map((entry) => entry.path)).toEqual([
+      'SKILL.md',
+      'agents/openai.yaml',
+      'references/chain-tracing.md',
+      'scripts/run.sh',
+    ])
     expect(result.skipped).toEqual([])
+  })
+
+  it('skips junk files and reports their original paths', async () => {
+    const result = await readTemplateFolder([
+      folderFile('pkg/SKILL.md', '# 入口\n'),
+      folderFile('pkg/references/a.md', '# a\n'),
+      folderFile('pkg/.hidden.md', 'hidden'),
+      folderFile('pkg/node_modules/x.js', 'junk'),
+    ], relativePath)
+
+    expect(result.files.map((entry) => entry.path)).toEqual(['SKILL.md', 'references/a.md'])
+    expect(result.skipped).toEqual(['pkg/.hidden.md', 'pkg/node_modules/x.js'])
+  })
+
+  it('rejects a folder without SKILL.md at the root or one level down', async () => {
+    await expect(readTemplateFolder([
+      folderFile('pkg/references/a.md', '# a\n'),
+    ], relativePath)).rejects.toThrow('SKILL.md')
   })
 })

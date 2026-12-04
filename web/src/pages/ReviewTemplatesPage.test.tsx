@@ -186,10 +186,43 @@ describe('ReviewTemplatesPage', () => {
       },
     })
 
-    expect(await screen.findByText('已导入 2 个文件，跳过 1 个：.hidden.md')).toBeInTheDocument()
+    expect(await screen.findByText('已导入 2 个文件，跳过 1 个：pkg/.hidden.md')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'SKILL.md' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'reference/guide.md' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '.hidden.md' })).not.toBeInTheDocument()
+  })
+
+  it('imports a skill folder with references, agents and scripts', async () => {
+    renderPage([])
+    fireEvent.click(await screen.findByRole('button', { name: /新建模板/ }))
+    const input = screen.getByLabelText('导入模板文件夹')
+    fireEvent.change(input, {
+      target: {
+        files: [
+          folderFile('robustness-review/SKILL.md', '# 入口\n'),
+          folderFile('robustness-review/references/chain-tracing.md', '# 链路\n'),
+          folderFile('robustness-review/agents/openai.yaml', 'interface: {}\n'),
+          folderFile('robustness-review/scripts/run.sh', 'echo hi\n'),
+        ],
+      },
+    })
+
+    expect(await screen.findByText('已导入 4 个文件')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'SKILL.md' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'agents/openai.yaml' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'references/chain-tracing.md' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'scripts/run.sh' })).toBeInTheDocument()
+  })
+
+  it('rejects a folder without SKILL.md', async () => {
+    renderPage([])
+    fireEvent.click(await screen.findByRole('button', { name: /新建模板/ }))
+    const input = screen.getByLabelText('导入模板文件夹')
+    fireEvent.change(input, {
+      target: { files: [folderFile('pkg/notes.md', '# 笔记\n')] },
+    })
+
+    expect(await screen.findByText('未在根目录或第一层目录中找到 SKILL.md')).toBeInTheDocument()
   })
 
   it('imports a .zip archive and strips a single wrapper folder', async () => {
