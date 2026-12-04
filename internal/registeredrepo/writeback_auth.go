@@ -73,6 +73,6 @@ func (handler *WritebackAuthHandler) HandleWritebackFailure(ctx context.Context,
 	}
 	repo.Status = StatusConfiguring
 	repo.LastConfigurationError = redactToken(writebackErr.Error(), repo.Token)
-	_ = handler.store.Update(ctx, repo)
+	_ = handler.store.UpdateExcludingMount(ctx, repo)
 	return true
 }

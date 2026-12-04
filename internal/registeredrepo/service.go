@@ -498,7 +498,7 @@ func (s *Service) Enable(ctx context.Context, repositoryID string) (*View, error
 	// 每仓 clone Token 保存在仓库行本身。身份探活通过即启用。
 	repo.Status = StatusEnabled
 	repo.LastConfigurationError = ""
-	if err := s.store.Update(ctx, repo); err != nil {
+	if err := s.store.UpdateExcludingMount(ctx, repo); err != nil {
 		return nil, err
 	}
 	view := ViewFrom(repo)
@@ -533,7 +533,7 @@ func (s *Service) Disable(ctx context.Context, repositoryID string) error {
 		return ErrRepositoryBusy
 	}
 	repo.Status = StatusDisabled
-	return s.store.Update(ctx, repo)
+	return s.store.UpdateExcludingMount(ctx, repo)
 }
 
 func (s *Service) Patch(ctx context.Context, repositoryID string, request PatchRequest) (*View, error) {
@@ -679,7 +679,7 @@ func (s *Service) Patch(ctx context.Context, repositoryID string, request PatchR
 		repo.Provider = previousProvider
 		repo.BaseURL = previousBaseURL
 		repo.PathWithNamespace = previousPath
-		if err := s.store.Update(ctx, repo); err != nil {
+		if err := s.store.UpdateExcludingMount(ctx, repo); err != nil {
 			return nil, fmt.Errorf("restore repository identity %s after lost route claim: %w", repo.RepositoryID, err)
 		}
 		return nil, syncErr
@@ -735,12 +735,12 @@ func (s *Service) refreshIdentity(ctx context.Context, repo *RegisteredRepositor
 	ident, err := probe.GetProject(ctx, repo.BaseURL, repo.Token, repo.PathWithNamespace)
 	if err != nil {
 		repo.LastConfigurationError = redactToken(err.Error(), repo.Token)
-		_ = s.store.Update(ctx, repo)
+		_ = s.store.UpdateExcludingMount(ctx, repo)
 		return fmt.Errorf("probe project: %s", redactToken(err.Error(), repo.Token))
 	}
 	if repo.CodeHostProjectID != "" && ident.ID != "" && ident.ID != repo.CodeHostProjectID {
 		repo.LastConfigurationError = "repository_identity_mismatch"
-		_ = s.store.Update(ctx, repo)
+		_ = s.store.UpdateExcludingMount(ctx, repo)
 		return ErrIdentityMismatch
 	}
 	if ident.ID != "" {
@@ -753,7 +753,7 @@ func (s *Service) refreshIdentity(ctx context.Context, repo *RegisteredRepositor
 		repo.DefaultBranch = ident.DefaultBranch
 	}
 	repo.LastConfigurationError = ""
-	return s.store.Update(ctx, repo)
+	return s.store.UpdateExcludingMount(ctx, repo)
 }
 
 type SQLActivityChecker struct {

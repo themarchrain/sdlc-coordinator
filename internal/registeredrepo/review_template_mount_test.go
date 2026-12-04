@@ -3,7 +3,11 @@ package registeredrepo
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
+
+	"sdlc-coordinator/internal/adapters/github"
+	"sdlc-coordinator/internal/model"
 
 	"gorm.io/gorm"
 )
@@ -226,5 +230,219 @@ func TestPatchMountChangeRejectedWhenSwitchOff(t *testing.T) {
 	display := "Renamed"
 	if _, err := svc.Patch(ctx, repo.RepositoryID, PatchRequest{DisplayName: &display}); err != nil {
 		t.Fatalf("unrelated patch while off: %v", err)
+	}
+}
+
+// —— 挂载列并发保护：读仓行之后的异步段（探活/启停/身份回写）不拥有挂载列 —— /
+
+// interleavingProbe 在平台探活回调里执行并发写，模拟探活窗口内另一管理员
+// 的操作落库。
+type interleavingProbe struct {
+	ident ProjectIdentity
+	err   error
+	hook  func()
+}
+
+func (p *interleavingProbe) GetProject(context.Context, string, string, string) (ProjectIdentity, error) {
+	if p.hook != nil {
+		p.hook()
+	}
+	if p.err != nil {
+		return ProjectIdentity{}, p.err
+	}
+	return p.ident, nil
+}
+
+type interleavingActivity struct {
+	hook func(repositoryID string)
+}
+
+func (a interleavingActivity) HasActiveWork(_ context.Context, repositoryID string) (bool, error) {
+	if a.hook != nil {
+		a.hook(repositoryID)
+	}
+	return false, nil
+}
+
+// remountConcurrently 模拟另一管理员在本管理员的读取之后提交挂载变更。
+func remountConcurrently(t *testing.T, svc *Service, repositoryID, expected, next string) {
+	t.Helper()
+	ctx := context.Background()
+	fresh, err := svc.store.Get(ctx, repositoryID)
+	if err != nil {
+		t.Fatalf("reload repo: %v", err)
+	}
+	fresh.ReviewTemplateID = next
+	if err := svc.store.UpdatePreservingMount(ctx, fresh, expected, nil); err != nil {
+		t.Fatalf("concurrent mount change: %v", err)
+	}
+}
+
+func seedMountedRepo(t *testing.T, svc *Service, path string) *RegisteredRepository {
+	t.Helper()
+	repo := &RegisteredRepository{
+		DisplayName: "Mounted", Provider: "gitlab", BaseURL: "https://gitlab.example.com",
+		PathWithNamespace: path, Token: "token", TokenScopeAttested: true, WebhookSecret: "secret",
+		Status: StatusConfiguring, ReviewTemplateID: "rtpl_old",
+	}
+	if err := svc.store.Create(context.Background(), repo); err != nil {
+		t.Fatalf("seed repo: %v", err)
+	}
+	return repo
+}
+
+func TestEnableDoesNotClobberConcurrentMountChange(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	ctx := context.Background()
+	repo := seedMountedRepo(t, svc, "group/enable-race")
+	probe := &interleavingProbe{
+		ident: ProjectIdentity{ID: "24207", PathWithNamespace: "group/enable-race", DefaultBranch: "master"},
+		hook:  func() { remountConcurrently(t, svc, repo.RepositoryID, "rtpl_old", "rtpl_new") },
+	}
+	svc.WithProbeFactory(func(string) ProjectProbe { return probe })
+
+	if _, err := svc.Enable(ctx, repo.RepositoryID); err != nil {
+		t.Fatalf("enable: %v", err)
+	}
+	stored, err := svc.store.Get(ctx, repo.RepositoryID)
+	if err != nil {
+		t.Fatalf("reload after enable: %v", err)
+	}
+	if stored.Status != StatusEnabled {
+		t.Fatalf("status = %q, want enabled", stored.Status)
+	}
+	if stored.ReviewTemplateID != "rtpl_new" {
+		t.Fatalf("enable rolled the concurrent mount back to %q, want rtpl_new", stored.ReviewTemplateID)
+	}
+}
+
+func TestDisableDoesNotClobberConcurrentMountChange(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	ctx := context.Background()
+	repo := seedMountedRepo(t, svc, "group/disable-race")
+	repo.Status = StatusEnabled
+	if err := svc.store.Update(ctx, repo); err != nil {
+		t.Fatalf("seed enabled status: %v", err)
+	}
+	svc.activity = interleavingActivity{hook: func(string) {
+		remountConcurrently(t, svc, repo.RepositoryID, "rtpl_old", "rtpl_new")
+	}}
+
+	if err := svc.Disable(ctx, repo.RepositoryID); err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+	stored, err := svc.store.Get(ctx, repo.RepositoryID)
+	if err != nil {
+		t.Fatalf("reload after disable: %v", err)
+	}
+	if stored.Status != StatusDisabled {
+		t.Fatalf("status = %q, want disabled", stored.Status)
+	}
+	if stored.ReviewTemplateID != "rtpl_new" {
+		t.Fatalf("disable rolled the concurrent mount back to %q, want rtpl_new", stored.ReviewTemplateID)
+	}
+}
+
+func TestRefreshIdentityDoesNotClobberConcurrentMountChange(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	ctx := context.Background()
+	repo := seedMountedRepo(t, svc, "group/probe-race")
+	probe := &interleavingProbe{
+		ident: ProjectIdentity{ID: "24207", PathWithNamespace: "group/probe-race", DefaultBranch: "master"},
+		hook:  func() { remountConcurrently(t, svc, repo.RepositoryID, "rtpl_old", "rtpl_new") },
+	}
+	svc.WithProbeFactory(func(string) ProjectProbe { return probe })
+
+	stale, err := svc.store.Get(ctx, repo.RepositoryID)
+	if err != nil {
+		t.Fatalf("reload repo: %v", err)
+	}
+	if err := svc.refreshIdentity(ctx, stale); err != nil {
+		t.Fatalf("refresh identity: %v", err)
+	}
+	stored, err := svc.store.Get(ctx, repo.RepositoryID)
+	if err != nil {
+		t.Fatalf("reload after probe: %v", err)
+	}
+	if stored.CodeHostProjectID != "24207" {
+		t.Fatalf("codehost_project_id = %q, want 24207", stored.CodeHostProjectID)
+	}
+	if stored.ReviewTemplateID != "rtpl_new" {
+		t.Fatalf("identity refresh rolled the concurrent mount back to %q, want rtpl_new", stored.ReviewTemplateID)
+	}
+}
+
+// claimLosingRouteIndex 在写穿时执行并发挂载变更后返回身份被抢占，触发
+// Patch 的败者身份回写路径。
+type claimLosingRouteIndex struct {
+	hook func()
+}
+
+func (f *claimLosingRouteIndex) Upsert(context.Context, uint, RouteIndexEntry) error {
+	if f.hook != nil {
+		f.hook()
+	}
+	return ErrRouteIdentityClaimed
+}
+
+func (f *claimLosingRouteIndex) Delete(context.Context, RouteIndexEntry) error { return nil }
+
+func (f *claimLosingRouteIndex) Lookup(context.Context, RouteIndexEntry) (uint, bool, error) {
+	return 0, false, nil
+}
+
+func TestPatchLostRouteClaimKeepsConcurrentMountChange(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	ctx := context.Background()
+	repo := seedMountedRepo(t, svc, "group/claim-race")
+	repo.Status = StatusEnabled
+	if err := svc.store.Update(ctx, repo); err != nil {
+		t.Fatalf("seed enabled status: %v", err)
+	}
+	svc.SetRouteIndexSync(&claimLosingRouteIndex{hook: func() {
+		remountConcurrently(t, svc, repo.RepositoryID, "rtpl_old", "rtpl_new")
+	}}, 1)
+
+	display := "Renamed"
+	if _, err := svc.Patch(ctx, repo.RepositoryID, PatchRequest{DisplayName: &display}); !errors.Is(err, ErrRouteIdentityClaimed) {
+		t.Fatalf("patch err = %v, want %v", err, ErrRouteIdentityClaimed)
+	}
+	stored, err := svc.store.Get(ctx, repo.RepositoryID)
+	if err != nil {
+		t.Fatalf("reload after patch: %v", err)
+	}
+	if stored.ReviewTemplateID != "rtpl_new" {
+		t.Fatalf("lost-claim restore rolled the concurrent mount back to %q, want rtpl_new", stored.ReviewTemplateID)
+	}
+}
+
+func TestWritebackAuthDemotionKeepsConcurrentMountChange(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	ctx := context.Background()
+	repo := seedMountedRepo(t, svc, "group/writeback-race")
+	repo.Status = StatusEnabled
+	if err := svc.store.Update(ctx, repo); err != nil {
+		t.Fatalf("seed enabled status: %v", err)
+	}
+	probe := &interleavingProbe{
+		ident: ProjectIdentity{ID: "24207", PathWithNamespace: "group/writeback-race", DefaultBranch: "master"},
+		err:   errors.New("probe: 401 unauthorized"),
+		hook:  func() { remountConcurrently(t, svc, repo.RepositoryID, "rtpl_old", "rtpl_new") },
+	}
+	handler := NewWritebackAuthHandler(svc.store, nil).WithProbeFactory(func(string) ProjectProbe { return probe })
+
+	var err error = &github.StatusError{StatusCode: http.StatusForbidden, Message: "forbidden"}
+	if !handler.HandleWritebackFailure(ctx, &model.Task{RepositoryID: &repo.RepositoryID}, err) {
+		t.Fatal("expected writeback degradation to run")
+	}
+	stored, err := svc.store.Get(ctx, repo.RepositoryID)
+	if err != nil {
+		t.Fatalf("reload after writeback demotion: %v", err)
+	}
+	if stored.Status != StatusConfiguring {
+		t.Fatalf("status = %q, want configuring", stored.Status)
+	}
+	if stored.ReviewTemplateID != "rtpl_new" {
+		t.Fatalf("writeback demotion rolled the concurrent mount back to %q, want rtpl_new", stored.ReviewTemplateID)
 	}
 }

@@ -278,6 +278,25 @@ func (s *Store) UpdatePreservingMount(ctx context.Context, repo *RegisteredRepos
 	return nil
 }
 
+// UpdateExcludingMount 保存仓行但绝不写 review_template_id 列。读取仓行之后
+// 的异步段（平台探活、启停、身份回写、写回降级）持旧快照，整行保存会把
+// 并发管理员刚提交的挂载回滚掉；这些路径不拥有挂载列，一律从写入集中排除。
+func (s *Store) UpdateExcludingMount(ctx context.Context, repo *RegisteredRepository) error {
+	if repo == nil {
+		return fmt.Errorf("registered repository is required")
+	}
+	if repo.Status != "" && !ValidStatus(repo.Status) {
+		return fmt.Errorf("invalid repository status")
+	}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return tx.Omit("review_template_id").Save(repo).Error
+	})
+	if err != nil {
+		return store.RedactError("update registered repository: "+err.Error(), err, repo.Token, repo.WebhookSecret)
+	}
+	return nil
+}
+
 func (s *Store) Get(ctx context.Context, repositoryID string) (*RegisteredRepository, error) {
 	return s.first(ctx, "repository_id = ?", strings.TrimSpace(repositoryID))
 }
