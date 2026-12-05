@@ -246,7 +246,6 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
             message="当前挂载的模板已归档，新的 Run 会回退到通用审查"
             description="可以保持当前挂载不动并保存其他字段；如果改了下拉框，就必须选择可用模板或“不挂载”。表单不会把旧模板 ID 重新提交为一次新挂载。"
           /> : null}
-          <p className="form-note">模板只规定审查方法，不改变执行现场、结果提交方式与结果格式。只影响新的 Reviewer Run。</p>
         </> : null}
         <Form.Item
           name="token"
