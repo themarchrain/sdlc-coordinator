@@ -10,6 +10,7 @@ import (
 	"sdlc-coordinator/internal/store"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Store struct {
@@ -188,13 +189,27 @@ func NormalizeBaseURL(raw string) (string, error) {
 }
 
 func (s *Store) Create(ctx context.Context, repo *RegisteredRepository) error {
+	return s.CreateGuarded(ctx, repo, nil)
+}
+
+// CreateGuarded 在同一事务内先执行 guard（模板挂载校验）再插入仓行；
+// guard 失败则仓行不落库。
+func (s *Store) CreateGuarded(ctx context.Context, repo *RegisteredRepository, guard func(*gorm.DB) error) error {
 	if repo == nil {
 		return fmt.Errorf("registered repository is required")
 	}
 	if repo.Status != "" && !ValidStatus(repo.Status) {
 		return fmt.Errorf("invalid repository status")
 	}
-	if err := s.db.WithContext(ctx).Create(repo).Error; err != nil {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			if err := guard(tx); err != nil {
+				return err
+			}
+		}
+		return tx.Create(repo).Error
+	})
+	if err != nil {
 		// 脱敏展示但保留错误链：调用方按驱动错误码分类（重复键等）。
 		return store.RedactError("create registered repository: "+err.Error(), err, repo.Token, repo.WebhookSecret)
 	}
@@ -202,13 +217,81 @@ func (s *Store) Create(ctx context.Context, repo *RegisteredRepository) error {
 }
 
 func (s *Store) Update(ctx context.Context, repo *RegisteredRepository) error {
+	return s.UpdateGuarded(ctx, repo, nil)
+}
+
+// UpdateGuarded 在同一事务内先执行 guard（模板挂载校验）再保存仓行；
+// guard 失败则仓行保持原值。
+func (s *Store) UpdateGuarded(ctx context.Context, repo *RegisteredRepository, guard func(*gorm.DB) error) error {
 	if repo == nil {
 		return fmt.Errorf("registered repository is required")
 	}
 	if repo.Status != "" && !ValidStatus(repo.Status) {
 		return fmt.Errorf("invalid repository status")
 	}
-	if err := s.db.WithContext(ctx).Save(repo).Error; err != nil {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if guard != nil {
+			if err := guard(tx); err != nil {
+				return err
+			}
+		}
+		return tx.Save(repo).Error
+	})
+	if err != nil {
+		return store.RedactError("update registered repository: "+err.Error(), err, repo.Token, repo.WebhookSecret)
+	}
+	return nil
+}
+
+// UpdatePreservingMount 在同一事务内锁读仓行、确认挂载仍与调用方读取时
+// 一致，再执行 guard 并保存；并发修改过挂载则拒绝整行保存，避免把旧挂载
+// 写回去。MySQL 用行锁把挂载变更串行化；SQLite 单连接天然串行。
+func (s *Store) UpdatePreservingMount(ctx context.Context, repo *RegisteredRepository, expectedMount string, guard func(*gorm.DB, string) error) error {
+	if repo == nil {
+		return fmt.Errorf("registered repository is required")
+	}
+	if repo.Status != "" && !ValidStatus(repo.Status) {
+		return fmt.Errorf("invalid repository status")
+	}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var fresh RegisteredRepository
+		query := tx.WithContext(ctx)
+		if tx.Dialector.Name() == "mysql" {
+			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		if err := query.Where("repository_id = ?", repo.RepositoryID).Take(&fresh).Error; err != nil {
+			return err
+		}
+		if fresh.ReviewTemplateID != expectedMount {
+			return ErrReviewTemplateMountChanged
+		}
+		if guard != nil {
+			if err := guard(tx, fresh.ReviewTemplateID); err != nil {
+				return err
+			}
+		}
+		return tx.Save(repo).Error
+	})
+	if err != nil {
+		return store.RedactError("update registered repository: "+err.Error(), err, repo.Token, repo.WebhookSecret)
+	}
+	return nil
+}
+
+// UpdateExcludingMount 保存仓行但绝不写 review_template_id 列。读取仓行之后
+// 的异步段（平台探活、启停、身份回写、写回降级）持旧快照，整行保存会把
+// 并发管理员刚提交的挂载回滚掉；这些路径不拥有挂载列，一律从写入集中排除。
+func (s *Store) UpdateExcludingMount(ctx context.Context, repo *RegisteredRepository) error {
+	if repo == nil {
+		return fmt.Errorf("registered repository is required")
+	}
+	if repo.Status != "" && !ValidStatus(repo.Status) {
+		return fmt.Errorf("invalid repository status")
+	}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return tx.Omit("review_template_id").Save(repo).Error
+	})
+	if err != nil {
 		return store.RedactError("update registered repository: "+err.Error(), err, repo.Token, repo.WebhookSecret)
 	}
 	return nil
@@ -261,6 +344,44 @@ func (s *Store) List(ctx context.Context) ([]RegisteredRepository, error) {
 		return nil, fmt.Errorf("list registered repositories: %w", err)
 	}
 	return items, nil
+}
+
+// ListByReviewTemplateID 返回当前库中挂了指定模板的仓库（展示用，只读）。
+func (s *Store) ListByReviewTemplateID(ctx context.Context, templateID string) ([]RegisteredRepository, error) {
+	templateID = strings.TrimSpace(templateID)
+	if templateID == "" {
+		return nil, nil
+	}
+	var items []RegisteredRepository
+	if err := s.db.WithContext(ctx).
+		Where("review_template_id = ?", templateID).
+		Order("display_name ASC").Order("id ASC").
+		Find(&items).Error; err != nil {
+		return nil, fmt.Errorf("list repositories by review template: %w", err)
+	}
+	return items, nil
+}
+
+// CountsByReviewTemplateID 一次聚合当前库各模板的挂载数（模板列表用，
+// 不逐模板查询）。
+func (s *Store) CountsByReviewTemplateID(ctx context.Context) (map[string]int64, error) {
+	type row struct {
+		ReviewTemplateID string
+		Total            int64
+	}
+	var rows []row
+	if err := s.db.WithContext(ctx).Model(&RegisteredRepository{}).
+		Select("review_template_id, count(*) AS total").
+		Where("review_template_id <> ''").
+		Group("review_template_id").
+		Scan(&rows).Error; err != nil {
+		return nil, fmt.Errorf("count repositories by review template: %w", err)
+	}
+	counts := make(map[string]int64, len(rows))
+	for _, item := range rows {
+		counts[item.ReviewTemplateID] = item.Total
+	}
+	return counts, nil
 }
 
 func (s *Store) first(ctx context.Context, query string, args ...any) (*RegisteredRepository, error) {

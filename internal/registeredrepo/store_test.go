@@ -2,6 +2,7 @@ package registeredrepo
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
@@ -162,5 +163,50 @@ func TestNormalizeBaseURL(t *testing.T) {
 		if got, err := NormalizeBaseURL(raw); err == nil {
 			t.Fatalf("NormalizeBaseURL(%q) must be rejected, got %q", raw, got)
 		}
+	}
+}
+
+func TestMigrationAddsReviewTemplateColumnWithoutBackfill(t *testing.T) {
+	db, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	repoStore := NewStore(db)
+	if err := repoStore.Migrate(); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	rows, err := db.Raw("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'registered_repositories' AND sql LIKE '%review_template_id%'").Rows()
+	if err != nil {
+		t.Fatalf("list review template indexes: %v", err)
+	}
+	var indexes []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatalf("scan index: %v", err)
+		}
+		indexes = append(indexes, name)
+	}
+	rows.Close()
+	for _, name := range indexes {
+		if err := db.Exec("DROP INDEX IF EXISTS " + name).Error; err != nil {
+			t.Fatalf("drop index %s: %v", name, err)
+		}
+	}
+	if err := db.Exec("ALTER TABLE registered_repositories DROP COLUMN review_template_id").Error; err != nil {
+		t.Fatalf("drop review_template_id: %v", err)
+	}
+	if err := db.Exec("INSERT INTO registered_repositories (repository_id, display_name, path_with_namespace, status) VALUES ('repo_old', 'old', 'group/old', 'enabled')").Error; err != nil {
+		t.Fatalf("insert legacy row: %v", err)
+	}
+	if err := repoStore.Migrate(); err != nil {
+		t.Fatalf("re-migrate: %v", err)
+	}
+	var bound sql.NullString
+	if err := db.Raw("SELECT review_template_id FROM registered_repositories WHERE repository_id = 'repo_old'").Scan(&bound).Error; err != nil {
+		t.Fatalf("read migrated row: %v", err)
+	}
+	if bound.Valid && bound.String != "" {
+		t.Fatalf("legacy row was backfilled with %q", bound.String)
 	}
 }

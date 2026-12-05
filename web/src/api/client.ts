@@ -42,6 +42,13 @@ import type {
   ExecutionExitConfirmation,
   ExecutionExitConfirmationRequest,
   RecoveryAssessment,
+  ReviewTemplateDetail,
+  ReviewTemplateInput,
+  ReviewTemplateMountedRepository,
+  ReviewTemplatePreview,
+  ReviewTemplateSummary,
+  ReviewTemplatesSwitchResult,
+  ReviewTemplateUpdateInput,
   TaskSummary,
   TickRequest,
   TickResult,
@@ -193,6 +200,26 @@ export const adminApi = {
     request<RegisteredRepository>(`/api/admin/repositories/${encodeURIComponent(repositoryID)}/disable`, { method: 'POST' }),
   enableRepository: (repositoryID: string) =>
     request<RegisteredRepository>(`/api/admin/repositories/${encodeURIComponent(repositoryID)}/enable`, { method: 'POST' }),
+
+  listReviewTemplates: (signal?: AbortSignal) => request<{ items: ReviewTemplateSummary[] }>('/api/admin/review-templates', { signal }),
+  getReviewTemplate: (templateID: string, signal?: AbortSignal) =>
+    request<ReviewTemplateDetail>(`/api/admin/review-templates/${encodeURIComponent(templateID)}`, { signal }),
+  createReviewTemplate: (value: ReviewTemplateInput) =>
+    request<ReviewTemplateDetail>('/api/admin/review-templates', { method: 'POST', body: jsonBody(value) }),
+  updateReviewTemplate: (templateID: string, value: ReviewTemplateUpdateInput) =>
+    request<ReviewTemplateDetail>(`/api/admin/review-templates/${encodeURIComponent(templateID)}`, { method: 'PUT', body: jsonBody(value) }),
+  archiveReviewTemplate: (templateID: string) =>
+    request<ReviewTemplateDetail>(`/api/admin/review-templates/${encodeURIComponent(templateID)}/archive`, { method: 'POST' }),
+  restoreReviewTemplate: (templateID: string) =>
+    request<ReviewTemplateDetail>(`/api/admin/review-templates/${encodeURIComponent(templateID)}/restore`, { method: 'POST' }),
+  duplicateReviewTemplate: (templateID: string, name: string) =>
+    request<ReviewTemplateDetail>(`/api/admin/review-templates/${encodeURIComponent(templateID)}/duplicate`, { method: 'POST', body: jsonBody({ name }) }),
+  previewReviewTemplate: (templateID: string, signal?: AbortSignal) =>
+    request<ReviewTemplatePreview>(`/api/admin/review-templates/${encodeURIComponent(templateID)}/preview`, { signal }),
+  reviewTemplateRepositories: (templateID: string, signal?: AbortSignal) =>
+    request<{ items: ReviewTemplateMountedRepository[] }>(`/api/admin/review-templates/${encodeURIComponent(templateID)}/repositories`, { signal }),
+  updateReviewTemplatesSwitch: (enabled: boolean) =>
+    request<ReviewTemplatesSwitchResult>('/api/admin/configuration/review-templates', { method: 'PUT', body: jsonBody({ enabled }) }),
 
   listRequirements: (query: Query = {}, signal?: AbortSignal) => request<Page<Requirement>>(`/api/admin/requirements${queryString(query)}`, { signal }),
   createRequirement: (value: RequirementInput) => request<Requirement>('/api/admin/requirements', { method: 'POST', body: jsonBody(value) }),

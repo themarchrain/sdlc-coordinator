@@ -100,10 +100,19 @@ type RunRepository interface {
 	// staleBefore 之前的哨兵可被接管）。
 	MarkArtifactsPurgingIfUnclean(ctx context.Context, runID, claimID string, now, staleBefore time.Time) (bool, error)
 	CompleteArtifactsPurging(ctx context.Context, runID, claimID string, now time.Time) (bool, error)
+	// PinReviewerBundle / LoadReviewerBundle 固定并读取 reviewer run 的模板
+	// 决定与重放快照：首次固定只对 pending、在途且仍是任务当前 run 生效，
+	// 固定后只读。
+	PinReviewerBundle(ctx context.Context, runID string, decision model.ReviewBundleDecision) error
+	LoadReviewerBundle(ctx context.Context, runID string) (model.ReviewBundleDecision, error)
 	GetByRunID(context.Context, string) (*model.Run, error)
 	ListRunning(context.Context, int) ([]model.Run, error)
 	ListTerminalWithActiveExecution(context.Context, int) ([]model.Run, error)
 	ListSucceededForArtifactCleanup(context.Context, time.Time, time.Time, int) ([]model.Run, error)
+	// ListReviewSkillSnapshotsForRetention / DeleteReviewSkillSnapshots 按
+	// 保留期回收失败终态 run 的模板快照（run 行与决定列保留审计）。
+	ListReviewSkillSnapshotsForRetention(ctx context.Context, before time.Time, limit int) ([]string, error)
+	DeleteReviewSkillSnapshots(ctx context.Context, runIDs []string) (int64, error)
 }
 
 type ArtifactRepository interface {
@@ -231,6 +240,9 @@ type Orchestrator struct {
 type ReviewerRunnerExecutionCoordinator interface {
 	Start(context.Context, ReviewerRunnerStartRequest) (*model.AgentExecution, error)
 	Reconcile(context.Context, string) (*ReviewerRunnerReconcileResult, error)
+	// PreflightReviewBundle 在 run 创建之前复演模板纯读段；派发层把系统级
+	// 预检失败按延后处理，不落 run、不 clone、不消耗尝试额度。
+	PreflightReviewBundle(ctx context.Context, task *model.Task) error
 }
 
 type DeveloperRunnerExecutionCoordinator interface {
@@ -1105,6 +1117,11 @@ func (o *Orchestrator) StartRun(ctx context.Context, taskID string, run *model.R
 		run.RunID = model.NewID("run")
 	}
 	run.TaskID = taskID
+	// 新 Reviewer Run 在认领事务里记为 pending，与旧 Run 的 NULL/空值区分：
+	// 只有 pending 才允许在首次投递前固定模板决定。
+	if run.WorkerRole == "ReviewerWorker" && run.ReviewTemplateMode == "" {
+		run.ReviewTemplateMode = model.ReviewTemplateModePending
+	}
 
 	startedAt := o.now()
 	_, err := o.tasks.StartRunAtomic(ctx, taskID, run, o.policy.LeaseUntil(startedAt), startedAt)

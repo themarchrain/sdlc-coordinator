@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"sdlc-coordinator/internal/reviewtemplate/skillfile"
 	"sdlc-coordinator/internal/store"
 	"sdlc-coordinator/internal/workspace"
 	"sdlc-coordinator/internal/workspaceproto"
@@ -357,10 +359,8 @@ func (o *WorkspaceOps) PublishTaskBundle(ctx context.Context, request workspacep
 	if missing := missingTaskBundleFiles(request.Files); len(missing) > 0 {
 		return workspaceproto.TaskBundleResult{}, fmt.Errorf("task bundle is missing required files: %s", strings.Join(missing, ", "))
 	}
-	for name := range request.Files {
-		if !taskBundleFileAllowed(name) {
-			return workspaceproto.TaskBundleResult{}, fmt.Errorf("task bundle file %q is not allowed", name)
-		}
+	if err := validateTaskBundleFileNames(request.Files); err != nil {
+		return workspaceproto.TaskBundleResult{}, err
 	}
 	hash, err := workspaceproto.PayloadHash(request)
 	if err != nil {
@@ -373,19 +373,61 @@ func (o *WorkspaceOps) PublishTaskBundle(ctx context.Context, request workspacep
 			if statErr != nil || !info.IsDir() {
 				return workspaceproto.TaskBundleResult{}, fmt.Errorf("run workspace %s is not prepared on this runner", request.RunID)
 			}
-			// 白名单顺序落盘（map 迭代序不定，固定顺序便于复现与诊断）。
+			// 保留文件按固定顺序落盘；模板文件按路径排序逐个落盘（map 迭代序
+			// 不定，固定顺序便于复现与诊断）。
 			for _, name := range taskBundleFileNames {
 				content, ok := request.Files[name]
 				if !ok {
 					continue
 				}
-				if err := writeTaskBundleFileAtomic(filepath.Join(runRoot, name), []byte(content)); err != nil {
+				if err := writeTaskBundleFile(runRoot, name, []byte(content)); err != nil {
+					return workspaceproto.TaskBundleResult{}, err
+				}
+			}
+			extras := make([]string, 0, len(request.Files))
+			for name := range request.Files {
+				if !taskBundleFileAllowed(name) {
+					extras = append(extras, name)
+				}
+			}
+			sort.Strings(extras)
+			for _, name := range extras {
+				if err := writeTaskBundleFile(runRoot, name, []byte(request.Files[name])); err != nil {
 					return workspaceproto.TaskBundleResult{}, err
 				}
 			}
 			return workspaceproto.TaskBundleResult{OperationID: request.OperationID, WorkspacePath: runRoot}, nil
 		})
 	return result, err
+}
+
+// validateTaskBundleFileNames 校验扩展文件只落在同一模板的 review-skills
+// 目录下且包含入口；路径规则与协调器共用 skillfile。
+func validateTaskBundleFileNames(files map[string]string) error {
+	slugs := map[string]bool{}
+	entries := map[string]bool{}
+	for name := range files {
+		if taskBundleFileAllowed(name) {
+			continue
+		}
+		slug, pkgPath, ok := skillfile.ParseBundlePath(name)
+		if !ok {
+			return fmt.Errorf("task bundle file %q is not allowed", name)
+		}
+		slugs[slug] = true
+		if pkgPath == skillfile.EntryPath {
+			entries[slug] = true
+		}
+	}
+	if len(slugs) > 1 {
+		return errors.New("task bundle files span multiple review skills")
+	}
+	for slug := range slugs {
+		if !entries[slug] {
+			return fmt.Errorf("review skill %q is missing %s", slug, skillfile.EntryPath)
+		}
+	}
+	return nil
 }
 
 func missingTaskBundleFiles(files map[string]string) []string {
@@ -405,6 +447,78 @@ func taskBundleFileAllowed(name string) bool {
 		}
 	}
 	return false
+}
+
+// writeTaskBundleFile 在 run 工作区内落盘一个任务包文件：目标必须位于
+// runRoot 之下，目录链上不得出现符号链接（防止借链接写到工作区之外），
+// 最后仍用临时文件原子发布。
+func writeTaskBundleFile(runRoot, name string, data []byte) error {
+	target := filepath.Join(runRoot, filepath.FromSlash(name))
+	if err := ensureWithinRoot(runRoot, target); err != nil {
+		return fmt.Errorf("task bundle file %q: %w", name, err)
+	}
+	dir := filepath.Dir(target)
+	if err := rejectSymlinkedPath(runRoot, dir); err != nil {
+		return fmt.Errorf("task bundle file %q: %w", name, err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("create directory for %s: %w", name, err)
+	}
+	if info, err := os.Lstat(target); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("task bundle file %q is a symlink", name)
+	}
+	return writeTaskBundleFileAtomic(target, data)
+}
+
+func ensureWithinRoot(root, target string) error {
+	rootAbs, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
+	targetAbs, err := filepath.Abs(target)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(rootAbs, targetAbs)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return errors.New("path escapes the run workspace")
+	}
+	return nil
+}
+
+// rejectSymlinkedPath 从 root 到 target 逐段 Lstat 已存在的组件，遇到符号
+// 链接即拒绝；不存在的尾段留给 MkdirAll 创建。
+func rejectSymlinkedPath(root, target string) error {
+	rootAbs, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
+	targetAbs, err := filepath.Abs(target)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(rootAbs, targetAbs)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return errors.New("path escapes the run workspace")
+	}
+	current := rootAbs
+	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
+		if part == "" || part == "." {
+			continue
+		}
+		current = filepath.Join(current, part)
+		info, statErr := os.Lstat(current)
+		if statErr != nil {
+			if os.IsNotExist(statErr) {
+				return nil
+			}
+			return statErr
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a symlink", current)
+		}
+	}
+	return nil
 }
 
 // writeTaskBundleFileAtomic 与协调器本机形态同规：临时文件 0600 落盘后显式

@@ -63,6 +63,11 @@ func (o *Orchestrator) DispatchReviewerTask(ctx context.Context, taskID string) 
 			return nil, ErrReviewerDispatchDeferred
 		}
 	}
+	// 模板预检在 run 创建之前做：开关/模板库的系统故障在这里显性失败并按
+	// 延后处理，不落 run、不 clone 工作区、不消耗尝试额度。
+	if err := o.reviewerRunner.PreflightReviewBundle(ctx, task); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrReviewerDispatchDeferred, err)
+	}
 	run, task, err := o.startRunnerRun(ctx, task, o.reviewerRunnerSettings)
 	if err != nil {
 		return nil, err

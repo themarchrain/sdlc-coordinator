@@ -30,7 +30,8 @@ ON DUPLICATE KEY UPDATE
   lease_until  = IF(work_item_leases.lease_until <= NOW(6) OR work_item_leases.owner = new.owner, new.lease_until, work_item_leases.lease_until),
   updated_at   = NOW(6)`
 
-// Acquire 尝试取得工作项执行权；won=false 表示当前由其他 owner 有效持有。
+// Acquire 尝试取得工作项执行权；won=false 表示当前由其他 owner 有效持有，
+// 或持有者恰好在 upsert 与回读之间释放（本轮让出，下一轮再试）。
 // 同 owner 重入视为续期并递增代次（旧代次的在途写自然失效）。
 func (r *WorkItemLeaseRepository) Acquire(ctx context.Context, scope, owner, operationID string, ttl time.Duration) (model.WorkItemLease, bool, error) {
 	if r.db.Dialector.Name() == "mysql" {
@@ -45,6 +46,10 @@ func (r *WorkItemLeaseRepository) acquireMySQL(ctx context.Context, scope, owner
 	}
 	var row model.WorkItemLease
 	if err := r.db.WithContext(ctx).Where("scope = ?", scope).First(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// 上一持有者在 upsert 与回读之间释放：本次未取得归属，按未抢到处理。
+			return model.WorkItemLease{}, false, nil
+		}
 		return model.WorkItemLease{}, false, fmt.Errorf("read back lease %s: %w", scope, err)
 	}
 	return row, row.Owner == owner, nil

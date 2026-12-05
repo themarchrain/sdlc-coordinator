@@ -218,7 +218,7 @@ func newArtifactCleanupFixture(t *testing.T, workspaceRoot string) artifactClean
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}); err != nil {
+	if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.RunReviewSkill{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	now := time.Date(2026, 8, 21, 12, 0, 0, 0, time.UTC)
@@ -284,8 +284,7 @@ func seedFullySucceededRun(t *testing.T, ctx context.Context, fixture artifactCl
 	return run
 }
 
-// TestCleanupClaimRecoversAfterHolderExit 审查 #9 的回归：抢占哨兵写入后
-// 持有者进程退出（未回滚哨兵），超过有效期的遗留哨兵必须能被后续批次接管；
+// TestCleanupClaimRecoversAfterHolderExit 审查 #9 的回归：抢占哨兵写入后// 持有者进程退出（未回滚哨兵），超过有效期的遗留哨兵必须能被后续批次接管；
 // 有效期内不得被抢（防双删）。锁定未完成清理不会因崩溃永久失去候选资格。
 func TestCleanupClaimRecoversAfterHolderExit(t *testing.T) {
 	admin := storetest.RequireMySQL(t)
@@ -299,7 +298,7 @@ func TestCleanupClaimRecoversAfterHolderExit(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	if err := store.Migrate(db, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}); err != nil {
+	if err := store.Migrate(db, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.RunReviewSkill{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	ctx := context.Background()
@@ -355,5 +354,71 @@ func TestCleanupClaimRecoversAfterHolderExit(t *testing.T) {
 	candidates, err = runs.ListSucceededForArtifactCleanup(ctx, now.Add(-7*24*time.Hour), now.Add(time.Hour), 10)
 	if err != nil || len(candidates) != 0 {
 		t.Fatalf("completed purge must never return to cleanup candidates: runs=%+v err=%v", candidates, err)
+	}
+}
+
+// seedFailedSnapshotRun 造一个 pin 之后失败的 reviewer run（无 stop_request，
+// 不满足任何既有清理候选口径），completedAt 为完成时间。
+func seedFailedSnapshotRun(t *testing.T, ctx context.Context, fixture artifactCleanupFixture, runID string, status model.RunStatus, completedAt time.Time) {
+	t.Helper()
+	taskID := "task-" + runID
+	task := &model.Task{
+		TaskID: taskID, DedupeKey: "dedupe-" + runID, Type: "review_mr", Role: "ReviewerWorker",
+		Status: model.TaskStatusBlocked, CurrentRunID: &runID,
+	}
+	if err := fixture.tasks.Create(ctx, task); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	run := &model.Run{
+		RunID: runID, TaskID: taskID, WorkerRole: "ReviewerWorker", Status: status,
+		ExternalSystem: "agent-runner", ExternalID: runID, CompletedAt: &completedAt,
+		ReviewTemplateMode: model.ReviewTemplateModeApplied, ReviewTemplateID: "rtpl_1",
+	}
+	if err := fixture.runs.Create(ctx, run); err != nil {
+		t.Fatalf("create run: %v", err)
+	}
+	if err := fixture.db.Create(&model.RunReviewSkill{RunID: runID, FilesJSON: `{"prompt.md":"rendered"}`}).Error; err != nil {
+		t.Fatalf("create snapshot: %v", err)
+	}
+}
+
+// TestTickPrunesExpiredReviewSnapshotsOfFailedRuns 锁定保留期剪枝：pin 之后
+// 失败的 run 不在任何既有清理候选里，其模板快照必须按保留期回收；run 行与
+// decision 列保留审计，在途与新鲜 run 的快照不动。
+func TestTickPrunesExpiredReviewSnapshotsOfFailedRuns(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	fixture := newArtifactCleanupFixture(t, root)
+	seedFailedSnapshotRun(t, ctx, fixture, "run-failed-old", model.RunStatusFailed, fixture.now.Add(-8*24*time.Hour))
+	seedFailedSnapshotRun(t, ctx, fixture, "run-blocked-old", model.RunStatusBlocked, fixture.now.Add(-8*24*time.Hour))
+	seedFailedSnapshotRun(t, ctx, fixture, "run-failed-fresh", model.RunStatusFailed, fixture.now.Add(-time.Hour))
+	seedFailedSnapshotRun(t, ctx, fixture, "run-interrupted-old", model.RunStatusInterrupted, fixture.now.Add(-8*24*time.Hour))
+
+	if _, err := fixture.orch.Tick(ctx, TickRequest{}); err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+
+	var snapshots []model.RunReviewSkill
+	if err := fixture.db.Find(&snapshots).Error; err != nil {
+		t.Fatalf("reload snapshots: %v", err)
+	}
+	remaining := map[string]bool{}
+	for _, snapshot := range snapshots {
+		remaining[snapshot.RunID] = true
+	}
+	for _, pruned := range []string{"run-failed-old", "run-blocked-old", "run-interrupted-old"} {
+		if remaining[pruned] {
+			t.Fatalf("expired snapshot of %s must be pruned, remaining=%v", pruned, remaining)
+		}
+	}
+	if !remaining["run-failed-fresh"] {
+		t.Fatalf("fresh snapshot must survive, remaining=%v", remaining)
+	}
+	run, err := fixture.runs.GetByRunID(ctx, "run-failed-old")
+	if err != nil {
+		t.Fatalf("run row must survive pruning: %v", err)
+	}
+	if run.ReviewTemplateMode != model.ReviewTemplateModeApplied || run.ReviewTemplateID != "rtpl_1" {
+		t.Fatalf("run decision columns lost: mode=%q id=%q", run.ReviewTemplateMode, run.ReviewTemplateID)
 	}
 }

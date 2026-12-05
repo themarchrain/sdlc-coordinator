@@ -36,3 +36,10 @@ export function ConfigurationStatusProvider({
 export function useConfigurationStatus(): ConfigurationStatusValue {
   return useContext(ConfigurationStatusContext)
 }
+
+// 开关缺失、读失败或 provider 外误用时一律按关闭处理：模板入口隐藏，
+// 后端仍会逐次校验，前端不把“读不到”当成“已开启”。
+export function useReviewTemplatesEnabled(): boolean {
+  const { status } = useConfigurationStatus()
+  return status?.review_templates_enabled === true
+}

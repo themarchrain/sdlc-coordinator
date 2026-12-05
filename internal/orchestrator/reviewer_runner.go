@@ -11,6 +11,7 @@ import (
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/results"
 	"sdlc-coordinator/internal/runner"
+	"sdlc-coordinator/internal/store/repository"
 	"sdlc-coordinator/internal/workers"
 	"sdlc-coordinator/internal/workspace"
 )
@@ -57,6 +58,9 @@ type ReviewerRunnerCoordinator struct {
 	core       *AgentRunnerCoordinator
 	channel    *ResultChannelCoordinator
 	bundleSink TaskBundlePublisher
+	// bundlePlanner 在 pending run 首次投递前决定模板/通用/回退；nil 时
+	// pending run 固定为通用，保持最小装配可用。
+	bundlePlanner ReviewBundlePlanner
 	// runnerProviderLookup 是组织段执行选择（CLI 与推理强度）的动态来源
 	// （派发时现取）；nil 或字段为空串 = 沿用系统默认。
 	runnerProviderLookup func(context.Context) RunnerSelection
@@ -110,6 +114,21 @@ func (c *ReviewerRunnerCoordinator) SetTenantRunnerRouter(router TenantRunnerRou
 
 func (c *ReviewerRunnerCoordinator) SetTaskBundlePublisher(publisher TaskBundlePublisher) {
 	c.bundleSink = publisher
+}
+
+// SetReviewBundlePlanner 在装配期接入模板决定（开关、挂载与模板读取）；
+// nil 表示不启用模板规划，pending run 固定为通用。
+func (c *ReviewerRunnerCoordinator) SetReviewBundlePlanner(planner ReviewBundlePlanner) {
+	c.bundlePlanner = planner
+}
+
+// PreflightReviewBundle 在 run 创建之前复演模板纯读段（开关、挂载、模板
+// 解析）。未装配 planner 时模板能力整体关闭，恒通过。
+func (c *ReviewerRunnerCoordinator) PreflightReviewBundle(ctx context.Context, task *model.Task) error {
+	if c == nil || c.bundlePlanner == nil {
+		return nil
+	}
+	return c.bundlePlanner.PreflightReviewBundle(ctx, task)
 }
 
 // SetRunnerProviderLookup 在装配期接入组织段执行选择（派发时现取，
@@ -189,7 +208,12 @@ func (c *ReviewerRunnerCoordinator) Start(ctx context.Context, request ReviewerR
 		if err != nil {
 			return nil, fmt.Errorf("build reviewer task bundle: %w", err)
 		}
-		workspacePath, err := c.deliverTaskBundle(ctx, request.Task, request.Run, bundle)
+		files, decision, err := c.reviewBundleForDelivery(ctx, request.Task, request.Run, bundle)
+		if err != nil {
+			return nil, err
+		}
+		applyReviewBundleDecision(request.Run, decision)
+		workspacePath, err := c.deliverRenderedTaskBundle(ctx, request.Task, request.Run, files)
 		if err != nil {
 			return nil, err
 		}
@@ -331,11 +355,77 @@ func projectRunnerStatus(status runner.Status) (model.AgentExecutionStatus, erro
 	}
 }
 
-func (c *ReviewerRunnerCoordinator) deliverTaskBundle(ctx context.Context, task *model.Task, run *model.Run, bundle agent.TaskBundle) (string, error) {
-	files, err := agent.RenderTaskBundle(bundle)
+// reviewBundleForDelivery 在首次投递前固定决定并返回要投递的确切字节：
+// pending 才规划并固定；已固定的 applied/fallback 只读快照；generic/旧 run
+// 走普通渲染，重建时不补绑模板。
+func (c *ReviewerRunnerCoordinator) reviewBundleForDelivery(ctx context.Context, task *model.Task, run *model.Run, base agent.TaskBundle) (map[string][]byte, model.ReviewBundleDecision, error) {
+	decision, err := c.runs.LoadReviewerBundle(ctx, run.RunID)
 	if err != nil {
-		return "", fmt.Errorf("render task bundle: %w", err)
+		return nil, decision, fmt.Errorf("load reviewer bundle: %w", err)
 	}
+	switch decision.Mode {
+	case model.ReviewTemplateModePending:
+		if c.bundlePlanner == nil {
+			decision = model.ReviewBundleDecision{Mode: model.ReviewTemplateModeGeneric}
+			files, err := agent.RenderTaskBundle(base)
+			if err != nil {
+				return nil, decision, err
+			}
+			return c.finishReviewBundlePin(ctx, run.RunID, decision, files, base)
+		}
+		planned, plannedDecision, err := c.bundlePlanner.PlanReviewBundle(ctx, task, run, base)
+		if err != nil {
+			return nil, plannedDecision, err
+		}
+		rendered, err := agent.RenderTaskBundle(planned)
+		if err != nil {
+			return nil, plannedDecision, fmt.Errorf("render reviewer task bundle: %w", err)
+		}
+		plannedDecision.Files = renderedFilesToStrings(rendered)
+		return c.finishReviewBundlePin(ctx, run.RunID, plannedDecision, rendered, base)
+	case model.ReviewTemplateModeApplied, model.ReviewTemplateModeFallback:
+		files := decisionFilesToBytes(decision.Files)
+		if err := agent.ValidateRenderedTaskBundle(files); err != nil {
+			return nil, decision, fmt.Errorf("reviewer bundle snapshot is unusable: %w", err)
+		}
+		return files, decision, nil
+	case model.ReviewTemplateModeGeneric, "":
+		files, err := agent.RenderTaskBundle(base)
+		return files, decision, err
+	default:
+		return nil, decision, fmt.Errorf("unsupported review template mode %q", decision.Mode)
+	}
+}
+
+// finishReviewBundlePin 在首次投递前固定决定。并发派发/对账已先固定时，
+// 读取赢家的快照继续投递，而不是把竞速失败升级成这次的派发失败。
+func (c *ReviewerRunnerCoordinator) finishReviewBundlePin(ctx context.Context, runID string, decision model.ReviewBundleDecision, rendered map[string][]byte, base agent.TaskBundle) (map[string][]byte, model.ReviewBundleDecision, error) {
+	if err := c.runs.PinReviewerBundle(ctx, runID, decision); err != nil {
+		if !errors.Is(err, repository.ErrReviewBundleNotPinnable) {
+			return nil, decision, fmt.Errorf("pin reviewer bundle: %w", err)
+		}
+		pinned, loadErr := c.runs.LoadReviewerBundle(ctx, runID)
+		if loadErr != nil {
+			return nil, decision, fmt.Errorf("load reviewer bundle after lost pin: %w", loadErr)
+		}
+		switch pinned.Mode {
+		case model.ReviewTemplateModeApplied, model.ReviewTemplateModeFallback:
+			files := decisionFilesToBytes(pinned.Files)
+			if err := agent.ValidateRenderedTaskBundle(files); err != nil {
+				return nil, pinned, fmt.Errorf("reviewer bundle snapshot is unusable: %w", err)
+			}
+			return files, pinned, nil
+		case model.ReviewTemplateModeGeneric:
+			files, err := agent.RenderTaskBundle(base)
+			return files, pinned, err
+		default:
+			return nil, decision, fmt.Errorf("pin reviewer bundle: %w", err)
+		}
+	}
+	return rendered, decision, nil
+}
+
+func (c *ReviewerRunnerCoordinator) deliverRenderedTaskBundle(ctx context.Context, task *model.Task, run *model.Run, files map[string][]byte) (string, error) {
 	workspacePath, err := c.bundleSink.PublishTaskBundle(ctx, task.TaskID, run.RunID, files)
 	if err != nil {
 		return "", fmt.Errorf("publish task bundle: %w", err)
@@ -344,4 +434,32 @@ func (c *ReviewerRunnerCoordinator) deliverTaskBundle(ctx context.Context, task 
 		return "", errors.New("runner did not report the run workspace path for the task bundle")
 	}
 	return workspacePath, nil
+}
+
+func renderedFilesToStrings(files map[string][]byte) map[string]string {
+	result := make(map[string]string, len(files))
+	for name, content := range files {
+		result[name] = string(content)
+	}
+	return result
+}
+
+func decisionFilesToBytes(files map[string]string) map[string][]byte {
+	result := make(map[string][]byte, len(files))
+	for name, content := range files {
+		result[name] = []byte(content)
+	}
+	return result
+}
+
+func applyReviewBundleDecision(run *model.Run, decision model.ReviewBundleDecision) {
+	if run == nil {
+		return
+	}
+	run.ReviewTemplateMode = decision.Mode
+	run.ReviewTemplateID = decision.TemplateID
+	run.ReviewTemplateName = decision.TemplateName
+	run.ReviewTemplateRevision = decision.TemplateRevision
+	run.ReviewTemplateHash = decision.TemplateHash
+	run.ReviewTemplateFallbackReason = decision.FallbackReason
 }

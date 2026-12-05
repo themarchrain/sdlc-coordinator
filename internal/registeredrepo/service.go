@@ -44,6 +44,14 @@ var (
 	// 身份写入本 run 工作区仓库即成快照,启用态变更会让在途交付与配置面认知
 	// 漂移,因此与 token/path 同级:必须先停用。
 	ErrGitIdentityRequiresDisabled = errors.New("git_identity_requires_disabled")
+	// ErrReviewTemplatesDisabled 表示审查模板全站开关关闭时仍试图变更仓库挂载。
+	ErrReviewTemplatesDisabled = errors.New("review_templates_disabled")
+	// ErrReviewTemplatesUnavailable 表示开关或挂载校验端口不可用；属于可重试的
+	// 系统故障,不能当成"功能被关闭"静默吞掉。
+	ErrReviewTemplatesUnavailable = errors.New("review_templates_unavailable")
+	// ErrReviewTemplateMountChanged 表示仓行挂载在本次读取后被并发修改；
+	// 整行保存会回滚并发结果，调用方必须刷新后重试。
+	ErrReviewTemplateMountChanged = errors.New("review_template_mount_changed")
 )
 
 // NormalizeProvider/ValidProvider 是 provider 的统一规范与枚举;仓行、事件
@@ -79,6 +87,8 @@ type CreateRequest struct {
 	VerifyCommand       string
 	GitAuthorName       string
 	GitAuthorEmail      string
+	// ReviewTemplateID 为空表示不挂载；非空必须在同一事务内通过挂载校验。
+	ReviewTemplateID string
 }
 
 type PatchRequest struct {
@@ -96,6 +106,8 @@ type PatchRequest struct {
 	// =设置(值可空=清除),只给一侧=配置面误操作,显式拒绝。
 	GitAuthorName  *string
 	GitAuthorEmail *string
+	// ReviewTemplateID 省略或 nil=保持;空串=解除挂载;非空=挂载目标模板。
+	ReviewTemplateID *string
 }
 
 type View struct {
@@ -114,6 +126,7 @@ type View struct {
 	VerifyCommand           string
 	GitAuthorName           string
 	GitAuthorEmail          string
+	ReviewTemplateID        string
 }
 
 func ViewFrom(repo *RegisteredRepository) View {
@@ -136,6 +149,7 @@ func ViewFrom(repo *RegisteredRepository) View {
 		VerifyCommand:           repo.VerifyCommand,
 		GitAuthorName:           repo.GitAuthorName,
 		GitAuthorEmail:          repo.GitAuthorEmail,
+		ReviewTemplateID:        repo.ReviewTemplateID,
 	}
 }
 
@@ -204,6 +218,21 @@ type Service struct {
 	//（平台级装配/存量回填路径）。写穿失败不阻塞注册，由低频对账兜底修正。
 	routeIndex    RouteIndexSync
 	routeTenantID uint
+	// reviewTemplates 是全站开关只读端口；reviewMountGuard 在仓行写入的
+	// 同一事务内复验模板存在且未归档。两者都只在租户作用域装配。
+	reviewTemplates  ReviewTemplatesSwitch
+	reviewMountGuard ReviewTemplateMountGuard
+}
+
+// ReviewTemplatesSwitch 是审查模板全站开关的只读端口。
+type ReviewTemplatesSwitch interface {
+	ReviewTemplatesEnabled(ctx context.Context) (bool, error)
+}
+
+// ReviewTemplateMountGuard 在事务内校验仓库挂载目标；currentMount 是仓行
+// 原挂载 ID，用于区分"保留旧挂载"与"新增挂载"。
+type ReviewTemplateMountGuard interface {
+	GuardReviewTemplateMount(ctx context.Context, tx *gorm.DB, templateID, currentMount string) error
 }
 
 // RouteIndexEntry 是路由索引的写穿条目（平台身份锚点 + 仓指纹）。
@@ -229,6 +258,56 @@ func (s *Service) SetRouteIndexSync(sync RouteIndexSync, tenantID uint) {
 	}
 	s.routeIndex = sync
 	s.routeTenantID = tenantID
+}
+
+// SetReviewTemplatesSwitch 注入全站开关只读端口（租户作用域装配期调用）。
+func (s *Service) SetReviewTemplatesSwitch(gate ReviewTemplatesSwitch) {
+	if s == nil {
+		return
+	}
+	s.reviewTemplates = gate
+}
+
+// SetReviewTemplateMountGuard 注入模板挂载事务校验端口（租户作用域装配期调用）。
+func (s *Service) SetReviewTemplateMountGuard(guard ReviewTemplateMountGuard) {
+	if s == nil {
+		return
+	}
+	s.reviewMountGuard = guard
+}
+
+// ensureReviewTemplatesEnabled 在挂载变更前校验全站开关：关闭明确拒绝，
+// 读取失败按可重试系统故障上报。
+func (s *Service) ensureReviewTemplatesEnabled(ctx context.Context) error {
+	if s.reviewTemplates == nil {
+		return ErrReviewTemplatesUnavailable
+	}
+	enabled, err := s.reviewTemplates.ReviewTemplatesEnabled(ctx)
+	if err != nil {
+		return fmt.Errorf("%w: %s", ErrReviewTemplatesUnavailable, err)
+	}
+	if !enabled {
+		return ErrReviewTemplatesDisabled
+	}
+	return nil
+}
+
+func (s *Service) mountGuardForCreate(ctx context.Context, templateID string) func(*gorm.DB) error {
+	if templateID == "" || s.reviewMountGuard == nil {
+		return nil
+	}
+	return func(tx *gorm.DB) error {
+		return s.reviewMountGuard.GuardReviewTemplateMount(ctx, tx, templateID, "")
+	}
+}
+
+func (s *Service) mountGuard(ctx context.Context, templateID string) func(*gorm.DB, string) error {
+	if templateID == "" || s.reviewMountGuard == nil {
+		return nil
+	}
+	return func(tx *gorm.DB, currentMount string) error {
+		return s.reviewMountGuard.GuardReviewTemplateMount(ctx, tx, templateID, currentMount)
+	}
 }
 
 func (s *Service) indexEntry(repo *RegisteredRepository) RouteIndexEntry {
@@ -340,15 +419,24 @@ func (s *Service) Create(ctx context.Context, request CreateRequest) (*View, err
 		VerifyCommand:       verifyCommand,
 		GitAuthorName:       authorName,
 		GitAuthorEmail:      authorEmail,
+		ReviewTemplateID:    strings.TrimSpace(request.ReviewTemplateID),
 		Status:              StatusConfiguring,
 	}
 	if repo.DisplayName == "" {
 		repo.DisplayName = path
 	}
+	if repo.ReviewTemplateID != "" {
+		if err := s.ensureReviewTemplatesEnabled(ctx); err != nil {
+			return nil, err
+		}
+		if s.reviewMountGuard == nil {
+			return nil, ErrReviewTemplatesUnavailable
+		}
+	}
 	if err := s.ensureRouteIdentityAvailable(ctx, repo); err != nil {
 		return nil, err
 	}
-	if err := s.store.Create(ctx, repo); err != nil {
+	if err := s.store.CreateGuarded(ctx, repo, s.mountGuardForCreate(ctx, repo.ReviewTemplateID)); err != nil {
 		return nil, err
 	}
 	probeErr := s.refreshIdentity(ctx, repo)
@@ -410,7 +498,7 @@ func (s *Service) Enable(ctx context.Context, repositoryID string) (*View, error
 	// 每仓 clone Token 保存在仓库行本身。身份探活通过即启用。
 	repo.Status = StatusEnabled
 	repo.LastConfigurationError = ""
-	if err := s.store.Update(ctx, repo); err != nil {
+	if err := s.store.UpdateExcludingMount(ctx, repo); err != nil {
 		return nil, err
 	}
 	view := ViewFrom(repo)
@@ -445,7 +533,7 @@ func (s *Service) Disable(ctx context.Context, repositoryID string) error {
 		return ErrRepositoryBusy
 	}
 	repo.Status = StatusDisabled
-	return s.store.Update(ctx, repo)
+	return s.store.UpdateExcludingMount(ctx, repo)
 }
 
 func (s *Service) Patch(ctx context.Context, repositoryID string, request PatchRequest) (*View, error) {
@@ -457,6 +545,21 @@ func (s *Service) Patch(ctx context.Context, repositoryID string, request PatchR
 		return nil, err
 	}
 	tokenChanged := strings.TrimSpace(request.Token) != ""
+	currentMount := repo.ReviewTemplateID
+	mountTarget := currentMount
+	mountChanged := false
+	if request.ReviewTemplateID != nil {
+		mountTarget = strings.TrimSpace(*request.ReviewTemplateID)
+		mountChanged = mountTarget != currentMount
+	}
+	if mountChanged {
+		if err := s.ensureReviewTemplatesEnabled(ctx); err != nil {
+			return nil, err
+		}
+		if s.reviewMountGuard == nil {
+			return nil, ErrReviewTemplatesUnavailable
+		}
+	}
 	pathChanged := request.PathWithNamespace != nil && strings.TrimSpace(*request.PathWithNamespace) != "" && strings.TrimSpace(*request.PathWithNamespace) != repo.PathWithNamespace
 	providerChanged := request.Provider != nil && strings.TrimSpace(*request.Provider) != "" && NormalizeProvider(*request.Provider) != repo.Provider
 	// base_url 以归一化形态比较:仅大小写/尾斜杠差异不算变更,避免无意义的
@@ -546,6 +649,9 @@ func (s *Service) Patch(ctx context.Context, repositoryID string, request PatchR
 			return nil, err
 		}
 	}
+	if mountChanged {
+		repo.ReviewTemplateID = mountTarget
+	}
 	// 回到 configuring 的语义是"平台身份或凭据层变更,需要重新探活与启用"。
 	// 展示类字段(显示名、标签、@评审、验证命令)与提交身份不影响平台行为,
 	// 不触发 reconfigure:提交身份的变更本身要求停用态,改完保持停用等待
@@ -553,8 +659,13 @@ func (s *Service) Patch(ctx context.Context, repositoryID string, request PatchR
 	if tokenChanged || pathChanged || providerChanged || baseURLChanged || strings.TrimSpace(request.WebhookSecret) != "" {
 		repo.Status = StatusConfiguring
 	}
-	if err := s.store.Update(ctx, repo); err != nil {
-		return nil, err
+	var guard func(*gorm.DB, string) error
+	if mountChanged {
+		guard = s.mountGuard(ctx, mountTarget)
+	}
+	updateErr := s.store.UpdatePreservingMount(ctx, repo, currentMount, guard)
+	if updateErr != nil {
+		return nil, updateErr
 	}
 	var probeErr error
 	if pathChanged || tokenChanged || providerChanged || baseURLChanged {
@@ -568,7 +679,7 @@ func (s *Service) Patch(ctx context.Context, repositoryID string, request PatchR
 		repo.Provider = previousProvider
 		repo.BaseURL = previousBaseURL
 		repo.PathWithNamespace = previousPath
-		if err := s.store.Update(ctx, repo); err != nil {
+		if err := s.store.UpdateExcludingMount(ctx, repo); err != nil {
 			return nil, fmt.Errorf("restore repository identity %s after lost route claim: %w", repo.RepositoryID, err)
 		}
 		return nil, syncErr
@@ -624,12 +735,12 @@ func (s *Service) refreshIdentity(ctx context.Context, repo *RegisteredRepositor
 	ident, err := probe.GetProject(ctx, repo.BaseURL, repo.Token, repo.PathWithNamespace)
 	if err != nil {
 		repo.LastConfigurationError = redactToken(err.Error(), repo.Token)
-		_ = s.store.Update(ctx, repo)
+		_ = s.store.UpdateExcludingMount(ctx, repo)
 		return fmt.Errorf("probe project: %s", redactToken(err.Error(), repo.Token))
 	}
 	if repo.CodeHostProjectID != "" && ident.ID != "" && ident.ID != repo.CodeHostProjectID {
 		repo.LastConfigurationError = "repository_identity_mismatch"
-		_ = s.store.Update(ctx, repo)
+		_ = s.store.UpdateExcludingMount(ctx, repo)
 		return ErrIdentityMismatch
 	}
 	if ident.ID != "" {
@@ -642,7 +753,7 @@ func (s *Service) refreshIdentity(ctx context.Context, repo *RegisteredRepositor
 		repo.DefaultBranch = ident.DefaultBranch
 	}
 	repo.LastConfigurationError = ""
-	return s.store.Update(ctx, repo)
+	return s.store.UpdateExcludingMount(ctx, repo)
 }
 
 type SQLActivityChecker struct {

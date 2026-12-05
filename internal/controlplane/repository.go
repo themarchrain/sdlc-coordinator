@@ -20,7 +20,7 @@ func (repository *Repository) Migrate() error {
 	if err := repository.db.AutoMigrate(
 		&User{}, &Tenant{}, &Membership{}, &InviteCode{},
 		&RunnerAssignment{}, &RunnerPoolCursor{}, &AuditLog{}, &Session{}, &RepoRouteIndex{},
-		&LoginFailure{}, &LoginFailureCapacityGuard{},
+		&LoginFailure{}, &LoginFailureCapacityGuard{}, &Setting{},
 	); err != nil {
 		return fmt.Errorf("migrate control plane: %w", err)
 	}
@@ -701,6 +701,31 @@ func (repository *Repository) CapKeyLoginFailures(ctx context.Context, key strin
 		Where("`key` = ? AND id NOT IN (?)", key, subquery).
 		Delete(&LoginFailure{}).Error; err != nil {
 		return fmt.Errorf("cap login failures for key: %w", err)
+	}
+	return nil
+}
+
+// GetSetting 读取共享设置；found=false 表示从未写入（调用方按默认值处理）。
+func (repository *Repository) GetSetting(ctx context.Context, key string) (string, bool, error) {
+	var setting Setting
+	err := repository.db.WithContext(ctx).Where("setting_key = ?", key).First(&setting).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("read setting %s: %w", key, err)
+	}
+	return setting.Value, true, nil
+}
+
+// SetSetting 写入共享设置（幂等 upsert）。
+func (repository *Repository) SetSetting(ctx context.Context, key, value, actor string) error {
+	setting := Setting{Key: key, Value: value, UpdatedBy: actor, UpdatedAt: time.Now().UTC()}
+	if err := repository.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "setting_key"}},
+		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_by", "updated_at"}),
+	}).Create(&setting).Error; err != nil {
+		return fmt.Errorf("write setting %s: %w", key, err)
 	}
 	return nil
 }

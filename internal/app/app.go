@@ -24,6 +24,7 @@ import (
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/requirements"
 	"sdlc-coordinator/internal/resulttoken"
+	"sdlc-coordinator/internal/reviewtemplate"
 	"sdlc-coordinator/internal/runnerpool"
 	"sdlc-coordinator/internal/scheduler"
 	"sdlc-coordinator/internal/store"
@@ -126,10 +127,11 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	// 不存在平台兜底引擎。
 	defaultRunnerEndpoint := strings.TrimRight(strings.TrimSpace(cfg.AgentRunner.ServiceURL), "/")
 	shared := engineShared{
-		cfg:           cfg,
-		logger:        logger,
-		poolSource:    runnerpool.NewControlPlanePoolSource(controlPlaneService, []string{defaultRunnerEndpoint}),
-		defaultRunner: agentrunner.NewAuthenticatedClient(cfg.AgentRunner.ServiceURL, cfg.AgentRunner.InternalToken, nil),
+		cfg:             cfg,
+		logger:          logger,
+		reviewTemplates: controlPlaneService,
+		poolSource:      runnerpool.NewControlPlanePoolSource(controlPlaneService, []string{defaultRunnerEndpoint}),
+		defaultRunner:   agentrunner.NewAuthenticatedClient(cfg.AgentRunner.ServiceURL, cfg.AgentRunner.InternalToken, nil),
 		runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
 			return agentrunner.NewAuthenticatedClient(endpoint, cfg.AgentRunner.InternalToken, nil)
 		},
@@ -143,6 +145,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	if configurationService != nil {
 		configurationService.SetConsumerGuard(runnerConsumerGuard{pool: pool})
 		configurationService.SetActiveRunGuard(runnerActiveRunGuard{pool: pool})
+		configurationService.SetReviewTemplatesGate(controlPlaneService)
 	}
 
 	// 以下为路由注册载体（构造期默认服务）：生产请求一律按绑定库重建
@@ -185,6 +188,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 		api.WithRuntimeMode(configuration.ModeReady),
 		api.WithPeopleService(peopleService, peopleLookup),
 		api.WithRepositoryService(repositoryService),
+		api.WithBuiltinReviewTemplates(reviewtemplate.NewBuiltinResolver()),
 		api.WithRequirementsService(requirementsService),
 		api.WithMCPHandler(mcpHandler),
 		api.WithTenantStoreResolver(tenantStores),
@@ -243,6 +247,9 @@ func NewBootstrap(bootstrap config.BootstrapConfig, logger *zap.Logger, db *gorm
 	if err != nil {
 		return nil, err
 	}
+	if configurationService != nil {
+		configurationService.SetReviewTemplatesGate(controlPlaneService)
+	}
 	tenantStores, err := newTenantResolver(db, config.Config{DatabaseDSN: bootstrap.DatabaseDSN}, &tenantdb.Store{DB: db}, config.DefaultTenantDataDir)
 	if err != nil {
 		return nil, err
@@ -279,7 +286,7 @@ func NewBootstrap(bootstrap config.BootstrapConfig, logger *zap.Logger, db *gorm
 // （MySQL；SQLite 单写者直落），多副本同时启动/冷建引擎不会并发执行 DDL。
 func migrateBusinessStore(db *gorm.DB) error {
 	return store.MigrateGuarded(context.Background(), db, "business", func() error {
-		if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.AgentExecutionEvent{}, &model.Artifact{}, &model.Dependency{}, &model.Writeback{}, &model.Effect{}, &model.InboundEvent{}, &model.ResultSubmission{}, &model.ResultSubmissionRejection{}, &model.ConnectorInstance{}, &model.MergeGateAudit{}, &model.DeveloperDeliveryCheckpoint{}, &model.WorkItemLease{}, &model.StopRequest{}, &model.ActionAdmission{}, &model.TaskRecovery{}, &model.ExecutionExitConfirmation{}); err != nil {
+		if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.AgentExecutionEvent{}, &model.Artifact{}, &model.Dependency{}, &model.Writeback{}, &model.Effect{}, &model.InboundEvent{}, &model.ResultSubmission{}, &model.ResultSubmissionRejection{}, &model.ConnectorInstance{}, &model.MergeGateAudit{}, &model.DeveloperDeliveryCheckpoint{}, &model.WorkItemLease{}, &model.StopRequest{}, &model.ActionAdmission{}, &model.TaskRecovery{}, &model.ExecutionExitConfirmation{}, &model.RunReviewSkill{}); err != nil {
 			return err
 		}
 		repoStore := registeredrepo.NewStore(db)
@@ -297,7 +304,10 @@ func migrateBusinessStore(db *gorm.DB) error {
 		if err := people.NewRepository(db).Migrate(); err != nil {
 			return err
 		}
-		return orgconfig.NewStore(db).Migrate()
+		if err := orgconfig.NewStore(db).Migrate(); err != nil {
+			return err
+		}
+		return reviewtemplate.NewStore(db).Migrate()
 	})
 }
 

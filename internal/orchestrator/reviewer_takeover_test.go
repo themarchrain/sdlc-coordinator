@@ -43,6 +43,10 @@ func (*orderedReviewerRunner) Reconcile(context.Context, string) (*ReviewerRunne
 	return nil, nil
 }
 
+func (*orderedReviewerRunner) PreflightReviewBundle(context.Context, *model.Task) error {
+	return nil
+}
+
 func TestDispatchReviewerPersistsAndAddsTakeoverLabelBeforeRunnerStart(t *testing.T) {
 	ctx := context.Background()
 	tasks, runs, writebacks := newReviewerTakeoverRepositories(t)

@@ -65,12 +65,18 @@ func TestAdminAPIMemberCanReadStatusAndRepositoriesWithoutSecrets(t *testing.T) 
 		t.Fatalf("member list repositories = %d body=%s", listed.Code, listed.Body.String())
 	}
 	assertJSONLacksKeys(t, decodeJSONMap(t, listed), "token", "webhook_secret")
+	if strings.Contains(listed.Body.String(), "review_template_id") {
+		t.Fatalf("member list must not expose review template management fields: %s", listed.Body.String())
+	}
 
 	detail := world.portalDo(t, http.MethodGet, "/api/admin/repositories/"+repoID, memberToken, nil)
 	if detail.Code != http.StatusOK {
 		t.Fatalf("member get repository = %d body=%s", detail.Code, detail.Body.String())
 	}
 	assertJSONLacksKeys(t, decodeJSONMap(t, detail), "token", "webhook_secret")
+	if strings.Contains(detail.Body.String(), "review_template_id") {
+		t.Fatalf("member detail must not expose review template management fields: %s", detail.Body.String())
+	}
 }
 
 func TestAdminAPIMemberDeniedWritesAndTenantAdminOnlyRoutes(t *testing.T) {

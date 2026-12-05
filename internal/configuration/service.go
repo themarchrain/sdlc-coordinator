@@ -84,11 +84,12 @@ type RevisionView struct {
 }
 
 type StatusView struct {
-	Mode               Mode           `json:"mode"`
-	Revision           uint64         `json:"revision"`
-	Source             SnapshotSource `json:"source,omitempty"`
-	AppliedAt          *time.Time     `json:"applied_at,omitempty"`
-	ConfigurationError string         `json:"configuration_error,omitempty"`
+	Mode                   Mode           `json:"mode"`
+	Revision               uint64         `json:"revision"`
+	Source                 SnapshotSource `json:"source,omitempty"`
+	AppliedAt              *time.Time     `json:"applied_at,omitempty"`
+	ConfigurationError     string         `json:"configuration_error,omitempty"`
+	ReviewTemplatesEnabled bool           `json:"review_templates_enabled"`
 }
 
 type ConnectionSecretChanges struct {
@@ -142,11 +143,18 @@ type Service struct {
 	repository         *Repository
 	consumerGuard      ConsumerGuard
 	activeRunGuard     ActiveRunGuard
+	reviewTemplates    ReviewTemplatesGate
 	mode               Mode
 	current            RuntimeConfig
 	snapshot           *Snapshot
 	configurationError string
 	guardScanBudget    time.Duration
+}
+
+// ReviewTemplatesGate 是审查模板全站开关的只读端口；状态回包按它决定
+// 前端是否显示模板入口，读失败一律按关闭暴露。
+type ReviewTemplatesGate interface {
+	ReviewTemplatesEnabled(ctx context.Context) (bool, error)
 }
 
 func NewService(repository *Repository, resolution Resolution) *Service {
@@ -184,10 +192,36 @@ func (service *Service) SetActiveRunGuard(guard ActiveRunGuard) {
 	service.activeRunGuard = guard
 }
 
+// SetReviewTemplatesGate 注入审查模板开关的只读端口（app 装配期调用）。
+func (service *Service) SetReviewTemplatesGate(gate ReviewTemplatesGate) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	service.reviewTemplates = gate
+}
+
+// Status 返回纯内存快照，不做任何 IO。/healthz、/readyz 与版本比较都消费
+// 它：探针是未认证端点，必须与控制面库的健康状况解耦，否则库抖动会把
+// 存活探针拖到超时、触发节点误重启。
 func (service *Service) Status() StatusView {
 	service.mu.RLock()
 	defer service.mu.RUnlock()
 	return service.statusLocked()
+}
+
+// StatusWithSwitch 在内存快照之上追加审查模板全站开关的实时读值。只有管理
+// 面状态接口消费它；读失败按关闭暴露（前端隐藏入口，后端鉴权不依赖此值）。
+func (service *Service) StatusWithSwitch() StatusView {
+	service.mu.RLock()
+	status := service.statusLocked()
+	gate := service.reviewTemplates
+	service.mu.RUnlock()
+	if gate != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		enabled, err := gate.ReviewTemplatesEnabled(ctx)
+		status.ReviewTemplatesEnabled = err == nil && enabled
+	}
+	return status
 }
 
 func (service *Service) Get() ConfigurationView {

@@ -356,6 +356,7 @@ export interface RegisteredRepository {
   verify_command?: string
   git_author_name?: string
   git_author_email?: string
+  review_template_id?: string
 }
 
 export interface RepositoryCreateInput {
@@ -371,6 +372,7 @@ export interface RepositoryCreateInput {
   verify_command?: string
   git_author_name?: string
   git_author_email?: string
+  review_template_id?: string
 }
 
 export interface RepositoryPatchInput {
@@ -386,6 +388,67 @@ export interface RepositoryPatchInput {
   verify_command?: string
   git_author_name?: string
   git_author_email?: string
+  review_template_id?: string
+}
+
+export type ReviewTemplateStatus = 'published' | 'archived'
+export type ReviewTemplateSource = 'tenant' | 'builtin'
+
+export interface ReviewTemplateFile {
+  path: string
+  content: string
+}
+
+export interface ReviewTemplateSummary {
+  template_id: string
+  name: string
+  slug: string
+  source: ReviewTemplateSource
+  status: ReviewTemplateStatus
+  current_revision: number
+  updated_at?: string
+  mounted_repository_count: number
+}
+
+export interface ReviewTemplateDetail {
+  template_id: string
+  name: string
+  slug: string
+  description: string
+  source: ReviewTemplateSource
+  status: ReviewTemplateStatus
+  current_revision: number
+  created_at?: string
+  updated_at?: string
+  files: ReviewTemplateFile[]
+}
+
+export interface ReviewTemplateMountedRepository {
+  repository_id: string
+  display_name: string
+  path_with_namespace: string
+}
+
+export interface ReviewTemplatePreview {
+  pointer: string
+  files: Array<{ path: string; bytes: number }>
+  code_points: number
+  code_points_warn: boolean
+}
+
+export interface ReviewTemplateInput {
+  name: string
+  description?: string
+  note?: string
+  files: ReviewTemplateFile[]
+}
+
+export interface ReviewTemplateUpdateInput extends ReviewTemplateInput {
+  base_revision: number
+}
+
+export interface ReviewTemplatesSwitchResult {
+  review_templates_enabled: boolean
 }
 
 export type ConfigurationMode = 'setup_pending' | 'ready' | 'restart_required' | 'configuration_error'
@@ -398,6 +461,7 @@ export interface ConfigurationStatus {
   source?: ConfigurationSource
   applied_at?: string | null
   configuration_error?: string
+  review_templates_enabled?: boolean
 }
 
 // 连接器配置为插件自定义的不透明 JSON,由连接器自身校验与脱敏。

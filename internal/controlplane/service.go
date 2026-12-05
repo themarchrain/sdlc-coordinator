@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -267,4 +268,36 @@ func (service *Service) writeAudit(ctx context.Context, actor *Actor, tenantID u
 		entry.ActorUsername = actor.Username
 	}
 	return service.repo(ctx).CreateAuditLog(ctx, entry)
+}
+
+// ReviewTemplatesEnabledSetting 是审查模板总开关的共享设置键。
+const ReviewTemplatesEnabledSetting = "review_templates_enabled"
+
+// ReviewTemplatesEnabled 读取全站审查模板开关；未写入视为关闭。
+func (s *Service) ReviewTemplatesEnabled(ctx context.Context) (bool, error) {
+	value, found, err := s.repository.GetSetting(ctx, ReviewTemplatesEnabledSetting)
+	if err != nil {
+		return false, err
+	}
+	if !found {
+		return false, nil
+	}
+	return value == "true", nil
+}
+
+// SetReviewTemplatesEnabled 写全站审查模板开关，与审计同事务。
+func (s *Service) SetReviewTemplatesEnabled(ctx context.Context, actor *Actor, enabled bool) error {
+	if actor == nil {
+		return ErrForbidden
+	}
+	value := "false"
+	if enabled {
+		value = "true"
+	}
+	return s.inTx(ctx, func(ctx context.Context) error {
+		if err := s.repo(ctx).SetSetting(ctx, ReviewTemplatesEnabledSetting, value, actor.Username); err != nil {
+			return fmt.Errorf("write review templates switch: %w", err)
+		}
+		return s.writeAudit(ctx, actor, 0, "review_templates.switch", "enabled="+value)
+	})
 }

@@ -5,18 +5,33 @@ import (
 	"net/http"
 	"strings"
 
+	"sdlc-coordinator/internal/controlplane"
 	"sdlc-coordinator/internal/registeredrepo"
+	"sdlc-coordinator/internal/reviewtemplate"
 
 	"github.com/gin-gonic/gin"
 )
 
 type AdminRepositoryHandler struct {
-	service   *registeredrepo.Service
-	routeSync registeredrepo.RouteIndexSync
+	service         *registeredrepo.Service
+	routeSync       registeredrepo.RouteIndexSync
+	reviewTemplates registeredrepo.ReviewTemplatesSwitch
+	builtins        reviewtemplate.BuiltinResolver
 }
 
 func NewAdminRepositoryHandler(service *registeredrepo.Service) *AdminRepositoryHandler {
 	return &AdminRepositoryHandler{service: service}
+}
+
+// SetBuiltinReviewTemplates 注入内置模板目录，供挂载校验识别 builtin ID。
+func (handler *AdminRepositoryHandler) SetBuiltinReviewTemplates(resolver reviewtemplate.BuiltinResolver) {
+	handler.builtins = resolver
+}
+
+// SetReviewTemplatesSwitch 注入审查模板全站开关（装配期调用）；挂载变更
+// 逐次校验，关闭时明确拒绝。
+func (handler *AdminRepositoryHandler) SetReviewTemplatesSwitch(gate registeredrepo.ReviewTemplatesSwitch) {
+	handler.reviewTemplates = gate
 }
 
 // SetRouteIndexSync 注入控制面路由索引写穿端口；租户作用域
@@ -28,6 +43,12 @@ func (handler *AdminRepositoryHandler) SetRouteIndexSync(sync registeredrepo.Rou
 func (handler *AdminRepositoryHandler) reposFor(c *gin.Context) *registeredrepo.Service {
 	if store, ok := TenantStoreFrom(c); ok {
 		service := registeredrepo.NewService(registeredrepo.NewStore(store.DB), nil, registeredrepo.NewSQLActivityChecker(store.DB))
+		service.SetReviewTemplatesSwitch(handler.reviewTemplates)
+		options := make([]reviewtemplate.ServiceOption, 0, 1)
+		if handler.builtins != nil {
+			options = append(options, reviewtemplate.WithBuiltinResolver(handler.builtins))
+		}
+		service.SetReviewTemplateMountGuard(reviewtemplate.NewService(store.DB, options...))
 		if handler.routeSync != nil {
 			if info := CurrentPortalSession(c); info != nil && info.EffectiveTenant != nil {
 				service.SetRouteIndexSync(handler.routeSync, info.EffectiveTenant.ID)
@@ -60,6 +81,7 @@ type createRepositoryBody struct {
 	VerifyCommand       string   `json:"verify_command"`
 	GitAuthorName       string   `json:"git_author_name"`
 	GitAuthorEmail      string   `json:"git_author_email"`
+	ReviewTemplateID    string   `json:"review_template_id"`
 }
 
 type patchRepositoryBody struct {
@@ -75,6 +97,7 @@ type patchRepositoryBody struct {
 	VerifyCommand       *string   `json:"verify_command"`
 	GitAuthorName       *string   `json:"git_author_name"`
 	GitAuthorEmail      *string   `json:"git_author_email"`
+	ReviewTemplateID    *string   `json:"review_template_id"`
 }
 
 func (handler *AdminRepositoryHandler) List(c *gin.Context) {
@@ -85,7 +108,7 @@ func (handler *AdminRepositoryHandler) List(c *gin.Context) {
 	}
 	payload := make([]gin.H, 0, len(items))
 	for _, item := range items {
-		payload = append(payload, repositoryResponse(item))
+		payload = append(payload, repositoryResponse(c, item))
 	}
 	c.JSON(http.StatusOK, gin.H{"items": payload})
 }
@@ -108,12 +131,13 @@ func (handler *AdminRepositoryHandler) Create(c *gin.Context) {
 		VerifyCommand:       body.VerifyCommand,
 		GitAuthorName:       body.GitAuthorName,
 		GitAuthorEmail:      body.GitAuthorEmail,
+		ReviewTemplateID:    body.ReviewTemplateID,
 	})
 	if err != nil && view == nil {
 		writeAdminRepositoryError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, repositoryResponse(*view))
+	c.JSON(http.StatusCreated, repositoryResponse(c, *view))
 }
 
 func (handler *AdminRepositoryHandler) Get(c *gin.Context) {
@@ -122,7 +146,7 @@ func (handler *AdminRepositoryHandler) Get(c *gin.Context) {
 		writeAdminRepositoryError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, repositoryResponse(*view))
+	c.JSON(http.StatusOK, repositoryResponse(c, *view))
 }
 
 func (handler *AdminRepositoryHandler) Patch(c *gin.Context) {
@@ -143,6 +167,7 @@ func (handler *AdminRepositoryHandler) Patch(c *gin.Context) {
 		VerifyCommand:       body.VerifyCommand,
 		GitAuthorName:       body.GitAuthorName,
 		GitAuthorEmail:      body.GitAuthorEmail,
+		ReviewTemplateID:    body.ReviewTemplateID,
 	})
 	if err != nil && view == nil {
 		writeAdminRepositoryError(c, err)
@@ -152,7 +177,7 @@ func (handler *AdminRepositoryHandler) Patch(c *gin.Context) {
 		writeAdminRepositoryError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, repositoryResponse(*view))
+	c.JSON(http.StatusOK, repositoryResponse(c, *view))
 }
 
 func (handler *AdminRepositoryHandler) Disable(c *gin.Context) {
@@ -165,7 +190,7 @@ func (handler *AdminRepositoryHandler) Disable(c *gin.Context) {
 		writeAdminRepositoryError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, repositoryResponse(*view))
+	c.JSON(http.StatusOK, repositoryResponse(c, *view))
 }
 
 func (handler *AdminRepositoryHandler) Enable(c *gin.Context) {
@@ -174,11 +199,11 @@ func (handler *AdminRepositoryHandler) Enable(c *gin.Context) {
 		writeAdminRepositoryError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, repositoryResponse(*view))
+	c.JSON(http.StatusOK, repositoryResponse(c, *view))
 }
 
-func repositoryResponse(view registeredrepo.View) gin.H {
-	return gin.H{
+func repositoryResponse(c *gin.Context, view registeredrepo.View) gin.H {
+	payload := gin.H{
 		"repository_id":             view.RepositoryID,
 		"display_name":              view.DisplayName,
 		"provider":                  view.Provider,
@@ -195,6 +220,17 @@ func repositoryResponse(view registeredrepo.View) gin.H {
 		"git_author_name":           view.GitAuthorName,
 		"git_author_email":          view.GitAuthorEmail,
 	}
+	if canManageReviewTemplates(c) {
+		payload["review_template_id"] = view.ReviewTemplateID
+	}
+	return payload
+}
+
+// canManageReviewTemplates 用于成员只读仓库接口的字段裁剪：模板管理字段
+// 只对组织管理员（或支持访问中的超管）回显。
+func canManageReviewTemplates(c *gin.Context) bool {
+	info := CurrentPortalSession(c)
+	return info != nil && (info.SupportMode || info.EffectiveRole == controlplane.RoleTenantAdmin)
 }
 
 func writeAdminRepositoryError(c *gin.Context, err error) {
@@ -209,6 +245,8 @@ func writeAdminRepositoryError(c *gin.Context, err error) {
 		writeAdminError(c, http.StatusBadRequest, "platform_identity_required", "请补齐该仓库的平台身份（平台与平台地址），启用前必须配置")
 	case errors.Is(err, registeredrepo.ErrInvalidPlatformIdentity):
 		writeAdminError(c, http.StatusBadRequest, "invalid_platform_identity", "平台必须是 gitlab、gitea 或 github，平台地址必须是 http(s) 地址")
+	case errors.Is(err, registeredrepo.ErrReviewTemplateMountChanged):
+		writeAdminError(c, http.StatusConflict, "review_template_mount_changed", "仓库模板挂载已被其他管理员修改，请刷新后重试")
 	case errors.Is(err, registeredrepo.ErrRouteIdentityClaimed):
 		writeAdminError(c, http.StatusConflict, "route_identity_claimed", "该仓库身份已被其他组织注册占用；路由按先注册方归属，请联系管理员裁决")
 	case errors.Is(err, registeredrepo.ErrRepositoryBusy):
@@ -225,6 +263,14 @@ func writeAdminRepositoryError(c *gin.Context, err error) {
 		writeAdminError(c, http.StatusBadRequest, "invalid_repository", "仓库配置不合法")
 	case errors.Is(err, registeredrepo.ErrVerifyCommandTooLong):
 		writeAdminError(c, http.StatusUnprocessableEntity, "verify_command_too_long", "验证命令不能超过 512 个字符")
+	case errors.Is(err, registeredrepo.ErrReviewTemplatesDisabled):
+		writeAdminError(c, http.StatusBadRequest, "review_templates_disabled", "审查模板功能未开启，无法变更仓库挂载")
+	case errors.Is(err, registeredrepo.ErrReviewTemplatesUnavailable):
+		writeAdminError(c, http.StatusServiceUnavailable, "review_templates_unavailable", "审查模板开关暂不可读，请稍后重试")
+	case errors.Is(err, reviewtemplate.ErrTemplateArchived):
+		writeAdminError(c, http.StatusConflict, "review_template_archived", "目标审查模板已归档，不能新增挂载")
+	case errors.Is(err, reviewtemplate.ErrTemplateNotFound):
+		writeAdminError(c, http.StatusNotFound, "review_template_not_found", "目标审查模板不存在")
 	default:
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			writeAdminError(c, http.StatusConflict, "repository_conflict", "仓库路径或项目 ID 已存在")

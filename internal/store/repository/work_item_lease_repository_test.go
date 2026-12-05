@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -198,6 +199,54 @@ func TestWorkItemLeaseMySQLContention(t *testing.T) {
 		if ok, err := NewWorkItemLeaseRepository(first).Release(ctx, scope, row.Owner, row.Generation); err != nil || !ok {
 			t.Fatalf("round %d release: ok=%v err=%v", round, ok, err)
 		}
+	}
+}
+
+// TestWorkItemLeaseMySQLReleaseBetweenUpsertAndReadback 上一持有者恰好在 upsert
+// 与回读之间释放租约：本次抢锁按未抢到处理，而不是把回读缺失当错误。
+func TestWorkItemLeaseMySQLReleaseBetweenUpsertAndReadback(t *testing.T) {
+	admin := storetest.RequireMySQL(t)
+	dsn := storetest.NewDatabase(t, admin, "lease_release")
+	db, err := store.Open(dsn)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	if err := store.Migrate(db, &model.WorkItemLease{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	cleanup, err := store.Open(dsn)
+	if err != nil {
+		t.Fatalf("open cleanup connection: %v", err)
+	}
+	ctx := context.Background()
+	scope := "requirements-publish:req_race"
+	repo := NewWorkItemLeaseRepository(db)
+	if _, won, err := repo.Acquire(ctx, scope, "instance-a", "", time.Minute); err != nil || !won {
+		t.Fatalf("seed acquire: won=%v err=%v", won, err)
+	}
+
+	released := false
+	var releaseErr error
+	db.Callback().Raw().After("gorm:raw").Register("test:release_between_upsert_and_readback", func(tx *gorm.DB) {
+		if released || !strings.Contains(tx.Statement.SQL.String(), "INSERT INTO work_item_leases") {
+			return
+		}
+		released = true
+		releaseErr = cleanup.Exec("DELETE FROM work_item_leases WHERE scope = ?", scope).Error
+	})
+
+	_, won, err := repo.Acquire(ctx, scope, "instance-b", "", time.Minute)
+	if releaseErr != nil {
+		t.Fatalf("release inside window: %v", releaseErr)
+	}
+	if err != nil || won {
+		t.Fatalf("acquire across concurrent release: won=%v err=%v", won, err)
+	}
+	if !released {
+		t.Fatal("test hook did not run; upsert/readback window not exercised")
+	}
+	if _, won, err := repo.Acquire(ctx, scope, "instance-c", "", time.Minute); err != nil || !won {
+		t.Fatalf("acquire after release: won=%v err=%v", won, err)
 	}
 }
 

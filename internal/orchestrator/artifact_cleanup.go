@@ -8,6 +8,8 @@ import (
 
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/store/repository"
+
+	"go.uber.org/zap"
 )
 
 const (
@@ -50,7 +52,32 @@ func (o *Orchestrator) cleanupExpiredArtifacts(ctx context.Context) []ArtifactCl
 			results = append(results, o.purgeStoppedRunArtifacts(ctx, stops, run))
 		}
 	}
+	if err := o.pruneExpiredReviewSnapshots(ctx, now); err != nil {
+		results = append(results, ArtifactCleanupResult{Error: err.Error()})
+	}
 	return results
+}
+
+// pruneExpiredReviewSnapshots 按保留期回收失败终态 run 的模板快照。这类 run
+// 不进任何产物清理候选，快照无人消费却按模板体量常驻；run 行与决定列保留，
+// 审计仍能看出该 run 用过哪个模板。快照是纯 DB 行删除且幂等，不需要清理归属
+// 哨兵，双实例同时执行最多各自删到同一批行。
+func (o *Orchestrator) pruneExpiredReviewSnapshots(ctx context.Context, now time.Time) error {
+	runIDs, err := o.runs.ListReviewSkillSnapshotsForRetention(ctx, now.Add(-artifactRetention), artifactCleanupBatchSize)
+	if err != nil {
+		return err
+	}
+	if len(runIDs) == 0 {
+		return nil
+	}
+	deleted, err := o.runs.DeleteReviewSkillSnapshots(ctx, runIDs)
+	if err != nil {
+		return err
+	}
+	if o.logger != nil && deleted > 0 {
+		o.logger.Info("pruned expired review skill snapshots", zap.Int64("snapshots", deleted), zap.Int("runs", len(runIDs)))
+	}
+	return nil
 }
 
 func (o *Orchestrator) purgeSucceededRunArtifacts(ctx context.Context, run model.Run) ArtifactCleanupResult {

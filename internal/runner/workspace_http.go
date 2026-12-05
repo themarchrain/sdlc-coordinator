@@ -47,10 +47,17 @@ func newHTTPOptions(opts []HTTPOption) *httpOptions {
 	return options
 }
 
+// 工作区请求体上限：任务包路由单独放宽到 8 MiB 以容纳模板文件，其余
+// 请求维持 1 MiB。超限与尾随内容都显式拒绝，绝不把截断数据当合法请求。
+const (
+	workspaceBodyLimit  = 1 << 20
+	taskBundleBodyLimit = 8 << 20
+)
+
 func registerWorkspaceRoutes(mux *http.ServeMux, options *httpOptions) {
 	mux.HandleFunc("POST /internal/workspace/prepare", options.authorize(func(w http.ResponseWriter, r *http.Request) {
 		var request workspaceproto.PrepareRequest
-		if !decodeWorkspaceRequest(w, r, &request) {
+		if !decodeWorkspaceRequest(w, r, &request, workspaceBodyLimit) {
 			return
 		}
 		result, err := options.workspaceOps.PrepareWorkspace(r.Context(), request)
@@ -62,7 +69,7 @@ func registerWorkspaceRoutes(mux *http.ServeMux, options *httpOptions) {
 	}))
 	mux.HandleFunc("POST /internal/workspace/bundle", options.authorize(func(w http.ResponseWriter, r *http.Request) {
 		var request workspaceproto.TaskBundleRequest
-		if !decodeWorkspaceRequest(w, r, &request) {
+		if !decodeWorkspaceRequest(w, r, &request, taskBundleBodyLimit) {
 			return
 		}
 		result, err := options.workspaceOps.PublishTaskBundle(r.Context(), request)
@@ -74,7 +81,7 @@ func registerWorkspaceRoutes(mux *http.ServeMux, options *httpOptions) {
 	}))
 	mux.HandleFunc("POST /internal/workspace/commit", options.authorize(func(w http.ResponseWriter, r *http.Request) {
 		var request workspaceproto.CommitRequest
-		if !decodeWorkspaceRequest(w, r, &request) {
+		if !decodeWorkspaceRequest(w, r, &request, workspaceBodyLimit) {
 			return
 		}
 		result, err := options.workspaceOps.CommitWorkspace(r.Context(), request)
@@ -86,7 +93,7 @@ func registerWorkspaceRoutes(mux *http.ServeMux, options *httpOptions) {
 	}))
 	mux.HandleFunc("POST /internal/workspace/push", options.authorize(func(w http.ResponseWriter, r *http.Request) {
 		var request workspaceproto.PushRequest
-		if !decodeWorkspaceRequest(w, r, &request) {
+		if !decodeWorkspaceRequest(w, r, &request, workspaceBodyLimit) {
 			return
 		}
 		result, err := options.workspaceOps.PushWorkspace(r.Context(), request)
@@ -98,7 +105,7 @@ func registerWorkspaceRoutes(mux *http.ServeMux, options *httpOptions) {
 	}))
 	mux.HandleFunc("POST /internal/workspace/cleanup", options.authorize(func(w http.ResponseWriter, r *http.Request) {
 		var request workspaceproto.CleanupRequest
-		if !decodeWorkspaceRequest(w, r, &request) {
+		if !decodeWorkspaceRequest(w, r, &request, workspaceBodyLimit) {
 			return
 		}
 		result, err := options.workspaceOps.CleanupWorkspace(r.Context(), request)
@@ -149,14 +156,30 @@ func (o *httpOptions) authorizeInternal(next http.HandlerFunc) http.HandlerFunc 
 	}
 }
 
-func decodeWorkspaceRequest(w http.ResponseWriter, r *http.Request, target any) bool {
-	decoder := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+func decodeWorkspaceRequest(w http.ResponseWriter, r *http.Request, target any, limit int64) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_json", err)
+		writeDecodeError(w, err)
+		return false
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		if err == nil {
+			err = errors.New("unexpected trailing content")
+		}
+		writeDecodeError(w, err)
 		return false
 	}
 	return true
+}
+
+func writeDecodeError(w http.ResponseWriter, err error) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeError(w, http.StatusRequestEntityTooLarge, "request_too_large", err)
+		return
+	}
+	writeError(w, http.StatusBadRequest, "invalid_json", err)
 }
 
 // writeWorkspaceError 把受控操作面的错误映射为可判定的状态码：冲突/在途/
