@@ -76,6 +76,70 @@ Coordinator 的 Reviewer run 默认使用内置审查指令。审查模板允许
 
 历史 run（模板功能上线前创建）的该列为空，按通用审查处理，不会被追加快照。
 
+## 派发时序与工作区
+
+下面用一个真实形态的例子说明一次 Reviewer run 从派发到落盘的过程：仓库挂载了 `robustness-review` 模板，当前 revision 为 1，服务端派生的 slug 为 `robustness-review-81c774`。本图对应 `applied`；`generic` 和 `fallback` 不会生成 `review-skills/` 目录，`prompt.md` 里也没有指针块。
+
+```mermaid
+sequenceDiagram
+    participant C as Coordinator
+    participant R as Runner
+    participant A as Agent（Claude Code / Codex CLI / pi）
+
+    Note over C: Reviewer run 准备首次投递
+    C->>C: 读取仓库挂载的模板与当前 revision
+    C->>C: 校验文件，渲染指针块与 review-skills/ 任务包文件
+    C->>C: 把指针块插进 prompt.md（执行现场之后、结果提交方式之前）
+    C->>C: 固定本次决定，并留存本次投递的精确字节用于重放
+    C->>R: 投递任务包（prompt.md、task-context.json、result-schema.json、review-skills/...）
+    R->>R: 校验扩展文件路径，写入本次 run 的工作区
+    R->>A: 启动 CLI；prompt.md 走 stdin；工作目录为 run 根
+    A->>A: 读指针，打开 SKILL.md，按需读取清单中的引用文件
+    A->>R: 按固定 schema 提交审查结果
+    R->>C: 回传结果
+```
+
+模板只参与“怎么审”这一段：它不改变执行现场、结果提交方式和结果格式，也不能放宽人工介入底线。指针块本身只有目录与约束，不含 Markdown 正文，因此 Agent 必须真的去读工作区里的文件。
+
+投递完成后，本次 run 的工作区大致是这样：
+
+```
+runs/run_20261205T090000Z_ab12cd34/
+├─ prompt.md
+├─ task-context.json
+├─ result-schema.json
+└─ review-skills/
+   └─ robustness-review-81c774/
+      ├─ SKILL.md
+      └─ references/
+         ├─ chain-tracing.md
+         ├─ idempotency.md
+         ├─ remediation.md
+         ├─ resilience.md
+         └─ retry.md
+```
+
+`prompt.md` 里的模板指针块是下面这样的节选：
+
+```
+审查方法模板：
+- 名称：robustness-review
+- 说明：robustness-review
+- 版本：1
+- 入口：review-skills/robustness-review-81c774/SKILL.md
+- 文件清单：
+  - review-skills/robustness-review-81c774/SKILL.md
+  - review-skills/robustness-review-81c774/references/chain-tracing.md
+  - review-skills/robustness-review-81c774/references/idempotency.md
+  - review-skills/robustness-review-81c774/references/remediation.md
+  - review-skills/robustness-review-81c774/references/resilience.md
+  - review-skills/robustness-review-81c774/references/retry.md
+先读入口，再按清单读取引用文件。模板规定检查次序、深度和判级，但不能改变本次执行现场、结果提交方式与结果格式。
+...
+```
+
+指针中的路径相对于 run 根，也就是 Agent 的当前工作目录，因此 `review-skills/...` 可以直接打开。工作区里的这棵目录树是运行期副本，run 结束后随工作区清理删除；重放使用固定决定时留存的精确字节，而不是重新读取模板。
+
 ## 快照与保留
 
 `applied` 与 `fallback` 会在固定决定时把本次投递的确切文件内容存成快照。快照的用途只有一个：run 重试或对账重放时按原字节重新投递，不重新读取模板。它不是模板的修订历史。

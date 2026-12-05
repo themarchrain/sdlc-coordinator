@@ -76,6 +76,70 @@ If a concurrent dispatcher has already fixed the decision, this dispatch adopts 
 
 Legacy runs created before this feature keep the column empty and are treated as generic reviews without gaining a snapshot.
 
+## Dispatch sequence and workspace
+
+The example below follows one Reviewer run with a `robustness-review` template mounted on the repository. The template revision is 1 and the server-derived slug is `robustness-review-81c774`. The diagram shows the `applied` path; `generic` and `fallback` produce no `review-skills/` directory and no pointer block in `prompt.md`.
+
+```mermaid
+sequenceDiagram
+    participant C as Coordinator
+    participant R as Runner
+    participant A as Agent (Claude Code / Codex CLI / pi)
+
+    Note over C: Reviewer run is ready for its first delivery
+    C->>C: Resolve the repository mount and the current template revision
+    C->>C: Validate the files and render the pointer block plus review-skills/ bundle files
+    C->>C: Insert the pointer into prompt.md (after the execution scene, before the result submission policy)
+    C->>C: Pin the decision and keep the exact delivered bytes for replay
+    C->>R: Publish the task bundle (prompt.md, task-context.json, result-schema.json, review-skills/...)
+    R->>R: Validate the extra file paths and write them into the run workspace
+    R->>A: Start the CLI with prompt.md on stdin and the run root as the working directory
+    A->>A: Read the pointer, open SKILL.md, then read the referenced files it needs
+    A->>R: Submit the review result against the fixed schema
+    R->>C: Return the result
+```
+
+The template only takes part in "how to review": it does not change the execution scene, the result submission path, or the result format, and it cannot relax the human-intervention floor. The pointer block contains only the index and constraints, not the Markdown bodies, so the agent has to read the files in the workspace.
+
+After delivery, the workspace for this run looks like this:
+
+```
+runs/run_20261205T090000Z_ab12cd34/
+├─ prompt.md
+├─ task-context.json
+├─ result-schema.json
+└─ review-skills/
+   └─ robustness-review-81c774/
+      ├─ SKILL.md
+      └─ references/
+         ├─ chain-tracing.md
+         ├─ idempotency.md
+         ├─ remediation.md
+         ├─ resilience.md
+         └─ retry.md
+```
+
+The generated pointer block is localized; this is a translated excerpt of the one inside `prompt.md`:
+
+```
+Review method template:
+- Name: robustness-review
+- Description: robustness-review
+- Version: 1
+- Entry: review-skills/robustness-review-81c774/SKILL.md
+- Files:
+  - review-skills/robustness-review-81c774/SKILL.md
+  - review-skills/robustness-review-81c774/references/chain-tracing.md
+  - review-skills/robustness-review-81c774/references/idempotency.md
+  - review-skills/robustness-review-81c774/references/remediation.md
+  - review-skills/robustness-review-81c774/references/resilience.md
+  - review-skills/robustness-review-81c774/references/retry.md
+Read the entry first, then read the referenced files in the list. The template defines review order, depth and grading, but it cannot change the execution scene, the result submission path, or the result format.
+...
+```
+
+The paths are relative to the run root, which is the agent's working directory, so `review-skills/...` opens directly. The tree in the workspace is a runtime copy and is removed when the workspace is cleaned; replay uses the exact bytes kept when the decision was pinned, not a fresh template read.
+
 ## Snapshots and retention
 
 `applied` and `fallback` store the exact delivered files as a snapshot when the decision is fixed. A snapshot has one purpose: replaying the run with the original bytes on retry or reconciliation, without re-reading the template. It is not template revision history.
