@@ -66,12 +66,29 @@ describe('ConfigurationSwitchesPanel', () => {
 
     const card = screen.getByText('功能开关').closest('section')
     expect(card).not.toBeNull()
-    expect(within(card!).getByText('即时生效 · 不重启')).toBeInTheDocument()
+    expect(within(card!).getByText('即时生效')).toBeInTheDocument()
+    expect(within(card!).queryByText('即时生效 · 不重启')).not.toBeInTheDocument()
     expect(within(card!).getByRole('switch', { name: '审查模板全站开关' })).toBeChecked()
     expect(within(card!).getByRole('switch', { name: '暂停自动调度' })).toBeInTheDocument()
     expect(within(card!).getByText('产物保留时长（小时）')).toBeInTheDocument()
     expect(within(card!).getByDisplayValue('168')).toBeInTheDocument()
     expect(adminApi.listSettings).toHaveBeenCalledTimes(1)
+  }, 15000)
+
+  it('removes the section, setting, and footer subtitles', async () => {
+    renderPanel()
+    await expand()
+
+    for (const text of [
+      '只影响功能入口和新的 Reviewer Run；已有 Run 使用自己的快照。',
+      '允许组织管理员管理审查模板并给仓库挂载。',
+      '下一轮调度读到新值，不重启。',
+      '暂停自动调度：后台不再执行自动 tick',
+      '执行产物保留时长',
+      '写入共享控制面并记录审计；不进入运行配置 revision 历史。',
+    ]) {
+      expect(screen.queryByText(text)).not.toBeInTheDocument()
+    }
   }, 15000)
 
   it('orders runtime rows by topic instead of by key', async () => {
@@ -140,6 +157,27 @@ describe('ConfigurationSwitchesPanel', () => {
 
     await waitFor(() => expect(reset).toHaveBeenCalledWith('scheduler.paused'))
     await waitFor(() => expect(adminApi.listSettings).toHaveBeenCalledTimes(2))
+  }, 15000)
+
+  it('places reset to the left of the primary control', async () => {
+    vi.spyOn(adminApi, 'listSettings').mockResolvedValue({ items: [
+      setting({ key: 'scheduler.paused', source: 'stored', value: 'true' }),
+      setting({ key: 'orchestrator.artifact_retention', kind: 'duration', value: '72h', default: '168h', source: 'stored', description: '执行产物保留时长' }),
+    ] })
+    renderPanel()
+    await expand()
+
+    const boolRow = rowOf('暂停自动调度')
+    const boolReset = within(boolRow).getByRole('button', { name: '恢复默认' })
+    const toggle = within(boolRow).getByRole('switch', { name: '暂停自动调度' })
+    expect(boolReset.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    const durationRow = rowOf('产物保留时长（小时）')
+    const durationReset = within(durationRow).getByRole('button', { name: '恢复默认' })
+    const input = within(durationRow).getByDisplayValue('72')
+    const save = within(durationRow).getByRole('button', { name: /保\s*存/ })
+    expect(durationReset.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(durationReset.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }, 15000)
 
   it('keeps a runtime switch unchanged when the write fails', async () => {

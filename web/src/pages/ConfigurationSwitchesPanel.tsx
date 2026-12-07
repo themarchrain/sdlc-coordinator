@@ -60,17 +60,15 @@ export function ConfigurationSwitchesPanel({
     <div className="configuration-inline-title">
       <div className="configuration-switch-head">
         <h3>功能开关与运行参数</h3>
-        <Tag color="success">即时生效 · 不重启</Tag>
+        <Tag color="success">即时生效</Tag>
       </div>
       <Button onClick={() => setOpen(false)}>收起</Button>
     </div>
 
     <div className="configuration-switch-head"><strong>功能开关</strong></div>
-    <p className="form-note configuration-switch-note">只影响功能入口和新的 Reviewer Run；已有 Run 使用自己的快照。</p>
     <div className="configuration-switch-row">
       <div>
         <strong>审查模板</strong>
-        <p className="form-note">允许组织管理员管理审查模板并给仓库挂载。</p>
       </div>
       <Switch
         checked={reviewTemplatesEnabled}
@@ -85,7 +83,6 @@ export function ConfigurationSwitchesPanel({
     <Divider />
 
     <div className="configuration-switch-head"><strong>运行参数</strong></div>
-    <p className="form-note configuration-switch-note">下一轮调度读到新值，不重启。</p>
     {failed
       ? <Alert
         className="configuration-alert"
@@ -96,7 +93,6 @@ export function ConfigurationSwitchesPanel({
       />
       : null}
     {[...items].sort(byTopic).map((item) => <RuntimeSettingRow key={item.key} item={item} onSaved={load} />)}
-    <p className="form-note configuration-switch-foot">写入共享控制面并记录审计；不进入运行配置 revision 历史。</p>
   </section>
 }
 
@@ -128,11 +124,13 @@ function RuntimeSettingRow({ item, onSaved }: { item: SettingView; onSaved: () =
   return <div className="configuration-switch-row">
     <div>
       <strong>{label}</strong>
-      <p className="form-note">{item.description}</p>
       {item.source === 'invalid' ? <Tag color="error">存储值非法：{item.value}</Tag> : null}
       {item.source === 'stored' && item.updated_by ? <p className="form-note">最近由 {item.updated_by} 设置</p> : null}
     </div>
     <Space>
+      {item.source !== 'default'
+        ? <Button type="link" loading={busy} onClick={() => void write(() => adminApi.resetSetting(item.key), '已恢复默认值')}>恢复默认</Button>
+        : null}
       {item.kind === 'bool'
         ? <Switch
           checked={item.source !== 'invalid' && item.value === 'true'}
@@ -151,9 +149,6 @@ function RuntimeSettingRow({ item, onSaved }: { item: SettingView; onSaved: () =
             onClick={() => void write(() => adminApi.updateSetting(item.key, next ?? item.value), '运行参数已保存')}
           >保存</Button>
         </>}
-      {item.source !== 'default'
-        ? <Button type="link" loading={busy} onClick={() => void write(() => adminApi.resetSetting(item.key), '已恢复默认值')}>恢复默认</Button>
-        : null}
     </Space>
   </div>
 }
