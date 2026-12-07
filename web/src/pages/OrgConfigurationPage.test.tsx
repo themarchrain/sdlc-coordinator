@@ -109,6 +109,38 @@ describe('OrgConfigurationPage', () => {
     expect(screen.getByText('默认 Chat ID')).toBeInTheDocument()
   })
 
+  it('moves the organization setting help into field hints', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    const { container } = render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+
+    expect(screen.queryByText(/开启后，审查与验证证据全绿的 MR/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/CLI 的思考深度档位/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/此处的平台与地址作为新增仓库表单的默认值/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/额外允许人员按平台身份解析/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/组织任务用哪个命令行 Agent 执行/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/从人员资产选择；MR 作者、负责人和 Reviewer/)).not.toBeInTheDocument()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '关于 自动合并' }))
+    expect(await screen.findByText(/缺一环即回落人工/)).toBeInTheDocument()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '关于 推理强度' }))
+    expect(await screen.findByText(/CLI 的思考深度档位/)).toBeInTheDocument()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '关于 平台地址' }))
+    expect(await screen.findByText(/此处的平台与地址作为新增仓库表单的默认值/)).toBeInTheDocument()
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '关于 额外允许接续开发的人员' }))
+    expect(await screen.findByText(/接续开发授权退化为作者/)).toBeInTheDocument()
+
+    // 管理入口单独成行并靠右。
+    expect(screen.getByRole('button', { name: /管理人员资产/ })).toBeInTheDocument()
+    expect(container.querySelector('.configuration-inline-title--end')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    expect(screen.queryByText(/不配置则跳过所有 IM 通知/)).not.toBeInTheDocument()
+  })
+
   it('validates, saves, and hot-applies the org configuration', async () => {
     vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
     vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })

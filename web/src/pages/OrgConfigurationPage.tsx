@@ -13,7 +13,6 @@ import {
   Steps,
   Switch,
   Tag,
-  Typography,
 } from 'antd'
 
 import { CheckCircleOutlined, PlusOutlined } from '@ant-design/icons'
@@ -31,6 +30,7 @@ import { AgentIcon } from '../components/AgentIcon'
 import { agentProviderLabel } from '../content/agent-providers'
 import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
+import { TermHint } from '../components/TermHint'
 import {
   buildRuntimePeopleFields,
   loadAllPeople,
@@ -162,12 +162,12 @@ function CodeHostStep({ people, capabilities, capabilitiesFailed, onManagePeople
   return <div>
     <div className="configuration-form-grid">
       <Form.Item name={['codehost', 'provider']} label="代码托管平台" rules={[{ required: true }]}><Select aria-label="代码托管平台" options={[{ value: 'gitlab', label: 'GitLab' }, { value: 'gitea', label: 'Gitea' }, { value: 'github', label: 'GitHub' }]} /></Form.Item>
-      <Form.Item name={['codehost', 'base_url']} label="平台地址" rules={[{ required: true }, { validator: validateHTTPURL }]}><Input placeholder="https://gitlab.example.com" /></Form.Item>
-      <Form.Item name={['codehost', 'auto_merge_enabled']} label="自动合并" valuePropName="checked" extra="开启后，审查与验证证据全绿的 MR 由系统自动合并；缺一环即回落人工。默认关闭。">
+      <Form.Item name={['codehost', 'base_url']} label={<span>平台地址<TermHint title="平台地址" content="此处的平台与地址作为新增仓库表单的默认值；每个仓库可在仓库管理中单独指定。" /></span>} rules={[{ required: true }, { validator: validateHTTPURL }]}><Input placeholder="https://gitlab.example.com" /></Form.Item>
+      <Form.Item name={['codehost', 'auto_merge_enabled']} label={<span>自动合并<TermHint title="自动合并" content="开启后，审查与验证证据全绿的 MR 由系统自动合并；缺一环即回落人工。默认关闭。" /></span>} valuePropName="checked">
         <Switch aria-label="自动合并" checkedChildren="启用" unCheckedChildren="停用" />
       </Form.Item>
       {capabilitiesFailed ? <Alert className="configuration-alert" type="warning" showIcon message="系统能力加载失败" description="无法读取系统当前支持的 CLI 列表；执行 CLI 暂不可修改，请刷新页面后重试。" /> : null}
-      <Form.Item name={['runner', 'provider']} label="执行 CLI" extra="组织任务用哪个命令行 Agent 执行；只能选择系统已配置对应协议槽位的 CLI。">
+      <Form.Item name={['runner', 'provider']} label="执行 CLI">
         <Select
           aria-label="执行 CLI"
           disabled={capabilitiesFailed}
@@ -182,16 +182,15 @@ function CodeHostStep({ people, capabilities, capabilitiesFailed, onManagePeople
           })]}
         />
       </Form.Item>
-      <Form.Item name={['runner', 'effort']} label="推理强度" extra="CLI 的思考深度档位；留空跟随系统默认。">
+      <Form.Item name={['runner', 'effort']} label={<span>推理强度<TermHint title="推理强度" content="CLI 的思考深度档位；留空跟随系统默认。" /></span>}>
         <Select aria-label="推理强度" allowClear options={['low', 'medium', 'high', 'xhigh', 'max'].map((value) => ({ value, label: value }))} />
       </Form.Item>
       <Form.Item name={['runner', 'task_timeout_minutes']} label="单任务超时（分钟）" extra="超时后 Runner 终止本次 Agent 进程；留空跟随系统默认。">
         <InputNumber aria-label="单任务超时（分钟）" min={1} max={240} precision={0} className="mono" placeholder="跟随系统默认" />
       </Form.Item>
-      <p className="form-note">此处的平台与地址作为新增仓库表单的默认值；每个仓库可在仓库管理中单独指定平台与地址。</p>
-      <Form.Item name={['people', 'rework_person_ids']} label="额外允许接续开发的人员" extra="从人员资产选择；MR 作者、负责人和 Reviewer 无需重复填写。"><Select mode="multiple" options={codeHostOptions} placeholder="选择人员" /></Form.Item>
+      <Form.Item name={['people', 'rework_person_ids']} label={<span>额外允许接续开发的人员<TermHint title="额外允许接续开发的人员" content="从人员资产选择；MR 作者、负责人和 Reviewer 无需重复填写。额外允许人员按平台身份解析；无匹配时，接续开发授权退化为作者 ∪ 白名单。" /></span>}><Select mode="multiple" options={codeHostOptions} placeholder="选择人员" /></Form.Item>
     </div>
-    <div className="configuration-inline-title"><Typography.Text type="secondary">额外允许人员按平台身份解析;无匹配时接续开发授权退化为作者 ∪ 白名单。</Typography.Text><Button icon={<PlusOutlined />} onClick={onManagePeople}>管理人员资产</Button></div>
+    <div className="configuration-inline-title configuration-inline-title--end"><Button icon={<PlusOutlined />} onClick={onManagePeople}>管理人员资产</Button></div>
     <LegacyIDValues />
   </div>
 }
@@ -201,7 +200,7 @@ function NotificationStep({ secrets, people }: { secrets: TenantConfigurationVie
   const options = people.filter((person) => person.enabled || selected.includes(person.person_id)).map((person) => ({ value: person.person_id, label: personLabel(person), disabled: !person.enabled }))
   const provider = Form.useWatch(['im', 'provider']) || ''
   return <div className="configuration-form-grid">
-    <Form.Item name={['im', 'provider']} label="IM 通知渠道" extra="不配置则跳过所有 IM 通知。">
+    <Form.Item name={['im', 'provider']} label="IM 通知渠道">
       <Select aria-label="IM 通知渠道" allowClear options={[{ value: 'telegram', label: 'Telegram' }, { value: 'feishu', label: '飞书' }]} placeholder="选择通知渠道" />
     </Form.Item>
     {provider === 'telegram' ? <>

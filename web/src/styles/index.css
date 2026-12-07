@@ -533,6 +533,7 @@ a:hover { color: var(--link-hover); }
 .configuration-map-row { display: grid; grid-template-columns: 160px minmax(220px, 1fr) 34px; gap: 8px; align-items: start; }
 .configuration-map-row .ant-form-item { margin: 0; }
 .configuration-inline-title { margin-bottom: 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.configuration-inline-title--end { justify-content: flex-end; }
 .configuration-inline-title h3 { margin: 5px 0 0; color: var(--ink-label); font-size: 16px; }
 .configuration-inline-title .ant-form-item { margin: 0; }
 .configuration-history-entry { margin-top: 14px; display: flex; align-items: center; gap: 12px; }
