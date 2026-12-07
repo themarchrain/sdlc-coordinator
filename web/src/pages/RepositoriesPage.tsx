@@ -257,12 +257,11 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
         </Form.Item>
         <Form.Item
           name="webhook_secret"
-          label={<SecretConfiguredLabel label="Webhook Secret" configured={!creating && repository.webhook_secret_configured} />}
+          label={<Space size={4}><SecretConfiguredLabel label="Webhook Secret" configured={!creating && repository.webhook_secret_configured} /><TermHint title="Webhook Secret" content="按仓库持有、可轮换，保存后即时生效。平台侧 webhook 的 secret 需与此处一致；列表只展示是否已配置，不回显原值。" /></Space>}
           rules={creating ? [{ required: true, message: '请输入该仓库的 Webhook Secret' }] : undefined}
         >
           <Input.Password autoComplete="new-password" placeholder={creating ? '平台侧 webhook 配置的签名密钥' : '留空表示保持已配置 secret'} />
         </Form.Item>
-        <p className="form-note">Webhook Secret 用于验证此仓库的 webhook 事件（按仓持有、可按仓轮换，改动保存后即时生效）；列表只展示是否已配置，不会回显原值。平台侧 webhook 的 secret 需与此处一致。</p>
         {provider === 'gitea' ? null : (
           <Form.Item
             name="token_scope_attested"
@@ -280,18 +279,16 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
             </Checkbox>
           </Form.Item>
         )}
-        <p className="form-note">Token 只用于创建或轮换，列表和详情只展示是否已配置，不会回显原值。</p>
-        <Form.Item name="verify_command" label={<span>验证命令<TermHint title="验证命令" content="仓库级验证命令下限：自动验证任务会在 MR 工作区执行它；留空表示本仓库未声明下限" /></span>}>
+        <Form.Item name="verify_command" label={<span>验证命令<TermHint title="验证命令" content="自动验证任务会在 MR 工作区执行这条命令，并复放开发记录里登记的测试命令。留空表示本仓库未声明验证下限。" /></span>}>
           <Input className="mono" placeholder="例如 go test ./..." maxLength={512} />
         </Form.Item>
-        <p className="form-note">验证命令是自动验证的测试面下限（一条测试或构建命令）；除它之外，验证任务还会复放开发记录里登记的测试命令。</p>
-        <Form.Item name="git_author_name" label={<span>提交作者姓名<TermHint title="提交作者姓名" content="Developer 交付时 Git commit 的作者与提交者姓名，进入公开提交历史" /></span>} rules={[{ max: 128, message: '姓名不能超过 128 个字符' }]}>
+        <Form.Item name="git_author_name" label={<span>提交作者姓名<TermHint title="提交身份" content="两项成对生效，并进入公开提交历史；请使用经授权的机器人或 no-reply 邮箱。两项留空时使用内置身份 sdlc-coordinator-dev <dev@sdlc-coordinator.local>。修改或清除须先停用仓库，保存后重新启用。" /></span>} rules={[{ max: 128, message: '姓名不能超过 128 个字符' }]}>
           <Input maxLength={128} disabled={!creating && repository.status !== 'disabled'} />
         </Form.Item>
-        <Form.Item name="git_author_email" label={<span>提交作者邮箱<TermHint title="提交作者邮箱" content="Developer 交付时 Git commit 的作者与提交者邮箱，进入公开提交历史" /></span>} rules={[{ max: 254, message: '邮箱不能超过 254 个字符' }]}>
+        <Form.Item name="git_author_email" label="提交作者邮箱" rules={[{ max: 254, message: '邮箱不能超过 254 个字符' }]}>
           <Input className="mono" maxLength={254} disabled={!creating && repository.status !== 'disabled'} />
         </Form.Item>
-        <p className="form-note">提交身份成对生效、会公开出现在 Git 提交历史，请使用经授权的机器人或 no-reply 邮箱；两项留空时使用内置身份 sdlc-coordinator-dev &lt;dev@sdlc-coordinator.local&gt;。修改或清除必须先停用仓库，保存后重新启用即可。</p>
+        {!creating && repository.status !== 'disabled' ? <p className="form-note">仓库启用中，提交身份只读；停用后可修改。</p> : null}
       </Form>
     </Modal>
   )
