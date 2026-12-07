@@ -1,0 +1,35 @@
+package app
+
+import (
+	"context"
+
+	"sdlc-coordinator/internal/controlplane"
+	"sdlc-coordinator/internal/orchestrator"
+	"sdlc-coordinator/internal/scheduler"
+
+	"go.uber.org/zap"
+)
+
+// hotSettings 是自动调度入口读取热设置的控制面端口。
+type hotSettings interface {
+	SettingBool(ctx context.Context, key string) (bool, error)
+}
+
+// scheduledTick 是自动调度的入口，每轮读一次 scheduler.paused。暂停时整轮
+// 跳过；读失败按未暂停继续，控制面库抖动不应停掉调度。
+func scheduledTick(settings hotSettings, tick scheduler.TickFunc, logger *zap.Logger) scheduler.TickFunc {
+	if logger == nil {
+		logger = zap.NewNop()
+	}
+	return func(ctx context.Context, request orchestrator.TickRequest) (*orchestrator.TickResult, error) {
+		paused, err := settings.SettingBool(ctx, controlplane.SchedulerPausedSetting)
+		if err != nil {
+			logger.Warn("read scheduler.paused failed", zap.Error(err))
+		}
+		if paused {
+			logger.Debug("automatic tick skipped because scheduling is paused")
+			return &orchestrator.TickResult{}, nil
+		}
+		return tick(ctx, request)
+	}
+}

@@ -216,7 +216,8 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	server := api.NewServer(cfg.HTTPAddr, router, logger)
 	var schedulerRunner *scheduler.Runner
 	if cfg.Scheduler.Enabled {
-		schedulerRunner = scheduler.New(cfg.Scheduler.Interval, cfg.Scheduler.TickRequest, pool.tickAll, logger)
+		schedulerRunner = scheduler.New(cfg.Scheduler.Interval, cfg.Scheduler.TickRequest,
+			scheduledTick(controlPlaneService, pool.tickAll, logger), logger)
 	}
 	requirementsSyncRunner := requirements.NewRunner(requirements.SyncInterval, pool.requirementsSyncAll, logger)
 	closeTenantStores = false
