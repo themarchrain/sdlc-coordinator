@@ -113,6 +113,8 @@ describe('OperationsPage', () => {
 
     const failedRow = screen.getByText('effect-f1').closest('tr') as HTMLElement
     const unverifiedRow = screen.getByText('effect-u1').closest('tr') as HTMLElement
+    expect(screen.getByText('effect-u1')).toHaveClass('table-cell-wrap')
+    expect(within(unverifiedRow).getByText(/receipt exceeds limit/)).toHaveClass('error-copy', 'table-cell-wrap')
     expect(within(failedRow).getByRole('button', { name: '重新入队' })).toBeEnabled()
     // 未核验的消息可能已送达:重入队只会重复发送,入口必须关死。
     const unverifiedRetry = within(unverifiedRow).getByRole('button', { name: '重新入队' })
