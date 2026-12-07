@@ -113,8 +113,8 @@ export function PersonEditor({ person, onClose, onSaved }: { person: Person | 'n
         <div className="configuration-form-grid">
           <Form.Item name="display_name" label="姓名" rules={[{ required: true, message: '请输入姓名' }]}><Input /></Form.Item>
           <Form.Item name="email" label="邮箱" rules={[{ required: true, message: '请输入邮箱' }, { type: 'email', message: '请输入有效邮箱' }]}><Input /></Form.Item>
-          <Form.Item name="enabled" label="允许在新配置中选择" valuePropName="checked"><Switch aria-label="允许在新配置中选择" /></Form.Item>
         </div>
+        <Form.Item name="enabled" label="允许在新配置中选择" valuePropName="checked" className="people-availability-row"><Switch aria-label="允许在新配置中选择" /></Form.Item>
         <Divider orientation="left" plain>平台身份<span className="ant-divider-inner-text-desc">与代码托管平台强绑定;系统资产与 IM 层永不依赖此区</span></Divider>
         <Form.List name="identities">{(fields, { add, remove }) => <div className="people-identity-editor">
           {fields.map((field, index) => <div className="people-identity-row" key={field.key}>

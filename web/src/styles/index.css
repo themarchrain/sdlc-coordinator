@@ -580,7 +580,9 @@ a:hover { color: var(--link-hover); }
 .people-identity-row .ant-form-item { margin-bottom: 0; }
 .people-identity-row .ant-form-item-explain { min-height: 22px; }
 .people-identity-actions { display: flex; align-items: center; align-self: start; gap: 4px; padding-top: 30px; }
-.people-lookup-field { display: grid; gap: 6px; margin: 14px 0; color: var(--ink-field); }
+.ant-form-vertical .people-availability-row .ant-form-item-row { flex-direction: row; align-items: center; gap: 12px; }
+.ant-form-vertical .people-availability-row .ant-form-item-label { flex: none; padding: 0; }
+.ant-form-vertical .people-availability-row .ant-form-item-control { flex: none; width: auto; }.people-lookup-field { display: grid; gap: 6px; margin: 14px 0; color: var(--ink-field); }
 .people-candidates { display: grid; gap: 8px; width: 100%; margin-top: 16px; }
 .people-candidates .ant-radio-wrapper { display: flex; padding: 10px; border: 1px solid var(--hairline-row); border-radius: var(--radius-lg); }
 .people-candidates .ant-radio-wrapper span:last-child { display: flex; gap: 8px; }
