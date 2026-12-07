@@ -310,6 +310,7 @@ func NewRouter(orch *orchestrator.Orchestrator, args ...any) *gin.Engine {
 				reviewTemplateHandler.SetBuiltinResolver(options.BuiltinReviewTemplates)
 			}
 			reviewTemplateHandler.RegisterRoutes(adminAPI)
+			handlers.NewAdminSettingsHandler(options.ControlPlaneService).RegisterRoutes(adminAPI)
 		}
 		if options.RequirementsService != nil {
 			adminRequirementHandler := handlers.NewAdminRequirementHandler(options.RequirementsService)

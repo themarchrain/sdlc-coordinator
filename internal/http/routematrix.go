@@ -127,6 +127,7 @@ var routeMatrixCatalog = concatMatrix(
 	adminPeopleRows,
 	adminRepositoryRows,
 	adminReviewTemplateRows,
+	adminSettingsRows,
 	adminRequirementRows,
 	adminConnectorRows,
 	portalAuthRows,
@@ -258,6 +259,12 @@ var adminReviewTemplateRows = []MatrixRow{
 	mr("POST", "/api/admin/review-templates/:template_id/restore", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "恢复归档模板"),
 	mr("POST", "/api/admin/review-templates/:template_id/duplicate", ClassAdmin, support_only, allow, deny, deny, ChannelNone, false, mwPortalTenantAdmin, mwPortalTenantAdmin, "另存为租户副本"),
 	mr("PUT", "/api/admin/configuration/review-templates", ClassAdmin, allow, deny, deny, deny, ChannelNone, false, mwPortalSuperAdmin, mwPortalSuperAdmin, "审查模板全站开关；仅 super_admin"),
+}
+
+var adminSettingsRows = []MatrixRow{
+	mr("GET", "/api/admin/settings", ClassAdmin, allow, deny, deny, deny, ChannelNone, false, mwPortalSuperAdmin, mwPortalSuperAdmin, "热设置列表；仅 super_admin"),
+	mr("PUT", "/api/admin/settings/:key", ClassAdmin, allow, deny, deny, deny, ChannelNone, false, mwPortalSuperAdmin, mwPortalSuperAdmin, "写入热设置，保存即生效；仅 super_admin"),
+	mr("DELETE", "/api/admin/settings/:key", ClassAdmin, allow, deny, deny, deny, ChannelNone, false, mwPortalSuperAdmin, mwPortalSuperAdmin, "热设置恢复默认值；仅 super_admin"),
 }
 
 var adminRequirementRows = []MatrixRow{
