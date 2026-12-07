@@ -24,6 +24,7 @@ describe('PersonEditor', () => {
     expect(screen.getByLabelText('用户 ID')).toHaveValue('7101')
     expect(screen.getByRole('switch', { name: '允许在新配置中选择' })).toBeChecked()
     expect(screen.getByRole('switch', { name: '允许在新配置中选择' }).closest('.configuration-form-grid')).toBeNull()
+    expect(screen.queryByText(/与代码托管平台强绑定/)).not.toBeInTheDocument()
   })
 
   it('keeps a new person disabled by default', async () => {
