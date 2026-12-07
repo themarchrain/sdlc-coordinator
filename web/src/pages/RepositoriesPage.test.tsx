@@ -174,6 +174,20 @@ describe('RepositoriesPage', () => {
     await waitFor(() => expect(patch).toHaveBeenCalledWith('repo_a', expect.objectContaining({ verify_command: 'make test' })))
   })
 
+  it('carries the field explanations in the shared term popover', async () => {
+    renderPage([])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(screen.queryByText(/仓库级验证命令下限/)).not.toBeInTheDocument()
+
+    fireEvent.mouseEnter(within(dialog).getByRole('button', { name: '关于 验证命令' }))
+    expect(await screen.findByText(/仓库级验证命令下限/)).toBeInTheDocument()
+
+    expect(within(dialog).getByRole('button', { name: '关于 提交作者姓名' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '关于 提交作者邮箱' })).toBeInTheDocument()
+  })
+
   it('opens the edit dialog with repository basic fields', async () => {
     renderPage()
     const patch = vi.spyOn(adminApi, 'patchRepository').mockResolvedValue(repositories[0])

@@ -81,6 +81,7 @@ describe('RepositoriesPage review template mount', () => {
     const patch = vi.spyOn(adminApi, 'patchRepository').mockResolvedValue(archivedRepository)
 
     const dialog = await openEditor()
+    expect(within(dialog).getByRole('button', { name: '关于 审查模板' })).toBeInTheDocument()
     expect(await within(dialog).findByText(/当前挂载的模板已归档/)).toBeInTheDocument()
     expect(within(dialog).getByText(/旧版安全审查 · v2（已归档）/)).toBeInTheDocument()
 
