@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -11,11 +12,13 @@ import (
 type SettingKind string
 
 const (
-	SettingKindBool SettingKind = "bool"
+	SettingKindBool     SettingKind = "bool"
+	SettingKindDuration SettingKind = "duration"
 )
 
 const (
-	SchedulerPausedSetting = "scheduler.paused"
+	SchedulerPausedSetting   = "scheduler.paused"
+	ArtifactRetentionSetting = "orchestrator.artifact_retention"
 )
 
 const settingAuditAction = "settings.update"
@@ -41,6 +44,13 @@ var settingDefinitions = []Definition{
 		Default:     "false",
 		Description: "暂停自动调度：后台不再执行自动 tick，手动触发不受影响",
 	},
+	{
+		Key:         ArtifactRetentionSetting,
+		Kind:        SettingKindDuration,
+		Default:     "168h",
+		Validate:    durationSettingRange(24*time.Hour, 90*24*time.Hour),
+		Description: "执行产物保留时长，到期后分批清理",
+	},
 }
 
 func settingDefinition(key string) (Definition, bool) {
@@ -52,6 +62,19 @@ func settingDefinition(key string) (Definition, bool) {
 	return Definition{}, false
 }
 
+func durationSettingRange(min, max time.Duration) func(string) error {
+	return func(raw string) error {
+		value, err := time.ParseDuration(raw)
+		if err != nil {
+			return err
+		}
+		if value < min || value > max {
+			return fmt.Errorf("value %s out of range [%s,%s]", value, min, max)
+		}
+		return nil
+	}
+}
+
 func validateSettingValue(def Definition, raw string) error {
 	var err error
 	switch def.Kind {
@@ -59,6 +82,8 @@ func validateSettingValue(def Definition, raw string) error {
 		if raw != "true" && raw != "false" {
 			err = errors.New("must be true or false")
 		}
+	case SettingKindDuration:
+		_, err = time.ParseDuration(raw)
 	}
 	if err == nil && def.Validate != nil {
 		err = def.Validate(raw)
@@ -97,6 +122,14 @@ func (s *Service) SettingBool(ctx context.Context, key string) (bool, error) {
 	return raw == "true", nil
 }
 
+func (s *Service) SettingDuration(ctx context.Context, key string) (time.Duration, error) {
+	raw, err := s.readSetting(ctx, key, SettingKindDuration)
+	if err != nil {
+		return 0, err
+	}
+	return time.ParseDuration(raw)
+}
+
 type SettingView struct {
 	Key         string      `json:"key"`
 	Kind        SettingKind `json:"kind"`
@@ -109,8 +142,10 @@ type SettingView struct {
 }
 
 func (s *Service) ListSettings(ctx context.Context) ([]SettingView, error) {
-	views := make([]SettingView, 0, len(settingDefinitions))
-	for _, def := range settingDefinitions {
+	definitions := slices.Clone(settingDefinitions)
+	slices.SortFunc(definitions, func(a, b Definition) int { return strings.Compare(a.Key, b.Key) })
+	views := make([]SettingView, 0, len(definitions))
+	for _, def := range definitions {
 		view := SettingView{
 			Key: def.Key, Kind: def.Kind, Value: def.Default, Default: def.Default,
 			Source: "default", Description: def.Description,

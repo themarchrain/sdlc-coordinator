@@ -7,14 +7,20 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestSettingReadUsesDefaultWhenRowMissing(t *testing.T) {
 	service := newTestService(t)
+	ctx := context.Background()
 
-	paused, err := service.SettingBool(context.Background(), SchedulerPausedSetting)
+	paused, err := service.SettingBool(ctx, SchedulerPausedSetting)
 	if err != nil || paused {
 		t.Fatalf("scheduler.paused = %v, %v; want false, nil", paused, err)
+	}
+	retention, err := service.SettingDuration(ctx, ArtifactRetentionSetting)
+	if err != nil || retention != 7*24*time.Hour {
+		t.Fatalf("orchestrator.artifact_retention = %v, %v; want 168h, nil", retention, err)
 	}
 }
 
@@ -24,10 +30,17 @@ func TestSettingReadReturnsStoredValue(t *testing.T) {
 	if err := service.SetSetting(ctx, &testActor, SchedulerPausedSetting, "true"); err != nil {
 		t.Fatalf("set scheduler.paused: %v", err)
 	}
+	if err := service.SetSetting(ctx, &testActor, ArtifactRetentionSetting, "72h"); err != nil {
+		t.Fatalf("set orchestrator.artifact_retention: %v", err)
+	}
 
 	paused, err := service.SettingBool(ctx, SchedulerPausedSetting)
 	if err != nil || !paused {
 		t.Fatalf("scheduler.paused = %v, %v; want true, nil", paused, err)
+	}
+	retention, err := service.SettingDuration(ctx, ArtifactRetentionSetting)
+	if err != nil || retention != 72*time.Hour {
+		t.Fatalf("orchestrator.artifact_retention = %v, %v; want 72h, nil", retention, err)
 	}
 }
 
@@ -51,20 +64,31 @@ func TestSettingReadFailsWhenStoredValueIsInvalid(t *testing.T) {
 	service := newTestService(t)
 	ctx := context.Background()
 	if err := service.repository.SetSetting(ctx, SchedulerPausedSetting, "maybe", "root"); err != nil {
-		t.Fatalf("seed invalid setting: %v", err)
+		t.Fatalf("seed invalid pause: %v", err)
+	}
+	if err := service.repository.SetSetting(ctx, ArtifactRetentionSetting, "1h", "root"); err != nil {
+		t.Fatalf("seed invalid retention: %v", err)
 	}
 
 	paused, err := service.SettingBool(ctx, SchedulerPausedSetting)
 	if !errors.Is(err, ErrInvalidSettingValue) || paused {
 		t.Fatalf("scheduler.paused = %v, %v; want false, ErrInvalidSettingValue", paused, err)
 	}
+	retention, err := service.SettingDuration(ctx, ArtifactRetentionSetting)
+	if !errors.Is(err, ErrInvalidSettingValue) || retention != 0 {
+		t.Fatalf("orchestrator.artifact_retention = %v, %v; want 0, ErrInvalidSettingValue", retention, err)
+	}
 }
 
 func TestSettingReadRejectsUnregisteredKey(t *testing.T) {
 	service := newTestService(t)
+	ctx := context.Background()
 
-	if _, err := service.SettingBool(context.Background(), "nope"); !errors.Is(err, ErrUnknownSetting) {
+	if _, err := service.SettingBool(ctx, "nope"); !errors.Is(err, ErrUnknownSetting) {
 		t.Fatalf("unknown key err = %v, want ErrUnknownSetting", err)
+	}
+	if _, err := service.SettingDuration(ctx, SchedulerPausedSetting); !errors.Is(err, ErrUnknownSetting) {
+		t.Fatalf("bool key read as duration err = %v, want ErrUnknownSetting", err)
 	}
 }
 
@@ -76,6 +100,9 @@ func TestSetSettingRejectsBadInput(t *testing.T) {
 		{"unknown key", "nope", "true", ErrUnknownSetting},
 		{"bool not canonical", SchedulerPausedSetting, "maybe", ErrInvalidSettingValue},
 		{"empty value", SchedulerPausedSetting, "   ", ErrInvalidSettingValue},
+		{"retention below range", ArtifactRetentionSetting, "23h", ErrInvalidSettingValue},
+		{"retention above range", ArtifactRetentionSetting, "2161h", ErrInvalidSettingValue},
+		{"retention not a duration", ArtifactRetentionSetting, "week", ErrInvalidSettingValue},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -208,35 +235,36 @@ func TestListSettingsReportsDefaultStoredAndInvalidRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list settings: %v", err)
 	}
-	if len(items) != 1 || items[0].Key != SchedulerPausedSetting {
-		t.Fatalf("items = %+v, want the scheduler pause only", items)
+	wantKeys := []string{ArtifactRetentionSetting, SchedulerPausedSetting}
+	if len(items) != len(wantKeys) {
+		t.Fatalf("items = %d, want %d", len(items), len(wantKeys))
 	}
-	if items[0].Source != "default" || items[0].Value != "false" || items[0].Default != "false" || items[0].UpdatedBy != "" || items[0].UpdatedAt != nil {
-		t.Fatalf("unset setting must report its default: %+v", items[0])
-	}
-	if items[0].Description == "" {
-		t.Fatalf("setting %s has no description", items[0].Key)
+	for index, item := range items {
+		if item.Key != wantKeys[index] {
+			t.Fatalf("items[%d].Key = %q, want %q", index, item.Key, wantKeys[index])
+		}
+		if item.Source != "default" || item.Value != item.Default || item.UpdatedBy != "" || item.UpdatedAt != nil {
+			t.Fatalf("unset setting must report its default: %+v", item)
+		}
+		if item.Description == "" {
+			t.Fatalf("setting %s has no description", item.Key)
+		}
 	}
 
 	if err := service.SetSetting(ctx, &testActor, SchedulerPausedSetting, "true"); err != nil {
 		t.Fatalf("set setting: %v", err)
 	}
-	items, err = service.ListSettings(ctx)
-	if err != nil {
-		t.Fatalf("list settings after write: %v", err)
-	}
-	if items[0].Source != "stored" || items[0].Value != "true" || items[0].UpdatedBy != testActor.Username || items[0].UpdatedAt == nil {
-		t.Fatalf("stored setting = %+v", items[0])
-	}
-
-	if err := service.repository.SetSetting(ctx, SchedulerPausedSetting, "maybe", "root"); err != nil {
+	if err := service.repository.SetSetting(ctx, ArtifactRetentionSetting, "1h", "root"); err != nil {
 		t.Fatalf("seed invalid setting: %v", err)
 	}
 	items, err = service.ListSettings(ctx)
 	if err != nil {
-		t.Fatalf("list settings after invalid write: %v", err)
+		t.Fatalf("list settings after writes: %v", err)
 	}
-	if items[0].Source != "invalid" || items[0].Value != "maybe" {
-		t.Fatalf("invalid stored row = %+v, want source invalid with the raw value", items[0])
+	if item := items[0]; item.Source != "invalid" || item.Value != "1h" {
+		t.Fatalf("invalid stored row = %+v, want source invalid with the raw value", item)
+	}
+	if item := items[1]; item.Source != "stored" || item.Value != "true" || item.UpdatedBy != testActor.Username || item.UpdatedAt == nil {
+		t.Fatalf("stored setting = %+v", item)
 	}
 }

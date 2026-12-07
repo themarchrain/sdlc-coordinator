@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"sdlc-coordinator/internal/controlplane"
 	"sdlc-coordinator/internal/orchestrator"
@@ -13,6 +14,7 @@ import (
 
 type fakeHotSettings struct {
 	bools     map[string]bool
+	durations map[string]time.Duration
 	err       error
 	boolReads int
 }
@@ -23,6 +25,13 @@ func (f *fakeHotSettings) SettingBool(_ context.Context, key string) (bool, erro
 		return false, f.err
 	}
 	return f.bools[key], nil
+}
+
+func (f *fakeHotSettings) SettingDuration(_ context.Context, key string) (time.Duration, error) {
+	if f.err != nil {
+		return 0, f.err
+	}
+	return f.durations[key], nil
 }
 
 type recordingTick struct {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"sdlc-coordinator/internal/controlplane"
 	"sdlc-coordinator/internal/orchestrator"
@@ -10,9 +11,10 @@ import (
 	"go.uber.org/zap"
 )
 
-// hotSettings 是自动调度入口读取热设置的控制面端口。
+// hotSettings 是自动调度入口与租户引擎读取热设置的控制面端口。
 type hotSettings interface {
 	SettingBool(ctx context.Context, key string) (bool, error)
+	SettingDuration(ctx context.Context, key string) (time.Duration, error)
 }
 
 // scheduledTick 是自动调度的入口，每轮读一次 scheduler.paused。暂停时整轮

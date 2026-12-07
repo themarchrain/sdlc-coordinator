@@ -136,6 +136,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 			return agentrunner.NewAuthenticatedClient(endpoint, cfg.AgentRunner.InternalToken, nil)
 		},
 		resultTokenSecret: resultTokenSecret,
+		hotSettings:       controlPlaneService,
 	}
 	if configurationService != nil {
 		shared.dispatchRevisionGuard = configuration.NewRepository(db)

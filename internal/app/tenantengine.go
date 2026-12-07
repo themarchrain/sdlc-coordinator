@@ -43,6 +43,7 @@ type engineShared struct {
 	resultTokenSecret     []byte
 	dispatchRevisionGuard orchestrator.DispatchRevisionGuard
 	reviewTemplates       orchestrator.ReviewTemplateGate
+	hotSettings           hotSettings
 }
 
 // tenantEngine 是一个业务库（平台主库或租户库）的完整执行引擎：
@@ -171,6 +172,7 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	developerPreparer := agentrunner.NewRemoteDeveloperPreparer(remoteWorkspace)
 	deliveryFinalizer := remoteWorkspace
 	opts = append(opts, orchestrator.WithRunWorkspaceCleaner(remoteWorkspace))
+	opts = append(opts, orchestrator.WithArtifactRetention(artifactRetention(shared.hotSettings)))
 	reviewerRunnerCoordinator := orchestrator.NewReviewerRunnerCoordinator(
 		taskRepo, runRepo, agentExecutionRepo, reviewerPreparer, shared.defaultRunner,
 		orchSubmitter,
