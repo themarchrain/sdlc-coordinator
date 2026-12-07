@@ -49,6 +49,8 @@ import type {
   ReviewTemplateSummary,
   ReviewTemplatesSwitchResult,
   ReviewTemplateUpdateInput,
+  SettingUpdateResult,
+  SettingView,
   TaskSummary,
   TickRequest,
   TickResult,
@@ -220,6 +222,11 @@ export const adminApi = {
     request<{ items: ReviewTemplateMountedRepository[] }>(`/api/admin/review-templates/${encodeURIComponent(templateID)}/repositories`, { signal }),
   updateReviewTemplatesSwitch: (enabled: boolean) =>
     request<ReviewTemplatesSwitchResult>('/api/admin/configuration/review-templates', { method: 'PUT', body: jsonBody({ enabled }) }),
+  listSettings: (signal?: AbortSignal) => request<{ items: SettingView[] }>('/api/admin/settings', { signal }),
+  updateSetting: (key: string, value: string) =>
+    request<SettingUpdateResult>(`/api/admin/settings/${encodeURIComponent(key)}`, { method: 'PUT', body: jsonBody({ value }) }),
+  resetSetting: (key: string) =>
+    request<SettingUpdateResult>(`/api/admin/settings/${encodeURIComponent(key)}`, { method: 'DELETE' }),
 
   listRequirements: (query: Query = {}, signal?: AbortSignal) => request<Page<Requirement>>(`/api/admin/requirements${queryString(query)}`, { signal }),
   createRequirement: (value: RequirementInput) => request<Requirement>('/api/admin/requirements', { method: 'POST', body: jsonBody(value) }),

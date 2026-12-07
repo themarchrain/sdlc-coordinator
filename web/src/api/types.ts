@@ -451,6 +451,26 @@ export interface ReviewTemplatesSwitchResult {
   review_templates_enabled: boolean
 }
 
+export type SettingKind = 'bool' | 'duration'
+export type SettingSource = 'default' | 'stored' | 'invalid'
+
+export interface SettingView {
+  key: string
+  kind: SettingKind
+  value: string
+  default: string
+  source: SettingSource
+  description: string
+  updated_by?: string
+  updated_at?: string
+}
+
+export interface SettingUpdateResult {
+  key: string
+  value?: string
+  reset?: boolean
+}
+
 export type ConfigurationMode = 'setup_pending' | 'ready' | 'restart_required' | 'configuration_error'
 export type ConfigurationSource = 'ui' | 'env_import' | 'restore'
 export type ConfigurationSnapshotStatus = 'ready' | 'restart_required'
