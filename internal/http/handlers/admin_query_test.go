@@ -432,3 +432,54 @@ func decodeAdminQueryJSON(t *testing.T, recorder *httptest.ResponseRecorder, tar
 		t.Fatalf("decode response %q: %v", recorder.Body.String(), err)
 	}
 }
+
+func TestAdminQueryTimelineFollowsRequestLocale(t *testing.T) {
+	router, db := newAdminQueryHandlerTestRouter(t)
+	seedAdminQueryTask(t, db)
+	seedAdminQueryEntities(t, db)
+
+	itemsFor := func(acceptLanguage string) []map[string]any {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, "/api/admin/tasks/task-admin/timeline", nil)
+		if acceptLanguage != "" {
+			request.Header.Set("Accept-Language", acceptLanguage)
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("timeline status: %d %s", recorder.Code, recorder.Body.String())
+		}
+		var payload struct {
+			Items []map[string]any `json:"items"`
+		}
+		decodeAdminQueryJSON(t, recorder, &payload)
+		return payload.Items
+	}
+	chinese := itemsFor("")
+	english := itemsFor("en")
+	if len(chinese) != len(english) {
+		t.Fatalf("timeline length changed with locale: %d / %d", len(chinese), len(english))
+	}
+	for index := range chinese {
+		if chinese[index]["event_id"] != english[index]["event_id"] || chinese[index]["occurred_at"] != english[index]["occurred_at"] {
+			t.Fatalf("localization changed event identity or order at %d: %#v / %#v", index, chinese[index], english[index])
+		}
+	}
+	titleByID := func(items []map[string]any, eventID string) string {
+		t.Helper()
+		for _, item := range items {
+			if item["event_id"] == eventID {
+				title, _ := item["title"].(string)
+				return title
+			}
+		}
+		t.Fatalf("missing timeline event %q", eventID)
+		return ""
+	}
+	if got := titleByID(chinese, "timeline:task:task-admin:created"); got != "Task 已创建" {
+		t.Fatalf("default timeline title = %q", got)
+	}
+	if got := titleByID(english, "timeline:task:task-admin:created"); got != "Task created" {
+		t.Fatalf("english timeline title = %q", got)
+	}
+}

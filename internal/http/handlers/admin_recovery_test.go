@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"sdlc-coordinator/internal/controlplane"
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/orchestrator"
 
@@ -22,6 +23,7 @@ type fakeAdminRecovery struct {
 	err        error
 	actorID    string
 	request    orchestrator.RecoverTaskRequest
+	locale     i18n.Locale
 }
 
 func (f *fakeAdminRecovery) Tick(context.Context, orchestrator.TickRequest) (*orchestrator.TickResult, error) {
@@ -33,7 +35,8 @@ func (f *fakeAdminRecovery) RetryEffect(context.Context, string) (*model.Effect,
 func (f *fakeAdminRecovery) RebindTask(context.Context, string, string) (*model.Task, error) {
 	return nil, nil
 }
-func (f *fakeAdminRecovery) AssessTaskRecovery(context.Context, string) (orchestrator.RecoveryAssessment, error) {
+func (f *fakeAdminRecovery) AssessTaskRecovery(ctx context.Context, _ string) (orchestrator.RecoveryAssessment, error) {
+	f.locale = i18n.FromContext(ctx)
 	return f.assessment, f.err
 }
 func (f *fakeAdminRecovery) RecoverBlockedTask(_ context.Context, _ string, actorID string, request orchestrator.RecoverTaskRequest) (*orchestrator.RecoverTaskResponse, error) {
@@ -108,5 +111,28 @@ func TestRecoveryHandlerUnavailableTenantDoesNotFallback(t *testing.T) {
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/admin/tasks/task-1/recovery", nil))
 	if recorder.Code != http.StatusServiceUnavailable || !strings.Contains(recorder.Body.String(), "operations_unavailable") {
 		t.Fatalf("unavailable recovery = %d %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestRecoveryAssessmentReceivesRequestLocale(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	operations := &fakeAdminRecovery{assessment: orchestrator.RecoveryAssessment{
+		Classification: "transient", Eligible: true, ReasonCode: "eligible", ReasonSummary: "ok",
+		BlockRevision: "revision-1", SafetyBlockers: []orchestrator.SafetyBlocker{},
+		CheckedAt: time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC),
+	}}
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set(cpActorKey, &controlplane.Actor{ID: 17}) }, BrowserLocale())
+	NewAdminOperationHandler(operations, nil, orchestrator.TickRequest{}).RegisterRoutes(router.Group("/api/admin"))
+
+	request := httptest.NewRequest(http.MethodGet, "/api/admin/tasks/task-1/recovery", nil)
+	request.Header.Set("Accept-Language", "en")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("GET recovery = %d %s", recorder.Code, recorder.Body.String())
+	}
+	if operations.locale != i18n.EN {
+		t.Fatalf("recovery reader received locale %q", operations.locale)
 	}
 }

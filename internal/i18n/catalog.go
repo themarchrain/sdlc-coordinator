@@ -244,6 +244,95 @@ const (
 	KeyTenantValidationEffort              Key = "orgconfig.validation.effort"
 	KeyTenantValidationTaskTimeout         Key = "orgconfig.validation.taskTimeout"
 	KeyTenantValidationProviderUnsupported Key = "orgconfig.validation.providerUnsupported"
+
+	KeyTimelineTaskCreated                Key = "timeline.task.created"
+	KeyTimelineTaskSnapshot               Key = "timeline.task.snapshot"
+	KeyTimelineRunCreated                 Key = "timeline.run.created"
+	KeyTimelineRunStarted                 Key = "timeline.run.started"
+	KeyTimelineRunCompleted               Key = "timeline.run.completed"
+	KeyTimelineSubmissionReceived         Key = "timeline.resultSubmission.received"
+	KeyTimelineSubmissionCompleted        Key = "timeline.resultSubmission.completed"
+	KeyTimelineArtifactMaterialized       Key = "timeline.artifact.materialized"
+	KeyTimelineDependencyCreated          Key = "timeline.dependency.created"
+	KeyTimelineWritebackCreated           Key = "timeline.writeback.created"
+	KeyTimelineWritebackSnapshot          Key = "timeline.writeback.snapshot"
+	KeyTimelineEffectCreated              Key = "timeline.effect.created"
+	KeyTimelineEffectSnapshot             Key = "timeline.effect.snapshot"
+	KeyTimelineInboundEventReceived       Key = "timeline.inboundEvent.received"
+	KeyTimelineStopRequested              Key = "timeline.stop.requested"
+	KeyTimelineStopSummary                Key = "timeline.stop.summary"
+	KeyTimelineStopConfirmedExit          Key = "timeline.stop.confirmedExit"
+	KeyTimelineStopConfirmedNoRemote      Key = "timeline.stop.confirmedNoRemote"
+	KeyTimelineStopConfirmedCreateBlocked Key = "timeline.stop.confirmedCreateBlocked"
+	KeyTimelineRecoveryAccepted           Key = "timeline.recovery.accepted"
+	KeyTimelineRecoverySummary            Key = "timeline.recovery.summary"
+
+	KeyRecoveryCheckReaderUnavailable      Key = "recovery.check.readerUnavailable"
+	KeyRecoveryCheckTemporarilyUnavailable Key = "recovery.check.temporarilyUnavailable"
+
+	KeyRecoveryReasonTaskNotFound                    Key = "recovery.reason.taskNotFound"
+	KeyRecoveryReasonTaskNotBlocked                  Key = "recovery.reason.taskNotBlocked"
+	KeyRecoveryReasonTaskNotBlockedRemediation       Key = "recovery.reason.taskNotBlockedRemediation"
+	KeyRecoveryReasonStopRequested                   Key = "recovery.reason.stopRequested"
+	KeyRecoveryReasonExecutionActive                 Key = "recovery.reason.executionActive"
+	KeyRecoveryReasonExecutionActiveRemediation      Key = "recovery.reason.executionActiveRemediation"
+	KeyRecoveryReasonExecutionNoEvidence             Key = "recovery.reason.executionNoEvidence"
+	KeyRecoveryReasonExecutionNoEndRecord            Key = "recovery.reason.executionNoEndRecord"
+	KeyRecoveryReasonExecutionNoRecordRemediation    Key = "recovery.reason.executionNoRecordRemediation"
+	KeyRecoveryReasonExecutionIdentityMismatch       Key = "recovery.reason.executionIdentityMismatch"
+	KeyRecoveryReasonExecutionRequestHashMissing     Key = "recovery.reason.executionRequestHashMissing"
+	KeyRecoveryReasonExecutionReconcileRemediation   Key = "recovery.reason.executionReconcileRemediation"
+	KeyRecoveryReasonExecutionUnconfirmedHistory     Key = "recovery.reason.executionUnconfirmedHistory"
+	KeyRecoveryReasonExecutionExitConfirmRemediation Key = "recovery.reason.executionExitConfirmRemediation"
+	KeyRecoveryReasonSubmissionProcessing            Key = "recovery.reason.submissionProcessing"
+	KeyRecoveryReasonSubmissionProcessingRemediation Key = "recovery.reason.submissionProcessingRemediation"
+	KeyRecoveryReasonSubmissionUnsettled             Key = "recovery.reason.submissionUnsettled"
+	KeyRecoveryReasonSubmissionUnsettledRemediation  Key = "recovery.reason.submissionUnsettledRemediation"
+	KeyRecoveryReasonWritebackPending                Key = "recovery.reason.writebackPending"
+	KeyRecoveryReasonWritebackPendingRemediation     Key = "recovery.reason.writebackPendingRemediation"
+	KeyRecoveryReasonWritebackUnknown                Key = "recovery.reason.writebackUnknown"
+	KeyRecoveryReasonWritebackUnknownRemediation     Key = "recovery.reason.writebackUnknownRemediation"
+	KeyRecoveryReasonCriticalEffect                  Key = "recovery.reason.criticalEffect"
+	KeyRecoveryReasonCriticalEffectRemediation       Key = "recovery.reason.criticalEffectRemediation"
+	KeyRecoveryReasonActionUnsettled                 Key = "recovery.reason.actionUnsettled"
+	KeyRecoveryReasonActionUnsettledRemediation      Key = "recovery.reason.actionUnsettledRemediation"
+	KeyRecoveryReasonActiveLease                     Key = "recovery.reason.activeLease"
+	KeyRecoveryReasonActiveLeaseRemediation          Key = "recovery.reason.activeLeaseRemediation"
+	KeyRecoveryReasonMergeAudit                      Key = "recovery.reason.mergeAudit"
+	KeyRecoveryReasonMergeAuditRemediation           Key = "recovery.reason.mergeAuditRemediation"
+	KeyRecoveryReasonObjectInvalid                   Key = "recovery.reason.objectInvalid"
+	KeyRecoveryReasonObjectInvalidRemediation        Key = "recovery.reason.objectInvalidRemediation"
+	KeyRecoveryReasonContextInvalid                  Key = "recovery.reason.contextInvalid"
+	KeyRecoveryReasonContextInvalidRemediation       Key = "recovery.reason.contextInvalidRemediation"
+	KeyRecoveryReasonRepositoryNotBound              Key = "recovery.reason.repositoryNotBound"
+	KeyRecoveryReasonRepositoryNotBoundRemediation   Key = "recovery.reason.repositoryNotBoundRemediation"
+	KeyRecoveryReasonRepositoryDisabled              Key = "recovery.reason.repositoryDisabled"
+	KeyRecoveryReasonRepositoryDisabledRemediation   Key = "recovery.reason.repositoryDisabledRemediation"
+	KeyRecoveryReasonRepositoryLookupRemediation     Key = "recovery.reason.repositoryLookupRemediation"
+	KeyRecoveryReasonHeadUnavailable                 Key = "recovery.reason.headUnavailable"
+	KeyRecoveryReasonHeadEmpty                       Key = "recovery.reason.headEmpty"
+	KeyRecoveryReasonHeadRetryRemediation            Key = "recovery.reason.headRetryRemediation"
+	KeyRecoveryReasonHeadSuperseded                  Key = "recovery.reason.headSuperseded"
+	KeyRecoveryReasonHeadSupersededRemediation       Key = "recovery.reason.headSupersededRemediation"
+	KeyRecoveryReasonObjectStateUnavailable          Key = "recovery.reason.objectStateUnavailable"
+	KeyRecoveryReasonObjectNotOpen                   Key = "recovery.reason.objectNotOpen"
+	KeyRecoveryReasonObjectNotOpenRemediation        Key = "recovery.reason.objectNotOpenRemediation"
+	KeyRecoveryReasonPrerequisiteFallback            Key = "recovery.reason.prerequisiteFallback"
+	KeyRecoveryReasonPrerequisiteRemediation         Key = "recovery.reason.prerequisiteRemediation"
+	KeyRecoveryReasonFatalFallback                   Key = "recovery.reason.fatalFallback"
+	KeyRecoveryReasonFatalRemediation                Key = "recovery.reason.fatalRemediation"
+	KeyRecoveryReasonTransient                       Key = "recovery.reason.transient"
+	KeyRecoveryReasonUnknown                         Key = "recovery.reason.unknown"
+
+	KeyRecoveryReaderTaskNotBound                Key = "recovery.reader.taskNotBound"
+	KeyRecoveryReaderRepositoryLookupUnavailable Key = "recovery.reader.repositoryLookupUnavailable"
+	KeyRecoveryReaderObjectStateMissing          Key = "recovery.reader.objectStateMissing"
+	KeyRecoveryReaderTaskMissing                 Key = "recovery.reader.taskMissing"
+	KeyRecoveryReaderContextMissing              Key = "recovery.reader.contextMissing"
+	KeyRecoveryReaderContextInvalidJSON          Key = "recovery.reader.contextInvalidJSON"
+	KeyRecoveryReaderMergeRequestMissing         Key = "recovery.reader.mergeRequestMissing"
+	KeyRecoveryReaderObjectIdentityInvalid       Key = "recovery.reader.objectIdentityInvalid"
+	KeyRecoveryReaderTargetRepoMissing           Key = "recovery.reader.targetRepoMissing"
 )
 
 type catalogEntry struct {
@@ -489,6 +578,95 @@ var catalog = map[Key]catalogEntry{
 	KeyTenantValidationEffort:              {zh: "推理强度仅支持 low、medium、high、xhigh 或 max", en: "Reasoning effort must be low, medium, high, xhigh, or max."},
 	KeyTenantValidationTaskTimeout:         {zh: "必须是 1 分钟到 4 小时之间的有效时长", en: "Must be a valid duration between 1 minute and 4 hours."},
 	KeyTenantValidationProviderUnsupported: {zh: "系统未配置支持 %s 的接入槽位，请先由超管在系统配置中启用对应协议", en: "No connection supports %s. Ask a super administrator to enable the matching protocol in system settings."},
+
+	KeyTimelineTaskCreated:                {zh: "Task 已创建", en: "Task created"},
+	KeyTimelineTaskSnapshot:               {zh: "Task 当前状态", en: "Task current state"},
+	KeyTimelineRunCreated:                 {zh: "Run 已创建", en: "Run created"},
+	KeyTimelineRunStarted:                 {zh: "Worker 已开始执行", en: "Worker started"},
+	KeyTimelineRunCompleted:               {zh: "Run 已结束", en: "Run completed"},
+	KeyTimelineSubmissionReceived:         {zh: "结果已回传", en: "Result received"},
+	KeyTimelineSubmissionCompleted:        {zh: "结果处理完成", en: "Result processed"},
+	KeyTimelineArtifactMaterialized:       {zh: "Artifact 已物化", en: "Artifact materialized"},
+	KeyTimelineDependencyCreated:          {zh: "依赖已建立", en: "Dependency created"},
+	KeyTimelineWritebackCreated:           {zh: "Writeback 已创建", en: "Writeback created"},
+	KeyTimelineWritebackSnapshot:          {zh: "Writeback 当前状态", en: "Writeback current state"},
+	KeyTimelineEffectCreated:              {zh: "Effect 已创建", en: "Effect created"},
+	KeyTimelineEffectSnapshot:             {zh: "Effect 当前状态", en: "Effect current state"},
+	KeyTimelineInboundEventReceived:       {zh: "外部事件已接收", en: "External event received"},
+	KeyTimelineStopRequested:              {zh: "人工停止", en: "Manual stop"},
+	KeyTimelineStopSummary:                {zh: "%s：%s", en: "%s: %s"},
+	KeyTimelineStopConfirmedExit:          {zh: "执行已退出", en: "Execution exited"},
+	KeyTimelineStopConfirmedNoRemote:      {zh: "无需取消执行", en: "No remote execution to cancel"},
+	KeyTimelineStopConfirmedCreateBlocked: {zh: "未启动，已阻止启动", en: "Not started; startup was blocked"},
+	KeyTimelineRecoveryAccepted:           {zh: "恢复已受理", en: "Recovery accepted"},
+	KeyTimelineRecoverySummary:            {zh: "操作者=%s；风险确认=%t；理由=%s；来源Run=%s；代次=%d→%d", en: "Operator=%s; risk acknowledged=%t; reason=%s; source run=%s; generation=%d→%d"},
+
+	KeyRecoveryCheckReaderUnavailable:      {zh: "恢复安全检查不可用", en: "The recovery safety check is unavailable."},
+	KeyRecoveryCheckTemporarilyUnavailable: {zh: "恢复安全检查暂不可用，请稍后重试", en: "The recovery safety check is temporarily unavailable. Try again later."},
+
+	KeyRecoveryReasonTaskNotFound:                    {zh: "任务不存在", en: "The task does not exist."},
+	KeyRecoveryReasonTaskNotBlocked:                  {zh: "任务当前状态为 %s，只有 blocked 任务可以恢复", en: "The task is currently %s; only blocked tasks can be recovered."},
+	KeyRecoveryReasonTaskNotBlockedRemediation:       {zh: "请刷新任务状态", en: "Refresh the task state."},
+	KeyRecoveryReasonStopRequested:                   {zh: "任务存在人工停止决定，停止优先于恢复", en: "A manual stop decision exists for the task; stop takes precedence over recovery."},
+	KeyRecoveryReasonExecutionActive:                 {zh: "前次执行仍可能在运行，不能恢复", en: "The previous execution may still be running; the task cannot be recovered."},
+	KeyRecoveryReasonExecutionActiveRemediation:      {zh: "请等待执行结束并确认退出结果", en: "Wait for the execution to finish and confirm its exit."},
+	KeyRecoveryReasonExecutionNoEvidence:             {zh: "缺少前次执行已结束或未开始的受信证据", en: "No trusted evidence shows that the previous execution finished or never started."},
+	KeyRecoveryReasonExecutionNoEndRecord:            {zh: "缺少前次执行的结束记录，Runner 404 或投影缺失不能证明执行已退出", en: "The previous execution has no completion record; a Runner 404 or a missing projection does not prove that the execution exited."},
+	KeyRecoveryReasonExecutionNoRecordRemediation:    {zh: "该任务没有可对账的执行记录，请新建任务", en: "The task has no execution record to reconcile; create a new task."},
+	KeyRecoveryReasonExecutionIdentityMismatch:       {zh: "执行身份与旧 Run 不一致", en: "The execution identity does not match the old Run."},
+	KeyRecoveryReasonExecutionRequestHashMissing:     {zh: "执行记录缺少请求身份 hash，不能证明是本次受信执行", en: "The execution record has no request identity hash, so it cannot be proven to be this trusted execution."},
+	KeyRecoveryReasonExecutionReconcileRemediation:   {zh: "请先完成执行对账", en: "Reconcile the execution first."},
+	KeyRecoveryReasonExecutionUnconfirmedHistory:     {zh: "存在没有退出证明的历史执行，不能恢复", en: "A historical execution has no exit proof; the task cannot be recovered."},
+	KeyRecoveryReasonExecutionExitConfirmRemediation: {zh: "请先确认该执行已退出", en: "Confirm that the execution has exited."},
+	KeyRecoveryReasonSubmissionProcessing:            {zh: "存在仍在处理的结果提交", en: "A result submission is still being processed."},
+	KeyRecoveryReasonSubmissionProcessingRemediation: {zh: "请等待结果提交完成", en: "Wait for the result submission to finish."},
+	KeyRecoveryReasonSubmissionUnsettled:             {zh: "存在结果不明的结果提交", en: "A result submission has an unknown outcome."},
+	KeyRecoveryReasonSubmissionUnsettledRemediation:  {zh: "请先完成结果对账", en: "Reconcile the result submission first."},
+	KeyRecoveryReasonWritebackPending:                {zh: "存在未完成的写回动作", en: "A writeback is not complete."},
+	KeyRecoveryReasonWritebackPendingRemediation:     {zh: "请等待写回完成", en: "Wait for the writeback to finish."},
+	KeyRecoveryReasonWritebackUnknown:                {zh: "存在结果不明的写回动作", en: "A writeback has an unknown outcome."},
+	KeyRecoveryReasonWritebackUnknownRemediation:     {zh: "请先完成写回对账", en: "Reconcile the writeback first."},
+	KeyRecoveryReasonCriticalEffect:                  {zh: "存在未决的关键副作用", en: "A critical effect is unresolved."},
+	KeyRecoveryReasonCriticalEffectRemediation:       {zh: "请先完成副作用对账", en: "Reconcile the effect first."},
+	KeyRecoveryReasonActionUnsettled:                 {zh: "存在未完成或结果不明的 Git 动作", en: "A Git action is unfinished or has an unknown outcome."},
+	KeyRecoveryReasonActionUnsettledRemediation:      {zh: "请先完成 Git 动作对账", en: "Reconcile the Git action first."},
+	KeyRecoveryReasonActiveLease:                     {zh: "存在仍有效的执行权租约，旧结果仍可能推进", en: "An execution lease is still active; an old result may still advance the task."},
+	KeyRecoveryReasonActiveLeaseRemediation:          {zh: "请等待租约释放", en: "Wait for the lease to be released."},
+	KeyRecoveryReasonMergeAudit:                      {zh: "存在未裁决的合并门禁记录", en: "A merge gate audit has no decision."},
+	KeyRecoveryReasonMergeAuditRemediation:           {zh: "请先完成合并门禁对账", en: "Reconcile the merge gate audit first."},
+	KeyRecoveryReasonObjectInvalid:                   {zh: "任务对象已失效或不完整", en: "The task object is invalid or incomplete."},
+	KeyRecoveryReasonObjectInvalidRemediation:        {zh: "请按任务对象原因修复后重新评估", en: "Fix the task object as indicated, then re-evaluate."},
+	KeyRecoveryReasonContextInvalid:                  {zh: "任务上下文无效", en: "The task context is invalid."},
+	KeyRecoveryReasonContextInvalidRemediation:       {zh: "请修复任务上下文后重新评估", en: "Fix the task context, then re-evaluate."},
+	KeyRecoveryReasonRepositoryNotBound:              {zh: "任务缺少注册仓库绑定", en: "The task is not bound to a registered repository."},
+	KeyRecoveryReasonRepositoryNotBoundRemediation:   {zh: "请先绑定可用的注册仓库", en: "Bind an available registered repository first."},
+	KeyRecoveryReasonRepositoryDisabled:              {zh: "任务绑定的仓库未启用", en: "The registered repository bound to the task is not enabled."},
+	KeyRecoveryReasonRepositoryDisabledRemediation:   {zh: "请先启用仓库后重新评估", en: "Enable the repository, then re-evaluate."},
+	KeyRecoveryReasonRepositoryLookupRemediation:     {zh: "请先完成仓库绑定并确认仓库启用", en: "Complete the repository binding and confirm that the repository is enabled."},
+	KeyRecoveryReasonHeadUnavailable:                 {zh: "无法读取当前 PR/MR head，不能确认任务是否已过时", en: "Unable to read the current PR/MR head, so it cannot be confirmed whether the task is stale."},
+	KeyRecoveryReasonHeadEmpty:                       {zh: "当前 PR/MR head 为空，不能确认任务是否已过时", en: "The current PR/MR head is empty, so it cannot be confirmed whether the task is stale."},
+	KeyRecoveryReasonHeadRetryRemediation:            {zh: "请稍后重试", en: "Try again later."},
+	KeyRecoveryReasonHeadSuperseded:                  {zh: "任务绑定的 head 已被新提交替代", en: "The head bound to the task has been superseded by a new commit."},
+	KeyRecoveryReasonHeadSupersededRemediation:       {zh: "请创建面向新 head 的新任务", en: "Create a new task for the new head."},
+	KeyRecoveryReasonObjectStateUnavailable:          {zh: "无法读取任务目标的开放状态", en: "Unable to read whether the task target is open."},
+	KeyRecoveryReasonObjectNotOpen:                   {zh: "任务目标已关闭或已合并，不能恢复", en: "The task target is closed or merged; the task cannot be recovered."},
+	KeyRecoveryReasonObjectNotOpenRemediation:        {zh: "请新建面向当前目标的任务", en: "Create a new task for the current target."},
+	KeyRecoveryReasonPrerequisiteFallback:            {zh: "任务前置条件未满足", en: "The task prerequisites are not met."},
+	KeyRecoveryReasonPrerequisiteRemediation:         {zh: "请先修复缺失的 CLI、配置或依赖；修复后请新建任务，此类失败不会被恢复", en: "Fix the missing CLI, configuration, or dependency first; then create a new task, because this failure cannot be recovered."},
+	KeyRecoveryReasonFatalFallback:                   {zh: "原任务已不适合继续执行", en: "The original task is no longer suitable to continue."},
+	KeyRecoveryReasonFatalRemediation:                {zh: "请按错误摘要处理任务对象或输入", en: "Handle the task object or input as described in the error summary."},
+	KeyRecoveryReasonTransient:                       {zh: "失败属于可重试的外部暂时故障，恢复后将按正常策略重新排队", en: "The failure is a retryable transient external fault; after recovery the task will be queued again under the normal policy."},
+	KeyRecoveryReasonUnknown:                         {zh: "无法判定失败原因，恢复后可能立即再次阻塞，也可能产生额外模型调用费用", en: "The failure cause cannot be determined; after recovery the task may block again immediately and may incur additional model call costs."},
+
+	KeyRecoveryReaderTaskNotBound:                {zh: "任务未绑定注册仓库", en: "The task is not bound to a registered repository."},
+	KeyRecoveryReaderRepositoryLookupUnavailable: {zh: "repository lookup is unavailable", en: "Repository lookup is unavailable."},
+	KeyRecoveryReaderObjectStateMissing:          {zh: "任务目标状态缺失或无法识别", en: "The task object state is missing or unrecognized."},
+	KeyRecoveryReaderTaskMissing:                 {zh: "任务不存在", en: "The task does not exist."},
+	KeyRecoveryReaderContextMissing:              {zh: "任务上下文不存在", en: "The task context does not exist."},
+	KeyRecoveryReaderContextInvalidJSON:          {zh: "任务上下文不是合法 JSON", en: "The task context is not valid JSON."},
+	KeyRecoveryReaderMergeRequestMissing:         {zh: "任务上下文缺少 merge_request", en: "The task context is missing merge_request."},
+	KeyRecoveryReaderObjectIdentityInvalid:       {zh: "任务上下文的 PR/MR iid 或 head_sha 无效", en: "The PR/MR iid or head_sha in the task context is invalid."},
+	KeyRecoveryReaderTargetRepoMissing:           {zh: "任务缺少目标仓库", en: "The task is missing a target repository."},
 }
 
 // Text renders one catalog entry in the requested language. A missing entry
