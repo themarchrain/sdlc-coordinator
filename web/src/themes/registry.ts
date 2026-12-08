@@ -195,14 +195,18 @@ export interface ThemeSection {
 }
 
 /** 按家族分节 + 明暗过滤 + 关键词过滤（匹配 label 或 id，大小写不敏感）；空节自动剔除，供外观面板直接渲染。 */
-export function groupedThemes(filter: ThemeLightFilter = 'all', query = ''): ThemeSection[] {
+export function groupedThemes(
+  filter: ThemeLightFilter = 'all',
+  query = '',
+  labelForTheme: (theme: ThemeDefinition) => string = (theme) => theme.label,
+): ThemeSection[] {
   const keyword = query.trim().toLowerCase()
   return THEME_FAMILIES.flatMap((family) => {
     const themes = THEME_LIST.filter(
       (theme) =>
         theme.family === family.id &&
         (filter === 'all' || (filter === 'dark') === theme.isDark) &&
-        (!keyword || theme.label.toLowerCase().includes(keyword) || theme.id.toLowerCase().includes(keyword)),
+        (!keyword || labelForTheme(theme).toLowerCase().includes(keyword) || theme.id.toLowerCase().includes(keyword)),
     )
     return themes.length ? [{ family, themes }] : []
   })

@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
+import { setLocale } from '../i18n'
 import { AppShell } from './AppShell'
 import { ConfigurationStatusProvider } from './configurationStatus'
 import { PageHeading } from '../components/PageHeading'
@@ -15,6 +16,18 @@ const memberWorkspace: WorkspaceSessionValue = { session: null, role: 'member', 
 const tenantAdminWorkspace: WorkspaceSessionValue = { session: null, role: 'tenant_admin', superAdmin: false }
 const superAdminWorkspace: WorkspaceSessionValue = { session: null, role: 'super_admin', superAdmin: true }
 const supportSuperAdminWorkspace: WorkspaceSessionValue = { session: null, role: 'tenant_admin', superAdmin: true }
+const tenantAdminWithTenant: WorkspaceSessionValue = {
+  session: {
+    user: { id: 3, username: 'acme-admin', role: 'user', must_change_password: false },
+    scope: {
+      kind: 'tenant',
+      role: 'tenant_admin',
+      tenant: { id: 1, slug: 'acme', display_name: 'Acme 组织', status: 'active' },
+    },
+  },
+  role: 'tenant_admin',
+  superAdmin: false,
+}
 
 function mockRepositories() {
   vi.spyOn(adminApi, 'listRepositories').mockResolvedValue({
@@ -307,5 +320,28 @@ describe('AppShell', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: '外观主题' })).toBeInTheDocument()
     expect(screen.getByText(/外观主题：默认/)).toBeInTheDocument()
+  })
+
+  it('keeps the active tenant and theme when language changes', async () => {
+    mockRepositories()
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <WorkspaceSessionProvider value={tenantAdminWithTenant}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText(/Acme 组织/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '外观主题' }))
+    expect(await screen.findByText(/外观主题：默认/)).toBeInTheDocument()
+
+    await act(async () => {
+      await setLocale('en')
+    })
+
+    expect(screen.getByRole('link', { name: /Tasks/ })).toBeInTheDocument()
+    expect(screen.getByText(/Acme 组织/)).toBeInTheDocument()
+    expect(screen.getByText('Appearance: Default')).toBeInTheDocument()
   })
 })

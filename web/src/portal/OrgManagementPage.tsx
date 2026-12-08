@@ -2,9 +2,13 @@ import { Button, Descriptions, Form, InputNumber, Modal, Popconfirm, Result, Spa
 import { SettingOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 
 import { portalApi, type PortalInviteCodeRecord, type PortalMember, type PortalTenant } from '../api/portal'
 import { PageHeading } from '../components/PageHeading'
+import { formatDateTime } from '../i18n/format'
+import { uiText, useAppLocale } from '../i18n'
+import { displayRequestError } from '../i18n/requestError'
 
 interface Profile {
   tenant: PortalTenant
@@ -12,16 +16,13 @@ interface Profile {
   support: boolean
 }
 
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '—'
-  return new Date(value).toLocaleString('zh-CN', { hour12: false })
-}
-
 // OrgManagementPage 是组织内「组织管理」工作台：组织信息、成员列表、
 // 邀请码管理与组织配置入口，仅组织管理员（tenant_admin）可用；支持访问
 // 中的超管同样可见。
 export function OrgManagementPage() {
   const navigate = useNavigate()
+  const { t } = useTranslation()
+  const { locale } = useAppLocale()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [members, setMembers] = useState<PortalMember[]>([])
   const [inviteCodes, setInviteCodes] = useState<PortalInviteCodeRecord[]>([])
@@ -45,7 +46,7 @@ export function OrgManagementPage() {
 
   useEffect(() => {
     reload().catch((reason: unknown) => {
-      message.error(reason instanceof Error ? reason.message : '加载组织信息失败')
+      message.error(displayRequestError(reason, 'portal:org.loadFailed'))
       setLoading(false)
     })
   }, [reload])
@@ -57,7 +58,7 @@ export function OrgManagementPage() {
       setIssuedCode(payload.code)
       await portalApi.listInviteCodes().then((next) => setInviteCodes(next.invite_codes))
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '生成邀请码失败')
+      message.error(displayRequestError(reason, 'portal:org.issueFailed'))
     } finally {
       setIssuing(false)
     }
@@ -66,22 +67,22 @@ export function OrgManagementPage() {
   const revoke = async (codeId: number) => {
     try {
       await portalApi.revokeInviteCode(codeId)
-      message.success('邀请码已吊销')
+      message.success(uiText('portal:org.revokedMessage'))
       const next = await portalApi.listInviteCodes()
       setInviteCodes(next.invite_codes)
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '吊销失败')
+      message.error(displayRequestError(reason, 'portal:org.revokeFailed'))
     }
   }
 
   const removeMember = async (userId: number) => {
     try {
       await portalApi.removeMember(userId)
-      message.success('成员已移除，其会话即时失效')
+      message.success(uiText('portal:org.memberRemoved'))
       const next = await portalApi.listMembers()
       setMembers(next.members)
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '移除成员失败')
+      message.error(displayRequestError(reason, 'portal:org.removeFailed'))
     }
   }
 
@@ -89,16 +90,16 @@ export function OrgManagementPage() {
     try {
       const payload = await portalApi.resetMemberPassword(userId)
       Modal.info({
-        title: '密码已重置',
+        title: t('portal:org.resetTitle'),
         content: (
           <div>
-            <p>请将以下一次性初始密码告知该成员，其下次登录须修改密码：</p>
+            <p>{t('portal:org.resetBody')}</p>
             <Typography.Paragraph copyable code>{payload.initial_password}</Typography.Paragraph>
           </div>
         ),
       })
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '重置密码失败')
+      message.error(displayRequestError(reason, 'portal:org.resetFailed'))
     }
   }
 
@@ -109,8 +110,8 @@ export function OrgManagementPage() {
     return (
       <Result
         status="403"
-        title="需要组织管理员权限"
-        subTitle="「组织管理」页面仅对组织管理员开放。"
+        title={t('portal:org.forbiddenTitle')}
+        subTitle={t('portal:org.forbiddenBody')}
       />
     )
   }
@@ -118,56 +119,56 @@ export function OrgManagementPage() {
   return (
     <div className="org-page">
       <PageHeading
-        eyebrow="组织管理"
+        eyebrow={t('portal:org.eyebrow')}
         title={profile.tenant.display_name}
-        action={<Button type="primary" icon={<SettingOutlined />} onClick={() => navigate('/org/settings')}>组织配置</Button>}
+        action={<Button type="primary" icon={<SettingOutlined />} onClick={() => navigate('/org/settings')}>{t('portal:org.config')}</Button>}
       />
       <section className="surface-panel">
-        <Descriptions title="组织信息" size="small" column={3}>
-          <Descriptions.Item label="组织标识">{profile.tenant.slug}</Descriptions.Item>
-          <Descriptions.Item label="状态">
+        <Descriptions title={t('portal:org.infoTitle')} size="small" column={3}>
+          <Descriptions.Item label={t('portal:org.slug')}>{profile.tenant.slug}</Descriptions.Item>
+          <Descriptions.Item label={t('portal:org.status')}>
             <Tag color={profile.tenant.status === 'active' ? 'green' : 'red'}>
-              {profile.tenant.status === 'active' ? '正常' : '已停用'}
+              {profile.tenant.status === 'active' ? t('portal:org.active') : t('portal:org.disabled')}
             </Tag>
           </Descriptions.Item>
-          <Descriptions.Item label="我的角色">
-            {profile.support ? '支持访问（超管）' : '组织管理员'}
+          <Descriptions.Item label={t('portal:org.myRole')}>
+            {profile.support ? t('portal:org.supportRole') : t('portal:org.roleAdmin')}
           </Descriptions.Item>
         </Descriptions>
       </section>
 
       <section className="surface-panel" data-testid="members-card">
-        <h3>成员列表</h3>
+        <h3>{t('portal:org.members')}</h3>
         <Table<PortalMember>
           rowKey="user_id"
           size="small"
           dataSource={members}
           pagination={false}
           columns={[
-            { title: '用户名', dataIndex: 'username' },
+            { title: t('portal:org.username'), dataIndex: 'username' },
             {
-              title: '角色',
+              title: t('portal:org.role'),
               dataIndex: 'role',
               render: (role: string) => (
                 <Tag color={role === 'tenant_admin' ? 'blue' : 'default'}>
-                  {role === 'tenant_admin' ? '组织管理员' : '成员'}
+                  {role === 'tenant_admin' ? t('portal:org.roleAdmin') : t('portal:org.roleMember')}
                 </Tag>
               ),
             },
-            { title: '加入时间', dataIndex: 'created_at', render: formatDateTime },
+            { title: t('portal:org.joined'), dataIndex: 'created_at', render: (value: string) => formatDateTime(value, locale) },
             {
-              title: '操作',
+              title: t('portal:org.actions'),
               key: 'actions',
               render: (_, record) => (
                 <Space>
                   {record.role === 'member' && (
-                    <Button size="small" onClick={() => void resetPassword(record.user_id)}>重置密码</Button>
+                    <Button size="small" onClick={() => void resetPassword(record.user_id)}>{t('portal:org.resetPassword')}</Button>
                   )}
                   <Popconfirm
-                    title="移除后该成员在本组织的会话将立即失效，确认移除？"
+                    title={t('portal:org.removeConfirm')}
                     onConfirm={() => void removeMember(record.user_id)}
                   >
-                    <Button size="small" danger>移除</Button>
+                    <Button size="small" danger>{t('portal:org.remove')}</Button>
                   </Popconfirm>
                 </Space>
               ),
@@ -178,8 +179,8 @@ export function OrgManagementPage() {
 
       <section className="surface-panel">
         <div className="configuration-inline-title">
-          <h3>邀请码管理</h3>
-          <Button type="primary" loading={issuing} onClick={() => void issue()}>生成邀请码</Button>
+          <h3>{t('portal:org.inviteTitle')}</h3>
+          <Button type="primary" loading={issuing} onClick={() => void issue()}>{t('portal:org.issue')}</Button>
         </div>
         <Table<PortalInviteCodeRecord>
           rowKey="id"
@@ -187,31 +188,31 @@ export function OrgManagementPage() {
           dataSource={inviteCodes}
           pagination={false}
           columns={[
-            { title: '编号', dataIndex: 'id' },
+            { title: t('portal:org.id'), dataIndex: 'id' },
             {
-              title: '状态',
+              title: t('portal:org.status'),
               key: 'state',
               render: (_, record) => {
-                if (record.revoked_at) return <Tag color="red">已吊销</Tag>
-                if (new Date(record.expires_at).getTime() < Date.now()) return <Tag color="orange">已过期</Tag>
-                if (record.used_count >= record.max_uses) return <Tag color="orange">已用尽</Tag>
-                return <Tag color="green">可用</Tag>
+                if (record.revoked_at) return <Tag color="red">{t('portal:org.revoked')}</Tag>
+                if (new Date(record.expires_at).getTime() < Date.now()) return <Tag color="orange">{t('portal:org.expired')}</Tag>
+                if (record.used_count >= record.max_uses) return <Tag color="orange">{t('portal:org.exhausted')}</Tag>
+                return <Tag color="green">{t('portal:org.available')}</Tag>
               },
             },
             {
-              title: '使用情况',
+              title: t('portal:org.usage'),
               key: 'usage',
-              render: (_, record) => `已使用 ${record.used_count} / ${record.max_uses}`,
+              render: (_, record) => t('portal:org.usageValue', { used: record.used_count, max: record.max_uses }),
             },
-            { title: '过期时间', dataIndex: 'expires_at', render: formatDateTime },
-            { title: '签发时间', dataIndex: 'created_at', render: formatDateTime },
+            { title: t('portal:org.expiresAt'), dataIndex: 'expires_at', render: (value: string) => formatDateTime(value, locale) },
+            { title: t('portal:org.issuedAt'), dataIndex: 'created_at', render: (value: string) => formatDateTime(value, locale) },
             {
-              title: '操作',
+              title: t('portal:org.actions'),
               key: 'actions',
               render: (_, record) =>
                 record.revoked_at ? null : (
-                  <Popconfirm title="确认吊销该邀请码？" onConfirm={() => void revoke(record.id)}>
-                    <Button size="small" danger>吊销</Button>
+                  <Popconfirm title={t('portal:org.revokeConfirm')} onConfirm={() => void revoke(record.id)}>
+                    <Button size="small" danger>{t('portal:org.revoke')}</Button>
                   </Popconfirm>
                 ),
             },
@@ -222,25 +223,25 @@ export function OrgManagementPage() {
           className="org-invite-form"
           onFinish={(values: { expiresInHours?: number; maxUses?: number }) => void issue(values)}
         >
-          <Form.Item name="expiresInHours" label="有效期（小时）" initialValue={72}>
+          <Form.Item name="expiresInHours" label={t('portal:org.expiresLabel')} initialValue={72}>
             <InputNumber min={1} max={720} style={{ width: 120 }} />
           </Form.Item>
-          <Form.Item name="maxUses" label="次数上限" initialValue={10}>
+          <Form.Item name="maxUses" label={t('portal:org.maxUses')} initialValue={10}>
             <InputNumber min={1} max={1000} style={{ width: 120 }} />
           </Form.Item>
-          <Button htmlType="submit" loading={issuing}>按参数生成</Button>
+          <Button htmlType="submit" loading={issuing}>{t('portal:org.generateWithParams')}</Button>
         </Form>
       </section>
 
       <Modal
         open={issuedCode !== null}
-        title="邀请码已生成（仅显示一次）"
-        okText="我已保存"
+        title={t('portal:org.issuedTitle')}
+        okText={t('portal:org.saved')}
         cancelText={null}
         onOk={() => setIssuedCode(null)}
         onClose={() => setIssuedCode(null)}
       >
-        <p>请立即复制并妥善保存，关闭后将无法再次查看：</p>
+        <p>{t('portal:org.copyNow')}</p>
         <Typography.Paragraph copyable code style={{ fontSize: 18 }}>{issuedCode}</Typography.Paragraph>
       </Modal>
     </div>

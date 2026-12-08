@@ -2,16 +2,19 @@ import { Button, Card, Form, Input, Modal, Popconfirm, Space, Table, Tag, messag
 import { PlusOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 
 import { portalApi, type PortalTenantSummary } from '../api/portal'
+import { uiText } from '../i18n'
+import { displayRequestError } from '../i18n/requestError'
 
 // TenantsPage 是超管后台的组织列表：生命周期管理（禁用/恢复，写审计）与
 // 带审计支持访问入口。
 export function TenantsPage() {
   const navigate = useNavigate()
+  const { t } = useTranslation()
   const [tenants, setTenants] = useState<PortalTenantSummary[]>([])
   const [loading, setLoading] = useState(true)
-  const [creating, setCreating] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [supportTenant, setSupportTenant] = useState<PortalTenantSummary | null>(null)
   const [createForm] = Form.useForm<{ slug: string; displayName: string }>()
@@ -25,7 +28,7 @@ export function TenantsPage() {
 
   useEffect(() => {
     reload().catch((reason: unknown) => {
-      message.error(reason instanceof Error ? reason.message : '加载组织列表失败')
+      message.error(displayRequestError(reason, 'superadmin:tenants.loadFailed'))
       setLoading(false)
     })
   }, [reload])
@@ -33,12 +36,12 @@ export function TenantsPage() {
   const create = async (values: { slug: string; displayName: string }) => {
     try {
       await portalApi.superCreateTenant(values.slug, values.displayName)
-      message.success('组织已创建')
+      message.success(uiText('superadmin:tenants.created'))
       setCreateOpen(false)
       createForm.resetFields()
       await reload()
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '创建组织失败')
+      message.error(displayRequestError(reason, 'superadmin:tenants.createFailed'))
     }
   }
 
@@ -46,14 +49,14 @@ export function TenantsPage() {
     try {
       if (tenant.status === 'active') {
         await portalApi.superDisableTenant(tenant.id)
-        message.success('组织已停用，其成员会话即时失效')
+        message.success(uiText('superadmin:tenants.disabledMessage'))
       } else {
         await portalApi.superRestoreTenant(tenant.id)
-        message.success('组织已恢复')
+        message.success(uiText('superadmin:tenants.restored'))
       }
       await reload()
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '操作失败')
+      message.error(displayRequestError(reason, 'superadmin:tenants.actionFailed'))
     }
   }
 
@@ -61,19 +64,19 @@ export function TenantsPage() {
     if (!supportTenant) return
     try {
       await portalApi.superEnterSupportAccess(supportTenant.id, values.reason)
-      message.success('已进入支持访问，所有动作已记入审计')
+      message.success(uiText('superadmin:tenants.supportEntered'))
       setSupportTenant(null)
       supportForm.resetFields()
       navigate('/org')
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '进入支持访问失败')
+      message.error(displayRequestError(reason, 'superadmin:tenants.supportFailed'))
     }
   }
 
   return (
     <Card
-      title="组织管理"
-      extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>新建组织</Button>}
+      title={t('superadmin:tenants.title')}
+      extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>{t('superadmin:tenants.create')}</Button>}
     >
       <Table<PortalTenantSummary>
         rowKey="id"
@@ -82,33 +85,33 @@ export function TenantsPage() {
         dataSource={tenants}
         pagination={false}
         columns={[
-          { title: 'ID', dataIndex: 'id', width: 60 },
-          { title: '组织标识', dataIndex: 'slug' },
-          { title: '组织名称', dataIndex: 'display_name' },
+          { title: t('superadmin:tenants.id'), dataIndex: 'id', width: 60 },
+          { title: t('superadmin:tenants.slug'), dataIndex: 'slug' },
+          { title: t('superadmin:tenants.name'), dataIndex: 'display_name' },
           {
-            title: '状态',
+            title: t('superadmin:tenants.status'),
             dataIndex: 'status',
             render: (status: string) => (
-              <Tag color={status === 'active' ? 'green' : 'red'}>{status === 'active' ? '正常' : '已停用'}</Tag>
+              <Tag color={status === 'active' ? 'green' : 'red'}>{status === 'active' ? t('superadmin:tenants.active') : t('superadmin:tenants.disabled')}</Tag>
             ),
           },
-          { title: '成员数', dataIndex: 'member_count', width: 90 },
+          { title: t('superadmin:tenants.memberCount'), dataIndex: 'member_count', width: 90 },
           {
-            title: '操作',
+            title: t('superadmin:tenants.actions'),
             key: 'actions',
             render: (_, record) => (
               <Space>
-                <Button size="small" onClick={() => navigate(`/super-admin/tenants/${record.id}`)}>详情</Button>
+                <Button size="small" onClick={() => navigate(`/super-admin/tenants/${record.id}`)}>{t('superadmin:tenants.details')}</Button>
                 {record.status === 'active' ? (
-                  <Popconfirm title="停用后该组织全部成员会话即时失效，确认停用？" onConfirm={() => void toggleStatus(record)}>
-                    <Button size="small" danger>停用</Button>
+                  <Popconfirm title={t('superadmin:tenants.disableConfirm')} onConfirm={() => void toggleStatus(record)}>
+                    <Button size="small" danger>{t('superadmin:tenants.disable')}</Button>
                   </Popconfirm>
                 ) : (
-                  <Button size="small" onClick={() => void toggleStatus(record)}>恢复</Button>
+                  <Button size="small" onClick={() => void toggleStatus(record)}>{t('superadmin:tenants.restore')}</Button>
                 )}
                 {/* 不用 ghost：antd 幽灵按钮文字/描边取 colorPrimary，在浅色主色的
                     亮底主题和深色主色的暗底主题下都会低于可读对比度；默认按钮全主题可读 */}
-                <Button size="small" onClick={() => setSupportTenant(record)}>支持访问</Button>
+                <Button size="small" onClick={() => setSupportTenant(record)}>{t('superadmin:tenants.support')}</Button>
               </Space>
             ),
           },
@@ -116,52 +119,52 @@ export function TenantsPage() {
       />
 
       <Modal
-        title="新建组织"
+        title={t('superadmin:tenants.createTitle')}
         open={createOpen}
         onCancel={() => setCreateOpen(false)}
         onOk={() => createForm.submit()}
-        okText="创建"
-        cancelText="取消"
+        okText={t('superadmin:tenants.createOk')}
+        cancelText={t('superadmin:tenants.cancel')}
       >
         <Form form={createForm} layout="vertical" onFinish={(values) => void create(values)}>
           <Form.Item
-            label="组织标识"
+            label={t('superadmin:tenants.slugLabel')}
             name="slug"
             rules={[
-              { required: true, message: '请输入组织标识' },
-              { pattern: /^[a-z0-9]([a-z0-9-]{1,30}[a-z0-9])$/, message: '3-32 位小写字母、数字与连字符，首尾不能是连字符' },
+              { required: true, message: t('superadmin:tenants.slugRequired') },
+              { pattern: /^[a-z0-9]([a-z0-9-]{1,30}[a-z0-9])$/, message: t('superadmin:tenants.slugPattern') },
             ]}
-            extra="用于 URL 与库定位，创建后不可修改。"
+            extra={t('superadmin:tenants.slugExtra')}
           >
-            <Input placeholder="例如 acme" />
+            <Input placeholder={t('superadmin:tenants.slugPlaceholder')} />
           </Form.Item>
-          <Form.Item label="组织名称" name="displayName" rules={[{ required: true, message: '请输入组织名称' }]}>
-            <Input placeholder="例如 Acme 组织" />
+          <Form.Item label={t('superadmin:tenants.nameLabel')} name="displayName" rules={[{ required: true, message: t('superadmin:tenants.nameRequired') }]}>
+            <Input placeholder={t('superadmin:tenants.namePlaceholder')} />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title={`进入「${supportTenant?.display_name ?? ''}」支持访问`}
+        title={t('superadmin:tenants.supportTitle', { name: supportTenant?.display_name ?? '' })}
         open={supportTenant !== null}
         onCancel={() => setSupportTenant(null)}
         onOk={() => supportForm.submit()}
-        okText="进入"
-        cancelText="取消"
+        okText={t('superadmin:tenants.enter')}
+        cancelText={t('superadmin:tenants.cancel')}
       >
         <p className="mb-2 text-sm text-[var(--colorTextSecondary,#666)]">
-          进入后将临时获得该组织上下文，进出动作与理由会写入审计日志。
+          {t('superadmin:tenants.supportBody')}
         </p>
         <Form form={supportForm} layout="vertical" onFinish={(values) => void enterSupport(values)}>
           <Form.Item
-            label="支持访问理由"
+            label={t('superadmin:tenants.supportReason')}
             name="reason"
             rules={[
-              { required: true, message: '请填写支持访问理由' },
-              { max: 500, message: '理由不超过 500 字' },
+              { required: true, message: t('superadmin:tenants.supportReasonRequired') },
+              { max: 500, message: t('superadmin:tenants.supportReasonTooLong') },
             ]}
           >
-            <Input.TextArea rows={3} placeholder="请描述本次排障或支持的事由" />
+            <Input.TextArea rows={3} placeholder={t('superadmin:tenants.supportPlaceholder')} />
           </Form.Item>
         </Form>
       </Modal>

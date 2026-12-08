@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { Spin } from 'antd'
+import { useTranslation } from 'react-i18next'
 
 import { portalApi, type PortalSessionPayload } from '../api/portal'
 import { LocaleSwitch } from '../components/LocaleSwitch'
@@ -18,6 +19,7 @@ type GateState =
 // 超管（未支持访问）跳独立后台；多组织未选择先选组织；已绑组织进管理台工作区。
 function PortalSessionGate() {
   const location = useLocation()
+  const { t } = useTranslation()
   const [state, setState] = useState<GateState>({ phase: 'loading' })
 
   useEffect(() => {
@@ -52,7 +54,7 @@ function PortalSessionGate() {
     <>
       {session.support?.active && (
         <div className="bg-[var(--colorWarningBg,#fffbe6)] px-4 py-2 text-center text-sm">
-          支持访问进行中（理由：{session.support.reason}），全部动作已记入审计。
+          {t('portal:supportBanner', { reason: session.support.reason })}
         </div>
       )}
       <Outlet context={session} />

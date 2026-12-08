@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
 import { portalApi, type PortalSessionPayload, type PortalTenantSummary } from '../api/portal'
+import { setLocale } from '../i18n'
 import { App } from '../app/App'
 import { TenantsPage } from './TenantsPage'
 import { TenantDetailPage } from './TenantDetailPage'
@@ -34,6 +35,22 @@ describe('TenantsPage', () => {
     expect(document.body.textContent).not.toContain('租户')
     expect(document.body.textContent).not.toContain('公司')
     expect(document.body.textContent).not.toContain('企业')
+  })
+
+  it('renders the organization list in English while keeping raw organization data', async () => {
+    await setLocale('en')
+    vi.spyOn(portalApi, 'superListTenants').mockResolvedValue({ tenants })
+    render(
+      <MemoryRouter initialEntries={['/super-admin/tenants']}>
+        <Routes>
+          <Route path="/super-admin/tenants" element={<TenantsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Acme 组织')).toBeInTheDocument()
+    expect(screen.getByText('Organizations')).toBeInTheDocument()
+    expect(screen.getByText('Active')).toBeInTheDocument()
+    expect(screen.getByText('Disabled')).toBeInTheDocument()
   })
 
   it('creates a tenant via the dialog', async () => {

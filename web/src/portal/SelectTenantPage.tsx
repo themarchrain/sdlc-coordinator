@@ -1,14 +1,17 @@
 import { Button, Card, Spin, Tag, message } from 'antd'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 
 import { portalApi, type PortalSessionPayload, type PortalTenantOption } from '../api/portal'
 import { saveCurrentAccount } from '../app/accountRegistry'
+import { displayRequestError } from '../i18n/requestError'
 
 // SelectTenantPage 是一人多组织登录后的组织选择页；选择即
 // 换发会话作用域。
 export function SelectTenantPage() {
   const navigate = useNavigate()
+  const { t } = useTranslation()
   const [session, setSession] = useState<PortalSessionPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [selecting, setSelecting] = useState<number | null>(null)
@@ -37,7 +40,7 @@ export function SelectTenantPage() {
       }
       navigate('/', { replace: true })
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '选择组织失败')
+      message.error(displayRequestError(reason, 'portal:selectTenant.failed'))
       setSelecting(null)
     }
   }
@@ -48,8 +51,8 @@ export function SelectTenantPage() {
   const tenants = session?.tenants ?? []
   return (
     <main className="flex min-h-screen items-center justify-center bg-[var(--colorBgLayout,#f5f5f5)] px-4">
-      <Card className="w-full max-w-lg" title="选择要进入的组织" data-testid="select-tenant-card">
-        <p className="mb-4 text-sm text-[var(--colorTextSecondary,#666)]">你的账号加入了多个组织，请选择本次要使用的组织。</p>
+      <Card className="w-full max-w-lg" title={t('portal:selectTenant.title')} data-testid="select-tenant-card">
+        <p className="mb-4 text-sm text-[var(--colorTextSecondary,#666)]">{t('portal:selectTenant.subtitle')}</p>
         <div className="flex flex-col gap-2">
           {tenants.map((option) => (
             <Button
@@ -61,16 +64,16 @@ export function SelectTenantPage() {
             >
               <span className="font-medium">{option.display_name}</span>
               <Tag color={option.role === 'tenant_admin' ? 'blue' : 'default'}>
-                {option.role === 'tenant_admin' ? '组织管理员' : '成员'}
+                {option.role === 'tenant_admin' ? t('portal:selectTenant.roleAdmin') : t('portal:selectTenant.roleMember')}
               </Tag>
             </Button>
           ))}
           {tenants.length === 0 && (
-            <p className="text-sm text-[var(--colorTextSecondary,#666)]">暂无可进入的组织，请联系组织管理员。</p>
+            <p className="text-sm text-[var(--colorTextSecondary,#666)]">{t('portal:selectTenant.empty')}</p>
           )}
         </div>
         <div className="mt-4">
-          <Button type="link" onClick={() => void portalApi.logout().then(() => navigate('/portal/login'))}>退出登录</Button>
+          <Button type="link" onClick={() => void portalApi.logout().then(() => navigate('/portal/login'))}>{t('portal:selectTenant.logout')}</Button>
         </div>
       </Card>
     </main>

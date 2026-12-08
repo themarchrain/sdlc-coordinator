@@ -3,7 +3,13 @@ import { useSyncExternalStore } from 'react'
 import { initReactI18next } from 'react-i18next'
 
 import enCommon from './locales/en/common.json'
+import enPortal from './locales/en/portal.json'
+import enShell from './locales/en/shell.json'
+import enSuperadmin from './locales/en/superadmin.json'
 import zhCommon from './locales/zh-CN/common.json'
+import zhPortal from './locales/zh-CN/portal.json'
+import zhShell from './locales/zh-CN/shell.json'
+import zhSuperadmin from './locales/zh-CN/superadmin.json'
 
 export type AppLocale = 'zh-CN' | 'en'
 
@@ -67,13 +73,13 @@ async function initialize() {
   i18next.use(initReactI18next)
   await i18next.init({
     resources: {
-      'zh-CN': { common: zhCommon },
-      en: { common: enCommon },
+      'zh-CN': { common: zhCommon, shell: zhShell, portal: zhPortal, superadmin: zhSuperadmin },
+      en: { common: enCommon, shell: enShell, portal: enPortal, superadmin: enSuperadmin },
     },
     lng: locale,
     fallbackLng: DEFAULT_LOCALE,
     defaultNS: 'common',
-    ns: ['common'],
+    ns: ['common', 'shell', 'portal', 'superadmin'],
     interpolation: { escapeValue: false },
     parseMissingKeyHandler: missingText,
   })

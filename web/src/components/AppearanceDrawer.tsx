@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { BgColorsOutlined } from '@ant-design/icons'
 import { Button, Drawer } from 'antd'
+import { useTranslation } from 'react-i18next'
 
 import { AppearancePanel } from './AppearancePanel'
 import { LocaleSwitch } from './LocaleSwitch'
@@ -12,6 +13,7 @@ import { LocaleSwitch } from './LocaleSwitch'
  */
 export function AppearanceDrawerButton() {
   const [open, setOpen] = useState(false)
+  const { t } = useTranslation()
 
   return (
     <>
@@ -19,13 +21,13 @@ export function AppearanceDrawerButton() {
         className="appearance-trigger"
         type="text"
         icon={<BgColorsOutlined />}
-        aria-label="外观主题"
-        title="外观主题"
+        aria-label={t('shell:appearance.title')}
+        title={t('shell:appearance.title')}
         onClick={() => setOpen(true)}
       />
       <Drawer
         className="appearance-drawer"
-        title="外观主题"
+        title={t('shell:appearance.title')}
         placement="right"
         width={480}
         open={open}

@@ -3,8 +3,11 @@ import { Avatar, Button, Dropdown, Form, Input, message, Modal, Spin } from 'ant
 import type { MenuProps } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 
 import { PortalApiError, portalApi } from '../api/portal'
+import { displayRequestError } from '../i18n/requestError'
+import { uiText } from '../i18n'
 import {
   clearSavedAccounts,
   listSavedAccounts,
@@ -26,6 +29,7 @@ const MIN_PASSWORD_LENGTH = 8
 export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean }) {
   const { session, role, superAdmin } = useWorkspaceSession()
   const navigate = useNavigate()
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [dialog, setDialog] = useState<AccountDialog>('none')
@@ -35,16 +39,16 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
   const loggingOutRef = useRef(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
-  const username = session?.user.username ?? '账号'
+  const username = session?.user.username ?? t('shell:account.fallback')
   const supportActive = session?.support?.active === true
   const orgName = session?.scope.tenant?.display_name ?? null
-  let identity = '成员'
+  let identity = t('shell:account.roleMember')
   if (supportActive) {
-    identity = '系统管理员 · 支持访问'
+    identity = t('shell:account.roleSupportAdmin')
   } else if (superAdmin) {
-    identity = '系统管理员'
+    identity = t('shell:account.roleSuperAdmin')
   } else if (role === 'tenant_admin') {
-    identity = '组织管理员'
+    identity = t('shell:account.roleTenantAdmin')
   }
 
   // Escape 关闭菜单并把焦点还给触发按钮；antd 自身的 Esc 处理不保证焦点归还。
@@ -88,7 +92,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
         return
       }
       // 静态文案：不回显 cookie、token、堆栈或数据库细节。弹窗保持打开供重试。
-      message.error('退出登录失败，请稍后重试')
+      message.error(uiText('shell:account.logoutFailed'))
     }
   }
 
@@ -112,7 +116,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
         gotoLogin()
         return
       }
-      message.error('退出全部账号失败，请稍后重试')
+      message.error(uiText('shell:account.revokeAllFailed'))
     }
   }
 
@@ -129,10 +133,10 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
       if (reason instanceof PortalApiError && reason.status === 401) {
         // 该账号的已保存会话已失效（过期/被他处撤销）：剔除后让用户重试。
         removeSavedAccount(account.userId)
-        message.warning('该账号的登录状态已失效，已从列表移除')
+        message.warning(uiText('shell:account.accountExpiredRemoved'))
         return
       }
-      message.error('切换账号失败，请稍后重试')
+      message.error(uiText('shell:account.switchFailed'))
     }
   }
 
@@ -144,7 +148,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
       setSwitchingTo(-1)
       await portalApi.changePassword(values.current, values.next)
       clearSavedAccounts()
-      message.success('密码已修改，请使用新密码重新登录')
+      message.success(uiText('shell:account.passwordChanged'))
       gotoLogin()
     } catch (reason) {
       if (reason && typeof reason === 'object' && 'errorFields' in reason) {
@@ -152,15 +156,15 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
       }
       if (reason instanceof PortalApiError) {
         if (reason.status === 401) {
-          message.error('登录状态已失效，请重新登录')
+          message.error(uiText('shell:account.sessionExpiredRelogin'))
           clearSavedAccounts()
           gotoLogin()
           return
         }
-        message.error(reason.message || '修改密码失败，请稍后重试')
+        message.error(displayRequestError(reason, 'shell:account.passwordChangeFailed'))
         return
       }
-      message.error('修改密码失败，请稍后重试')
+      message.error(uiText('shell:account.passwordChangeFailed'))
     } finally {
       setSwitchingTo(null)
     }
@@ -182,13 +186,13 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
       setSwitchingTo(null)
       if (reason instanceof PortalApiError) {
         if (reason.status === 401) {
-          loginForm.setFields([{ name: 'password', errors: ['用户名或密码错误'] }])
+          loginForm.setFields([{ name: 'password', errors: [uiText('shell:account.invalidCredentials')] }])
           return
         }
-        message.error(reason.message || '登录失败，请稍后重试')
+        message.error(displayRequestError(reason, 'shell:account.loginFailed'))
         return
       }
-      message.error('登录失败，请稍后重试')
+      message.error(uiText('shell:account.loginFailed'))
     }
   }
 
@@ -220,19 +224,19 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
     {
       key: 'password',
       icon: <KeyOutlined />,
-      label: '修改密码',
+      label: t('shell:account.password'),
     },
     {
       key: 'switch',
       icon: <SwapOutlined />,
-      label: '切换账号',
+      label: t('shell:account.switch'),
     },
     {
       key: 'logout',
       danger: true,
       disabled: loggingOut,
       icon: <LogoutOutlined />,
-      label: loggingOut ? '退出中…' : '退出登录',
+      label: loggingOut ? t('shell:account.loggingOut') : t('shell:account.logout'),
     },
   ]
 
@@ -263,7 +267,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
           ref={triggerRef}
           type="button"
           className="sidebar-account__trigger"
-          aria-label={`账号菜单，${username}`}
+          aria-label={t('shell:account.menuAria', { username })}
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen(true)}
@@ -284,7 +288,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
       </Dropdown>
 
       <Modal
-        title="退出登录"
+        title={t('shell:account.logoutTitle')}
         open={dialog === 'logout'}
         onCancel={closeDialog}
         footer={null}
@@ -292,7 +296,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
         destroyOnClose
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <span>选择退出范围：</span>
+          <span>{t('shell:account.logoutScope')}</span>
           <button
             type="button"
             data-testid="logout-current"
@@ -300,7 +304,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
             className="sidebar-account__logout-option"
             onClick={() => void handleLogout()}
           >
-            退出登录当前账号
+            {t('shell:account.logoutCurrent')}
           </button>
           <button
             type="button"
@@ -309,13 +313,13 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
             className="sidebar-account__logout-option"
             onClick={() => void handleRevokeAll()}
           >
-            {savedCount > 0 ? `退出所有已保存的账号（${savedCount} 个）` : '没有其他已保存账号'}
+            {savedCount > 0 ? t('shell:account.logoutAll', { savedCount }) : t('shell:account.noSavedAccounts')}
           </button>
         </div>
       </Modal>
 
       <Modal
-        title="切换账号"
+        title={t('shell:account.switchTitle')}
         open={dialog === 'switch'}
         onCancel={closeDialog}
         footer={null}
@@ -324,7 +328,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {others.length === 0 ? (
-            <span style={{ color: 'var(--mute)', fontSize: 12 }}>还没有其他已保存的登录账号。</span>
+            <span style={{ color: 'var(--mute)', fontSize: 12 }}>{t('shell:account.noOtherAccounts')}</span>
           ) : (
             others.map((account) => (
               <button
@@ -337,18 +341,18 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
               >
                 {switchingTo === account.userId ? <Spin size="small" /> : <Avatar size={24}>{account.username.charAt(0).toUpperCase()}</Avatar>}
                 <span style={{ fontWeight: 600 }}>{account.username}</span>
-                <span style={{ color: 'var(--mute)', fontSize: 11 }}>切换后需重新加载页面</span>
+                <span style={{ color: 'var(--mute)', fontSize: 11 }}>{t('shell:account.switchReloadHint')}</span>
               </button>
             ))
           )}
           <div className="sidebar-account__login-inline">
-            <span style={{ color: 'var(--mute)', fontSize: 12 }}>登录其他账号（当前登录状态保持不变）</span>
+            <span style={{ color: 'var(--mute)', fontSize: 12 }}>{t('shell:account.loginOther')}</span>
             <Form form={loginForm} layout="vertical" requiredMark={false} onFinish={(values) => void handleLoginAnother(values.username, values.password)}>
-              <Form.Item name="username" rules={[{ required: true, message: '请输入用户名' }]}>
-                <Input placeholder="用户名" autoComplete="username" />
+              <Form.Item name="username" rules={[{ required: true, message: t('shell:account.enterUsername') }]}>
+                <Input placeholder={t('shell:account.username')} autoComplete="username" />
               </Form.Item>
-              <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}>
-                <Input.Password placeholder="密码" autoComplete="current-password" />
+              <Form.Item name="password" rules={[{ required: true, message: t('shell:account.enterPassword') }]}>
+                <Input.Password placeholder={t('shell:account.passwordLabel')} autoComplete="current-password" />
               </Form.Item>
               <Button
                 type="primary"
@@ -357,7 +361,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
                 htmlType="submit"
                 loading={switchingTo === -2}
               >
-                登录并加入列表
+                {t('shell:account.loginAndAdd')}
               </Button>
             </Form>
           </div>
@@ -365,10 +369,10 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
       </Modal>
 
       <Modal
-        title="修改密码"
+        title={t('shell:account.passwordTitle')}
         open={dialog === 'password'}
         onCancel={closeDialog}
-        okText="确认修改"
+        okText={t('shell:account.confirmChange')}
         okButtonProps={{ loading: switchingTo === -1 }}
         onOk={() => void handleChangePassword()}
         destroyOnClose
@@ -377,31 +381,31 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
         <Form form={changeForm} layout="vertical" requiredMark={false}>
           <Form.Item
             name="current"
-            label="当前密码"
-            rules={[{ required: true, message: '请输入当前密码' }]}
+            label={t('shell:account.currentPassword')}
+            rules={[{ required: true, message: t('shell:account.enterCurrentPassword') }]}
           >
             <Input.Password autoComplete="current-password" />
           </Form.Item>
           <Form.Item
             name="next"
-            label="新密码"
+            label={t('shell:account.newPassword')}
             rules={[
-              { required: true, message: '请输入新密码' },
-              { min: MIN_PASSWORD_LENGTH, message: `新密码至少 ${MIN_PASSWORD_LENGTH} 个字符` },
+              { required: true, message: t('shell:account.enterNewPassword') },
+              { min: MIN_PASSWORD_LENGTH, message: t('shell:account.newPasswordMin', { min: MIN_PASSWORD_LENGTH }) },
             ]}
           >
             <Input.Password autoComplete="new-password" />
           </Form.Item>
           <Form.Item
             name="confirm"
-            label="确认新密码"
+            label={t('shell:account.confirmNewPassword')}
             dependencies={['next']}
             rules={[
-              { required: true, message: '请再次输入新密码' },
+              { required: true, message: t('shell:account.reenterNewPassword') },
               ({ getFieldValue }) => ({
                 validator(_, value) {
                   if (!value || getFieldValue('next') === value) return Promise.resolve()
-                  return Promise.reject(new Error('两次输入的新密码不一致'))
+                  return Promise.reject(new Error(t('shell:account.passwordMismatch')))
                 },
               }),
             ]}

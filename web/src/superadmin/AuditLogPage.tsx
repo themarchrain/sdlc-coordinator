@@ -1,31 +1,32 @@
 import { Card, Input, Table, Tag } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { portalApi, type PortalAuditItem, type PortalAuditPage } from '../api/portal'
+import { useAppLocale } from '../i18n'
+import { formatDateTime } from '../i18n/format'
 
 const actionOptions = [
-  { value: '', label: '全部动作' },
-  { value: 'support_access.entered', label: '支持访问进入' },
-  { value: 'support_access.exited', label: '支持访问退出' },
-  { value: 'tenant.created', label: '组织创建' },
-  { value: 'tenant.updated', label: '组织更新' },
-  { value: 'tenant.disabled', label: '组织停用' },
-  { value: 'tenant.restored', label: '组织恢复' },
-  { value: 'tenant_admin.provisioned', label: '管理员开通' },
-  { value: 'password.reset', label: '密码重置' },
-  { value: 'member.added', label: '成员加入' },
-  { value: 'member.removed', label: '成员移除' },
-  { value: 'invite.issued', label: '邀请码签发' },
-  { value: 'invite.revoked', label: '邀请码吊销' },
-  { value: 'runner_assignments.updated', label: 'Runner 指派更新' },
+  { value: '', labelKey: 'superadmin:audit.allActions' },
+  { value: 'support_access.entered', labelKey: 'superadmin:audit.actionEntered' },
+  { value: 'support_access.exited', labelKey: 'superadmin:audit.actionExited' },
+  { value: 'tenant.created', labelKey: 'superadmin:audit.tenantCreated' },
+  { value: 'tenant.updated', labelKey: 'superadmin:audit.tenantUpdated' },
+  { value: 'tenant.disabled', labelKey: 'superadmin:audit.tenantDisabled' },
+  { value: 'tenant.restored', labelKey: 'superadmin:audit.tenantRestored' },
+  { value: 'tenant_admin.provisioned', labelKey: 'superadmin:audit.adminProvisioned' },
+  { value: 'password.reset', labelKey: 'superadmin:audit.passwordReset' },
+  { value: 'member.added', labelKey: 'superadmin:audit.memberAdded' },
+  { value: 'member.removed', labelKey: 'superadmin:audit.memberRemoved' },
+  { value: 'invite.issued', labelKey: 'superadmin:audit.inviteIssued' },
+  { value: 'invite.revoked', labelKey: 'superadmin:audit.inviteRevoked' },
+  { value: 'runner_assignments.updated', labelKey: 'superadmin:audit.runnerAssignmentsUpdated' },
 ]
-
-function formatDateTime(value: string): string {
-  return new Date(value).toLocaleString('zh-CN', { hour12: false })
-}
 
 // AuditLogPage 是超管后台的审计查看页（全量保留、分页浏览）。
 export function AuditLogPage() {
+  const { t } = useTranslation()
+  const { locale } = useAppLocale()
   const [page, setPage] = useState<PortalAuditPage | null>(null)
   const [current, setCurrent] = useState(1)
   const [action, setAction] = useState('')
@@ -49,10 +50,10 @@ export function AuditLogPage() {
   }, [load, current, action, tenantId])
 
   return (
-    <Card title="审计日志">
+    <Card title={t('superadmin:audit.title')}>
       <div className="mb-3 flex gap-2">
         <Input
-          placeholder="按组织 ID 过滤"
+          placeholder={t('superadmin:audit.filterPlaceholder')}
           style={{ width: 160 }}
           value={tenantId}
           onChange={(event) => {
@@ -61,7 +62,7 @@ export function AuditLogPage() {
           }}
         />
         <select
-          aria-label="审计动作过滤"
+          aria-label={t('superadmin:audit.filterAria')}
           value={action}
           onChange={(event) => {
             setCurrent(1)
@@ -70,7 +71,7 @@ export function AuditLogPage() {
           className="rounded border px-2 py-1"
         >
           {actionOptions.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
+            <option key={option.value} value={option.value}>{t(option.labelKey)}</option>
           ))}
         </select>
       </div>
@@ -86,17 +87,17 @@ export function AuditLogPage() {
           showSizeChanger: false,
         }}
         columns={[
-          { title: '时间', dataIndex: 'created_at', width: 170, render: formatDateTime },
-          { title: '操作者', dataIndex: 'actor_username', width: 120 },
-          { title: '来源 IP', dataIndex: 'source_ip', width: 140, render: (value: string | undefined) => value || '—' },
-          { title: '组织', dataIndex: 'tenant_id', width: 80, render: (value: number | null) => value ?? '—' },
+          { title: t('superadmin:audit.time'), dataIndex: 'created_at', width: 170, render: (value: string) => formatDateTime(value, locale) },
+          { title: t('superadmin:audit.actor'), dataIndex: 'actor_username', width: 120 },
+          { title: t('superadmin:audit.sourceIP'), dataIndex: 'source_ip', width: 140, render: (value: string | undefined) => value || '—' },
+          { title: t('superadmin:audit.tenant'), dataIndex: 'tenant_id', width: 80, render: (value: number | null) => value ?? '—' },
           {
-            title: '动作',
+            title: t('superadmin:audit.action'),
             dataIndex: 'action',
             width: 200,
             render: (value: string) => <Tag>{value}</Tag>,
           },
-          { title: '详情', dataIndex: 'detail' },
+          { title: t('superadmin:audit.detail'), dataIndex: 'detail' },
         ]}
       />
     </Card>
