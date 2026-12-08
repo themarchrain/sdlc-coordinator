@@ -31,7 +31,7 @@ function unitHours(unit: string): number {
 }
 
 function toHours(value: string): number | null {
-  const raw = value.trim()
+  const raw = value.trim().replace(/^\+/, '')
   if (raw === '') return null
   if (raw === '0') return 0
   let rest = raw

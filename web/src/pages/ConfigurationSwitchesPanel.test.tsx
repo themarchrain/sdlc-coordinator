@@ -165,6 +165,18 @@ describe('ConfigurationSwitchesPanel', () => {
     expect(within(row).getByRole('button', { name: /保\s*存/ })).toBeDisabled()
   }, 15000)
 
+  it('accepts a stored duration with a leading plus', async () => {
+    vi.spyOn(adminApi, 'listSettings').mockResolvedValue({ items: [
+      setting({ key: 'orchestrator.artifact_retention', kind: 'duration', value: '+24h', default: '168h', source: 'stored', description: '执行产物保留时长' }),
+    ] })
+    renderPanel()
+    await expand()
+    const row = rowOf('产物保留时长（小时）')
+
+    expect(within(row).getByDisplayValue('24')).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: /保\s*存/ })).toBeDisabled()
+  }, 15000)
+
   it('saves an edited fractional duration as hours', async () => {
     vi.spyOn(adminApi, 'listSettings').mockResolvedValue({ items: [
       setting({ key: 'orchestrator.artifact_retention', kind: 'duration', value: '24h30m', default: '168h', source: 'stored', description: '执行产物保留时长' }),
