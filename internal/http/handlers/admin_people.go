@@ -3,8 +3,8 @@ package handlers
 import (
 	"errors"
 	"net/http"
-	"sdlc-coordinator/internal/i18n"
 
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/people"
 	"sdlc-coordinator/internal/store"
 

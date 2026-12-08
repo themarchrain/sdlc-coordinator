@@ -5,11 +5,11 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"sdlc-coordinator/internal/i18n"
 	"strconv"
 	"time"
 
 	"sdlc-coordinator/internal/configuration"
+	"sdlc-coordinator/internal/i18n"
 
 	"github.com/gin-gonic/gin"
 )
