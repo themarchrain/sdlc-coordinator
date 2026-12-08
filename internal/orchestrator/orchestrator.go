@@ -107,6 +107,9 @@ type RunRepository interface {
 	LoadReviewerBundle(ctx context.Context, runID string) (model.ReviewBundleDecision, error)
 	GetByRunID(context.Context, string) (*model.Run, error)
 	ListRunning(context.Context, int) ([]model.Run, error)
+	// ListRunningAfter 按主键游标分页扫描 running run，供暂停心跳在单页
+	// 上限之外继续覆盖在途 run。
+	ListRunningAfter(context.Context, uint, int) ([]model.Run, error)
 	ListTerminalWithActiveExecution(context.Context, int) ([]model.Run, error)
 	ListSucceededForArtifactCleanup(context.Context, time.Time, time.Time, int) ([]model.Run, error)
 	// ListReviewSkillSnapshotsForRetention / DeleteReviewSkillSnapshots 按

@@ -89,9 +89,29 @@ func (o *Orchestrator) parkWorkerRoleWithoutRunner(ctx context.Context, task mod
 // 瞬时失败误判为交付冲突，因此 Tick 必须串行。
 var ErrTickInProgress = errors.New("scheduler tick is already running")
 
-// pollOnlyRunLimit 与 ListRunning 的默认上限一致；暂停心跳要尽量覆盖在途 run，
-// 避免常规轮询额度把部分 run 饿到租约过期。
-const pollOnlyRunLimit = 100
+// pollOnlyPageSize 是暂停心跳每页扫描的 run 数；按主键逐页推进，
+// 覆盖超过单页上限的在途 run，避免租约过期。
+const pollOnlyPageSize = 100
+
+func (o *Orchestrator) pollAllRunningRuns(ctx context.Context, result *TickResult) (*TickResult, error) {
+	var afterID uint
+	for {
+		runningRuns, err := o.runs.ListRunningAfter(ctx, afterID, pollOnlyPageSize)
+		if err != nil {
+			return nil, fmt.Errorf("list running runs: %w", err)
+		}
+		for _, run := range runningRuns {
+			afterID = run.ID
+			if run.ExternalSystem != agentRunnerExternalSystem {
+				continue
+			}
+			o.pollRun(ctx, run, result)
+		}
+		if len(runningRuns) < pollOnlyPageSize {
+			return result, nil
+		}
+	}
+}
 
 func (o *Orchestrator) pollRunningRuns(ctx context.Context, limit int, result *TickResult) (*TickResult, error) {
 	runningRuns, err := o.runs.ListRunning(ctx, limit)
@@ -145,11 +165,11 @@ func (o *Orchestrator) Tick(ctx context.Context, req TickRequest) (*TickResult, 
 	}
 	defer o.tickMu.Unlock()
 	result := &TickResult{}
-	if req.PollOnly {
-		return o.pollRunningRuns(ctx, pollOnlyRunLimit, result)
-	}
 	if err := o.ReconcileStops(ctx, 20); err != nil {
 		return nil, fmt.Errorf("reconcile task stops: %w", err)
+	}
+	if req.PollOnly {
+		return o.pollAllRunningRuns(ctx, result)
 	}
 
 	if _, err := o.pollRunningRuns(ctx, req.PollLimit, result); err != nil {
