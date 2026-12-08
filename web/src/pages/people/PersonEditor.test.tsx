@@ -62,7 +62,7 @@ describe('PersonEditor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '保存人员' }))
 
-    expect(await screen.findByText('启用人员前请补全用户名和用户 ID')).toBeInTheDocument()
+    expect(await screen.findByText('用户名和用户 ID 需要同时补全')).toBeInTheDocument()
     expect(create).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('switch', { name: '允许在新配置中选择' }))
