@@ -1,6 +1,7 @@
 {
   "messageUnavailable": "Message unavailable.",
   "requestFailed": "Request failed.",
+  "portalRequestFailed": "Request failed. Try again later.",
   "language": "Language",
   "localeZhCN": "简体中文",
   "localeEn": "English",

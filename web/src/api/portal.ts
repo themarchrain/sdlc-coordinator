@@ -124,7 +124,7 @@ async function portalRequest<T>(method: string, path: string, body?: unknown): P
   const response = await fetch(path, init)
   if (!response.ok) {
     let code = 'portal_error'
-    let message = uiText('common:requestFailed')
+    let message = uiText('common:portalRequestFailed')
     let serverMessage: string | undefined
     try {
       const envelope = (await response.json()) as PortalErrorEnvelope
