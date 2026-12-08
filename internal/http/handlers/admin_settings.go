@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -46,7 +48,7 @@ func (handler *AdminSettingsHandler) Update(c *gin.Context) {
 	var body struct {
 		Value string `json:"value"`
 	}
-	if !decodeAdminConnectorBody(c, &body) {
+	if !decodeAdminSettingsBody(c, &body) {
 		return
 	}
 	key := c.Param("key")
@@ -64,6 +66,28 @@ func (handler *AdminSettingsHandler) Reset(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"key": key, "reset": true})
+}
+
+const adminSettingsMaxRequestBytes = 4 << 10
+
+func decodeAdminSettingsBody(c *gin.Context, target any) bool {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, adminSettingsMaxRequestBytes)
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeAdminError(c, http.StatusRequestEntityTooLarge, "request_too_large", "请求体超过 4 KiB")
+			return false
+		}
+		writeAdminError(c, http.StatusBadRequest, "invalid_body", "请求 JSON 非法")
+		return false
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		writeAdminError(c, http.StatusBadRequest, "invalid_body", "请求只能包含一个 JSON 对象")
+		return false
+	}
+	return true
 }
 
 func writeSettingError(c *gin.Context, err error) {

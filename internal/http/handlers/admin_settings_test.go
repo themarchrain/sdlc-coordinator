@@ -81,6 +81,33 @@ func TestAdminSettingsHandlerMapsServiceErrors(t *testing.T) {
 	}
 }
 
+func TestAdminSettingsHandlerRejectsOversizedUpdateBody(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	NewAdminSettingsHandler(&fakeSettingsService{}).RegisterRoutes(router.Group("/api/admin"))
+
+	response := httptest.NewRecorder()
+	body := `{"value":"` + strings.Repeat("a", 5000) + `"}`
+	request := httptest.NewRequest(http.MethodPut, "/api/admin/settings/scheduler.paused", strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body = %d, want 413 body=%s", response.Code, response.Body.String())
+	}
+	var payload struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Error.Code != "request_too_large" {
+		t.Fatalf("code = %s, want request_too_large", payload.Error.Code)
+	}
+}
+
 func TestAdminSettingsHandlerRejectsMalformedUpdateBody(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
