@@ -106,6 +106,26 @@ describe('admin API client', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({ revision: 1, expected_revision: 3 })
   })
 
+  it('addresses hot settings by key and sends the value as text', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(response({ items: [], key: 'scheduler.paused', value: 'true' })))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await adminApi.listSettings()
+    await adminApi.updateSetting('scheduler.paused', 'true')
+    await adminApi.updateSetting('orchestrator.artifact_retention', '72h')
+    await adminApi.resetSetting('scheduler.paused')
+
+    expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
+      '/api/admin/settings',
+      '/api/admin/settings/scheduler.paused',
+      '/api/admin/settings/orchestrator.artifact_retention',
+      '/api/admin/settings/scheduler.paused',
+    ])
+    expect(fetchMock.mock.calls[1][1]).toEqual(expect.objectContaining({ method: 'PUT', body: JSON.stringify({ value: 'true' }) }))
+    expect(fetchMock.mock.calls[2][1]).toEqual(expect.objectContaining({ method: 'PUT', body: JSON.stringify({ value: '72h' }) }))
+    expect(fetchMock.mock.calls[3][1]).toEqual(expect.objectContaining({ method: 'DELETE' }))
+  })
+
   it('uses the person directory and transient GitLab lookup contracts', async () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(response({ items: [], page: 1, page_size: 20, total: 0 })))
     vi.stubGlobal('fetch', fetchMock)

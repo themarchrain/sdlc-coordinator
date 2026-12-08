@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 )
 
 const (
-	artifactRetention        = 7 * 24 * time.Hour
+	defaultArtifactRetention = 7 * 24 * time.Hour
 	artifactCleanupBatchSize = 10
 	// artifactPurgeLeaseWindow 是清理归属哨兵的有效期；失败或持有者退出后，到期才允许重试。
 	artifactPurgeLeaseWindow = 30 * time.Minute
@@ -33,8 +34,14 @@ func (o *Orchestrator) cleanupExpiredArtifacts(ctx context.Context) []ArtifactCl
 	if o.runWorkspaceCleaner == nil {
 		return nil
 	}
+	// 保留期读失败时本轮不清理：删除不可逆，猜一个天数可能误删在保期内
+	// 的产物。
+	retention, err := o.readArtifactRetention(ctx)
+	if err != nil {
+		return []ArtifactCleanupResult{{Error: err.Error()}}
+	}
 	now := o.now().UTC()
-	runs, err := o.runs.ListSucceededForArtifactCleanup(ctx, now.Add(-artifactRetention), now.Add(-artifactPurgeLeaseWindow), artifactCleanupBatchSize)
+	runs, err := o.runs.ListSucceededForArtifactCleanup(ctx, now.Add(-retention), now.Add(-artifactPurgeLeaseWindow), artifactCleanupBatchSize)
 	if err != nil {
 		return []ArtifactCleanupResult{{Error: err.Error()}}
 	}
@@ -44,7 +51,7 @@ func (o *Orchestrator) cleanupExpiredArtifacts(ctx context.Context) []ArtifactCl
 		results = append(results, result)
 	}
 	if stops, ok := o.stops.(stoppedArtifactCleanupPort); ok {
-		stopped, err := stops.ListCleanupReady(ctx, now.Add(-artifactRetention), now.Add(-artifactPurgeLeaseWindow), artifactCleanupBatchSize)
+		stopped, err := stops.ListCleanupReady(ctx, now.Add(-retention), now.Add(-artifactPurgeLeaseWindow), artifactCleanupBatchSize)
 		if err != nil {
 			return append(results, ArtifactCleanupResult{Error: err.Error()})
 		}
@@ -52,18 +59,30 @@ func (o *Orchestrator) cleanupExpiredArtifacts(ctx context.Context) []ArtifactCl
 			results = append(results, o.purgeStoppedRunArtifacts(ctx, stops, run))
 		}
 	}
-	if err := o.pruneExpiredReviewSnapshots(ctx, now); err != nil {
+	if err := o.pruneExpiredReviewSnapshots(ctx, now, retention); err != nil {
 		results = append(results, ArtifactCleanupResult{Error: err.Error()})
 	}
 	return results
+}
+
+// readArtifactRetention 读产物保留时长；未装配来源时用内置默认。
+func (o *Orchestrator) readArtifactRetention(ctx context.Context) (time.Duration, error) {
+	if o.artifactRetention == nil {
+		return defaultArtifactRetention, nil
+	}
+	retention, err := o.artifactRetention(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("read artifact retention: %w", err)
+	}
+	return retention, nil
 }
 
 // pruneExpiredReviewSnapshots 按保留期回收失败终态 run 的模板快照。这类 run
 // 不进任何产物清理候选，快照无人消费却按模板体量常驻；run 行与决定列保留，
 // 审计仍能看出该 run 用过哪个模板。快照是纯 DB 行删除且幂等，不需要清理归属
 // 哨兵，双实例同时执行最多各自删到同一批行。
-func (o *Orchestrator) pruneExpiredReviewSnapshots(ctx context.Context, now time.Time) error {
-	runIDs, err := o.runs.ListReviewSkillSnapshotsForRetention(ctx, now.Add(-artifactRetention), artifactCleanupBatchSize)
+func (o *Orchestrator) pruneExpiredReviewSnapshots(ctx context.Context, now time.Time, retention time.Duration) error {
+	runIDs, err := o.runs.ListReviewSkillSnapshotsForRetention(ctx, now.Add(-retention), artifactCleanupBatchSize)
 	if err != nil {
 		return err
 	}

@@ -107,6 +107,9 @@ type RunRepository interface {
 	LoadReviewerBundle(ctx context.Context, runID string) (model.ReviewBundleDecision, error)
 	GetByRunID(context.Context, string) (*model.Run, error)
 	ListRunning(context.Context, int) ([]model.Run, error)
+	// ListRunningAfter 按主键游标分页扫描 running run，供暂停心跳在单页
+	// 上限之外继续覆盖在途 run。
+	ListRunningAfter(context.Context, uint, int) ([]model.Run, error)
 	ListTerminalWithActiveExecution(context.Context, int) ([]model.Run, error)
 	ListSucceededForArtifactCleanup(context.Context, time.Time, time.Time, int) ([]model.Run, error)
 	// ListReviewSkillSnapshotsForRetention / DeleteReviewSkillSnapshots 按
@@ -231,6 +234,7 @@ type Orchestrator struct {
 	agentExecutions                AgentExecutionLookup
 	runnerArtifacts                RunnerArtifactStore
 	runWorkspaceCleaner            RunWorkspaceCleaner
+	artifactRetention              func(context.Context) (time.Duration, error)
 	stateMachine                   *StateMachine
 	policy                         Policy
 	now                            func() time.Time
@@ -443,6 +447,12 @@ func WithResultIngress(issuer RunTokenIssuer, endpointURL string) Option {
 // Runner 受控清理；缺省保留本机文件系统删除）。
 func WithRunWorkspaceCleaner(cleaner RunWorkspaceCleaner) Option {
 	return func(o *Orchestrator) { o.runWorkspaceCleaner = cleaner }
+}
+
+// WithArtifactRetention 注入产物保留时长的来源。清理每轮读一次；读失败
+// 跳过本轮清理，未装配时用内置默认。
+func WithArtifactRetention(lookup func(context.Context) (time.Duration, error)) Option {
+	return func(o *Orchestrator) { o.artifactRetention = lookup }
 }
 
 func WithRunnerArtifactStore(store RunnerArtifactStore) Option {

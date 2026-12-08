@@ -718,6 +718,19 @@ func (repository *Repository) GetSetting(ctx context.Context, key string) (strin
 	return setting.Value, true, nil
 }
 
+// GetSettingRecord 读取共享设置整行；不存在返回 (nil, nil)。
+func (repository *Repository) GetSettingRecord(ctx context.Context, key string) (*Setting, error) {
+	var setting Setting
+	err := repository.db.WithContext(ctx).Where("setting_key = ?", key).First(&setting).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read setting %s: %w", key, err)
+	}
+	return &setting, nil
+}
+
 // SetSetting 写入共享设置（幂等 upsert）。
 func (repository *Repository) SetSetting(ctx context.Context, key, value, actor string) error {
 	setting := Setting{Key: key, Value: value, UpdatedBy: actor, UpdatedAt: time.Now().UTC()}
@@ -726,6 +739,14 @@ func (repository *Repository) SetSetting(ctx context.Context, key, value, actor 
 		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_by", "updated_at"}),
 	}).Create(&setting).Error; err != nil {
 		return fmt.Errorf("write setting %s: %w", key, err)
+	}
+	return nil
+}
+
+// DeleteSetting 删除共享设置行；不存在视为成功。
+func (repository *Repository) DeleteSetting(ctx context.Context, key string) error {
+	if err := repository.db.WithContext(ctx).Where("setting_key = ?", key).Delete(&Setting{}).Error; err != nil {
+		return fmt.Errorf("delete setting %s: %w", key, err)
 	}
 	return nil
 }

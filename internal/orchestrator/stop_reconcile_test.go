@@ -62,6 +62,29 @@ func TestStopUsesPinnedRunnerOnly(t *testing.T) {
 	}
 }
 
+func TestTickPollOnlyReconcilesPendingStops(t *testing.T) {
+	w, o, stop := reconcileStopWorld(t)
+	calls := 0
+	o.stopRunnerResolver = func(string) (StopRunnerClient, error) {
+		return stopRunnerFunc(func(_ context.Context, id string, r runner.CancellationRequest) (*runner.CancellationAck, error) {
+			calls++
+			return &runner.CancellationAck{StopID: r.StopID, TaskID: r.TaskID, ExecutionID: id, CancelIntentPersisted: true, FutureCreateBlocked: true}, nil
+		}), nil
+	}
+
+	if _, err := o.Tick(context.Background(), TickRequest{PollOnly: true, PollLimit: 10}); err != nil {
+		t.Fatalf("poll-only tick: %v", err)
+	}
+
+	var stored model.StopRequest
+	if err := w.db.Where("stop_id = ?", stop.StopID).First(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || stored.DeliveryStatus != model.StopDeliveryConfirmed {
+		t.Fatalf("poll-only tick must deliver pending stops: calls=%d stop=%+v", calls, stored)
+	}
+}
+
 func TestStopLostAckRetriesSameDecision(t *testing.T) {
 	w, o, stop := reconcileStopWorld(t)
 	calls := 0

@@ -204,6 +204,22 @@ func (r *RunRepository) ListRunning(ctx context.Context, limit int) ([]model.Run
 	return runs, nil
 }
 
+func (r *RunRepository) ListRunningAfter(ctx context.Context, afterID uint, limit int) ([]model.Run, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+
+	var runs []model.Run
+	if err := r.db.WithContext(ctx).
+		Where("status = ? AND id > ?", model.RunStatusRunning, afterID).
+		Order("id ASC").
+		Limit(limit).
+		Find(&runs).Error; err != nil {
+		return nil, fmt.Errorf("list running runs after %d: %w", afterID, err)
+	}
+	return runs, nil
+}
+
 func (r *RunRepository) ListSucceededForArtifactCleanup(ctx context.Context, before, staleBefore time.Time, limit int) ([]model.Run, error) {
 	if limit <= 0 {
 		limit = 10
