@@ -32,8 +32,8 @@ export const LOCALE_STORAGE_KEY = 'coordinator-locale'
 const DEFAULT_LOCALE: AppLocale = 'zh-CN'
 
 const MISSING_FALLBACK: Record<AppLocale, string> = {
-  'zh-CN': '提示暂不可用。',
-  en: 'Message unavailable.',
+  'zh-CN': zhCommon.messageUnavailable,
+  en: enCommon.messageUnavailable,
 }
 
 function normalizeLocale(value: string | undefined | null): AppLocale {

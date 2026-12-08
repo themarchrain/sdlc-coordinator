@@ -243,12 +243,6 @@ func ValidateForLocale(cfg RuntimeConfig, locale i18n.Locale) ValidationErrors {
 	return errs
 }
 
-func requireTrimmed(errs ValidationErrors, field, value string) {
-	if strings.TrimSpace(value) == "" {
-		errs[field] = "不能为空"
-	}
-}
-
 func slotComplete(slot ConnectionSlot) bool {
 	return strings.TrimSpace(slot.BaseURL) != "" && strings.TrimSpace(slot.APIKey) != "" && strings.TrimSpace(slot.Model) != ""
 }

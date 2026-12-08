@@ -2,6 +2,8 @@
   "messageUnavailable": "Message unavailable.",
   "requestFailed": "Request failed.",
   "language": "Language",
+  "localeZhCN": "简体中文",
+  "localeEn": "English",
   "loading": "Loading",
   "dataLoadFailed": "Failed to load data",
   "reload": "Reload",

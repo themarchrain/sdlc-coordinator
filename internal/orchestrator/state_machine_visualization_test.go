@@ -12,8 +12,7 @@ import (
 
 type taskVisualizationGraph struct {
 	Nodes []struct {
-		ID    model.TaskStatus `json:"id"`
-		Label string           `json:"label"`
+		ID model.TaskStatus `json:"id"`
 	} `json:"nodes"`
 	Edges []struct {
 		From model.TaskStatus `json:"from"`
@@ -58,8 +57,8 @@ func validateTaskVisualizationGraph(machine *StateMachine, graph taskVisualizati
 	}
 	nodes := make(map[model.TaskStatus]bool)
 	for _, node := range graph.Nodes {
-		if nodes[node.ID] || node.Label == "" {
-			return fmt.Errorf("duplicate node or missing label: %q", node.ID)
+		if nodes[node.ID] {
+			return fmt.Errorf("duplicate node: %q", node.ID)
 		}
 		if !known[node.ID] {
 			return fmt.Errorf("graph has unknown task status %q", node.ID)

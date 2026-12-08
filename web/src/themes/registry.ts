@@ -173,17 +173,15 @@ export const THEMES: Record<string, ThemeDefinition> = Object.fromEntries(THEME_
 /** 策展家族（多维度分类之一：按设计语言相似度收纳；顺序即面板分节顺序）。 */
 export interface ThemeFamily {
   id: ThemeFamilyId
-  label: string
-  description: string
 }
 
 export const THEME_FAMILIES: ThemeFamily[] = [
-  { id: 'system', label: '系统默认', description: '现行控制台蓝' },
-  { id: 'minimal', label: '极简白', description: '大留白 · 单色克制 · 零装饰' },
-  { id: 'dark', label: '暗夜', description: '深底 · 高饱和强调' },
-  { id: 'warm', label: '暖纸', description: '奶油暖底 · 编辑感' },
-  { id: 'retro', label: '复古时代', description: 'Y2K 金属 · 1996 目录' },
-  { id: 'brand', label: '品牌现代', description: '强品牌色 · 装饰丰富' },
+  { id: 'system' },
+  { id: 'minimal' },
+  { id: 'dark' },
+  { id: 'warm' },
+  { id: 'retro' },
+  { id: 'brand' },
 ]
 
 /** 明暗筛选（多维度分类之二，与家族正交）。 */

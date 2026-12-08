@@ -2,7 +2,7 @@
 // HttpOnly cookie（credentials: same-origin），与存量 adminApi（单管理员
 // 会话）互不干涉。
 
-import { getLocaleSnapshot, type AppLocale } from '../i18n'
+import { getLocaleSnapshot, uiText, type AppLocale } from '../i18n'
 
 export interface PortalUser {
   id: number
@@ -124,7 +124,7 @@ async function portalRequest<T>(method: string, path: string, body?: unknown): P
   const response = await fetch(path, init)
   if (!response.ok) {
     let code = 'portal_error'
-    let message = '请求失败，请稍后重试'
+    let message = uiText('common:requestFailed')
     let serverMessage: string | undefined
     try {
       const envelope = (await response.json()) as PortalErrorEnvelope
