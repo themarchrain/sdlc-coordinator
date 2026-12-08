@@ -254,6 +254,7 @@ func NewRouter(orch *orchestrator.Orchestrator, args ...any) *gin.Engine {
 			}
 		}
 		var adminMiddleware []gin.HandlerFunc
+		adminMiddleware = append(adminMiddleware, handlers.BrowserLocale())
 		if controlPlaneHandler != nil {
 			adminMiddleware = append(adminMiddleware, controlPlaneHandler.RequirePortalAuth, controlPlaneHandler.RequireAdminMatrix)
 			if options.TenantStores != nil {
@@ -348,10 +349,10 @@ func NewRouter(orch *orchestrator.Orchestrator, args ...any) *gin.Engine {
 		// 控制面：/api/portal/* 与 /api/super-admin/*。同一 handler 也门禁 /api/admin/*。
 		if controlPlaneHandler != nil {
 			superAdminHandler := handlers.NewSuperAdminHandler(options.ControlPlaneService)
-			portal := api.Group("/portal")
+			portal := api.Group("/portal", handlers.BrowserLocale())
 			controlPlaneHandler.RegisterAuthRoutes(portal)
 			controlPlaneHandler.RegisterTenantRoutes(portal.Group("/tenant"))
-			superAdmin := api.Group("/super-admin",
+			superAdmin := api.Group("/super-admin", handlers.BrowserLocale(),
 				controlPlaneHandler.RequirePortalAuth, controlPlaneHandler.RequireSuperAdmin)
 			superAdminHandler.RegisterRoutes(superAdmin)
 		}

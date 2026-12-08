@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"sdlc-coordinator/internal/admin"
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/store/repository"
@@ -354,6 +355,17 @@ func parsePositiveAdminInt(c *gin.Context, name string) (int, bool) {
 func writeAdminError(c *gin.Context, status int, code, message string) {
 	c.JSON(status, gin.H{"error": gin.H{
 		"code": code, "message": message, "request_id": "", "details": nil,
+	}})
+}
+
+func writeLocalizedError(c *gin.Context, status int, code string, key i18n.Key, args ...any) {
+	writeAdminError(c, status, code, i18n.Text(i18n.FromContext(c.Request.Context()), key, args...))
+}
+
+func writeLocalizedErrorDetails(c *gin.Context, status int, code string, details any, key i18n.Key, args ...any) {
+	c.JSON(status, gin.H{"error": gin.H{
+		"code": code, "message": i18n.Text(i18n.FromContext(c.Request.Context()), key, args...),
+		"request_id": "", "details": details,
 	}})
 }
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"sdlc-coordinator/internal/controlplane"
+	"sdlc-coordinator/internal/i18n"
 
 	"github.com/gin-gonic/gin"
 )
@@ -108,7 +109,7 @@ func (handler *ControlPlaneHandler) RequirePortalAuth(c *gin.Context) {
 		switch c.FullPath() {
 		case "/api/portal/auth/change-password", "/api/portal/auth/logout", "/api/portal/auth/session":
 		default:
-			writeAdminError(c, http.StatusForbidden, "password_change_required", "首次登录请先修改密码")
+			writeLocalizedError(c, http.StatusForbidden, "password_change_required", i18n.KeyAuthPasswordChangeRequired)
 			c.Abort()
 			return
 		}
@@ -125,7 +126,7 @@ func (handler *ControlPlaneHandler) RequirePortalAuth(c *gin.Context) {
 func (handler *ControlPlaneHandler) RequireTenantScope(c *gin.Context) {
 	info := handler.sessionInfo(c)
 	if info == nil {
-		writeAdminError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "unauthenticated", i18n.KeyAuthSignInRequired)
 		c.Abort()
 		return
 	}
@@ -133,15 +134,15 @@ func (handler *ControlPlaneHandler) RequireTenantScope(c *gin.Context) {
 	case info.SupportMode:
 		// 超管支持访问：带审计进入的组织上下文
 	case info.SuperAdminMode:
-		writeAdminError(c, http.StatusForbidden, "super_admin_scope_required", "超级管理员需通过支持访问进入组织上下文")
+		writeLocalizedError(c, http.StatusForbidden, "super_admin_scope_required", i18n.KeyAuthSuperAdminScopeRequired)
 		c.Abort()
 		return
 	case info.EffectiveTenant == nil:
-		writeAdminError(c, http.StatusForbidden, "tenant_scope_required", "请先选择组织")
+		writeLocalizedError(c, http.StatusForbidden, "tenant_scope_required", i18n.KeyAuthTenantScopeRequired)
 		c.Abort()
 		return
 	case info.EffectiveTenant.Status != controlplane.TenantStatusActive:
-		writeAdminError(c, http.StatusForbidden, "tenant_disabled", "该组织已被停用")
+		writeLocalizedError(c, http.StatusForbidden, "tenant_disabled", i18n.KeyAuthTenantDisabled)
 		c.Abort()
 		return
 	}
@@ -158,7 +159,7 @@ func (handler *ControlPlaneHandler) RequireTenantAdmin(c *gin.Context) {
 	roleName, _ := role.(string)
 	if !info.SupportMode && roleName != controlplane.RoleTenantAdmin {
 		// 隔离头条②：普通成员对管理 API 一律 403
-		writeAdminError(c, http.StatusForbidden, "forbidden", "需要组织管理员权限")
+		writeLocalizedError(c, http.StatusForbidden, "forbidden", i18n.KeyAuthAdminRoleRequired)
 		c.Abort()
 		return
 	}
@@ -169,7 +170,7 @@ func (handler *ControlPlaneHandler) RequireTenantAdmin(c *gin.Context) {
 func (handler *ControlPlaneHandler) RequireSuperAdmin(c *gin.Context) {
 	info := handler.sessionInfo(c)
 	if info == nil || !info.SuperAdminMode {
-		writeAdminError(c, http.StatusForbidden, "forbidden", "需要超级管理员权限")
+		writeLocalizedError(c, http.StatusForbidden, "forbidden", i18n.KeyAuthSuperAdminRoleRequired)
 		c.Abort()
 		return
 	}
@@ -544,9 +545,9 @@ func formatTimePtr(value *time.Time) any {
 func writeControlPlaneError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, controlplane.ErrUnauthenticated):
-		writeAdminError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "unauthenticated", i18n.KeyAuthSignInRequired)
 	case errors.Is(err, controlplane.ErrSessionRevoked):
-		writeAdminError(c, http.StatusUnauthorized, "session_revoked", "会话已失效，请重新登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "session_revoked", i18n.KeyAuthSessionRevoked)
 	case errors.Is(err, controlplane.ErrInvalidCredentials):
 		writeAdminError(c, http.StatusUnauthorized, "invalid_credentials", "账号或密码错误")
 	case errors.Is(err, controlplane.ErrRateLimited):

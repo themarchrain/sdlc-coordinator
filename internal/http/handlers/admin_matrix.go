@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"sdlc-coordinator/internal/controlplane"
+	"sdlc-coordinator/internal/i18n"
 
 	"github.com/gin-gonic/gin"
 )
@@ -34,24 +35,24 @@ func (handler *ControlPlaneHandler) SetAdminRoutePolicy(policy AdminRoutePolicy)
 func (handler *ControlPlaneHandler) RequireAdminMatrix(c *gin.Context) {
 	info := handler.sessionInfo(c)
 	if info == nil {
-		writeAdminError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "unauthenticated", i18n.KeyAuthSignInRequired)
 		c.Abort()
 		return
 	}
 	if handler.adminPolicy == nil {
-		writeAdminError(c, http.StatusForbidden, "forbidden", "没有执行该操作的权限")
+		writeLocalizedError(c, http.StatusForbidden, "forbidden", i18n.KeyAuthForbidden)
 		c.Abort()
 		return
 	}
 	access, found := handler.adminPolicy.Lookup(c.Request.Method, c.FullPath())
 	if !found {
-		writeAdminError(c, http.StatusForbidden, "forbidden", "没有执行该操作的权限")
+		writeLocalizedError(c, http.StatusForbidden, "forbidden", i18n.KeyAuthForbidden)
 		c.Abort()
 		return
 	}
-	allowed, code, message := decideAdminMatrix(info, access)
+	allowed, code, key := decideAdminMatrix(info, access)
 	if !allowed {
-		writeAdminError(c, http.StatusForbidden, code, message)
+		writeLocalizedError(c, http.StatusForbidden, code, key)
 		c.Abort()
 		return
 	}
@@ -63,7 +64,7 @@ func (handler *ControlPlaneHandler) RequireAdminMatrix(c *gin.Context) {
 	c.Next()
 }
 
-func decideAdminMatrix(info *controlplane.SessionInfo, access AdminRouteAccess) (bool, string, string) {
+func decideAdminMatrix(info *controlplane.SessionInfo, access AdminRouteAccess) (bool, string, i18n.Key) {
 	if info.SuperAdminMode {
 		if access.SuperAdmin {
 			return true, "", ""
@@ -72,13 +73,13 @@ func decideAdminMatrix(info *controlplane.SessionInfo, access AdminRouteAccess) 
 		if access.SuperAdminSupportOnly && info.SupportMode {
 			return true, "", ""
 		}
-		return false, "forbidden", "没有执行该操作的权限"
+		return false, "forbidden", i18n.KeyAuthForbidden
 	}
 	if info.EffectiveTenant == nil {
-		return false, "tenant_scope_required", "请先选择组织"
+		return false, "tenant_scope_required", i18n.KeyAuthTenantScopeRequired
 	}
 	if info.EffectiveTenant.Status != controlplane.TenantStatusActive {
-		return false, "tenant_disabled", "该组织已被停用"
+		return false, "tenant_disabled", i18n.KeyAuthTenantDisabled
 	}
 	switch info.EffectiveRole {
 	case controlplane.RoleTenantAdmin:
@@ -90,5 +91,5 @@ func decideAdminMatrix(info *controlplane.SessionInfo, access AdminRouteAccess) 
 			return true, "", ""
 		}
 	}
-	return false, "forbidden", "没有执行该操作的权限"
+	return false, "forbidden", i18n.KeyAuthForbidden
 }
