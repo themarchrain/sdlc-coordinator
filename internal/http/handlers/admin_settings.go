@@ -75,19 +75,23 @@ func decodeAdminSettingsBody(c *gin.Context, target any) bool {
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			writeAdminError(c, http.StatusRequestEntityTooLarge, "request_too_large", "请求体超过 4 KiB")
-			return false
-		}
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "请求 JSON 非法")
+		writeAdminSettingsBodyError(c, err, "请求 JSON 非法")
 		return false
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "请求只能包含一个 JSON 对象")
+		writeAdminSettingsBodyError(c, err, "请求只能包含一个 JSON 对象")
 		return false
 	}
 	return true
+}
+
+func writeAdminSettingsBodyError(c *gin.Context, err error, message string) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeAdminError(c, http.StatusRequestEntityTooLarge, "request_too_large", "请求体超过 4 KiB")
+		return
+	}
+	writeAdminError(c, http.StatusBadRequest, "invalid_body", message)
 }
 
 func writeSettingError(c *gin.Context, err error) {
