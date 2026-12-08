@@ -64,13 +64,15 @@
     "inferredTooltip": "Inferred from blocked runs and current task status; this does not mean a human action was recorded.",
     "sampleLow": "Small sample",
     "durationTitle": "Successful run duration",
-    "durationSample": "Successful runs · {{count}} task samples",
-    "sampleCount": "{{count}} samples",
     "average": "Avg {{value}}",
     "p50": "P50 {{value}}",
     "p90": "P90 {{value}}",
     "noSamples": "No successful run samples to aggregate yet.",
-    "dailyTrend": "{{title}} daily trend"
+    "dailyTrend": "{{title}} daily trend",
+    "sampleCount_one": "{{count}} sample",
+    "sampleCount_other": "{{count}} samples",
+    "durationSample_one": "Successful runs · {{count}} task sample",
+    "durationSample_other": "Successful runs · {{count}} task samples"
   },
   "explorer": {
     "eyebrow": "Coordinator data query",
@@ -96,13 +98,34 @@
     }
   },
   "entities": {
-    "runs": { "label": "Runs", "title": "Runs" },
-    "artifacts": { "label": "Artifacts", "title": "Artifacts" },
-    "dependencies": { "label": "Task dependencies", "title": "Task dependencies" },
-    "writebacks": { "label": "External write-backs", "title": "External write-backs" },
-    "effects": { "label": "Notifications and effects", "title": "Notifications and effects" },
-    "inbound-events": { "label": "Inbound events", "title": "Inbound events" },
-    "result-submissions": { "label": "Result submissions", "title": "Result submissions" }
+    "runs": {
+      "label": "Runs",
+      "title": "Runs"
+    },
+    "artifacts": {
+      "label": "Artifacts",
+      "title": "Artifacts"
+    },
+    "dependencies": {
+      "label": "Task dependencies",
+      "title": "Task dependencies"
+    },
+    "writebacks": {
+      "label": "External write-backs",
+      "title": "External write-backs"
+    },
+    "effects": {
+      "label": "Notifications and effects",
+      "title": "Notifications and effects"
+    },
+    "inbound-events": {
+      "label": "Inbound events",
+      "title": "Inbound events"
+    },
+    "result-submissions": {
+      "label": "Result submissions",
+      "title": "Result submissions"
+    }
   },
   "filters": {
     "taskId": "Task ID",
@@ -298,7 +321,6 @@
     },
     "summary": {
       "total": "Total executions",
-      "turns": "{{count}} model turns",
       "success": "Success rate",
       "successCount": "{{count}} succeeded",
       "average": "Average duration",
@@ -306,9 +328,13 @@
       "p90": "Tail duration",
       "p90Note": "Includes both successful and failed executions",
       "cache": "Cache hit",
-      "cachedTokens": "{{count}} cached tokens",
       "errors": "Failed executions",
-      "timeouts": "{{count}} timeouts"
+      "turns_one": "{{count}} model turn",
+      "turns_other": "{{count}} model turns",
+      "cachedTokens_one": "{{count}} cached token",
+      "cachedTokens_other": "{{count}} cached tokens",
+      "timeouts_one": "{{count}} timeout",
+      "timeouts_other": "{{count}} timeouts"
     },
     "tokens": {
       "aria": "Token composition",

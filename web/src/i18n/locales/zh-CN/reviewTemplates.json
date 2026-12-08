@@ -1,7 +1,7 @@
 {
   "loadTemplateFailed": "读取模板失败",
   "folderFailed": "读取文件夹失败",
-  "archiveFailed": "读取压缩包失败",
+  "archiveFailed": "归档失败",
   "pathRequired": "请输入文件路径",
   "pathExists": "文件路径已存在",
   "entryCannotDelete": "入口文件 SKILL.md 不能删除",
@@ -14,7 +14,6 @@
   "previewAfterSave": "新模板保存后才能预览指针块",
   "mountDetailFailed": "读取挂载明细失败",
   "archived": "模板已归档",
-  "archiveFailed": "归档失败",
   "restoreTitle": "恢复该模板？",
   "restoreBody": "恢复后，仍挂着本模板的仓库从下一次新 Run 起可以再次使用；既有 Run 的决定与快照不变。",
   "restore": "恢复",
@@ -38,8 +37,6 @@
   "currentVersion": "当前版本",
   "updatedAt": "更新时间",
   "mounted": "本组织挂载",
-  "mountedActive": "仍有 {{count}} 个仓库挂载",
-  "mountedCount": "{{count}} 个仓库",
   "actions": "操作",
   "edit": "编辑",
   "preview": "预览",
@@ -58,7 +55,6 @@
   "importArchive": "导入压缩包",
   "importFolderAria": "导入模板文件夹",
   "importArchiveAria": "导入压缩包",
-  "imported": "已导入 {{count}} 个文件",
   "skipped": "，跳过 {{count}} 个：{{paths}}",
   "skippedSeparator": "、",
   "skippedMore": " 等",
@@ -75,14 +71,11 @@
   "close": "关闭",
   "confirmArchive": "确认归档",
   "archiveBody": "归档后可随时恢复。归档不会解除已有挂载；这些仓库在新的 Reviewer Run 中会回退到通用审查，并在 Run 上记录原因。",
-  "archiveMounted": "当前有 {{count}} 个仓库挂载此模板",
   "noMounts": "没有仓库挂载此模板",
   "repository": "仓库",
   "archiveNote": "归档确认列的是打开弹窗时的挂载情况；其他管理员此后的并发编辑不在此承诺内。归档本身不会批量解绑。",
   "previewTitle": "预览 · {{name}}",
-  "usage": "内容用量 {{count}} 字符",
   "usageWarn": "（超过提醒线）",
-  "fileCount": "文件 {{count}} 个",
   "duplicateTitle": "另存为租户副本",
   "duplicateOk": "创建副本",
   "import": {
@@ -93,7 +86,6 @@
     "pathReserved": "路径 \"{{path}}\" 使用了保留名称",
     "pathIllegalChar": "路径 \"{{path}}\" 含有非法字符",
     "missingSkill": "模板缺少 SKILL.md",
-    "fileCountLimit": "模板文件数 {{count}} 超过 {{max}} 上限",
     "fileTooLarge": "文件 \"{{path}}\" 超过 1 MiB 上限",
     "bundleTooLarge": "模板总大小超过 4 MiB 上限",
     "codePointsLimit": "模板字符数超过 200000 上限",
@@ -104,6 +96,13 @@
     "entryCountLimit": "压缩包条目数超过 {{max}} 上限",
     "entryTooLarge": "文件 \"{{name}}\" 解压后超过 1 MiB 上限",
     "archiveExpandedTooLarge": "压缩包解压后超过 8 MiB 上限",
-    "unzipFailed": "压缩包内容无法解压"
-  }
+    "unzipFailed": "压缩包内容无法解压",
+    "fileCountLimit_other": "模板文件数 {{count}} 超过 {{max}} 上限"
+  },
+  "mountedActive_other": "仍有 {{count}} 个仓库挂载",
+  "mountedCount_other": "{{count}} 个仓库",
+  "archiveMounted_other": "当前有 {{count}} 个仓库挂载此模板",
+  "imported_other": "已导入 {{count}} 个文件",
+  "fileCount_other": "文件 {{count}} 个",
+  "usage_other": "内容用量 {{count}} 字符"
 }

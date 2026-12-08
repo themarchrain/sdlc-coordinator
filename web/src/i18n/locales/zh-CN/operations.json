@@ -31,7 +31,6 @@
   "editParameters": "编辑参数",
   "tickNote": "此处保存仅对当次手动 Tick 生效；要让参数持久生效，请修改 .env 后重启服务。",
   "tickResult": "本次结果",
-  "metric": "{{count}} 个 {{noun}}",
   "effectsTitle": "失败 / 未核验的 Effects",
   "refresh": "刷新",
   "emptyEffects": "当前没有待人工重试的 Effect",
@@ -44,5 +43,6 @@
   "requeueHint": "消息可能已送达，重新入队会重复发送；仅 failed 状态可重新入队",
   "confirmTitle": "确认执行 Scheduler Tick",
   "confirmOk": "确认执行",
-  "confirmBody": "Coordinator 将按当前表单限制扫描内部状态并执行可推进动作。该操作不会绕过状态机。"
+  "confirmBody": "Coordinator 将按当前表单限制扫描内部状态并执行可推进动作。该操作不会绕过状态机。",
+  "metric_other": "{{count}} 个 {{noun}}"
 }

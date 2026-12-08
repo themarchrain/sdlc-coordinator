@@ -370,7 +370,6 @@
     "none": "No incomplete GitLab identities under this URL.",
     "queryFailed": "Failed to look up GitLab identities in bulk.",
     "missingCandidate": "Person {{name}} has no candidate selected.",
-    "savedCount": "Saved GitLab identities for {{count}} people.",
     "partial": "Saved {{succeeded}}, failed to save {{failed}}.",
     "save": "Save",
     "saveAria": "Save {{name}}",
@@ -391,7 +390,9 @@
     "baseUrlPlaceholder": "No incomplete GitLab URL",
     "token": "Temporary GitLab token",
     "query": "Look up incomplete people",
-    "result": "Save result: {{succeeded}} succeeded, {{failed}} failed"
+    "result": "Save result: {{succeeded}} succeeded, {{failed}} failed",
+    "savedCount_one": "Saved GitLab identities for {{count}} person.",
+    "savedCount_other": "Saved GitLab identities for {{count}} people."
   },
   "peopleValidation": {
     "missingIdentity": "Person \"{{names}}\" has no valid identity on the current code host. Select the person again or complete their profile.",

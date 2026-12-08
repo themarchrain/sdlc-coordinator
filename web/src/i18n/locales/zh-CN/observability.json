@@ -64,13 +64,13 @@
     "inferredTooltip": "根据 blocked Run 与当前 Task 状态推导，不代表已记录人工操作事件。",
     "sampleLow": "样本较少",
     "durationTitle": "成功 Run 耗时",
-    "durationSample": "成功的 Run · Task 样本 {{count}}",
-    "sampleCount": "样本 {{count}}",
     "average": "平均 {{value}}",
     "p50": "P50 {{value}}",
     "p90": "P90 {{value}}",
     "noSamples": "暂无可统计的成功 Run 样本。",
-    "dailyTrend": "{{title}}每日趋势"
+    "dailyTrend": "{{title}}每日趋势",
+    "sampleCount_other": "样本 {{count}}",
+    "durationSample_other": "成功的 Run · Task 样本 {{count}}"
   },
   "explorer": {
     "eyebrow": "协调数据查询",
@@ -96,13 +96,34 @@
     }
   },
   "entities": {
-    "runs": { "label": "运行记录", "title": "运行记录" },
-    "artifacts": { "label": "交付产物", "title": "交付产物" },
-    "dependencies": { "label": "任务依赖", "title": "任务依赖" },
-    "writebacks": { "label": "外部写回", "title": "外部写回" },
-    "effects": { "label": "通知与副作用", "title": "通知与副作用" },
-    "inbound-events": { "label": "入站事件", "title": "入站事件" },
-    "result-submissions": { "label": "结果回传", "title": "结果回传" }
+    "runs": {
+      "label": "运行记录",
+      "title": "运行记录"
+    },
+    "artifacts": {
+      "label": "交付产物",
+      "title": "交付产物"
+    },
+    "dependencies": {
+      "label": "任务依赖",
+      "title": "任务依赖"
+    },
+    "writebacks": {
+      "label": "外部写回",
+      "title": "外部写回"
+    },
+    "effects": {
+      "label": "通知与副作用",
+      "title": "通知与副作用"
+    },
+    "inbound-events": {
+      "label": "入站事件",
+      "title": "入站事件"
+    },
+    "result-submissions": {
+      "label": "结果回传",
+      "title": "结果回传"
+    }
   },
   "filters": {
     "taskId": "Task ID",
@@ -298,7 +319,6 @@
     },
     "summary": {
       "total": "执行总数",
-      "turns": "{{count}} 个模型回合",
       "success": "成功占比",
       "successCount": "{{count}} 次成功",
       "average": "平均耗时",
@@ -306,9 +326,10 @@
       "p90": "长尾耗时",
       "p90Note": "成功与失败执行均计入",
       "cache": "缓存命中",
-      "cachedTokens": "{{count}} 个缓存 Token",
       "errors": "异常执行",
-      "timeouts": "{{count}} 次超时"
+      "turns_other": "{{count}} 个模型回合",
+      "cachedTokens_other": "{{count}} 个缓存 Token",
+      "timeouts_other": "{{count}} 次超时"
     },
     "tokens": {
       "aria": "Token 构成",

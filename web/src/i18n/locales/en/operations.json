@@ -31,7 +31,6 @@
   "editParameters": "Edit parameters",
   "tickNote": "These values apply only to the current manual Tick. To persist them, update .env and restart the service.",
   "tickResult": "Result",
-  "metric": "{{count}} {{noun}}",
   "effectsTitle": "Failed / unverified Effects",
   "refresh": "Refresh",
   "emptyEffects": "No Effects are waiting for manual retry",
@@ -44,5 +43,7 @@
   "requeueHint": "The message may already be delivered; requeueing sends it again. Only failed Effects can be requeued.",
   "confirmTitle": "Confirm scheduler Tick",
   "confirmOk": "Run Tick",
-  "confirmBody": "Coordinator scans internal state within the current form limits and performs actions that can advance. This operation does not bypass the state machine."
+  "confirmBody": "Coordinator scans internal state within the current form limits and performs actions that can advance. This operation does not bypass the state machine.",
+  "metric_one": "{{count}} {{noun}}",
+  "metric_other": "{{count}} {{noun}}s"
 }

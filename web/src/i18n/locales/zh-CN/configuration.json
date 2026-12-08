@@ -370,7 +370,6 @@
     "none": "当前地址下没有待补全的 GitLab 身份",
     "queryFailed": "批量查询 GitLab 身份失败",
     "missingCandidate": "人员 {{name}} 尚未选择候选身份",
-    "savedCount": "已保存 {{count}} 个人员的 GitLab 身份",
     "partial": "已保存 {{succeeded}} 人，{{failed}} 人保存失败",
     "save": "保存",
     "saveAria": "保存 {{name}}",
@@ -391,7 +390,8 @@
     "baseUrlPlaceholder": "暂无待补全的 GitLab 地址",
     "token": "临时 GitLab Token",
     "query": "查询待补全人员",
-    "result": "保存结果：成功 {{succeeded}} 人，失败 {{failed}} 人"
+    "result": "保存结果：成功 {{succeeded}} 人，失败 {{failed}} 人",
+    "savedCount_other": "已保存 {{count}} 个人员的 GitLab 身份"
   },
   "peopleValidation": {
     "missingIdentity": "人员“{{names}}”缺少当前 CodeHost 的有效身份，请重新选择或补全人员资产",
