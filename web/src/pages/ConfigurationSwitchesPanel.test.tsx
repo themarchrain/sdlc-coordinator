@@ -141,6 +141,45 @@ describe('ConfigurationSwitchesPanel', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith('orchestrator.artifact_retention', '72h'))
   }, 15000)
 
+  it('keeps a duration that is not a whole number of hours intact', async () => {
+    vi.spyOn(adminApi, 'listSettings').mockResolvedValue({ items: [
+      setting({ key: 'orchestrator.artifact_retention', kind: 'duration', value: '24h30m', default: '168h', source: 'stored', description: '执行产物保留时长' }),
+    ] })
+    renderPanel()
+    await expand()
+    const row = rowOf('产物保留时长（小时）')
+
+    expect(within(row).getByDisplayValue('24.5')).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: /保\s*存/ })).toBeDisabled()
+  }, 15000)
+
+  it('converts a stored minute duration into hours', async () => {
+    vi.spyOn(adminApi, 'listSettings').mockResolvedValue({ items: [
+      setting({ key: 'orchestrator.artifact_retention', kind: 'duration', value: '2160m', default: '168h', source: 'stored', description: '执行产物保留时长' }),
+    ] })
+    renderPanel()
+    await expand()
+    const row = rowOf('产物保留时长（小时）')
+
+    expect(within(row).getByDisplayValue('36')).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: /保\s*存/ })).toBeDisabled()
+  }, 15000)
+
+  it('saves an edited fractional duration as hours', async () => {
+    vi.spyOn(adminApi, 'listSettings').mockResolvedValue({ items: [
+      setting({ key: 'orchestrator.artifact_retention', kind: 'duration', value: '24h30m', default: '168h', source: 'stored', description: '执行产物保留时长' }),
+    ] })
+    const update = vi.spyOn(adminApi, 'updateSetting').mockResolvedValue({ key: 'orchestrator.artifact_retention', value: '25h' })
+    renderPanel()
+    await expand()
+    const row = rowOf('产物保留时长（小时）')
+
+    fireEvent.change(within(row).getByDisplayValue('24.5'), { target: { value: '25' } })
+    fireEvent.click(within(row).getByRole('button', { name: /保\s*存/ }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith('orchestrator.artifact_retention', '25h'))
+  }, 15000)
+
   it('offers a reset only for a stored value and resets on request', async () => {
     vi.spyOn(adminApi, 'listSettings').mockResolvedValue({ items: [
       setting({ key: 'scheduler.paused', source: 'stored', value: 'true' }),

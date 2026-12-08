@@ -15,9 +15,38 @@ function byTopic(a: SettingView, b: SettingView): number {
   return rank(a.key) - rank(b.key)
 }
 
-function toHours(item: SettingView): number | null {
-  const parsed = Number.parseInt(item.value, 10)
-  return Number.isNaN(parsed) ? null : parsed
+const durationPart = /^(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h)/
+const hourTolerance = 0.0001
+
+function unitHours(unit: string): number {
+  switch (unit) {
+    case 'h': return 1
+    case 'm': return 1 / 60
+    case 's': return 1 / 3600
+    case 'ms': return 1 / 3_600_000
+    case 'us':
+    case 'µs': return 1 / 3_600_000_000
+    default: return 1 / 3_600_000_000_000
+  }
+}
+
+function toHours(value: string): number | null {
+  const raw = value.trim()
+  if (raw === '') return null
+  if (raw === '0') return 0
+  let rest = raw
+  let hours = 0
+  while (rest !== '') {
+    const match = durationPart.exec(rest)
+    if (match === null) return null
+    hours += Number(match[1]) * unitHours(match[2])
+    rest = rest.slice(match[0].length)
+  }
+  return hours
+}
+
+function roundHours(hours: number | null): number | null {
+  return hours === null ? null : Math.round(hours * 10000) / 10000
 }
 
 type ConfigurationSwitchesPanelProps = {
@@ -98,11 +127,11 @@ export function ConfigurationSwitchesPanel({
 
 function RuntimeSettingRow({ item, onSaved }: { item: SettingView; onSaved: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
-  const [input, setInput] = useState<number | null>(() => toHours(item))
+  const [input, setInput] = useState<number | null>(() => roundHours(toHours(item.value)))
   const label = settingLabels[item.key] ?? item.key
 
   useEffect(() => {
-    setInput(toHours(item))
+    setInput(roundHours(toHours(item.value)))
   }, [item])
 
   const write = async (run: () => Promise<unknown>, done: string) => {
@@ -118,8 +147,9 @@ function RuntimeSettingRow({ item, onSaved }: { item: SettingView; onSaved: () =
     }
   }
 
+  const storedHours = item.kind === 'duration' ? toHours(item.value) : null
   const next = item.kind === 'duration' && input !== null ? `${input}h` : undefined
-  const dirty = next !== undefined && next !== item.value
+  const dirty = input !== null && (storedHours === null || Math.abs(input - storedHours) > hourTolerance)
 
   return <div className="configuration-switch-row">
     <div>
