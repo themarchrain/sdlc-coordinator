@@ -497,6 +497,28 @@ func (p *enginePool) engineForSession(c *gin.Context) *tenantEngine {
 // 长操作，又防单个卡死引擎串行拖垮全局调度节奏。
 const tenantEngineSweepTimeout = 5 * time.Minute
 
+func logArtifactCleanupErrors(logger *zap.Logger, tenantID uint, results []orchestrator.ArtifactCleanupResult) {
+	if logger == nil {
+		return
+	}
+	failures := 0
+	firstError := ""
+	for _, result := range results {
+		if result.Error == "" {
+			continue
+		}
+		failures++
+		if firstError == "" {
+			firstError = result.Error
+		}
+	}
+	if failures == 0 {
+		return
+	}
+	logger.Warn("tenant artifact cleanup reported errors",
+		zap.Uint("tenant_id", tenantID), zap.Int("errors", failures), zap.String("first_error", firstError))
+}
+
 // tickAll 串行执行各引擎的 Tick 并合并结果；单引擎失败或超预算记日志继续。
 // 串行为正确性优先：各引擎内部仍有实例级单飞锁，跨引擎并发留给后续按需放开。
 func (p *enginePool) tickAll(ctx context.Context, request orchestrator.TickRequest) (*orchestrator.TickResult, error) {
@@ -521,6 +543,7 @@ func (p *enginePool) tickAll(ctx context.Context, request orchestrator.TickReque
 		if result == nil {
 			continue
 		}
+		logArtifactCleanupErrors(p.logger, engine.tenantID, result.CleanedArtifacts)
 		merged.PolledRuns = append(merged.PolledRuns, result.PolledRuns...)
 		merged.ReconciledWritebacks = append(merged.ReconciledWritebacks, result.ReconciledWritebacks...)
 		merged.FinalizedResults = append(merged.FinalizedResults, result.FinalizedResults...)
