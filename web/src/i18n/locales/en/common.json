@@ -22,6 +22,7 @@
   "durationMinutesSeconds": "{{minutes}}m {{seconds}}s",
   "yes": "Yes",
   "no": "No",
+  "labelSeparator": ": ",
   "listSeparator": "; ",
   "personWithUsername": "{{name}} ({{username}})"
 }

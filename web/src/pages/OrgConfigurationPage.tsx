@@ -265,7 +265,7 @@ function SummaryStep({ form, fieldErrors }: { form: FormInstance<OrgConfigFormVa
       <div><span>{t('configuration:org.summary.effort')}</span><strong>{values?.runner?.effort || t('configuration:org.summary.followDefault')}</strong></div>
       <div><span>{t('configuration:org.summary.timeout')}</span><strong>{values?.runner?.task_timeout_minutes ? t('configuration:org.summary.minutes', { minutes: values.runner.task_timeout_minutes }) : t('configuration:org.summary.followDefault')}</strong></div>
     </div>
-    {Object.keys(fieldErrors).length > 0 ? <Alert type="error" showIcon message={t('configuration:org.summary.fieldErrorsTitle')} description={<ul>{Object.entries(fieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>：{detail}</li>)}</ul>} /> : null}
+    {Object.keys(fieldErrors).length > 0 ? <Alert type="error" showIcon message={t('configuration:org.summary.fieldErrorsTitle')} description={<ul>{Object.entries(fieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>{t('common:labelSeparator')}{detail}</li>)}</ul>} /> : null}
   </div>
 }
 

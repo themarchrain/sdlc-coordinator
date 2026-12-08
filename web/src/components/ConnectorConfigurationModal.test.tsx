@@ -71,6 +71,8 @@ describe('ConnectorConfigurationModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /保存/ }))
 
     expect(await screen.findByText('JSON 解析失败')).toBeInTheDocument()
+    expect(await screen.findAllByText('设置必须是合法的 JSON 对象')).not.toHaveLength(0)
+    expect(screen.queryByText(/Expected property name|Unexpected token|JSON at position/)).not.toBeInTheDocument()
     expect(update).not.toHaveBeenCalled()
   })
 

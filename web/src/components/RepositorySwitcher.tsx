@@ -15,7 +15,7 @@ export function RepositorySwitcher() {
 
   return (
     <div className="repository-switcher">
-      <span>{t('common:repository')}：</span>
+      <span>{t('common:repository')}{t('common:labelSeparator')}</span>
       <Select
         aria-label={t('common:repository')}
         value={selected}

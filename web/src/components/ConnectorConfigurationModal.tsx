@@ -57,15 +57,17 @@ export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Pro
 
   const save = async () => {
     if (!connector) return
-    let settings: ConnectorConfigurationSettings
+    let settings: ConnectorConfigurationSettings | undefined
     try {
-      settings = JSON.parse(settingsText || '{}') as ConnectorConfigurationSettings
-      if (settings === null || typeof settings !== 'object' || Array.isArray(settings)) {
-        throw new Error('settings must be a JSON object')
-      }
-    } catch (error) {
-      setParseError(error instanceof Error ? error.message : uiText('integrations:connectorConfig.invalidJSON'))
-      message.warning(uiText('integrations:connectorConfig.invalidJSON'))
+      const parsed = JSON.parse(settingsText || '{}') as ConnectorConfigurationSettings
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) settings = parsed
+    } catch {
+      settings = undefined
+    }
+    if (!settings) {
+      const invalid = uiText('integrations:connectorConfig.invalidJSON')
+      setParseError(invalid)
+      message.warning(invalid)
       return
     }
     setParseError(undefined)

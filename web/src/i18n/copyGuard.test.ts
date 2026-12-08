@@ -9,7 +9,7 @@ type Finding = { file: string; line: number; column: number; text: string }
 
 type AllowedCopy = { file: string; text: string; reason: string }
 
-const HAN = /[\u4e00-\u9fff]/
+const CJK_COPY = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/
 
 const allowedCopy: AllowedCopy[] = [
   {
@@ -54,11 +54,11 @@ function scanTypeScript(file: string, text: string): Finding[] {
   const visit = (node: ts.Node) => {
     if (ts.isJsxText(node)) {
       const value = node.text.trim()
-      if (HAN.test(value)) add(node.getStart(source), value)
+      if (CJK_COPY.test(value)) add(node.getStart(source), value)
     } else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      if (HAN.test(node.text)) add(node.getStart(source), node.text)
+      if (CJK_COPY.test(node.text)) add(node.getStart(source), node.text)
     } else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
-      if (HAN.test(node.text)) add(node.getStart(source), node.text)
+      if (CJK_COPY.test(node.text)) add(node.getStart(source), node.text)
     }
     ts.forEachChild(node, visit)
   }
@@ -70,7 +70,7 @@ function scanJson(file: string, text: string): Finding[] {
   const source = ts.parseJsonText(file, text)
   const findings: Finding[] = []
   const visit = (node: ts.Node) => {
-    if (ts.isStringLiteral(node) && HAN.test(node.text)) {
+    if (ts.isStringLiteral(node) && CJK_COPY.test(node.text)) {
       findings.push({ file: path.basename(file), ...positionOf(source, node.getStart(source)), text: node.text })
     }
     ts.forEachChild(node, visit)

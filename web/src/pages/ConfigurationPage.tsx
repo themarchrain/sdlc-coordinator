@@ -241,7 +241,7 @@ export function ConfigurationPage() {
           type="error"
           showIcon
           message={t('configuration:alerts.conflictTitle')}
-          description={<ul>{conflictRuns.map((run) => <li key={run.run_id}><code>{run.run_id}</code>：{run.provider} / {run.api}</li>)}</ul>}
+          description={<ul>{conflictRuns.map((run) => <li key={run.run_id}><code>{run.run_id}</code>{t('common:labelSeparator')}{run.provider} / {run.api}</li>)}</ul>}
         /> : null}
         <Form form={form} layout="vertical" requiredMark="optional" className="configuration-form">
           <div hidden={step !== 0}><RuntimeBoundaryStep status={status} /></div>
@@ -460,7 +460,7 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
         message={t('configuration:history.warning')}
       />
       {Object.keys(restoreFieldErrors).length > 0
-        ? <Alert type="error" showIcon message={t('configuration:history.rejected')} description={<ul>{Object.entries(restoreFieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>：{detail}</li>)}</ul>} />
+        ? <Alert type="error" showIcon message={t('configuration:history.rejected')} description={<ul>{Object.entries(restoreFieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>{t('common:labelSeparator')}{detail}</li>)}</ul>} />
         : null}
       {selected?.config
         ? <table className="configuration-diff">
@@ -479,7 +479,7 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
                 <span>{slot}</span>
                 <strong>
                   API Key {current.secrets.connections?.[slot]?.api_key_configured ? t('configuration:history.secretConfigured') : t('configuration:history.secretMissing')} → {selectedSecrets.connections?.[slot]?.api_key_configured ? t('configuration:history.secretConfigured') : t('configuration:history.secretMissing')}
-                  ；Header {current.secrets.connections?.[slot]?.custom_headers_configured ? t('configuration:history.secretConfigured') : t('configuration:history.secretMissing')} → {selectedSecrets.connections?.[slot]?.custom_headers_configured ? t('configuration:history.secretConfigured') : t('configuration:history.secretMissing')}
+                  {t('common:listSeparator')}Header {current.secrets.connections?.[slot]?.custom_headers_configured ? t('configuration:history.secretConfigured') : t('configuration:history.secretMissing')} → {selectedSecrets.connections?.[slot]?.custom_headers_configured ? t('configuration:history.secretConfigured') : t('configuration:history.secretMissing')}
                 </strong>
               </div>
             ))}
@@ -661,7 +661,7 @@ function SummaryStep({ form, fieldErrors }: { form: FormInstance<ConfigurationFo
       <div><span>{t('configuration:summary.agentRunner')}</span><strong>{values?.agent_runner?.provider ? `${agentProviderLabel(values.agent_runner.provider)} / ${values.agent_runner.service_url}` : t('configuration:summary.notFilled')}</strong></div>
       <div><span>{t('configuration:summary.scheduler')}</span><strong>{values?.scheduler?.enabled ? t('configuration:summary.every', { interval: values.scheduler.interval }) : t('configuration:summary.disabled')}</strong></div>
     </div>
-    {Object.keys(fieldErrors).length > 0 ? <Alert type="error" showIcon message={t('configuration:summary.fieldErrorsTitle')} description={<ul>{Object.entries(fieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>：{detail}</li>)}</ul> } /> : null}
+    {Object.keys(fieldErrors).length > 0 ? <Alert type="error" showIcon message={t('configuration:summary.fieldErrorsTitle')} description={<ul>{Object.entries(fieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>{t('common:labelSeparator')}{detail}</li>)}</ul> } /> : null}
   </div>
 }
 
