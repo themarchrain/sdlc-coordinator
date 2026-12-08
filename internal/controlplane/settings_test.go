@@ -268,3 +268,24 @@ func TestListSettingsReportsDefaultStoredAndInvalidRows(t *testing.T) {
 		t.Fatalf("stored setting = %+v", item)
 	}
 }
+
+func TestSchedulerPausedDescriptionKeepsInFlightSettlementVisible(t *testing.T) {
+	service := newTestService(t)
+	items, err := service.ListSettings(context.Background())
+	if err != nil {
+		t.Fatalf("list settings: %v", err)
+	}
+	for _, item := range items {
+		if item.Key != SchedulerPausedSetting {
+			continue
+		}
+		if !strings.Contains(item.Description, "在途 run 仍会轮询") || !strings.Contains(item.Description, "落账") {
+			t.Fatalf("paused description must state in-flight polling and settlement: %q", item.Description)
+		}
+		if strings.Contains(item.Description, "自动副作用") {
+			t.Fatalf("paused description must not claim all automatic side effects stop: %q", item.Description)
+		}
+		return
+	}
+	t.Fatalf("missing %s", SchedulerPausedSetting)
+}

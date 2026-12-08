@@ -14,7 +14,7 @@ function setting(partial: Partial<SettingView>): SettingView {
 function settingsList(): SettingView[] {
   return [
     setting({ key: 'orchestrator.artifact_retention', kind: 'duration', value: '168h', default: '168h', description: '执行产物保留时长' }),
-    setting({ key: 'scheduler.paused', description: '暂停自动调度：暂停新任务派发与自动副作用，保留在途 run 的轮询与续租；手动触发不受影响' }),
+    setting({ key: 'scheduler.paused', description: '暂停自动调度：暂停新任务派发、过期恢复、效果执行与产物清理；在途 run 仍会轮询、续租并在完成时落账；手动触发不受影响' }),
   ]
 }
 
@@ -83,7 +83,7 @@ describe('ConfigurationSwitchesPanel', () => {
       '只影响功能入口和新的 Reviewer Run；已有 Run 使用自己的快照。',
       '允许组织管理员管理审查模板并给仓库挂载。',
       '下一轮调度读到新值，不重启。',
-      '暂停自动调度：暂停新任务派发与自动副作用，保留在途 run 的轮询与续租；手动触发不受影响',
+      '暂停自动调度：暂停新任务派发、过期恢复、效果执行与产物清理；在途 run 仍会轮询、续租并在完成时落账；手动触发不受影响',
       '执行产物保留时长',
       '写入共享控制面并记录审计；不进入运行配置 revision 历史。',
     ]) {

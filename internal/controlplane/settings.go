@@ -42,7 +42,7 @@ var settingDefinitions = []Definition{
 		Key:         SchedulerPausedSetting,
 		Kind:        SettingKindBool,
 		Default:     "false",
-		Description: "暂停自动调度：暂停新任务派发与自动副作用，保留在途 run 的轮询与续租；手动触发不受影响",
+		Description: "暂停自动调度：暂停新任务派发、过期恢复、效果执行与产物清理；在途 run 仍会轮询、续租并在完成时落账；手动触发不受影响",
 	},
 	{
 		Key:         ArtifactRetentionSetting,
