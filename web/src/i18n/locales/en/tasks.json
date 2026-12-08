@@ -1,0 +1,187 @@
+{
+  "page": {
+    "eyebrow": "Coordinated task status",
+    "title": "Task trail",
+    "filterStatus": "Task status",
+    "filterRole": "Worker role",
+    "filterType": "Task type",
+    "filterRepo": "Repository path",
+    "search": "Search",
+    "clear": "Clear",
+    "columns": {
+      "status": "Status",
+      "roleType": "Role / Type",
+      "repo": "Repository",
+      "currentRun": "Current run",
+      "error": "Error summary",
+      "updatedAt": "Updated"
+    }
+  },
+  "status": {
+    "pending": "Pending",
+    "claimed": "Claimed",
+    "running": "Running",
+    "finalizing": "Finalizing",
+    "retry_pending": "Retry pending",
+    "waiting_upstream": "Waiting upstream",
+    "waiting_merge": "Waiting merge",
+    "human_required": "Human required",
+    "blocked": "Blocked",
+    "succeeded": "Succeeded",
+    "interrupted": "Interrupted"
+  },
+  "type": {
+    "develop_from_issue": "Issue development",
+    "review_mr": "MR review",
+    "rework_merge_request": "MR rework",
+    "upstream_fix": "Upstream fix",
+    "verify_merge_request": "MR verification",
+    "generated_from_next_task": "Derived task"
+  },
+  "role": {
+    "DeveloperWorker": "Developer",
+    "TesterWorker": "Tester",
+    "ReviewerWorker": "Reviewer"
+  },
+  "drawer": {
+    "refresh": "Refresh",
+    "loadedAt": "Loaded at {{time}}",
+    "status": "Status",
+    "role": "Role",
+    "type": "Type",
+    "currentRun": "Current run",
+    "recoveryGeneration": "Recovery generation",
+    "attempts": "Attempts",
+    "cycle": "Used this cycle / limit",
+    "objective": "Objective",
+    "acceptance": "Acceptance criteria",
+    "error": "Error",
+    "lifecycle": "Lifecycle",
+    "noSummary": "No additional summary",
+    "rawTask": "Raw task data"
+  },
+  "stop": {
+    "aria": "Stop management",
+    "stop": "Stop",
+    "state": {
+      "noRemoteTarget": "No execution to cancel",
+      "createBlocked": "Not started; start blocked",
+      "executionExited": "Execution exited",
+      "executionCleanup": "Stopping the leftover execution; waiting for exit confirmation",
+      "waiting": "Interrupted; waiting for stop confirmation"
+    },
+    "cleanupNote": "Only the leftover execution is cleaned up; completed deliveries are kept.",
+    "actor": "Requested by",
+    "time": "Stop time",
+    "reason": "Reason",
+    "unknownActions": "External actions to verify: {{writebacks}} code write-backs, {{messages}} IM messages.",
+    "loadFailed": "Failed to read the stop status.",
+    "requestFailed": "The stop request failed."
+  },
+  "recovery": {
+    "sectionAria": "Task recovery",
+    "loading": "Checking recovery eligibility",
+    "retryCheck": "Retry check",
+    "recoveryAccepted": "Recovery accepted",
+    "generationLine": "Recovery generation {{from}} → {{to}}; the task is pending dispatch and has not started.",
+    "classification": {
+      "transient": "Transient failure",
+      "prerequisite": "Missing prerequisite",
+      "fatal": "Fatal error",
+      "unknown": "Unknown cause"
+    },
+    "labels": {
+      "classification": "Assessment",
+      "reason": "Assessment detail",
+      "stage": "Failure stage",
+      "sourceRun": "Source execution",
+      "checkedAt": "Eligibility checked at",
+      "failure": "Original error"
+    },
+    "blockersTitle": "Unresolved safety blockers",
+    "blockerLine": "{{summary}}; {{remediation}}",
+    "cannotRecover": "This task cannot be recovered now",
+    "riskCopy": "The system cannot determine the failure cause. Recovery may block again immediately or incur additional model usage costs.",
+    "button": {
+      "risk": "Risk recovery",
+      "recover": "Recover task"
+    },
+    "action": {
+      "retry": "Retry",
+      "refreshEligibility": "Refresh eligibility",
+      "refreshTask": "Refresh task"
+    },
+    "form": {
+      "confirmRisk": "Confirm the risk and enter a recovery reason.",
+      "ack": "I understand and accept the risk",
+      "reasonAria": "Recovery reason",
+      "reasonPlaceholder": "Explain why the task should be recovered now and which risks you verified"
+    },
+    "modal": {
+      "title": "Confirm risk recovery",
+      "ok": "Confirm recovery",
+      "cancel": "Cancel"
+    },
+    "failure": {
+      "loadFailed": "Failed to load recovery eligibility.",
+      "unknown": "The recovery result is unknown. Refresh the task before deciding whether to retry.",
+      "riskChanged": "The risk confirmation requirement changed. Refreshing recovery eligibility.",
+      "invalidRequest": "The recovery request is invalid. Refresh and try again.",
+      "forbidden": "This session has no recovery permission.",
+      "missing": "The task does not exist or was deleted.",
+      "stillRunning": "The execution is still running and cannot be confirmed as exited.",
+      "exitNotRequired": "The execution already has a terminal record; exit confirmation is not required.",
+      "statusUnknown": "The runner returned an unrecognized execution status. Check with operations before confirming.",
+      "executionMissing": "The execution record is gone from this task. Refreshing recovery eligibility.",
+      "evidenceChanged": "Execution evidence changed. Refreshing recovery eligibility.",
+      "requestConflict": "This request ID was already used for another confirmation. Refreshing recovery eligibility.",
+      "stateChanged": "The task status changed. Refreshing recovery eligibility.",
+      "checkUnavailable": "The recovery safety check is temporarily unavailable. You can retry."
+    },
+    "exit": {
+      "confirmedButton": "Confirm exited",
+      "line": "(run {{run}}, status {{status}})",
+      "modalTitle": "Confirm the execution exited",
+      "modalOk": "Submit confirmation",
+      "cancel": "Cancel",
+      "warning": "This confirmation records only the evidence you verified. It does not stop or rewrite the execution record and does not recover the task directly.",
+      "target": "Target:",
+      "ack": "I confirm the execution process exited and will not write back results again",
+      "reasonAria": "Confirmation reason",
+      "reasonPlaceholder": "Explain where and how you confirmed that the execution exited",
+      "outcomeTerminal": "Exit confirmation recorded; the runner reports the execution finished{{detail}}",
+      "outcomeNotFound": "Exit confirmation recorded; the runner has no such execution record{{detail}}",
+      "outcomeUnknown": "Exit confirmation recorded; the runner execution status could not be read{{detail}}",
+      "detailSuffix": ": {{message}}"
+    }
+  },
+  "stateMachine": {
+    "aria": "Task state machine",
+    "heading": "State machine",
+    "hintTitle": "State machine",
+    "hintContent": "The highlight is the current Task status. Arrows show allowed transitions, not the actual history path. Dashed lines show manual stops. The dedicated lifecycle is still decided by the backend.",
+    "current": "Current: {{label}}",
+    "unknown": "Unknown status: {{status}}",
+    "scrollAria": "State diagram, horizontally scrollable",
+    "svgTitle": "Task state machine",
+    "desc": "The highlight is the current Task status. Arrows show allowed transitions, not the actual history path. Dashed lines show manual stops. The dedicated lifecycle is still decided by the backend.",
+    "edgeManual": " (manual stop)",
+    "edgeRecovery": " (after recovery eligibility check)",
+    "currentBadge": "Current",
+    "nodeAria": "{{label}} ({{id}}){{current}}",
+    "nodeCurrent": ", current state",
+    "nodes": {
+      "pending": "Pending",
+      "claimed": "Claimed",
+      "running": "Running",
+      "finalizing": "Finalizing",
+      "retry_pending": "Retry pending",
+      "human_required": "Human required",
+      "waiting_upstream": "Waiting upstream",
+      "waiting_merge": "Waiting merge",
+      "succeeded": "Succeeded",
+      "blocked": "Blocked",
+      "interrupted": "Interrupted"
+    }
+  }
+}

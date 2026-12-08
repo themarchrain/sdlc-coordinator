@@ -5,5 +5,20 @@
   "loading": "Loading",
   "dataLoadFailed": "Failed to load data",
   "reload": "Reload",
-  "noRecords": "No records yet"
+  "noRecords": "No records yet",
+  "termHintAria": "About {{title}}",
+  "rawData": "Raw data",
+  "copy": "Copy",
+  "copyAria": "Copy {{label}}",
+  "noTrend": "No trend data",
+  "repository": "Repository",
+  "allRepositories": "All repositories",
+  "total": "{{count}} total",
+  "durationSeconds": "{{value}}s",
+  "durationMinutes": "{{value}} min",
+  "durationMinutesSeconds": "{{minutes}}m {{seconds}}s",
+  "yes": "Yes",
+  "no": "No",
+  "listSeparator": "; ",
+  "personWithUsername": "{{name}} ({{username}})"
 }

@@ -5,5 +5,20 @@
   "loading": "正在加载",
   "dataLoadFailed": "数据加载失败",
   "reload": "重新加载",
-  "noRecords": "当前没有记录"
+  "noRecords": "当前没有记录",
+  "termHintAria": "关于 {{title}}",
+  "rawData": "原始数据",
+  "copy": "复制",
+  "copyAria": "复制{{label}}",
+  "noTrend": "暂无趋势",
+  "repository": "仓库",
+  "allRepositories": "全部仓库",
+  "total": "共 {{count}} 条",
+  "durationSeconds": "{{value}} 秒",
+  "durationMinutes": "{{value}} 分钟",
+  "durationMinutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+  "yes": "是",
+  "no": "否",
+  "listSeparator": "；",
+  "personWithUsername": "{{name}}（{{username}}）"
 }

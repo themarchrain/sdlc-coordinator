@@ -1,0 +1,187 @@
+{
+  "page": {
+    "eyebrow": "协调任务状态",
+    "title": "任务轨迹",
+    "filterStatus": "任务状态",
+    "filterRole": "Worker 角色",
+    "filterType": "任务类型",
+    "filterRepo": "仓库路径",
+    "search": "查询",
+    "clear": "清空",
+    "columns": {
+      "status": "状态",
+      "roleType": "角色 / 类型",
+      "repo": "仓库",
+      "currentRun": "当前 Run",
+      "error": "错误摘要",
+      "updatedAt": "更新时间"
+    }
+  },
+  "status": {
+    "pending": "待派发",
+    "claimed": "已领取",
+    "running": "运行中",
+    "finalizing": "结果收口中",
+    "retry_pending": "等待重试",
+    "waiting_upstream": "等待上游",
+    "waiting_merge": "等待合并",
+    "human_required": "需要人工",
+    "blocked": "已阻塞",
+    "succeeded": "已成功",
+    "interrupted": "已中断"
+  },
+  "type": {
+    "develop_from_issue": "Issue 开发",
+    "review_mr": "MR 审查",
+    "rework_merge_request": "MR 接续开发",
+    "upstream_fix": "上游修复",
+    "verify_merge_request": "MR 验证",
+    "generated_from_next_task": "派生任务"
+  },
+  "role": {
+    "DeveloperWorker": "开发",
+    "TesterWorker": "验证",
+    "ReviewerWorker": "审查"
+  },
+  "drawer": {
+    "refresh": "刷新",
+    "loadedAt": "读取于 {{time}}",
+    "status": "状态",
+    "role": "角色",
+    "type": "类型",
+    "currentRun": "当前 Run",
+    "recoveryGeneration": "恢复代次",
+    "attempts": "累计尝试",
+    "cycle": "本轮已耗 / 上限",
+    "objective": "目标",
+    "acceptance": "验收标准",
+    "error": "错误",
+    "lifecycle": "生命周期",
+    "noSummary": "无补充摘要",
+    "rawTask": "原始任务数据"
+  },
+  "stop": {
+    "aria": "停止管理",
+    "stop": "停止",
+    "state": {
+      "noRemoteTarget": "无需取消执行",
+      "createBlocked": "未启动，已阻止启动",
+      "executionExited": "执行已退出",
+      "executionCleanup": "正在停止残留执行，等待退出确认",
+      "waiting": "已中断，执行停止待确认"
+    },
+    "cleanupNote": "仅清理残留执行，保留已完成交付。",
+    "actor": "停止人",
+    "time": "停止时间",
+    "reason": "原因",
+    "unknownActions": "待核实外部动作：代码写回 {{writebacks}} 条，IM 消息 {{messages}} 条。",
+    "loadFailed": "读取停止状态失败",
+    "requestFailed": "停止请求失败"
+  },
+  "recovery": {
+    "sectionAria": "任务恢复",
+    "loading": "正在检查恢复资格",
+    "retryCheck": "重试检查",
+    "recoveryAccepted": "恢复已受理",
+    "generationLine": "恢复代次 {{from}} → {{to}}；任务已进入待派发，尚未开始运行。",
+    "classification": {
+      "transient": "暂时故障",
+      "prerequisite": "前置条件缺失",
+      "fatal": "致命错误",
+      "unknown": "原因不明"
+    },
+    "labels": {
+      "classification": "恢复判断",
+      "reason": "判断说明",
+      "stage": "失败阶段",
+      "sourceRun": "来源执行",
+      "checkedAt": "资格检查时间",
+      "failure": "原始错误"
+    },
+    "blockersTitle": "存在未解除的安全阻塞",
+    "blockerLine": "{{summary}}；{{remediation}}",
+    "cannotRecover": "当前任务不能恢复",
+    "riskCopy": "系统无法判定失败原因，恢复后可能立即再次阻塞，也可能产生额外模型调用费用",
+    "button": {
+      "risk": "风险恢复",
+      "recover": "恢复任务"
+    },
+    "action": {
+      "retry": "重试",
+      "refreshEligibility": "刷新资格",
+      "refreshTask": "刷新任务"
+    },
+    "form": {
+      "confirmRisk": "请确认风险并填写恢复说明",
+      "ack": "我已了解并确认风险",
+      "reasonAria": "恢复说明",
+      "reasonPlaceholder": "说明为什么现在恢复，以及已核实的风险"
+    },
+    "modal": {
+      "title": "确认风险恢复",
+      "ok": "确认恢复",
+      "cancel": "取消"
+    },
+    "failure": {
+      "loadFailed": "读取恢复资格失败",
+      "unknown": "恢复请求结果未知，请先刷新任务后再决定是否重试",
+      "riskChanged": "风险确认要求已变化，正在刷新恢复资格",
+      "invalidRequest": "恢复请求参数无效，请刷新后重试",
+      "forbidden": "当前会话没有恢复权限",
+      "missing": "任务不存在或已被删除",
+      "stillRunning": "该执行仍在运行，不能确认退出",
+      "exitNotRequired": "该执行已有结束记录，无需确认退出",
+      "statusUnknown": "Runner 返回了无法识别的执行状态，请联系运维核对后再确认",
+      "executionMissing": "任务下已没有这条执行记录，正在刷新恢复资格",
+      "evidenceChanged": "执行证据已变化，正在刷新恢复资格",
+      "requestConflict": "该请求编号已用于另一份确认，正在刷新恢复资格",
+      "stateChanged": "任务状态已变化，正在刷新恢复资格",
+      "checkUnavailable": "恢复安全检查暂不可用，可重试"
+    },
+    "exit": {
+      "confirmedButton": "确认已退出",
+      "line": "（Run {{run}}，状态 {{status}}）",
+      "modalTitle": "确认该执行已退出",
+      "modalOk": "提交确认",
+      "cancel": "取消",
+      "warning": "该确认只记录你核实过的证据，不会停止或改写执行记录，也不会直接恢复任务。",
+      "target": "确认对象：",
+      "ack": "我确认该执行进程已经退出，且不会再回写结果",
+      "reasonAria": "确认说明",
+      "reasonPlaceholder": "说明在哪里、用什么方式确认了该执行已经退出",
+      "outcomeTerminal": "已记录退出确认；Runner 回报执行已结束{{detail}}",
+      "outcomeNotFound": "已记录退出确认；Runner 没有这条执行记录{{detail}}",
+      "outcomeUnknown": "已记录退出确认；未能读取 Runner 执行状态{{detail}}",
+      "detailSuffix": "：{{message}}"
+    }
+  },
+  "stateMachine": {
+    "aria": "任务状态机",
+    "heading": "状态机",
+    "hintTitle": "状态机",
+    "hintContent": "高亮为 Task 当前状态；箭头表示允许迁移，不代表实际历史路径；虚线表示人工停止。专用生命周期仍由后端裁决。",
+    "current": "当前：{{label}}",
+    "unknown": "未识别状态：{{status}}",
+    "scrollAria": "状态图，可横向滚动",
+    "svgTitle": "Task 状态机",
+    "desc": "高亮为 Task 当前状态，箭头表示允许迁移，不代表实际历史路径。虚线表示人工停止。专用生命周期仍由后端裁决。",
+    "edgeManual": "（人工停止）",
+    "edgeRecovery": "（经恢复资格检查）",
+    "currentBadge": "当前",
+    "nodeAria": "{{label}}（{{id}}）{{current}}",
+    "nodeCurrent": "，当前状态",
+    "nodes": {
+      "pending": "待派发",
+      "claimed": "已领取",
+      "running": "运行中",
+      "finalizing": "结果收口中",
+      "retry_pending": "等待重试",
+      "human_required": "需要人工",
+      "waiting_upstream": "等待上游",
+      "waiting_merge": "等待合并",
+      "succeeded": "已成功",
+      "blocked": "已阻塞",
+      "interrupted": "已中断"
+    }
+  }
+}

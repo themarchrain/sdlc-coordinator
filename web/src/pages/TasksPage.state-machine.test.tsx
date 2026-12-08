@@ -3,6 +3,8 @@ import { MemoryRouter, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
+import type { TimelineEvent } from '../api/types'
+import { setLocale } from '../i18n'
 import { TasksPage } from './TasksPage'
 
 beforeEach(() => {
@@ -68,6 +70,34 @@ describe('Task drawer state machine', () => {
     expect(screen.getByRole('group', { name: '已成功（succeeded），当前状态' })).toBeInTheDocument()
   })
 
+  it('keeps the latest timeline on a rapid locale round trip', async () => {
+    const getTask = vi.spyOn(adminApi, 'getTask').mockResolvedValue({ task_id: 'task-a', status: 'pending' })
+    const earliest = deferred<{ items: TimelineEvent[] }>()
+    const english = deferred<{ items: TimelineEvent[] }>()
+    const latest = deferred<{ items: TimelineEvent[] }>()
+    vi.mocked(adminApi.taskTimeline)
+      .mockReturnValueOnce(earliest.promise)
+      .mockReturnValueOnce(english.promise)
+      .mockReturnValueOnce(latest.promise)
+    openTask()
+    await waitFor(() => expect(adminApi.taskTimeline).toHaveBeenCalledTimes(1))
+
+    await act(async () => { await setLocale('en') })
+    await waitFor(() => expect(adminApi.taskTimeline).toHaveBeenCalledTimes(2))
+    await act(async () => english.resolve({ items: [timelineEvent('Task created')] }))
+    expect(await screen.findByText('Task created')).toBeInTheDocument()
+
+    await act(async () => { await setLocale('zh-CN') })
+    await waitFor(() => expect(adminApi.taskTimeline).toHaveBeenCalledTimes(3))
+    await act(async () => latest.resolve({ items: [timelineEvent('最新中文时间线')] }))
+    expect(await screen.findByText('最新中文时间线')).toBeInTheDocument()
+
+    await act(async () => earliest.resolve({ items: [timelineEvent('首次中文时间线')] }))
+    expect(screen.queryByText('首次中文时间线')).not.toBeInTheDocument()
+    expect(screen.getByText('最新中文时间线')).toBeInTheDocument()
+    expect(getTask).toHaveBeenCalledTimes(1)
+  })
+
   it('lets a failed detail load be retried', async () => {
     vi.spyOn(adminApi, 'getTask').mockRejectedValueOnce(new Error('temporary failure')).mockResolvedValue({ task_id: 'task-a', status: 'pending' })
     openTask()
@@ -91,4 +121,18 @@ function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((complete) => { resolve = complete })
   return { promise, resolve }
+}
+
+function timelineEvent(title: string): TimelineEvent {
+  return {
+    event_id: `event-${title}`,
+    occurred_at: '2026-10-21T00:00:00Z',
+    category: 'task',
+    action: 'updated',
+    status: '',
+    title,
+    summary: '',
+    entity_type: 'task',
+    entity_id: 'task-a',
+  }
 }
