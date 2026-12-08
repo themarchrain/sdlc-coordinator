@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sdlc-coordinator/internal/i18n"
 	"strconv"
 	"strings"
 	"time"
@@ -68,12 +69,12 @@ func (handler *AdminOperationHandler) recoveryFor(c *gin.Context) adminTaskRecov
 func (handler *AdminOperationHandler) ConfirmExecutionExit(c *gin.Context) {
 	actor := currentActor(c)
 	if actor == nil || actor.ID == 0 {
-		writeAdminError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "unauthenticated", i18n.KeyAuthSignInRequired)
 		return
 	}
 	confirmation, _ := handler.operationsFor(c).(adminExecutionExitConfirmation)
 	if confirmation == nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "operations_unavailable", "恢复操作不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "operations_unavailable", i18n.KeyRecoveryUnavailable)
 		return
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
@@ -83,7 +84,7 @@ func (handler *AdminOperationHandler) ConfirmExecutionExit(c *gin.Context) {
 	}
 	if strings.TrimSpace(body.RequestID) == "" || strings.TrimSpace(body.Reason) == "" || strings.TrimSpace(body.ExecutionID) == "" ||
 		strings.TrimSpace(body.ExpectedFingerprint) == "" || utf8.RuneCountInString(body.Reason) > 1000 {
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "request_id、execution_id、执行指纹与 recovery 说明必填，说明最多 1000 个字符")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_body", i18n.KeyRecoveryExitInvalidBody)
 		return
 	}
 	stored, err := confirmation.ConfirmExecutionExit(c.Request.Context(), c.Param("task_id"), strconv.FormatUint(uint64(actor.ID), 10), orchestrator.ConfirmExecutionExitRequest{
@@ -109,47 +110,47 @@ func (handler *AdminOperationHandler) ConfirmExecutionExit(c *gin.Context) {
 func writeExecutionExitError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, orchestrator.ErrExecutionExitStillRunning):
-		writeAdminError(c, http.StatusConflict, "execution_still_running", "远端执行仍在运行，不能确认退出")
+		writeLocalizedError(c, http.StatusConflict, "execution_still_running", i18n.KeyRecoveryExecutionStillRunning)
 	case errors.Is(err, orchestrator.ErrExecutionExitStatusUnknown):
-		writeAdminError(c, http.StatusConflict, "execution_status_unknown", "Runner 返回了无法识别的执行状态，不能确认退出")
+		writeLocalizedError(c, http.StatusConflict, "execution_status_unknown", i18n.KeyRecoveryExecutionStatusUnknown)
 	case errors.Is(err, repository.ErrExecutionExitNotRequired):
-		writeAdminError(c, http.StatusConflict, "execution_exit_not_required", "该执行已有结束记录，无需确认退出")
+		writeLocalizedError(c, http.StatusConflict, "execution_exit_not_required", i18n.KeyRecoveryExecutionExitNotRequired)
 	case errors.Is(err, repository.ErrExecutionExitNotFound):
-		writeAdminError(c, http.StatusNotFound, "execution_not_found", "该任务下没有这条执行记录")
+		writeLocalizedError(c, http.StatusNotFound, "execution_not_found", i18n.KeyRecoveryExecutionNotFound)
 	case errors.Is(err, repository.ErrExecutionFingerprintChanged):
-		writeAdminError(c, http.StatusConflict, "execution_evidence_changed", "执行证据已变化，请重新读取后确认")
+		writeLocalizedError(c, http.StatusConflict, "execution_evidence_changed", i18n.KeyRecoveryEvidenceChanged)
 	case errors.Is(err, repository.ErrRecoveryGenerationMismatch), errors.Is(err, repository.ErrRecoveryRevisionChanged), errors.Is(err, repository.ErrRecoveryStateChanged):
-		writeAdminError(c, http.StatusConflict, "task_recovery_stale", "任务状态已变化，请刷新后重试")
+		writeLocalizedError(c, http.StatusConflict, "task_recovery_stale", i18n.KeyRecoveryTaskStale)
 	case errors.Is(err, repository.ErrRecoveryRequestConflict):
-		writeAdminError(c, http.StatusConflict, "recovery_request_conflict", "同一请求编号已用于其他确认参数")
+		writeLocalizedError(c, http.StatusConflict, "recovery_request_conflict", i18n.KeyRecoveryRequestConflict)
 	case errors.Is(err, orchestrator.ErrRecoveryInvalid), errors.Is(err, repository.ErrInvalidExecutionConfirmation):
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "确认请求参数无效")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_body", i18n.KeyRecoveryConfirmInvalidBody)
 	case errors.Is(err, orchestrator.ErrExecutionExitUnavailable):
-		writeAdminError(c, http.StatusServiceUnavailable, "operations_unavailable", "执行退出确认不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "operations_unavailable", i18n.KeyRecoveryExitUnavailable)
 	case errors.Is(err, repository.ErrNotFound):
-		writeAdminError(c, http.StatusNotFound, "not_found", "任务不存在")
+		writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyRecoveryTaskNotFound)
 	default:
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "执行退出确认失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyRecoveryExitFailed)
 	}
 }
 
 func (handler *AdminOperationHandler) GetTaskRecovery(c *gin.Context) {
 	recovery := handler.recoveryFor(c)
 	if recovery == nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "operations_unavailable", "恢复操作不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "operations_unavailable", i18n.KeyRecoveryUnavailable)
 		return
 	}
 	assessment, err := recovery.AssessTaskRecovery(c.Request.Context(), c.Param("task_id"))
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			writeAdminError(c, http.StatusNotFound, "not_found", "任务不存在")
+			writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyRecoveryTaskNotFound)
 			return
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
-			writeAdminError(c, http.StatusServiceUnavailable, "recovery_check_unavailable", "恢复安全检查暂不可用")
+			writeLocalizedError(c, http.StatusServiceUnavailable, "recovery_check_unavailable", i18n.KeyRecoveryCheckUnavailable)
 			return
 		}
-		writeAdminError(c, http.StatusServiceUnavailable, "recovery_check_unavailable", "恢复安全检查暂不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "recovery_check_unavailable", i18n.KeyRecoveryCheckUnavailable)
 		return
 	}
 	blockers := assessment.SafetyBlockers
@@ -171,12 +172,12 @@ func (handler *AdminOperationHandler) GetTaskRecovery(c *gin.Context) {
 func (handler *AdminOperationHandler) RecoverTask(c *gin.Context) {
 	actor := currentActor(c)
 	if actor == nil || actor.ID == 0 {
-		writeAdminError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "unauthenticated", i18n.KeyAuthSignInRequired)
 		return
 	}
 	recovery := handler.recoveryFor(c)
 	if recovery == nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "operations_unavailable", "恢复操作不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "operations_unavailable", i18n.KeyRecoveryUnavailable)
 		return
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
@@ -185,11 +186,11 @@ func (handler *AdminOperationHandler) RecoverTask(c *gin.Context) {
 		return
 	}
 	if strings.TrimSpace(body.RequestID) == "" || strings.TrimSpace(body.BlockRevision) == "" {
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "request_id 与 block_revision 必填")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_body", i18n.KeyRecoveryRequestInvalidBody)
 		return
 	}
 	if utf8.RuneCountInString(body.Reason) > 1000 {
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "恢复说明最多 1000 个字符")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_body", i18n.KeyRecoveryNoteTooLong)
 		return
 	}
 	response, err := recovery.RecoverBlockedTask(c.Request.Context(), c.Param("task_id"), strconv.FormatUint(uint64(actor.ID), 10), orchestrator.RecoverTaskRequest{
@@ -210,24 +211,24 @@ func (handler *AdminOperationHandler) RecoverTask(c *gin.Context) {
 func writeRecoveryError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, repository.ErrRecoveryRequestConflict):
-		writeAdminError(c, http.StatusConflict, "recovery_request_conflict", "同一请求编号已用于其他恢复参数")
+		writeLocalizedError(c, http.StatusConflict, "recovery_request_conflict", i18n.KeyRecoveryRequestConflictParams)
 	case errors.Is(err, repository.ErrRecoveryRevisionChanged), errors.Is(err, repository.ErrRecoveryStateChanged):
-		writeAdminError(c, http.StatusConflict, "task_recovery_stale", "任务状态已变化，请刷新后重试")
+		writeLocalizedError(c, http.StatusConflict, "task_recovery_stale", i18n.KeyRecoveryTaskStale)
 	case errors.Is(err, repository.ErrRecoveryNotEligible):
-		writeAdminError(c, http.StatusConflict, "task_recovery_not_eligible", "当前任务不能恢复")
+		writeLocalizedError(c, http.StatusConflict, "task_recovery_not_eligible", i18n.KeyRecoveryNotEligible)
 	case errors.Is(err, orchestrator.ErrRecoverySafetyBlocked):
-		writeAdminError(c, http.StatusConflict, "task_recovery_safety_blocked", "当前任务存在未解除的安全阻塞")
+		writeLocalizedError(c, http.StatusConflict, "task_recovery_safety_blocked", i18n.KeyRecoverySafetyBlocked)
 	case errors.Is(err, repository.ErrRecoveryRiskRequired):
-		writeAdminError(c, http.StatusBadRequest, "recovery_risk_confirmation_required", "未知失败原因必须确认风险并填写恢复说明")
+		writeLocalizedError(c, http.StatusBadRequest, "recovery_risk_confirmation_required", i18n.KeyRecoveryRiskConfirmationRequired)
 	case errors.Is(err, orchestrator.ErrRecoveryInvalid), errors.Is(err, repository.ErrInvalidRecoveryCommand):
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "恢复请求参数无效")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_body", i18n.KeyRecoveryInvalidBody)
 	case errors.Is(err, orchestrator.ErrRecoveryUnavailable):
-		writeAdminError(c, http.StatusServiceUnavailable, "operations_unavailable", "恢复操作不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "operations_unavailable", i18n.KeyRecoveryUnavailable)
 	case errors.Is(err, context.DeadlineExceeded):
-		writeAdminError(c, http.StatusServiceUnavailable, "recovery_check_unavailable", "恢复安全检查暂不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "recovery_check_unavailable", i18n.KeyRecoveryCheckUnavailable)
 	case errors.Is(err, repository.ErrNotFound):
-		writeAdminError(c, http.StatusNotFound, "not_found", "任务不存在")
+		writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyRecoveryTaskNotFound)
 	default:
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "恢复操作失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyRecoveryFailed)
 	}
 }

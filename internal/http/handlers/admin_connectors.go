@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sdlc-coordinator/internal/i18n"
 	"strconv"
 	"strings"
 
@@ -240,11 +241,11 @@ func decodeAdminConnectorBody(c *gin.Context, target any) bool {
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "请求 JSON 非法")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_body", i18n.KeyCommonInvalidJSON)
 		return false
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "请求只能包含一个 JSON 对象")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_body", i18n.KeyCommonSingleJSONObject)
 		return false
 	}
 	return true
@@ -257,7 +258,7 @@ func parseOptionalAdminBool(c *gin.Context, name string) (*bool, bool) {
 	}
 	value, err := strconv.ParseBool(raw)
 	if err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_query", name+" 必须是布尔值")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_query", i18n.KeyCommonBooleanNamed, name)
 		return nil, false
 	}
 	return &value, true
@@ -291,22 +292,22 @@ func writeAdminConnectorError(c *gin.Context, err error) {
 	var remoteError *connectors.RemoteError
 	switch {
 	case errors.Is(err, storerepository.ErrNotFound):
-		writeAdminError(c, http.StatusNotFound, "not_found", "Connector 不存在")
+		writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyConnectorNotFound)
 	case errors.Is(err, connectors.ErrInvalidConnector):
 		writeAdminError(c, http.StatusBadRequest, "invalid_connector", err.Error())
 	case errors.Is(err, connectors.ErrConnectorDisabled):
-		writeAdminError(c, http.StatusConflict, "connector_disabled", "Connector 已禁用")
+		writeLocalizedError(c, http.StatusConflict, "connector_disabled", i18n.KeyConnectorDisabled)
 	case errors.Is(err, connectors.ErrConnectorChanged):
-		writeAdminError(c, http.StatusConflict, "connector_changed", "Connector 配置已变化，请重新执行")
+		writeLocalizedError(c, http.StatusConflict, "connector_changed", i18n.KeyConnectorChanged)
 	case errors.Is(err, connectors.ErrConnectorContract):
 		writeAdminError(c, http.StatusBadGateway, "connector_contract_error", err.Error())
 	case errors.As(err, &remoteError) && remoteError.Kind == connectors.RemoteErrorTimeout:
-		writeAdminError(c, http.StatusGatewayTimeout, "connector_timeout", "Connector 请求超时")
+		writeLocalizedError(c, http.StatusGatewayTimeout, "connector_timeout", i18n.KeyConnectorTimeout)
 	case errors.As(err, &remoteError) && remoteError.Kind == connectors.RemoteErrorRemote && remoteError.StatusCode == http.StatusBadRequest:
 		writeAdminError(c, http.StatusBadRequest, "invalid_connector_configuration", remoteError.Error())
 	case errors.As(err, &remoteError):
-		writeAdminError(c, http.StatusBadGateway, "connector_"+string(remoteError.Kind), "无法连接同步器 "+remoteError.Error())
+		writeLocalizedError(c, http.StatusBadGateway, "connector_"+string(remoteError.Kind), i18n.KeyConnectorUnreachable, remoteError.Error())
 	default:
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "Connector 操作失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyConnectorOperationFailed)
 	}
 }

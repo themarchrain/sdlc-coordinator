@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"sdlc-coordinator/internal/controlplane"
+	"sdlc-coordinator/internal/i18n"
 
 	"github.com/gin-gonic/gin"
 )
@@ -61,7 +62,7 @@ func (handler *SuperAdminHandler) ListTenants(c *gin.Context) {
 func (handler *SuperAdminHandler) CreateTenant(c *gin.Context) {
 	var body superTenantBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请填写组织标识和名称")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeySuperAdminTenantInput)
 		return
 	}
 	tenant, err := handler.service.CreateTenant(c.Request.Context(), currentActor(c), controlplane.TenantInput{
@@ -81,7 +82,7 @@ func (handler *SuperAdminHandler) UpdateTenant(c *gin.Context) {
 	}
 	var body superTenantBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请填写组织名称")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeySuperAdminTenantName)
 		return
 	}
 	tenant, err := handler.service.UpdateTenant(c.Request.Context(), currentActor(c), tenantID, body.DisplayName)
@@ -142,7 +143,7 @@ func (handler *SuperAdminHandler) ProvisionTenantAdmin(c *gin.Context) {
 	}
 	var body superProvisionAdminBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请填写用户名")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeySuperAdminUsername)
 		return
 	}
 	provisioned, err := handler.service.ProvisionTenantAdmin(c.Request.Context(), currentActor(c), tenantID, body.Username)
@@ -242,7 +243,7 @@ func (handler *SuperAdminHandler) ReplaceRunnerAssignments(c *gin.Context) {
 	}
 	var body superRunnerAssignmentsBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请提供 runner 端点列表")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeySuperAdminRunnerEndpoints)
 		return
 	}
 	if err := handler.service.ReplaceRunnerAssignments(c.Request.Context(), currentActor(c), tenantID, body.Endpoints); err != nil {
@@ -263,7 +264,7 @@ func (handler *SuperAdminHandler) EnterSupportAccess(c *gin.Context) {
 	}
 	var body superSupportAccessBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "reason_required", "请填写支持访问理由")
+		writeLocalizedError(c, http.StatusBadRequest, "reason_required", i18n.KeyAuthReasonRequired)
 		return
 	}
 	if err := handler.service.EnterSupportAccess(c.Request.Context(), portalCookieToken(c), tenantID, body.Reason); err != nil {
@@ -286,7 +287,7 @@ func (handler *SuperAdminHandler) ListAuditLog(c *gin.Context) {
 	if raw := strings.TrimSpace(c.Query("tenant_id")); raw != "" {
 		tenantID, err := strconv.ParseUint(raw, 10, 64)
 		if err != nil || tenantID == 0 {
-			writeAdminError(c, http.StatusBadRequest, "invalid_request", "tenant_id 不合法")
+			writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyAuthInvalidTenantID)
 			return
 		}
 		id := uint(tenantID)

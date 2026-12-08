@@ -56,7 +56,7 @@ func (handler *AdminQueryHandler) RegisterRoutes(group *gin.RouterGroup) {
 func (handler *AdminQueryHandler) Metrics(c *gin.Context) {
 	window, err := admin.ParseMetricsWindow(c.Query("window"))
 	if err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_query", "window 必须是 7d、30d 或 all")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_query", i18n.KeyCommonWindowInvalid)
 		return
 	}
 	metrics, err := handler.queriesFor(c).Metrics(c.Request.Context(), admin.MetricsFilter{
@@ -66,7 +66,7 @@ func (handler *AdminQueryHandler) Metrics(c *gin.Context) {
 		Now:          time.Now().UTC(),
 	})
 	if err != nil {
-		writeAdminQueryServiceError(c, err, "自动化指标")
+		writeAdminQueryServiceError(c, err, i18n.KeyEntityAutomationMetrics)
 		return
 	}
 	c.JSON(http.StatusOK, automationMetricsResponse(metrics))
@@ -75,20 +75,20 @@ func (handler *AdminQueryHandler) Metrics(c *gin.Context) {
 func (handler *AdminQueryHandler) Overview(c *gin.Context) {
 	window, err := admin.ParseMetricsWindow(c.Query("window"))
 	if err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_query", "window 必须是 7d、30d 或 all")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_query", i18n.KeyCommonWindowInvalid)
 		return
 	}
 	repositoryID := strings.TrimSpace(c.Query("repository_id"))
 	overview, err := handler.queriesFor(c).Overview(c.Request.Context(), admin.OverviewFilter{RepositoryID: repositoryID})
 	if err != nil {
-		writeAdminQueryServiceError(c, err, "Overview")
+		writeAdminQueryServiceError(c, err, i18n.KeyEntityOverview)
 		return
 	}
 	business, err := handler.queriesFor(c).BusinessSummary(c.Request.Context(), admin.MetricsFilter{
 		Window: window, RepositoryID: repositoryID, Now: time.Now().UTC(),
 	})
 	if err != nil {
-		writeAdminQueryServiceError(c, err, "业务结果摘要")
+		writeAdminQueryServiceError(c, err, i18n.KeyEntityBusinessSummary)
 		return
 	}
 	c.JSON(http.StatusOK, overviewResponse(overview, business))
@@ -97,7 +97,7 @@ func (handler *AdminQueryHandler) Overview(c *gin.Context) {
 func (handler *AdminQueryHandler) TaskTimeline(c *gin.Context) {
 	events, err := handler.queriesFor(c).TaskTimeline(c.Request.Context(), c.Param("task_id"))
 	if err != nil {
-		writeAdminQueryLookupError(c, err, "Task")
+		writeAdminQueryLookupError(c, err, i18n.KeyEntityTask)
 		return
 	}
 	items := make([]gin.H, 0, len(events))
@@ -124,7 +124,7 @@ func (handler *AdminQueryHandler) ListTasks(c *gin.Context) {
 		CreatedTo:    to,
 	})
 	if err != nil {
-		writeAdminQueryServiceError(c, err, "Task")
+		writeAdminQueryServiceError(c, err, i18n.KeyEntityTask)
 		return
 	}
 
@@ -141,21 +141,21 @@ func (handler *AdminQueryHandler) GetTask(c *gin.Context) {
 	task, err := handler.queriesFor(c).GetTask(c.Request.Context(), c.Param("task_id"))
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			writeAdminError(c, http.StatusNotFound, "not_found", "Task 不存在")
+			writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyCommonEntityNotFound, i18n.Text(i18n.FromContext(c.Request.Context()), i18n.KeyEntityTask))
 			return
 		}
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "查询 Task 失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyCommonQueryFailed, i18n.Text(i18n.FromContext(c.Request.Context()), i18n.KeyEntityTask))
 		return
 	}
 	stop, err := handler.queriesFor(c).StopStatus(c.Request.Context(), repository.StopTarget{TaskID: task.TaskID})
 	if err != nil {
-		writeAdminQueryServiceError(c, err, "停止状态")
+		writeAdminQueryServiceError(c, err, i18n.KeyEntityStopStatus)
 		return
 	}
 	response := taskDetail(*task)
 	allowed, err := handler.queriesFor(c).CanStop(c.Request.Context(), repository.StopTarget{TaskID: task.TaskID})
 	if err != nil {
-		writeAdminQueryServiceError(c, err, "停止权限")
+		writeAdminQueryServiceError(c, err, i18n.KeyEntityStopPermission)
 		return
 	}
 	response["can_stop"] = allowed
@@ -172,24 +172,24 @@ func (handler *AdminQueryHandler) ListRuns(c *gin.Context) {
 		PageRequest: pageRequest, Status: c.Query("status"), WorkerRole: c.Query("worker_role"),
 		TaskID: c.Query("task_id"), RepositoryID: c.Query("repository_id"), CreatedFrom: from, CreatedTo: to,
 	})
-	writeAdminQueryPage(c, page, err, runSummary, "Run")
+	writeAdminQueryPage(c, page, err, runSummary, i18n.KeyEntityRun)
 }
 
 func (handler *AdminQueryHandler) GetRun(c *gin.Context) {
 	entity, err := handler.queriesFor(c).GetRun(c.Request.Context(), c.Param("run_id"))
 	if err != nil {
-		writeAdminQueryLookupError(c, err, "Run")
+		writeAdminQueryLookupError(c, err, i18n.KeyEntityRun)
 		return
 	}
 	stop, err := handler.queriesFor(c).StopStatus(c.Request.Context(), repository.StopTarget{RunID: entity.RunID})
 	if err != nil {
-		writeAdminQueryServiceError(c, err, "停止状态")
+		writeAdminQueryServiceError(c, err, i18n.KeyEntityStopStatus)
 		return
 	}
 	response := runDetail(*entity)
 	allowed, err := handler.queriesFor(c).CanStop(c.Request.Context(), repository.StopTarget{RunID: entity.RunID})
 	if err != nil {
-		writeAdminQueryServiceError(c, err, "停止权限")
+		writeAdminQueryServiceError(c, err, i18n.KeyEntityStopPermission)
 		return
 	}
 	response["can_stop"] = allowed
@@ -203,12 +203,12 @@ func (handler *AdminQueryHandler) ListArtifacts(c *gin.Context) {
 		return
 	}
 	page, err := handler.queriesFor(c).ListArtifacts(c.Request.Context(), filter)
-	writeAdminQueryPage(c, page, err, artifactSummary, "Artifact")
+	writeAdminQueryPage(c, page, err, artifactSummary, i18n.KeyEntityArtifact)
 }
 
 func (handler *AdminQueryHandler) GetArtifact(c *gin.Context) {
 	entity, err := handler.queriesFor(c).GetArtifact(c.Request.Context(), c.Param("artifact_id"))
-	writeAdminQueryDetail(c, entity, err, artifactDetail, "Artifact")
+	writeAdminQueryDetail(c, entity, err, artifactDetail, i18n.KeyEntityArtifact)
 }
 
 func (handler *AdminQueryHandler) ListDependencies(c *gin.Context) {
@@ -221,12 +221,12 @@ func (handler *AdminQueryHandler) ListDependencies(c *gin.Context) {
 		Relation: c.Query("relation"), Status: c.Query("status"), RepositoryID: c.Query("repository_id"),
 		CreatedFrom: from, CreatedTo: to,
 	})
-	writeAdminQueryPage(c, page, err, dependencySummary, "Dependency")
+	writeAdminQueryPage(c, page, err, dependencySummary, i18n.KeyEntityDependency)
 }
 
 func (handler *AdminQueryHandler) GetDependency(c *gin.Context) {
 	entity, err := handler.queriesFor(c).GetDependency(c.Request.Context(), c.Param("dependency_id"))
-	writeAdminQueryDetail(c, entity, err, dependencyDetail, "Dependency")
+	writeAdminQueryDetail(c, entity, err, dependencyDetail, i18n.KeyEntityDependency)
 }
 
 func (handler *AdminQueryHandler) ListWritebacks(c *gin.Context) {
@@ -235,12 +235,12 @@ func (handler *AdminQueryHandler) ListWritebacks(c *gin.Context) {
 		return
 	}
 	page, err := handler.queriesFor(c).ListWritebacks(c.Request.Context(), filter)
-	writeAdminQueryPage(c, page, err, writebackSummary, "Writeback")
+	writeAdminQueryPage(c, page, err, writebackSummary, i18n.KeyEntityWriteback)
 }
 
 func (handler *AdminQueryHandler) GetWriteback(c *gin.Context) {
 	entity, err := handler.queriesFor(c).GetWriteback(c.Request.Context(), c.Param("writeback_id"))
-	writeAdminQueryDetail(c, entity, err, writebackDetail, "Writeback")
+	writeAdminQueryDetail(c, entity, err, writebackDetail, i18n.KeyEntityWriteback)
 }
 
 func (handler *AdminQueryHandler) ListEffects(c *gin.Context) {
@@ -249,12 +249,12 @@ func (handler *AdminQueryHandler) ListEffects(c *gin.Context) {
 		return
 	}
 	page, err := handler.queriesFor(c).ListEffects(c.Request.Context(), filter)
-	writeAdminQueryPage(c, page, err, effectSummary, "Effect")
+	writeAdminQueryPage(c, page, err, effectSummary, i18n.KeyEntityEffect)
 }
 
 func (handler *AdminQueryHandler) GetEffect(c *gin.Context) {
 	entity, err := handler.queriesFor(c).GetEffect(c.Request.Context(), c.Param("effect_id"))
-	writeAdminQueryDetail(c, entity, err, effectDetail, "Effect")
+	writeAdminQueryDetail(c, entity, err, effectDetail, i18n.KeyEntityEffect)
 }
 
 func (handler *AdminQueryHandler) ListInboundEvents(c *gin.Context) {
@@ -263,12 +263,12 @@ func (handler *AdminQueryHandler) ListInboundEvents(c *gin.Context) {
 		return
 	}
 	page, err := handler.queriesFor(c).ListInboundEvents(c.Request.Context(), filter)
-	writeAdminQueryPage(c, page, err, inboundEventSummary, "InboundEvent")
+	writeAdminQueryPage(c, page, err, inboundEventSummary, i18n.KeyEntityInboundEvent)
 }
 
 func (handler *AdminQueryHandler) GetInboundEvent(c *gin.Context) {
 	entity, err := handler.queriesFor(c).GetInboundEvent(c.Request.Context(), c.Param("event_id"))
-	writeAdminQueryDetail(c, entity, err, inboundEventDetail, "InboundEvent")
+	writeAdminQueryDetail(c, entity, err, inboundEventDetail, i18n.KeyEntityInboundEvent)
 }
 
 func (handler *AdminQueryHandler) ListResultSubmissions(c *gin.Context) {
@@ -277,12 +277,12 @@ func (handler *AdminQueryHandler) ListResultSubmissions(c *gin.Context) {
 		return
 	}
 	page, err := handler.queriesFor(c).ListResultSubmissions(c.Request.Context(), filter)
-	writeAdminQueryPage(c, page, err, resultSubmissionSummary, "ResultSubmission")
+	writeAdminQueryPage(c, page, err, resultSubmissionSummary, i18n.KeyEntityResultSubmission)
 }
 
 func (handler *AdminQueryHandler) GetResultSubmission(c *gin.Context) {
 	entity, err := handler.queriesFor(c).GetResultSubmission(c.Request.Context(), c.Param("submission_id"))
-	writeAdminQueryDetail(c, entity, err, resultSubmissionDetail, "ResultSubmission")
+	writeAdminQueryDetail(c, entity, err, resultSubmissionDetail, i18n.KeyEntityResultSubmission)
 }
 
 func parseAdminPageRequest(c *gin.Context) (admin.PageRequest, bool) {
@@ -333,7 +333,7 @@ func parseAdminRFC3339(c *gin.Context, name string) (*time.Time, bool) {
 	}
 	value, err := time.Parse(time.RFC3339, raw)
 	if err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_query", name+" 必须是 RFC3339 时间")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_query", i18n.KeyCommonRFC3339Named, name)
 		return nil, false
 	}
 	return &value, true
@@ -346,7 +346,7 @@ func parsePositiveAdminInt(c *gin.Context, name string) (int, bool) {
 	}
 	value, err := strconv.Atoi(raw)
 	if err != nil || value < 1 {
-		writeAdminError(c, http.StatusBadRequest, "invalid_query", name+" 必须是正整数")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_query", i18n.KeyCommonPositiveIntNamed, name)
 		return 0, false
 	}
 	return value, true
@@ -369,25 +369,29 @@ func writeLocalizedErrorDetails(c *gin.Context, status int, code string, details
 	}})
 }
 
-func writeAdminQueryServiceError(c *gin.Context, err error, entityName string) {
+func entityText(c *gin.Context, entityKey i18n.Key) string {
+	return i18n.Text(i18n.FromContext(c.Request.Context()), entityKey)
+}
+
+func writeAdminQueryServiceError(c *gin.Context, err error, entityKey i18n.Key) {
 	if errors.Is(err, registeredrepo.ErrNotFound) {
-		writeAdminError(c, http.StatusNotFound, "repository_not_found", "仓库不存在")
+		writeLocalizedError(c, http.StatusNotFound, "repository_not_found", i18n.KeyRepositoryNotFound)
 		return
 	}
-	writeAdminError(c, http.StatusInternalServerError, "internal_error", "查询 "+entityName+" 失败")
+	writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyCommonQueryFailed, entityText(c, entityKey))
 }
 
-func writeAdminQueryLookupError(c *gin.Context, err error, entityName string) {
+func writeAdminQueryLookupError(c *gin.Context, err error, entityKey i18n.Key) {
 	if errors.Is(err, repository.ErrNotFound) {
-		writeAdminError(c, http.StatusNotFound, "not_found", entityName+" 不存在")
+		writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyCommonEntityNotFound, entityText(c, entityKey))
 		return
 	}
-	writeAdminQueryServiceError(c, err, entityName)
+	writeAdminQueryServiceError(c, err, entityKey)
 }
 
-func writeAdminQueryPage[T any](c *gin.Context, page admin.Page[T], err error, mapper func(T) gin.H, entityName string) {
+func writeAdminQueryPage[T any](c *gin.Context, page admin.Page[T], err error, mapper func(T) gin.H, entityKey i18n.Key) {
 	if err != nil {
-		writeAdminQueryServiceError(c, err, entityName)
+		writeAdminQueryServiceError(c, err, entityKey)
 		return
 	}
 	items := make([]gin.H, 0, len(page.Items))
@@ -397,9 +401,9 @@ func writeAdminQueryPage[T any](c *gin.Context, page admin.Page[T], err error, m
 	c.JSON(http.StatusOK, gin.H{"items": items, "page": page.Page, "page_size": page.PageSize, "total": page.Total})
 }
 
-func writeAdminQueryDetail[T any](c *gin.Context, entity *T, err error, mapper func(T) gin.H, entityName string) {
+func writeAdminQueryDetail[T any](c *gin.Context, entity *T, err error, mapper func(T) gin.H, entityKey i18n.Key) {
 	if err != nil {
-		writeAdminQueryLookupError(c, err, entityName)
+		writeAdminQueryLookupError(c, err, entityKey)
 		return
 	}
 	c.JSON(http.StatusOK, mapper(*entity))

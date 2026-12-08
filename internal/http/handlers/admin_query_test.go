@@ -310,7 +310,7 @@ func newAdminQueryHandlerTestRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
 
 	router := gin.New()
 	handler := NewAdminQueryHandler(admin.NewQueryService(db))
-	handler.RegisterRoutes(router.Group("/api/admin"))
+	handler.RegisterRoutes(router.Group("/api/admin", BrowserLocale()))
 	return router, db
 }
 
@@ -382,6 +382,48 @@ func performAdminQueryRequest(router http.Handler, path string) *httptest.Respon
 	request := httptest.NewRequest(http.MethodGet, path, nil)
 	router.ServeHTTP(recorder, request)
 	return recorder
+}
+
+func TestAdminQueryLocalizationPreservesCodeAndFields(t *testing.T) {
+	router, _ := newAdminQueryHandlerTestRouter(t)
+	cases := []struct {
+		header string
+		want   string
+	}{
+		{header: "", want: "page 必须是正整数"},
+		{header: "en", want: "page must be a positive integer."},
+	}
+	for _, testCase := range cases {
+		request := httptest.NewRequest(http.MethodGet, "/api/admin/tasks?page=abc", nil)
+		if testCase.header != "" {
+			request.Header.Set("Accept-Language", testCase.header)
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d body=%s", recorder.Code, recorder.Body.String())
+		}
+		var payload struct {
+			Error struct {
+				Code      string `json:"code"`
+				Message   string `json:"message"`
+				RequestID string `json:"request_id"`
+				Details   any    `json:"details"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if payload.Error.Code != "invalid_query" {
+			t.Fatalf("code = %q", payload.Error.Code)
+		}
+		if payload.Error.Message != testCase.want {
+			t.Fatalf("message = %q, want %q", payload.Error.Message, testCase.want)
+		}
+		if payload.Error.RequestID != "" || payload.Error.Details != nil {
+			t.Fatalf("error shape changed: %#v", payload.Error)
+		}
+	}
 }
 
 func decodeAdminQueryJSON(t *testing.T, recorder *httptest.ResponseRecorder, target any) {

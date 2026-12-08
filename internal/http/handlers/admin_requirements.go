@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"net/http"
+	"sdlc-coordinator/internal/i18n"
 	"strconv"
 	"strings"
 
@@ -178,20 +179,20 @@ func requirementResponse(item requirements.Requirement) gin.H {
 func writeAdminRequirementError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, requirements.ErrNotFound):
-		writeAdminError(c, http.StatusNotFound, "requirement_not_found", "需求不存在")
+		writeLocalizedError(c, http.StatusNotFound, "requirement_not_found", i18n.KeyRequirementNotFound)
 	case errors.Is(err, registeredrepo.ErrNotFound):
-		writeAdminError(c, http.StatusNotFound, "repository_not_found", "目标仓库不存在")
+		writeLocalizedError(c, http.StatusNotFound, "repository_not_found", i18n.KeyRequirementTargetRepoNotFound)
 	case errors.Is(err, requirements.ErrRepositoryNotEnabled):
-		writeAdminError(c, http.StatusBadRequest, "repository_not_enabled", "目标仓库未启用")
+		writeLocalizedError(c, http.StatusBadRequest, "repository_not_enabled", i18n.KeyRequirementTargetRepoDisabled)
 	case errors.Is(err, requirements.ErrInvalidRequirement):
-		writeAdminError(c, http.StatusBadRequest, "invalid_requirement", "需求标题或仓库不合法")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_requirement", i18n.KeyRequirementInvalid)
 	case errors.Is(err, requirements.ErrNotEditable):
-		writeAdminError(c, http.StatusConflict, "requirement_not_editable", "当前状态不可编辑")
+		writeLocalizedError(c, http.StatusConflict, "requirement_not_editable", i18n.KeyRequirementNotEditable)
 	case errors.Is(err, requirements.ErrInvalidTransition):
-		writeAdminError(c, http.StatusConflict, "requirement_invalid_transition", "当前状态不允许该操作")
+		writeLocalizedError(c, http.StatusConflict, "requirement_invalid_transition", i18n.KeyRequirementInvalidTransition)
 	case errors.Is(err, requirements.ErrSyncInProgress):
-		writeAdminError(c, http.StatusConflict, "sync_in_progress", "需求同步正在进行中")
+		writeLocalizedError(c, http.StatusConflict, "sync_in_progress", i18n.KeyRequirementSyncInProgress)
 	default:
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "需求操作失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyRequirementOperationFailed)
 	}
 }

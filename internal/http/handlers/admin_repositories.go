@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"sdlc-coordinator/internal/controlplane"
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/reviewtemplate"
 
@@ -236,46 +237,46 @@ func canManageReviewTemplates(c *gin.Context) bool {
 func writeAdminRepositoryError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, registeredrepo.ErrNotFound):
-		writeAdminError(c, http.StatusNotFound, "repository_not_found", "仓库不存在")
+		writeLocalizedError(c, http.StatusNotFound, "repository_not_found", i18n.KeyRepositoryNotFound)
 	case errors.Is(err, registeredrepo.ErrTokenNotAttested):
-		writeAdminError(c, http.StatusBadRequest, "token_not_attested", "请确认这是 GitLab 项目级 token")
+		writeLocalizedError(c, http.StatusBadRequest, "token_not_attested", i18n.KeyRepoTokenNotAttested)
 	case errors.Is(err, registeredrepo.ErrWebhookSecretRequired):
-		writeAdminError(c, http.StatusBadRequest, "webhook_secret_required", "请配置该仓库的 webhook secret（此仓事件验签的唯一凭据）")
+		writeLocalizedError(c, http.StatusBadRequest, "webhook_secret_required", i18n.KeyRepoWebhookSecretRequired)
 	case errors.Is(err, registeredrepo.ErrPlatformIdentityRequired):
-		writeAdminError(c, http.StatusBadRequest, "platform_identity_required", "请补齐该仓库的平台身份（平台与平台地址），启用前必须配置")
+		writeLocalizedError(c, http.StatusBadRequest, "platform_identity_required", i18n.KeyRepoPlatformIdentityRequired)
 	case errors.Is(err, registeredrepo.ErrInvalidPlatformIdentity):
-		writeAdminError(c, http.StatusBadRequest, "invalid_platform_identity", "平台必须是 gitlab、gitea 或 github，平台地址必须是 http(s) 地址")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_platform_identity", i18n.KeyRepoInvalidPlatformIdentity)
 	case errors.Is(err, registeredrepo.ErrReviewTemplateMountChanged):
-		writeAdminError(c, http.StatusConflict, "review_template_mount_changed", "仓库模板挂载已被其他管理员修改，请刷新后重试")
+		writeLocalizedError(c, http.StatusConflict, "review_template_mount_changed", i18n.KeyRepoTemplateMountChanged)
 	case errors.Is(err, registeredrepo.ErrRouteIdentityClaimed):
-		writeAdminError(c, http.StatusConflict, "route_identity_claimed", "该仓库身份已被其他组织注册占用；路由按先注册方归属，请联系管理员裁决")
+		writeLocalizedError(c, http.StatusConflict, "route_identity_claimed", i18n.KeyRepoRouteIdentityClaimed)
 	case errors.Is(err, registeredrepo.ErrRepositoryBusy):
-		writeAdminError(c, http.StatusConflict, "repository_busy", "仓库仍有活动任务，无法停用")
+		writeLocalizedError(c, http.StatusConflict, "repository_busy", i18n.KeyRepoBusy)
 	case errors.Is(err, registeredrepo.ErrMustDisableFirst):
-		writeAdminError(c, http.StatusConflict, "repository_must_disable_first", "请先停用仓库再更新 token 或路径")
+		writeLocalizedError(c, http.StatusConflict, "repository_must_disable_first", i18n.KeyRepoDisableFirstForToken)
 	case errors.Is(err, registeredrepo.ErrGitIdentityRequiresDisabled):
-		writeAdminError(c, http.StatusConflict, "git_identity_requires_disabled", "请先停用仓库再修改提交身份；身份修改不影响平台探活，保存后重新启用即可")
+		writeLocalizedError(c, http.StatusConflict, "git_identity_requires_disabled", i18n.KeyRepoDisableFirstForIdentity)
 	case errors.Is(err, registeredrepo.ErrInvalidGitIdentity):
-		writeAdminError(c, http.StatusUnprocessableEntity, "invalid_git_identity", "提交身份必须成对填写：姓名不超过 128 字符，邮箱为单个合法地址且不超过 254 字符，均不得含换行或控制字符")
+		writeLocalizedError(c, http.StatusUnprocessableEntity, "invalid_git_identity", i18n.KeyRepoInvalidGitIdentity)
 	case errors.Is(err, registeredrepo.ErrIdentityMismatch):
-		writeAdminError(c, http.StatusConflict, "repository_identity_mismatch", "GitLab 项目身份与已登记记录不一致")
+		writeLocalizedError(c, http.StatusConflict, "repository_identity_mismatch", i18n.KeyRepoIdentityMismatch)
 	case errors.Is(err, registeredrepo.ErrInvalidRepository):
-		writeAdminError(c, http.StatusBadRequest, "invalid_repository", "仓库配置不合法")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_repository", i18n.KeyRepoInvalid)
 	case errors.Is(err, registeredrepo.ErrVerifyCommandTooLong):
-		writeAdminError(c, http.StatusUnprocessableEntity, "verify_command_too_long", "验证命令不能超过 512 个字符")
+		writeLocalizedError(c, http.StatusUnprocessableEntity, "verify_command_too_long", i18n.KeyRepoVerifyCommandTooLong)
 	case errors.Is(err, registeredrepo.ErrReviewTemplatesDisabled):
-		writeAdminError(c, http.StatusBadRequest, "review_templates_disabled", "审查模板功能未开启，无法变更仓库挂载")
+		writeLocalizedError(c, http.StatusBadRequest, "review_templates_disabled", i18n.KeyRepoTemplatesDisabledMount)
 	case errors.Is(err, registeredrepo.ErrReviewTemplatesUnavailable):
-		writeAdminError(c, http.StatusServiceUnavailable, "review_templates_unavailable", "审查模板开关暂不可读，请稍后重试")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "review_templates_unavailable", i18n.KeyRepoTemplatesSwitchUnreadable)
 	case errors.Is(err, reviewtemplate.ErrTemplateArchived):
-		writeAdminError(c, http.StatusConflict, "review_template_archived", "目标审查模板已归档，不能新增挂载")
+		writeLocalizedError(c, http.StatusConflict, "review_template_archived", i18n.KeyRepoReviewTemplateArchived)
 	case errors.Is(err, reviewtemplate.ErrTemplateNotFound):
-		writeAdminError(c, http.StatusNotFound, "review_template_not_found", "目标审查模板不存在")
+		writeLocalizedError(c, http.StatusNotFound, "review_template_not_found", i18n.KeyRepoReviewTemplateNotFound)
 	default:
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
-			writeAdminError(c, http.StatusConflict, "repository_conflict", "仓库路径或项目 ID 已存在")
+			writeLocalizedError(c, http.StatusConflict, "repository_conflict", i18n.KeyRepoConflict)
 			return
 		}
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "仓库操作失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyRepoOperationFailed)
 	}
 }

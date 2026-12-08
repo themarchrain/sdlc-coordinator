@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sdlc-coordinator/internal/i18n"
 	"strings"
 
 	"sdlc-coordinator/internal/configuration"
@@ -44,7 +45,7 @@ func (handler *AdminTenantConfigurationHandler) RegisterRoutes(group *gin.Router
 func (handler *AdminTenantConfigurationHandler) storeFrom(c *gin.Context) (*orgconfig.Store, bool) {
 	store, ok := TenantStoreFrom(c)
 	if !ok {
-		writeAdminError(c, http.StatusForbidden, "tenant_scope_required", "请先选择组织")
+		writeLocalizedError(c, http.StatusForbidden, "tenant_scope_required", i18n.KeyAuthTenantScopeRequired)
 		return nil, false
 	}
 	return orgconfig.NewStore(store.DB), true
@@ -57,7 +58,7 @@ func (handler *AdminTenantConfigurationHandler) Get(c *gin.Context) {
 	}
 	config, revision, configured, err := store.Load(c.Request.Context())
 	if err != nil {
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "读取组织配置失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyTenantConfigurationReadFailed)
 		return
 	}
 	view := orgconfig.Mask(config)
@@ -76,7 +77,7 @@ func (handler *AdminTenantConfigurationHandler) Validate(c *gin.Context) {
 	}
 	current, _, _, err := store.Load(c.Request.Context())
 	if err != nil {
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "读取组织配置失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyTenantConfigurationReadFailed)
 		return
 	}
 	errs := orgconfig.Validate(orgconfig.Merge(current, request))
@@ -98,7 +99,7 @@ func (handler *AdminTenantConfigurationHandler) Update(c *gin.Context) {
 	ctx := c.Request.Context()
 	current, _, _, err := store.Load(ctx)
 	if err != nil {
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "读取组织配置失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyTenantConfigurationReadFailed)
 		return
 	}
 	candidate := orgconfig.Merge(current, request)
@@ -109,7 +110,7 @@ func (handler *AdminTenantConfigurationHandler) Update(c *gin.Context) {
 		return
 	}
 	if errs, lookupFailed := handler.validateRunnerCapability(ctx, candidate.Runner.Provider); lookupFailed {
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "读取系统能力失败，保存被拒绝")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyTenantCapabilityReadFailed)
 		return
 	} else if len(errs) > 0 {
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
@@ -119,10 +120,10 @@ func (handler *AdminTenantConfigurationHandler) Update(c *gin.Context) {
 	}
 	if _, err := store.Save(ctx, candidate, request.ExpectedRevision); err != nil {
 		if errors.Is(err, orgconfig.ErrConfigConflict) {
-			writeAdminError(c, http.StatusConflict, "config_conflict", "配置已被他人更新，请刷新后重试")
+			writeLocalizedError(c, http.StatusConflict, "config_conflict", i18n.KeyTenantConfigurationConflict)
 			return
 		}
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "保存组织配置失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyTenantConfigurationSaveFailed)
 		return
 	}
 	handler.Get(c)
@@ -159,11 +160,11 @@ func decodeTenantConfigurationUpdate(c *gin.Context) (orgconfig.UpdateRequest, b
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请求 JSON 不符合组织配置契约")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyTenantConfigurationContractInvalid)
 		return orgconfig.UpdateRequest{}, false
 	}
 	if err := ensureConfigurationJSONEOF(decoder); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请求只能包含一个 JSON 对象")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyCommonSingleJSONObject)
 		return orgconfig.UpdateRequest{}, false
 	}
 	return request, true
