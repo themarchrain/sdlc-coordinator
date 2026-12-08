@@ -45,6 +45,7 @@ beforeEach(() => {
   vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
   vi.spyOn(adminApi, 'configurationCapabilities').mockResolvedValue(capabilities)
   vi.spyOn(adminApi, 'listPeople').mockResolvedValue({ items: [], page: 1, page_size: 100, total: 0 })
+  vi.spyOn(adminApi, 'listSettings').mockResolvedValue({ items: [] })
 })
 
 function renderPage(status: ConfigurationStatus) {
@@ -52,12 +53,19 @@ function renderPage(status: ConfigurationStatus) {
   return render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
 }
 
+async function expandSwitches() {
+  fireEvent.click(await screen.findByRole('button', { name: '功能开关与运行参数' }))
+  return screen.findByRole('switch', { name: '审查模板全站开关' })
+}
+
 describe('ConfigurationPage review templates switch', () => {
   it('groups the switch into a hot feature-flags card below runtime configuration', async () => {
     renderPage({ mode: 'ready', revision: 2, source: 'ui', review_templates_enabled: true })
+    await expandSwitches()
     const card = (await screen.findByText('功能开关')).closest('section')
     expect(card).not.toBeNull()
-    expect(within(card!).getByText('即时生效 · 不重启')).toBeInTheDocument()
+    expect(within(card!).getByText('即时生效')).toBeInTheDocument()
+    expect(within(card!).queryByText('即时生效 · 不重启')).not.toBeInTheDocument()
     expect(within(card!).getByRole('switch', { name: '审查模板全站开关' })).toBeInTheDocument()
     const runtime = screen.getByText('当前模式').closest('section')
     expect(runtime).not.toBeNull()
@@ -66,7 +74,7 @@ describe('ConfigurationPage review templates switch', () => {
 
   it('treats a missing switch field as disabled and writes the switch', async () => {
     renderPage({ mode: 'ready', revision: 2, source: 'ui' })
-    const toggle = await screen.findByRole('switch', { name: '审查模板全站开关' })
+    const toggle = await expandSwitches()
     expect(toggle).not.toBeChecked()
 
     const update = vi.spyOn(adminApi, 'updateReviewTemplatesSwitch').mockResolvedValue({ review_templates_enabled: true })
@@ -78,12 +86,12 @@ describe('ConfigurationPage review templates switch', () => {
 
   it('renders an enabled switch from the status payload', async () => {
     renderPage({ mode: 'ready', revision: 2, source: 'ui', review_templates_enabled: true })
-    expect(await screen.findByRole('switch', { name: '审查模板全站开关' })).toBeChecked()
+    expect(await expandSwitches()).toBeChecked()
   })
 
   it('keeps the switch unchanged when the write fails', async () => {
     renderPage({ mode: 'ready', revision: 2, source: 'ui', review_templates_enabled: false })
-    const toggle = await screen.findByRole('switch', { name: '审查模板全站开关' })
+    const toggle = await expandSwitches()
     vi.spyOn(adminApi, 'updateReviewTemplatesSwitch').mockRejectedValue(new Error('写入失败'))
 
     fireEvent.click(toggle)

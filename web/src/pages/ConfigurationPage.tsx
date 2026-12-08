@@ -39,6 +39,7 @@ import type {
 import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { useConfigurationStatus } from '../app/configurationStatus'
+import { ConfigurationSwitchesPanel } from './ConfigurationSwitchesPanel'
 
 type ConfigurationFormValues = Omit<EditableRuntimeConfiguration, 'agent_runner'> & {
   agent_runner: Omit<EditableRuntimeConfiguration['agent_runner'], 'task_timeout'> & {
@@ -233,28 +234,11 @@ export function ConfigurationPage() {
       </div>
     </section>
 
-    <section className="surface-panel configuration-switch-card">
-      <div className="configuration-switch-head">
-        <strong>功能开关</strong>
-        <Tag color="success">即时生效 · 不重启</Tag>
-      </div>
-      <p className="form-note configuration-switch-note">只影响功能入口和新的 Reviewer Run；已有 Run 使用自己的快照。</p>
-      <div className="configuration-switch-row">
-        <div>
-          <strong>审查模板</strong>
-          <p className="form-note">允许组织管理员管理审查模板并给仓库挂载。</p>
-        </div>
-        <Switch
-          checked={reviewTemplatesEnabled}
-          loading={switchingReviewTemplates}
-          checkedChildren="开启"
-          unCheckedChildren="关闭"
-          aria-label="审查模板全站开关"
-          onChange={(checked) => void toggleReviewTemplates(checked)}
-        />
-      </div>
-      <p className="form-note configuration-switch-foot">写入共享控制面并记录审计；不进入运行配置 revision 历史。</p>
-    </section>
+    <ConfigurationSwitchesPanel
+      reviewTemplatesEnabled={reviewTemplatesEnabled}
+      switchingReviewTemplates={switchingReviewTemplates}
+      onToggleReviewTemplates={(checked) => void toggleReviewTemplates(checked)}
+    />
 
     {status.revision > 0 && view ? <ConfigurationHistoryPanel current={view} onRestored={handleRestored} /> : null}
   </div>
