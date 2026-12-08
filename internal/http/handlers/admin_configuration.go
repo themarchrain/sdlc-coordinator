@@ -66,10 +66,7 @@ func (handler *AdminConfigurationHandler) Restore(c *gin.Context) {
 	if err != nil {
 		var conflict *configuration.ActiveRunsConflictError
 		if errors.As(err, &conflict) {
-			c.JSON(http.StatusConflict, gin.H{"error": gin.H{
-				"code": "active_runs_conflict", "message": conflict.Error(), "request_id": "",
-				"details": gin.H{"runs": conflict.Runs},
-			}})
+			writeActiveRunsConflict(c, conflict)
 			return
 		}
 		switch {
@@ -87,9 +84,7 @@ func (handler *AdminConfigurationHandler) Restore(c *gin.Context) {
 		return
 	}
 	if len(validationErrors) > 0 {
-		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
-			"code": "validation_failed", "message": "运行配置校验失败", "request_id": "", "details": validationErrors,
-		}})
+		writeLocalizedErrorDetails(c, http.StatusUnprocessableEntity, "validation_failed", validationErrors, i18n.KeyConfigurationValidationFailed)
 		return
 	}
 	c.JSON(http.StatusOK, result)
@@ -166,7 +161,7 @@ func (handler *AdminConfigurationHandler) Validate(c *gin.Context) {
 	if !ok {
 		return
 	}
-	validationErrors := handler.service.Validate(request)
+	validationErrors := handler.service.ValidateForLocale(request, i18n.FromContext(c.Request.Context()))
 	c.JSON(http.StatusOK, gin.H{
 		"valid":        len(validationErrors) == 0,
 		"field_errors": validationErrors,
@@ -182,10 +177,7 @@ func (handler *AdminConfigurationHandler) Update(c *gin.Context) {
 	if err != nil {
 		var conflict *configuration.ActiveRunsConflictError
 		if errors.As(err, &conflict) {
-			c.JSON(http.StatusConflict, gin.H{"error": gin.H{
-				"code": "active_runs_conflict", "message": conflict.Error(), "request_id": "",
-				"details": gin.H{"runs": conflict.Runs},
-			}})
+			writeActiveRunsConflict(c, conflict)
 			return
 		}
 		if errors.Is(err, configuration.ErrRevisionConflict) {
@@ -200,9 +192,7 @@ func (handler *AdminConfigurationHandler) Update(c *gin.Context) {
 		return
 	}
 	if len(validationErrors) > 0 {
-		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
-			"code": "validation_failed", "message": "运行配置校验失败", "request_id": "", "details": validationErrors,
-		}})
+		writeLocalizedErrorDetails(c, http.StatusUnprocessableEntity, "validation_failed", validationErrors, i18n.KeyConfigurationValidationFailed)
 		return
 	}
 	c.JSON(http.StatusOK, result)
@@ -221,13 +211,14 @@ type ConfigurationCapabilities struct {
 // 生效协议/模型。协议派生按 slots.go 的固定优先级，不落库、不可编辑。
 func (handler *AdminConfigurationHandler) Capabilities(c *gin.Context) {
 	slots := handler.service.Runtime().AgentRunner.Connections
+	locale := i18n.FromContext(c.Request.Context())
 	view := ConfigurationCapabilities{
 		SupportedCLIs: configuration.SupportedCLIs(slots),
 		CLIReasons:    map[string]string{},
 	}
 	for _, cli := range []string{"codex-cli", "claude-cli", "pi-cli"} {
 		if !configuration.CLISupportedBySlots(cli, slots) {
-			view.CLIReasons[cli] = cliRequirementReason(cli)
+			view.CLIReasons[cli] = cliRequirementReason(cli, locale)
 		}
 	}
 	if slot, format, err := configuration.ResolveCLIConnection("pi-cli", slots); err == nil {
@@ -237,17 +228,22 @@ func (handler *AdminConfigurationHandler) Capabilities(c *gin.Context) {
 	c.JSON(http.StatusOK, view)
 }
 
-func cliRequirementReason(cli string) string {
+func cliRequirementReason(cli string, locale i18n.Locale) string {
 	switch cli {
 	case "codex-cli":
-		return "未配置 openai-responses 槽位"
+		return i18n.Text(locale, i18n.KeyConfigurationCapabilityNoResponses)
 	case "claude-cli":
-		return "未配置 anthropic-messages 槽位"
+		return i18n.Text(locale, i18n.KeyConfigurationCapabilityNoAnthropic)
 	case "pi-cli":
-		return "未配置任何完整的接入槽位"
+		return i18n.Text(locale, i18n.KeyConfigurationCapabilityNoCompleteSlot)
 	default:
-		return "不支持的执行 CLI"
+		return i18n.Text(locale, i18n.KeyConfigurationCapabilityUnsupportedCLI)
 	}
+}
+
+func writeActiveRunsConflict(c *gin.Context, conflict *configuration.ActiveRunsConflictError) {
+	writeLocalizedErrorDetails(c, http.StatusConflict, "active_runs_conflict",
+		gin.H{"runs": conflict.Runs}, i18n.KeyConfigurationActiveRunsConflict, len(conflict.Runs))
 }
 
 func (handler *AdminConfigurationHandler) Restart(c *gin.Context) {

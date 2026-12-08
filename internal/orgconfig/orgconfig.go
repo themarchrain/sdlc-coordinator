@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"sdlc-coordinator/internal/configuration"
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/store"
 
 	"gorm.io/gorm"
@@ -186,39 +187,44 @@ type UpdateRequest struct {
 	ExpectedRevision int64          `json:"expected_revision"`
 }
 
-// Validate 校验规则与系统段历史规则一致（组织段 codehost 保持必填：
-// 一组织一平台默认，匹配注册表单 UX）。
+// Validate keeps the Chinese default for internal startup checks.
 func Validate(config Config) configuration.ValidationErrors {
+	return ValidateForLocale(config, i18n.ZhCN)
+}
+
+// ValidateForLocale renders field errors in the request language without
+// changing any validation rule.
+func ValidateForLocale(config Config, locale i18n.Locale) configuration.ValidationErrors {
 	errs := configuration.ValidationErrors{}
 	provider := strings.ToLower(strings.TrimSpace(config.CodeHost.Provider))
 	if provider != "gitlab" && provider != "gitea" && provider != "github" {
-		errs["codehost.provider"] = "仅支持 gitlab、gitea 或 github"
+		errs["codehost.provider"] = i18n.Text(locale, i18n.KeyTenantValidationProvider)
 	}
-	requireAbsoluteHTTPURL(errs, "codehost.base_url", config.CodeHost.BaseURL)
+	requireAbsoluteHTTPURL(errs, locale, "codehost.base_url", config.CodeHost.BaseURL)
 	for _, id := range config.CodeHost.ReworkAllowedUserIDs {
 		if !configuration.IsValidPlatformUserID(id) {
-			errs["codehost.rework_allowed_user_ids"] = "用户 ID 必须为正整数字符串"
+			errs["codehost.rework_allowed_user_ids"] = i18n.Text(locale, i18n.KeyTenantValidationReworkUserIDs)
 			break
 		}
 	}
 	switch strings.ToLower(strings.TrimSpace(config.IM.Provider)) {
 	case "", "none", "telegram", "feishu":
 	default:
-		errs["im.provider"] = "IM 通知渠道仅支持 telegram 或 feishu"
+		errs["im.provider"] = i18n.Text(locale, i18n.KeyTenantValidationIMProvider)
 	}
 	if strings.EqualFold(strings.TrimSpace(config.IM.Provider), "telegram") && strings.TrimSpace(config.IM.Telegram.BotToken) == "" {
-		errs["im.telegram.bot_token"] = "启用 Telegram 通知时必须填写 Bot Token"
+		errs["im.telegram.bot_token"] = i18n.Text(locale, i18n.KeyTenantValidationTelegramToken)
 	}
 	if strings.EqualFold(strings.TrimSpace(config.IM.Provider), "feishu") && strings.TrimSpace(config.IM.Feishu.WebhookURL) == "" {
-		errs["im.feishu.webhook_url"] = "启用飞书通知时必须填写群机器人 Webhook 地址"
+		errs["im.feishu.webhook_url"] = i18n.Text(locale, i18n.KeyTenantValidationFeishuWebhook)
 	}
 	// 出网地址可空(空=渠道官方默认/必填由上面分支管),非空时必须是完整
 	// http(s) 地址:配置面通过校验的值,运行期才能直接消费。
-	optionalAbsoluteHTTPURL(errs, "im.telegram.api_base", config.IM.Telegram.APIBase)
-	optionalAbsoluteHTTPURL(errs, "im.feishu.webhook_url", config.IM.Feishu.WebhookURL)
+	optionalAbsoluteHTTPURL(errs, locale, "im.telegram.api_base", config.IM.Telegram.APIBase)
+	optionalAbsoluteHTTPURL(errs, locale, "im.feishu.webhook_url", config.IM.Feishu.WebhookURL)
 	for _, mention := range config.IM.ReviewerMentions {
 		if strings.TrimSpace(mention) == "" {
-			errs["im.reviewer_mentions"] = "提醒人不能为空"
+			errs["im.reviewer_mentions"] = i18n.Text(locale, i18n.KeyTenantValidationMentionEmpty)
 			break
 		}
 	}
@@ -226,20 +232,20 @@ func Validate(config Config) configuration.ValidationErrors {
 	// agent_runner.provider 规则一致。
 	runnerProvider := strings.TrimSpace(config.Runner.Provider)
 	if runnerProvider != "" && runnerProvider != "codex-cli" && runnerProvider != "claude-cli" && runnerProvider != "pi-cli" {
-		errs["runner.provider"] = "执行 CLI 仅支持 codex-cli、claude-cli 或 pi-cli"
+		errs["runner.provider"] = i18n.Text(locale, i18n.KeyConfigurationValidationProviderInvalid)
 	}
 	// 推理强度可空(空=跟随系统默认),非空时合法值与系统段
 	// agent_runner.effort 规则一致(五档)。
 	switch strings.TrimSpace(config.Runner.Effort) {
 	case "", "low", "medium", "high", "xhigh", "max":
 	default:
-		errs["runner.effort"] = "推理强度仅支持 low、medium、high、xhigh 或 max"
+		errs["runner.effort"] = i18n.Text(locale, i18n.KeyTenantValidationEffort)
 	}
 	// 单任务超时可空(空=跟随系统默认),非空时须为 1 分钟到 4 小时的时长。
 	if raw := strings.TrimSpace(config.Runner.TaskTimeout); raw != "" {
 		value, err := time.ParseDuration(raw)
 		if err != nil || value < time.Minute || value > 4*time.Hour {
-			errs["runner.task_timeout"] = "必须是 1 分钟到 4 小时之间的有效时长"
+			errs["runner.task_timeout"] = i18n.Text(locale, i18n.KeyTenantValidationTaskTimeout)
 		}
 	}
 	return errs
@@ -338,22 +344,22 @@ func cloneStringMap(source map[string]string) map[string]string {
 	return cloned
 }
 
-func requireAbsoluteHTTPURL(errs configuration.ValidationErrors, field, value string) {
+func requireAbsoluteHTTPURL(errs configuration.ValidationErrors, locale i18n.Locale, field, value string) {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		errs[field] = "不能为空"
+		errs[field] = i18n.Text(locale, i18n.KeyConfigurationValidationRequired)
 		return
 	}
 	parsed, err := url.Parse(value)
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		errs[field] = "必须是完整的 http 或 https 地址"
+		errs[field] = i18n.Text(locale, i18n.KeyConfigurationValidationAbsoluteURL)
 	}
 }
 
 // optionalAbsoluteHTTPURL 空值合法(字段可选),非空时须为完整 http(s) 地址。
-func optionalAbsoluteHTTPURL(errs configuration.ValidationErrors, field, value string) {
+func optionalAbsoluteHTTPURL(errs configuration.ValidationErrors, locale i18n.Locale, field, value string) {
 	if strings.TrimSpace(value) == "" {
 		return
 	}
-	requireAbsoluteHTTPURL(errs, field, value)
+	requireAbsoluteHTTPURL(errs, locale, field, value)
 }

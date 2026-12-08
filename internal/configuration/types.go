@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"sdlc-coordinator/internal/i18n"
 )
 
 type Mode string
@@ -175,19 +177,26 @@ func validAgentRunnerEffort(value string) bool {
 	}
 }
 
-func validateDurationRange(errs ValidationErrors, field, raw string, minimum, maximum time.Duration) {
+func validateDurationRange(errs ValidationErrors, locale i18n.Locale, field, raw string, minimum, maximum time.Duration) {
 	value, err := time.ParseDuration(strings.TrimSpace(raw))
 	if err != nil || value < minimum || value > maximum {
-		errs[field] = fmt.Sprintf("必须是 %s 到 %s 之间的有效时长", minimum, maximum)
+		errs[field] = i18n.Text(locale, i18n.KeyConfigurationValidationDurationRange, minimum, maximum)
 	}
 }
 
+// Validate keeps the Chinese default for internal startup and runtime checks.
 func Validate(cfg RuntimeConfig) ValidationErrors {
+	return ValidateForLocale(cfg, i18n.ZhCN)
+}
+
+// ValidateForLocale renders field errors in the request language without
+// changing any validation rule.
+func ValidateForLocale(cfg RuntimeConfig, locale i18n.Locale) ValidationErrors {
 	errs := ValidationErrors{}
-	requireAbsoluteHTTPURL(errs, "agent_runner.service_url", cfg.AgentRunner.ServiceURL, true)
+	requireAbsoluteHTTPURL(errs, locale, "agent_runner.service_url", cfg.AgentRunner.ServiceURL, true)
 	agentProvider := strings.TrimSpace(cfg.AgentRunner.Provider)
 	if agentProvider != "codex-cli" && agentProvider != "claude-cli" && agentProvider != "pi-cli" {
-		errs["agent_runner.provider"] = "执行 CLI 仅支持 codex-cli、claude-cli 或 pi-cli"
+		errs["agent_runner.provider"] = i18n.Text(locale, i18n.KeyConfigurationValidationProviderInvalid)
 	}
 	completeSlots := map[string]bool{}
 	for key, slot := range cfg.AgentRunner.Connections {
@@ -195,41 +204,41 @@ func Validate(cfg RuntimeConfig) ValidationErrors {
 		switch key {
 		case APIFormatAnthropicMessages, APIFormatOpenAICompletions, APIFormatOpenAIResponses:
 		default:
-			errs[field] = "接入格式仅支持 anthropic-messages、openai-completions 或 openai-responses"
+			errs[field] = i18n.Text(locale, i18n.KeyConfigurationValidationConnectionFormat)
 			continue
 		}
 		if !slotComplete(slot) {
-			errs[field] = "槽位必须同时配置 base_url、api_key 与 model"
+			errs[field] = i18n.Text(locale, i18n.KeyConfigurationValidationSlotIncomplete)
 			continue
 		}
 		completeSlots[key] = true
-		requireAbsoluteHTTPURL(errs, field+".base_url", slot.BaseURL, true)
+		requireAbsoluteHTTPURL(errs, locale, field+".base_url", slot.BaseURL, true)
 		if raw := strings.TrimSpace(slot.CustomHeadersJSON); raw != "" {
 			var headers map[string]string
 			if err := json.Unmarshal([]byte(raw), &headers); err != nil || headers == nil {
-				errs[field+".custom_headers_json"] = "必须是字符串键值对 JSON 对象"
+				errs[field+".custom_headers_json"] = i18n.Text(locale, i18n.KeyConfigurationValidationCustomHeaders)
 			}
 		}
 	}
 	if len(completeSlots) == 0 {
-		errs["agent_runner.connections"] = "至少需要配置一个完整的接入槽位（base_url、api_key 与 model 齐全）"
+		errs["agent_runner.connections"] = i18n.Text(locale, i18n.KeyConfigurationValidationSlotRequired)
 	}
 	if !errs.Has("agent_runner.provider") && agentProvider != "" && !CLISupportedBySlots(agentProvider, cfg.AgentRunner.Connections) {
-		errs["agent_runner.provider"] = fmt.Sprintf("默认执行 CLI %s 不被当前接入槽位支持", agentProvider)
+		errs["agent_runner.provider"] = i18n.Text(locale, i18n.KeyConfigurationValidationProviderUnsupported, agentProvider)
 	}
 	if !validAgentRunnerEffort(cfg.AgentRunner.Effort) {
-		errs["agent_runner.effort"] = "仅支持 low、medium、high、xhigh 或 max"
+		errs["agent_runner.effort"] = i18n.Text(locale, i18n.KeyConfigurationValidationEffort)
 	}
-	validateDurationRange(errs, "agent_runner.task_timeout", cfg.AgentRunner.TaskTimeout, time.Minute, 4*time.Hour)
+	validateDurationRange(errs, locale, "agent_runner.task_timeout", cfg.AgentRunner.TaskTimeout, time.Minute, 4*time.Hour)
 
-	requireAbsoluteHTTPURL(errs, "scheduler.callback_base_url", cfg.Scheduler.CallbackBaseURL, true)
-	validateDuration(errs, "scheduler.interval", cfg.Scheduler.Interval, 5*time.Second)
-	validateNonNegative(errs, "scheduler.dispatch_limit", cfg.Scheduler.DispatchLimit)
-	validateNonNegative(errs, "scheduler.poll_limit", cfg.Scheduler.PollLimit)
-	validateNonNegative(errs, "scheduler.reconciliation_limit", cfg.Scheduler.ReconciliationLimit)
-	validateNonNegative(errs, "scheduler.finalization_limit", cfg.Scheduler.FinalizationLimit)
-	validateNonNegative(errs, "scheduler.recovery_limit", cfg.Scheduler.RecoveryLimit)
-	validateNonNegative(errs, "scheduler.effect_limit", cfg.Scheduler.EffectLimit)
+	requireAbsoluteHTTPURL(errs, locale, "scheduler.callback_base_url", cfg.Scheduler.CallbackBaseURL, true)
+	validateDuration(errs, locale, "scheduler.interval", cfg.Scheduler.Interval, 5*time.Second)
+	validateNonNegative(errs, locale, "scheduler.dispatch_limit", cfg.Scheduler.DispatchLimit)
+	validateNonNegative(errs, locale, "scheduler.poll_limit", cfg.Scheduler.PollLimit)
+	validateNonNegative(errs, locale, "scheduler.reconciliation_limit", cfg.Scheduler.ReconciliationLimit)
+	validateNonNegative(errs, locale, "scheduler.finalization_limit", cfg.Scheduler.FinalizationLimit)
+	validateNonNegative(errs, locale, "scheduler.recovery_limit", cfg.Scheduler.RecoveryLimit)
+	validateNonNegative(errs, locale, "scheduler.effect_limit", cfg.Scheduler.EffectLimit)
 
 	return errs
 }
@@ -244,29 +253,29 @@ func slotComplete(slot ConnectionSlot) bool {
 	return strings.TrimSpace(slot.BaseURL) != "" && strings.TrimSpace(slot.APIKey) != "" && strings.TrimSpace(slot.Model) != ""
 }
 
-func requireAbsoluteHTTPURL(errs ValidationErrors, field, value string, required bool) {
+func requireAbsoluteHTTPURL(errs ValidationErrors, locale i18n.Locale, field, value string, required bool) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		if required {
-			errs[field] = "不能为空"
+			errs[field] = i18n.Text(locale, i18n.KeyConfigurationValidationRequired)
 		}
 		return
 	}
 	parsed, err := url.Parse(value)
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		errs[field] = "必须是完整的 http 或 https 地址"
+		errs[field] = i18n.Text(locale, i18n.KeyConfigurationValidationAbsoluteURL)
 	}
 }
 
-func validateDuration(errs ValidationErrors, field, raw string, minimum time.Duration) {
+func validateDuration(errs ValidationErrors, locale i18n.Locale, field, raw string, minimum time.Duration) {
 	value, err := time.ParseDuration(strings.TrimSpace(raw))
 	if err != nil || value < minimum {
-		errs[field] = fmt.Sprintf("必须是至少 %s 的有效时长", minimum)
+		errs[field] = i18n.Text(locale, i18n.KeyConfigurationValidationDurationMinimum, minimum)
 	}
 }
 
-func validateNonNegative(errs ValidationErrors, field string, value int) {
+func validateNonNegative(errs ValidationErrors, locale i18n.Locale, field string, value int) {
 	if value < 0 {
-		errs[field] = "不能小于 0"
+		errs[field] = i18n.Text(locale, i18n.KeyConfigurationValidationNonNegative)
 	}
 }

@@ -208,6 +208,42 @@ const (
 
 	KeySettingsDescriptionSchedulerPaused   Key = "settings.description.schedulerPaused"
 	KeySettingsDescriptionArtifactRetention Key = "settings.description.artifactRetention"
+
+	KeyCommonListSeparator Key = "common.listSeparator"
+
+	KeyConfigurationValidationDurationRange       Key = "configuration.validation.durationRange"
+	KeyConfigurationValidationProviderInvalid     Key = "configuration.validation.providerInvalid"
+	KeyConfigurationValidationConnectionFormat    Key = "configuration.validation.connectionFormat"
+	KeyConfigurationValidationSlotIncomplete      Key = "configuration.validation.slotIncomplete"
+	KeyConfigurationValidationCustomHeaders       Key = "configuration.validation.customHeaders"
+	KeyConfigurationValidationSlotRequired        Key = "configuration.validation.slotRequired"
+	KeyConfigurationValidationProviderUnsupported Key = "configuration.validation.providerUnsupported"
+	KeyConfigurationValidationEffort              Key = "configuration.validation.effort"
+	KeyConfigurationValidationDurationMinimum     Key = "configuration.validation.durationMinimum"
+	KeyConfigurationValidationNonNegative         Key = "configuration.validation.nonNegative"
+	KeyConfigurationValidationRequired            Key = "configuration.validation.required"
+	KeyConfigurationValidationAbsoluteURL         Key = "configuration.validation.absoluteURL"
+	KeyConfigurationValidationFailed              Key = "configuration.validation.failed"
+	KeyTenantConfigurationValidationFailed        Key = "tenantConfiguration.validationFailed"
+	KeyConfigurationSnapshotSchemaExpired         Key = "configuration.snapshotSchemaExpired"
+	KeyConfigurationRevisionInvalidReason         Key = "configuration.revision.invalid"
+	KeyConfigurationConsumerStranded              Key = "configuration.consumerStranded"
+	KeyConfigurationConsumerEntry                 Key = "configuration.consumerEntry"
+	KeyConfigurationActiveRunsConflict            Key = "configuration.activeRunsConflict"
+	KeyConfigurationCapabilityNoResponses         Key = "configuration.capability.noResponses"
+	KeyConfigurationCapabilityNoAnthropic         Key = "configuration.capability.noAnthropic"
+	KeyConfigurationCapabilityNoCompleteSlot      Key = "configuration.capability.noCompleteSlot"
+	KeyConfigurationCapabilityUnsupportedCLI      Key = "configuration.capability.unsupportedCLI"
+
+	KeyTenantValidationProvider            Key = "orgconfig.validation.provider"
+	KeyTenantValidationReworkUserIDs       Key = "orgconfig.validation.reworkUserIDs"
+	KeyTenantValidationIMProvider          Key = "orgconfig.validation.imProvider"
+	KeyTenantValidationTelegramToken       Key = "orgconfig.validation.telegramToken"
+	KeyTenantValidationFeishuWebhook       Key = "orgconfig.validation.feishuWebhook"
+	KeyTenantValidationMentionEmpty        Key = "orgconfig.validation.mentionEmpty"
+	KeyTenantValidationEffort              Key = "orgconfig.validation.effort"
+	KeyTenantValidationTaskTimeout         Key = "orgconfig.validation.taskTimeout"
+	KeyTenantValidationProviderUnsupported Key = "orgconfig.validation.providerUnsupported"
 )
 
 type catalogEntry struct {
@@ -417,6 +453,42 @@ var catalog = map[Key]catalogEntry{
 
 	KeySettingsDescriptionSchedulerPaused:   {zh: "暂停自动调度：暂停新任务派发、过期恢复、效果执行与产物清理；在途 run 仍会轮询、续租并在完成时落账；手动触发不受影响", en: "Automatically pause scheduling: stops new task dispatch, expiry recovery, effect execution, and artifact cleanup; in-flight runs keep polling, renewing leases, and settling on completion; manual triggers are unaffected."},
 	KeySettingsDescriptionArtifactRetention: {zh: "执行产物保留时长，到期后分批清理", en: "Execution artifact retention period; expired artifacts are cleaned up in batches."},
+
+	KeyCommonListSeparator: {zh: "；", en: "; "},
+
+	KeyConfigurationValidationDurationRange:       {zh: "必须是 %s 到 %s 之间的有效时长", en: "Must be a valid duration between %s and %s."},
+	KeyConfigurationValidationProviderInvalid:     {zh: "执行 CLI 仅支持 codex-cli、claude-cli 或 pi-cli", en: "The execution CLI must be codex-cli, claude-cli, or pi-cli."},
+	KeyConfigurationValidationConnectionFormat:    {zh: "接入格式仅支持 anthropic-messages、openai-completions 或 openai-responses", en: "The connection format must be anthropic-messages, openai-completions, or openai-responses."},
+	KeyConfigurationValidationSlotIncomplete:      {zh: "槽位必须同时配置 base_url、api_key 与 model", en: "The connection must configure base_url, api_key, and model together."},
+	KeyConfigurationValidationCustomHeaders:       {zh: "必须是字符串键值对 JSON 对象", en: "Must be a JSON object of string key-value pairs."},
+	KeyConfigurationValidationSlotRequired:        {zh: "至少需要配置一个完整的接入槽位（base_url、api_key 与 model 齐全）", en: "Configure at least one complete connection (base_url, api_key, and model)."},
+	KeyConfigurationValidationProviderUnsupported: {zh: "默认执行 CLI %s 不被当前接入槽位支持", en: "The default execution CLI %s is not supported by the current connections."},
+	KeyConfigurationValidationEffort:              {zh: "仅支持 low、medium、high、xhigh 或 max", en: "Use low, medium, high, xhigh, or max."},
+	KeyConfigurationValidationDurationMinimum:     {zh: "必须是至少 %s 的有效时长", en: "Must be a valid duration of at least %s."},
+	KeyConfigurationValidationNonNegative:         {zh: "不能小于 0", en: "Must not be less than 0."},
+	KeyConfigurationValidationRequired:            {zh: "不能为空", en: "Must not be empty."},
+	KeyConfigurationValidationAbsoluteURL:         {zh: "必须是完整的 http 或 https 地址", en: "Must be a complete http or https URL."},
+	KeyConfigurationValidationFailed:              {zh: "运行配置校验失败", en: "Runtime configuration validation failed."},
+	KeyTenantConfigurationValidationFailed:        {zh: "组织配置校验失败", en: "Organization configuration validation failed."},
+	KeyConfigurationSnapshotSchemaExpired:         {zh: "历史快照 schema 过期，无法按当前结构解析", en: "The historical snapshot schema has expired and cannot be parsed with the current structure."},
+	KeyConfigurationRevisionInvalidReason:         {zh: "按当前校验规则不合格：%s", en: "Fails the current validation rules: %s"},
+	KeyConfigurationConsumerStranded:              {zh: "删除或更换槽位导致消费者失去依赖：%s", en: "Removing or replacing connections left consumers without their dependency: %s"},
+	KeyConfigurationConsumerEntry:                 {zh: "组织 %d 的执行 CLI %s", en: "Organization %d execution CLI %s"},
+	KeyConfigurationActiveRunsConflict:            {zh: "存在在途执行使用该接入槽位（%d 条）", en: "Access slot in use (active execution count: %d)."},
+	KeyConfigurationCapabilityNoResponses:         {zh: "未配置 openai-responses 槽位", en: "No openai-responses connection is configured."},
+	KeyConfigurationCapabilityNoAnthropic:         {zh: "未配置 anthropic-messages 槽位", en: "No anthropic-messages connection is configured."},
+	KeyConfigurationCapabilityNoCompleteSlot:      {zh: "未配置任何完整的接入槽位", en: "No complete connection is configured."},
+	KeyConfigurationCapabilityUnsupportedCLI:      {zh: "不支持的执行 CLI", en: "Unsupported execution CLI."},
+
+	KeyTenantValidationProvider:            {zh: "仅支持 gitlab、gitea 或 github", en: "Use gitlab, gitea, or github."},
+	KeyTenantValidationReworkUserIDs:       {zh: "用户 ID 必须为正整数字符串", en: "User IDs must be positive integer strings."},
+	KeyTenantValidationIMProvider:          {zh: "IM 通知渠道仅支持 telegram 或 feishu", en: "IM notification channels must be telegram or feishu."},
+	KeyTenantValidationTelegramToken:       {zh: "启用 Telegram 通知时必须填写 Bot Token", en: "A Bot Token is required when Telegram notifications are enabled."},
+	KeyTenantValidationFeishuWebhook:       {zh: "启用飞书通知时必须填写群机器人 Webhook 地址", en: "A group bot webhook URL is required when Feishu notifications are enabled."},
+	KeyTenantValidationMentionEmpty:        {zh: "提醒人不能为空", en: "Reviewer mentions must not be empty."},
+	KeyTenantValidationEffort:              {zh: "推理强度仅支持 low、medium、high、xhigh 或 max", en: "Reasoning effort must be low, medium, high, xhigh, or max."},
+	KeyTenantValidationTaskTimeout:         {zh: "必须是 1 分钟到 4 小时之间的有效时长", en: "Must be a valid duration between 1 minute and 4 hours."},
+	KeyTenantValidationProviderUnsupported: {zh: "系统未配置支持 %s 的接入槽位，请先由超管在系统配置中启用对应协议", en: "No connection supports %s. Ask a super administrator to enable the matching protocol in system settings."},
 }
 
 // Text renders one catalog entry in the requested language. A missing entry
