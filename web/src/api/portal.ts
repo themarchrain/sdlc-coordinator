@@ -125,24 +125,14 @@ async function portalRequest<T>(method: string, path: string, body?: unknown): P
   if (!response.ok) {
     let code = 'portal_error'
     let message = uiText('common:portalRequestFailed')
-    let serverMessage: string | undefined
     try {
       const envelope = (await response.json()) as PortalErrorEnvelope
       if (envelope.error?.code) code = envelope.error.code
-      if (envelope.error?.message) {
-        message = envelope.error.message
-        serverMessage = message
-      }
+      if (envelope.error?.message) message = envelope.error.message
     } catch {
       // 非 JSON 错误体：保留默认文案
     }
-    throw new PortalApiError(
-      response.status,
-      code,
-      message,
-      serverMessage !== undefined ? locale.locale : undefined,
-      serverMessage !== undefined ? locale.revision : undefined,
-    )
+    throw new PortalApiError(response.status, code, message, locale.locale, locale.revision)
   }
   return (await response.json()) as T
 }

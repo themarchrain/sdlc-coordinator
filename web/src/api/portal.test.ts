@@ -71,6 +71,14 @@ describe('portalApi', () => {
     expect(displayRequestError(new PortalApiError(401, 'invalid_credentials', 'Incorrect username or password.', 'en', 1))).toBe('请求失败')
   })
 
+  it('uses a localized retry hint when a failure has no error envelope', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('bad gateway', { status: 502 }))))
+    const error = await portalApi.login('u', 'p').catch((reason: unknown) => reason)
+    expect(error).toBeInstanceOf(PortalApiError)
+    expect((error as PortalApiError).message).toBe('请求失败，请稍后重试')
+    expect(displayRequestError(error)).toBe('请求失败，请稍后重试')
+  })
+
   it('registers with an invite code and selects tenants', async () => {
     const fetchMock = mockFetchOnce(200, { user: { id: 3, username: 'n', role: 'user', must_change_password: false }, scope: { kind: 'tenant' } })
     await portalApi.register('n', 'password-001', 'ABCD-EFGH-JKLM')
