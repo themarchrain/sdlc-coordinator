@@ -22,6 +22,7 @@ import type {
   ConfigurationValidationResult,
   ConfigurationView,
   ConfigurationRevisionPage,
+  ConfigurationRevisionView,
   ConfigurationRestoreRequest,
   EntityKey,
   Overview,
@@ -151,6 +152,7 @@ export const adminApi = {
 	validateConfiguration: (value: ConfigurationUpdateRequest) => request<ConfigurationValidationResult>('/api/admin/configuration/validate', { method: 'POST', body: jsonBody(value) }),
 	updateConfiguration: (value: ConfigurationUpdateRequest) => request<ConfigurationUpdateResult>('/api/admin/configuration', { method: 'PUT', body: jsonBody(value) }),
 	configurationRevisions: (query: Query = {}, signal?: AbortSignal) => request<ConfigurationRevisionPage>(`/api/admin/configuration/revisions${queryString(query)}`, { signal }),
+	configurationRevision: (revision: number, signal?: AbortSignal) => request<ConfigurationRevisionView>(`/api/admin/configuration/revisions/${revision}`, { signal }),
 	restoreConfiguration: (value: ConfigurationRestoreRequest) => request<ConfigurationUpdateResult>('/api/admin/configuration/restore', { method: 'POST', body: jsonBody(value) }),
 	restartConfiguration: () => request<{ status: string }>('/api/admin/configuration/restart', { method: 'POST', body: jsonBody({}) }),
 

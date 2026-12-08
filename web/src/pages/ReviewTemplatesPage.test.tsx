@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { strToU8, zipSync } from 'fflate'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
 import type { ReviewTemplateDetail, ReviewTemplateSummary } from '../api/types'
+import { setLocale } from '../i18n'
 import { ReviewTemplatesPage } from './ReviewTemplatesPage'
 
 afterEach(() => vi.restoreAllMocks())
@@ -139,6 +140,28 @@ describe('ReviewTemplatesPage', () => {
         { path: 'reference/checklist.md', content: '# 清单' },
       ],
     })))
+  })
+
+  it('keeps the editor draft and open modal across a language change', async () => {
+    renderPage()
+    vi.spyOn(adminApi, 'getReviewTemplate').mockResolvedValue(tenantDetail)
+
+    const row = (await screen.findByText('Go 服务审查')).closest('tr')!
+    fireEvent.click(within(row).getByRole('button', { name: /编\s*辑/ }))
+
+    const name = await screen.findByLabelText('模板名称')
+    await waitFor(() => expect(name).toHaveValue('Go 服务审查'))
+    fireEvent.change(screen.getByLabelText('文件路径'), { target: { value: 'reference/renamed.md' } })
+    fireEvent.change(screen.getByLabelText('模板正文'), { target: { value: '# 合成正文\n' } })
+
+    await act(async () => {
+      await setLocale('en')
+    })
+
+    expect(screen.getByText(/Edit template · Go 服务审查/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Template name')).toHaveValue('Go 服务审查')
+    expect(screen.getByLabelText('File path')).toHaveValue('reference/renamed.md')
+    expect(screen.getByLabelText('Template body')).toHaveValue('# 合成正文\n')
   })
 
   it('creates a new template with the entry file', async () => {

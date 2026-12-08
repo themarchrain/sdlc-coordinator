@@ -3,11 +3,19 @@ import { useSyncExternalStore } from 'react'
 import { initReactI18next } from 'react-i18next'
 
 import enCommon from './locales/en/common.json'
+import enConfiguration from './locales/en/configuration.json'
+import enIntegrations from './locales/en/integrations.json'
+import enOperations from './locales/en/operations.json'
 import enPortal from './locales/en/portal.json'
+import enReviewTemplates from './locales/en/reviewTemplates.json'
 import enShell from './locales/en/shell.json'
 import enSuperadmin from './locales/en/superadmin.json'
 import zhCommon from './locales/zh-CN/common.json'
+import zhConfiguration from './locales/zh-CN/configuration.json'
+import zhIntegrations from './locales/zh-CN/integrations.json'
+import zhOperations from './locales/zh-CN/operations.json'
 import zhPortal from './locales/zh-CN/portal.json'
+import zhReviewTemplates from './locales/zh-CN/reviewTemplates.json'
 import zhShell from './locales/zh-CN/shell.json'
 import zhSuperadmin from './locales/zh-CN/superadmin.json'
 
@@ -73,13 +81,13 @@ async function initialize() {
   i18next.use(initReactI18next)
   await i18next.init({
     resources: {
-      'zh-CN': { common: zhCommon, shell: zhShell, portal: zhPortal, superadmin: zhSuperadmin },
-      en: { common: enCommon, shell: enShell, portal: enPortal, superadmin: enSuperadmin },
+      'zh-CN': { common: zhCommon, shell: zhShell, portal: zhPortal, superadmin: zhSuperadmin, configuration: zhConfiguration, integrations: zhIntegrations, operations: zhOperations, reviewTemplates: zhReviewTemplates },
+      en: { common: enCommon, shell: enShell, portal: enPortal, superadmin: enSuperadmin, configuration: enConfiguration, integrations: enIntegrations, operations: enOperations, reviewTemplates: enReviewTemplates },
     },
     lng: locale,
     fallbackLng: DEFAULT_LOCALE,
     defaultNS: 'common',
-    ns: ['common', 'shell', 'portal', 'superadmin'],
+    ns: ['common', 'shell', 'portal', 'superadmin', 'configuration', 'integrations', 'operations', 'reviewTemplates'],
     interpolation: { escapeValue: false },
     parseMissingKeyHandler: missingText,
   })

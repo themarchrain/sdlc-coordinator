@@ -1,15 +1,26 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AdminApiError, adminApi } from '../api/client'
-import type { ConfigurationCapabilities, ConfigurationView } from '../api/types'
+import type { ConfigurationCapabilities, ConfigurationValidationResult, ConfigurationView } from '../api/types'
 import { ConfigurationBoundary } from '../app/ConfigurationBoundary'
 import { WorkspaceSessionProvider } from '../app/workspaceSession'
 import { APP_VERSION } from '../app/version'
+import { setLocale } from '../i18n'
 import { ConfigurationPage } from './ConfigurationPage'
 
 afterEach(() => vi.restoreAllMocks())
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, resolve, reject }
+}
 
 function RouteProbe({ label }: { label: string }) {
   const location = useLocation()
@@ -580,4 +591,104 @@ describe('ConfigurationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'go-tasks' }))
     await waitFor(() => expect(screen.getByTestId('location-tasks')).toHaveTextContent('/tasks'))
   }, 10000)
+
+  it('changes locale without reseeding draft or reviving stale field errors', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    const delayed = deferred<ConfigurationValidationResult>()
+    const validate = vi.spyOn(adminApi, 'validateConfiguration').mockReturnValueOnce(delayed.promise)
+    const update = vi.spyOn(adminApi, 'updateConfiguration')
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.change(screen.getByLabelText(/openai-responses 接入地址/), { target: { value: 'https://draft.example.test' } })
+    for (let index = 0; index < 2; index += 1) fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并启用/ }))
+
+    await act(async () => { await setLocale('en') })
+    await act(async () => {
+      delayed.resolve({ valid: false, field_errors: { agent_runner_effort: '仅支持 low、medium、high、xhigh 或 max' } })
+    })
+
+    expect(screen.getByDisplayValue('https://draft.example.test')).toBeInTheDocument()
+    expect(validate).toHaveBeenCalledTimes(1)
+    expect(update).not.toHaveBeenCalled()
+    expect(screen.queryByText(/仅支持 low、medium、high、xhigh 或 max/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /保存并启用|Save/ })).toBeInTheDocument()
+
+    vi.mocked(adminApi.validateConfiguration).mockResolvedValueOnce({
+      valid: false,
+      field_errors: { agent_runner_effort: 'Use low, medium, high, xhigh, or max.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /保存并启用|Save/ }))
+    expect(await screen.findByText(/Use low, medium, high, xhigh, or max\./)).toBeInTheDocument()
+  })
+
+  it('keeps a late valid precheck on the original save path and writes once', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    const delayed = deferred<ConfigurationValidationResult>()
+    vi.spyOn(adminApi, 'validateConfiguration').mockReturnValueOnce(delayed.promise)
+    const update = vi.spyOn(adminApi, 'updateConfiguration').mockResolvedValue({
+      mode: 'restart_required', revision: 3, source: 'ui', configuration: { ...configuration, revision: 3 },
+    })
+    const restart = vi.spyOn(adminApi, 'restartConfiguration').mockResolvedValue({ status: 'shutdown_scheduled' })
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并启用/ }))
+
+    await act(async () => { await setLocale('en') })
+    await act(async () => { delayed.resolve({ valid: true, field_errors: {} }) })
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(restart).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps same-locale field errors after a language round trip', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    vi.spyOn(adminApi, 'validateConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const delayed = deferred<never>()
+    const update = vi.spyOn(adminApi, 'updateConfiguration').mockReturnValueOnce(delayed.promise)
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并启用/ }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+
+    await act(async () => { await setLocale('en') })
+    await act(async () => { await setLocale('zh-CN') })
+    await act(async () => {
+      delayed.reject(new AdminApiError(422, 'validation_failed', '运行配置校验失败', { agent_runner_model: '不能为空' }))
+    })
+
+    expect(await screen.findByText(/不能为空/)).toBeInTheDocument()
+    expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not refill field errors from a response issued in another language', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'configuration').mockResolvedValue(configuration)
+    vi.spyOn(adminApi, 'validateConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const delayed = deferred<never>()
+    const update = vi.spyOn(adminApi, 'updateConfiguration').mockReturnValueOnce(delayed.promise)
+
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+    await screen.findByText('运行配置')
+    for (let index = 0; index < 3; index += 1) fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并启用/ }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+
+    await act(async () => { await setLocale('en') })
+    await act(async () => {
+      delayed.reject(new AdminApiError(422, 'validation_failed', '运行配置校验失败', { agent_runner_model: '不能为空' }))
+    })
+
+    expect(screen.queryByText(/不能为空/)).not.toBeInTheDocument()
+    expect(update).toHaveBeenCalledTimes(1)
+  })
 })

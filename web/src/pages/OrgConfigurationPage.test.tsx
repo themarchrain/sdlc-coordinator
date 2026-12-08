@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { adminApi } from '../api/client'
+import { AdminApiError, adminApi } from '../api/client'
 import type { TenantConfigurationView } from '../api/types'
+import { setLocale } from '../i18n'
 import { OrgConfigurationPage } from './OrgConfigurationPage'
 
 afterEach(() => {
@@ -22,6 +23,16 @@ const view: TenantConfigurationView = {
   secrets: { telegram_bot_token_configured: false, feishu_secret_configured: false },
   revision: 3,
   configured: true,
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, resolve, reject }
 }
 
 beforeEach(() => {
@@ -227,7 +238,7 @@ describe('OrgConfigurationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
 
-    expect(await screen.findByText('配置已被他人更新，请刷新后重试')).toBeInTheDocument()
+    expect(await screen.findByText('保存组织配置失败')).toBeInTheDocument()
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ expected_revision: 3 }))
   })
 
@@ -236,7 +247,7 @@ describe('OrgConfigurationPage', () => {
 
     render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
 
-    expect(await screen.findByText('读取组织配置失败')).toBeInTheDocument()
+    expect(await screen.findByText('请求失败')).toBeInTheDocument()
   })
 
   it('rejects a save that sets both a clear flag and a replacement token', async () => {
@@ -478,5 +489,28 @@ describe('OrgConfigurationPage', () => {
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
       config: expect.objectContaining({ runner: { provider: '', effort: '', task_timeout: '' } }),
     }))
+  })
+
+  it('drops a cross-language 422 without replaying the save', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const delayed = deferred<never>()
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockReturnValueOnce(delayed.promise)
+
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+
+    await act(async () => { await setLocale('en') })
+    await act(async () => {
+      delayed.reject(new AdminApiError(422, 'validation_failed', '组织配置校验失败', { 'codehost.base_url': '必须是完整的 http 或 https 地址' }))
+    })
+
+    expect(screen.queryByText(/必须是完整的 http 或 https 地址/)).not.toBeInTheDocument()
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(screen.getByDisplayValue('https://github.com')).toBeInTheDocument()
   })
 })

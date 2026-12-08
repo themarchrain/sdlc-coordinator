@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
 import type { ConfigurationCapabilities, ConfigurationView, SettingView } from '../api/types'
+import { setLocale } from '../i18n'
 import { ConfigurationPage } from './ConfigurationPage'
 
 afterEach(() => vi.restoreAllMocks())
@@ -68,5 +69,18 @@ describe('ConfigurationPage switches panel', () => {
     expect(screen.getByRole('switch', { name: '审查模板全站开关' })).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: '暂停自动调度' })).toBeInTheDocument()
     expect(screen.getByText('产物保留时长（小时）')).toBeInTheDocument()
+  }, 15000)
+
+  it('renders the switches panel copy in English after a language switch', async () => {
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui', review_templates_enabled: true })
+    await setLocale('en')
+    render(<MemoryRouter initialEntries={['/settings']}><ConfigurationPage /></MemoryRouter>)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Feature switches and runtime parameters' }))
+
+    expect(await screen.findByText('Feature switches')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Site-wide review template switch' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Pause automatic scheduling' })).toBeInTheDocument()
+    expect(screen.getByText('Artifact retention (hours)')).toBeInTheDocument()
   }, 15000)
 })

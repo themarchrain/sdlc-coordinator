@@ -1,6 +1,7 @@
 import { unzipSync } from 'fflate'
 
 import type { ReviewTemplateFile } from '../api/types'
+import { uiText } from '../i18n'
 
 export const maxTemplateArchiveBytes = 8 << 20
 const maxArchiveEntries = 512
@@ -50,7 +51,7 @@ function readBlobBytes(blob: Blob): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer))
-    reader.onerror = () => reject(reader.error ?? new Error('读取文件失败'))
+    reader.onerror = () => reject(reader.error ?? new Error(uiText('reviewTemplates:import.readFileFailed')))
     reader.readAsArrayBuffer(blob)
   })
 }
@@ -104,25 +105,25 @@ function validateTemplatePath(path: string): string | undefined {
   if (path === 'SKILL.md') return undefined
   const segments = path.split('/')
   if (segments.length > maxTemplateSegments) {
-    return `路径 "${path}" 超过 ${maxTemplateSegments} 段上限`
+    return uiText('reviewTemplates:import.pathSegmentLimit', { path, max: maxTemplateSegments })
   }
   for (const segment of segments) {
     if (segment === '' || segment === '.' || segment === '..') {
-      return `路径 "${path}" 含有非法路径段`
+      return uiText('reviewTemplates:import.pathInvalidSegment', { path })
     }
     if ([...segment].length > maxTemplateSegmentRunes) {
-      return `路径 "${path}" 的路径段超过 ${maxTemplateSegmentRunes} 字符上限`
+      return uiText('reviewTemplates:import.pathSegmentLength', { path, max: maxTemplateSegmentRunes })
     }
     if (segment.startsWith(' ') || segment.endsWith(' ') || segment.endsWith('.')) {
-      return `路径 "${path}" 含有非法路径段`
+      return uiText('reviewTemplates:import.pathInvalidSegment', { path })
     }
     const stem = segment.split('.')[0] ?? segment
     if (reservedNames.has(stem.toUpperCase())) {
-      return `路径 "${path}" 使用了保留名称`
+      return uiText('reviewTemplates:import.pathReserved', { path })
     }
     for (const rune of segment) {
       if (!validSegmentRune(rune)) {
-        return `路径 "${path}" 含有非法字符`
+        return uiText('reviewTemplates:import.pathIllegalChar', { path })
       }
     }
   }
@@ -131,10 +132,10 @@ function validateTemplatePath(path: string): string | undefined {
 
 function validateTemplateFiles(files: ReviewTemplateFile[]): void {
   if (!files.some((file) => file.path === 'SKILL.md')) {
-    throw new Error('模板缺少 SKILL.md')
+    throw new Error(uiText('reviewTemplates:import.missingSkill'))
   }
   if (files.length > maxTemplateFiles) {
-    throw new Error(`模板文件数 ${files.length} 超过 ${maxTemplateFiles} 上限`)
+    throw new Error(uiText('reviewTemplates:import.fileCountLimit', { count: files.length, max: maxTemplateFiles }))
   }
   let totalBytes = 0
   let totalCodePoints = 0
@@ -143,16 +144,16 @@ function validateTemplateFiles(files: ReviewTemplateFile[]): void {
     if (pathError) throw new Error(pathError)
     const fileBytes = new TextEncoder().encode(file.content).length
     if (fileBytes > maxTemplateFileBytes) {
-      throw new Error(`文件 "${file.path}" 超过 1 MiB 上限`)
+      throw new Error(uiText('reviewTemplates:import.fileTooLarge', { path: file.path }))
     }
     totalBytes += fileBytes
     totalCodePoints += Array.from(file.content).length
   }
   if (totalBytes > maxTemplateBundleBytes) {
-    throw new Error('模板总大小超过 4 MiB 上限')
+    throw new Error(uiText('reviewTemplates:import.bundleTooLarge'))
   }
   if (totalCodePoints > maxTemplateCodePoints) {
-    throw new Error('模板字符数超过 200000 上限')
+    throw new Error(uiText('reviewTemplates:import.codePointsLimit'))
   }
 }
 
@@ -168,7 +169,7 @@ async function collectTemplateFiles(entries: ImportEntry[], initialSkipped: stri
   }
   const root = findTemplateRoot(candidates.map((entry) => entry.path))
   if (root === undefined) {
-    throw new Error('未在根目录或第一层目录中找到 SKILL.md')
+    throw new Error(uiText('reviewTemplates:import.noRoot'))
   }
 
   const files: ReviewTemplateFile[] = []
@@ -191,14 +192,14 @@ async function collectTemplateFiles(entries: ImportEntry[], initialSkipped: stri
 
 export async function readTemplateArchive(file: File): Promise<TemplateImportResult> {
   if (!file.name.toLowerCase().endsWith('.zip')) {
-    throw new Error('仅支持 .zip 压缩包')
+    throw new Error(uiText('reviewTemplates:import.notZip'))
   }
   if (file.size > maxTemplateArchiveBytes) {
-    throw new Error('压缩包超过 8 MiB 上限')
+    throw new Error(uiText('reviewTemplates:import.archiveTooLarge'))
   }
   const bytes = await readBlobBytes(file)
   if (!hasZipSignature(bytes)) {
-    throw new Error('文件内容不是有效的 ZIP 压缩包')
+    throw new Error(uiText('reviewTemplates:import.invalidZip'))
   }
   let entries: Record<string, Uint8Array>
   const skippedJunk: string[] = []
@@ -215,23 +216,23 @@ export async function readTemplateArchive(file: File): Promise<TemplateImportRes
         }
         entryCount += 1
         if (entryCount > maxArchiveEntries) {
-          exceeded = `压缩包条目数超过 ${maxArchiveEntries} 上限`
+          exceeded = uiText('reviewTemplates:import.entryCountLimit', { max: maxArchiveEntries })
           return false
         }
         if (entry.originalSize > maxTemplateFileBytes) {
-          exceeded = `文件 "${entry.name}" 解压后超过 1 MiB 上限`
+          exceeded = uiText('reviewTemplates:import.entryTooLarge', { name: entry.name })
           return false
         }
         totalBytes += entry.originalSize
         if (totalBytes > maxArchiveUncompressedBytes) {
-          exceeded = '压缩包解压后超过 8 MiB 上限'
+          exceeded = uiText('reviewTemplates:import.archiveExpandedTooLarge')
           return false
         }
         return true
       },
     })
   } catch {
-    throw new Error('压缩包内容无法解压')
+    throw new Error(uiText('reviewTemplates:import.unzipFailed'))
   }
   if (exceeded) throw new Error(exceeded)
 

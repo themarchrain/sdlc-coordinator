@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Input, message, Modal, Space, Spin, Tag } from 'antd'
+import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../api/client'
 import type { Connector, ConnectorConfiguration, ConnectorConfigurationSettings } from '../api/types'
 import { TermHint } from './TermHint'
+import { uiText } from '../i18n'
+import { displayRequestError } from '../i18n/requestError'
 
 type Props = {
   connector?: Connector
@@ -14,6 +17,7 @@ type Props = {
 // 连接器配置是插件自定义的不透明 JSON:表单字段由连接器自身语义决定,
 // 这里只做 JSON 合法性校验与透传保存。
 export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Props) {
+  const { t } = useTranslation()
   const [settingsText, setSettingsText] = useState('')
   const [configuration, setConfiguration] = useState<ConnectorConfiguration>()
   const [loading, setLoading] = useState(false)
@@ -32,7 +36,7 @@ export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Pro
       setSettingsText(JSON.stringify(remote.settings ?? {}, null, 2))
     } catch (error) {
       setConfiguration(undefined)
-      const text = error instanceof Error ? error.message : '读取连接器配置失败'
+      const text = error instanceof Error ? error.message : uiText('integrations:connectorConfig.loadFailed')
       setLoadError(text)
     } finally {
       setLoading(false)
@@ -60,8 +64,8 @@ export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Pro
         throw new Error('settings must be a JSON object')
       }
     } catch (error) {
-      setParseError(error instanceof Error ? error.message : '设置必须是合法的 JSON 对象')
-      message.warning('设置必须是合法的 JSON 对象')
+      setParseError(error instanceof Error ? error.message : uiText('integrations:connectorConfig.invalidJSON'))
+      message.warning(uiText('integrations:connectorConfig.invalidJSON'))
       return
     }
     setParseError(undefined)
@@ -74,10 +78,10 @@ export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Pro
         settings,
         preserve_secrets: preserveSecrets,
       })
-      message.success('实例配置已保存')
+      message.success(uiText('integrations:connectorConfig.saved'))
       onSaved()
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '保存连接器配置失败')
+      message.error(displayRequestError(error, 'integrations:connectorConfig.saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -88,11 +92,11 @@ export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Pro
   return <Modal
     width={640}
     open={Boolean(connector)}
-    title={`实例配置 ${connector?.display_name ?? ''}`}
+    title={t('integrations:connectorConfig.title', { name: connector?.display_name ?? '' })}
     onCancel={onClose}
     footer={<Space>
-      <Button onClick={onClose} disabled={saving}>取消</Button>
-      <Button type="primary" aria-label="保存" loading={saving} disabled={loading} onClick={() => void save()}>保存</Button>
+      <Button onClick={onClose} disabled={saving}>{t('integrations:connectorConfig.cancel')}</Button>
+      <Button type="primary" aria-label={t('integrations:connectorConfig.save')} loading={saving} disabled={loading} onClick={() => void save()}>{t('integrations:connectorConfig.save')}</Button>
     </Space>}
     destroyOnClose
   >
@@ -101,11 +105,11 @@ export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Pro
         <Alert
           type="error"
           showIcon
-          message="读取连接器配置失败"
+          message={t('integrations:connectorConfig.loadFailed')}
           description={<>
             <p>{loadError}</p>
-            <p className="form-note">连接器刚启动时 HTTP 端口可能尚未就绪，稍后重试即可。<TermHint title="读取说明" content="这里的保存只更新实例配置，由连接器自行校验字段。" /></p>
-            <Button size="small" onClick={() => void loadConfiguration()}>重试读取</Button>
+            <p className="form-note">{t('integrations:connectorConfig.loadNote')}<TermHint title={t('integrations:connectorConfig.loadHintTitle')} content={t('integrations:connectorConfig.loadHint')} /></p>
+            <Button size="small" onClick={() => void loadConfiguration()}>{t('integrations:connectorConfig.retry')}</Button>
           </>}
         />
       ) : (
@@ -113,20 +117,20 @@ export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Pro
           type={configuration?.mode === 'setup_pending' ? 'warning' : 'info'}
           showIcon
           style={{ marginBottom: 12 }}
-          message={configuration?.mode === 'setup_pending' ? '连接器正在等待首次配置' : configuration ? `当前配置版本 ${configuration.version}` : '正在读取连接器配置…'}
+          message={configuration?.mode === 'setup_pending' ? t('integrations:connectorConfig.setupPending') : configuration ? t('integrations:connectorConfig.version', { version: configuration.version }) : t('integrations:connectorConfig.loading')}
           description={<Space size={4}>
-            配置字段由连接器插件自定义，Coordinator 只做透传保存。
-            <TermHint title="实例配置说明" content="settings 是连接器自定义的 JSON 对象；提交时未回传的密钥字段会按 preserve_secrets 保留原值。" />
+            {t('integrations:connectorConfig.passthrough')}
+            <TermHint title={t('integrations:connectorConfig.hintTitle')} content={t('integrations:connectorConfig.hint')} />
           </Space>}
         />
       )}
       {secretFields.length > 0 ? (
         <div style={{ marginBottom: 8 }}>
-          {secretFields.map((key) => <Tag key={key} color="processing">密钥字段：{key}</Tag>)}
+          {secretFields.map((key) => <Tag key={key} color="processing">{t('integrations:connectorConfig.secretField', { key })}</Tag>)}
         </div>
       ) : null}
       <Input.TextArea
-        aria-label="连接器设置 JSON"
+        aria-label={t('integrations:connectorConfig.settingsAria')}
         className="mono"
         rows={14}
         value={settingsText}
@@ -134,7 +138,7 @@ export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Pro
         status={parseError ? 'error' : undefined}
         placeholder='{"api_key": "..."}'
       />
-      {parseError ? <Alert type="error" showIcon style={{ marginTop: 8 }} message="JSON 解析失败" description={parseError} /> : null}
+      {parseError ? <Alert type="error" showIcon style={{ marginTop: 8 }} message={t('integrations:connectorConfig.parseFailed')} description={parseError} /> : null}
     </Spin>
   </Modal>
 }
