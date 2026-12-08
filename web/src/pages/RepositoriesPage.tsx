@@ -237,7 +237,7 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
         </Form.Item>
         <Form.Item name="path_with_namespace" label="仓库路径" rules={[{ required: true, message: '请输入仓库路径（owner/repo）' }]}><Input className="mono" placeholder="group/repository" /></Form.Item>
         {reviewTemplatesEnabled ? <>
-          <Form.Item name="review_template_id" label={<span>审查模板<TermHint title="审查模板" content="只影响新的 Reviewer Run；已有 Run 使用自己的快照" /></span>}>
+          <Form.Item name="review_template_id" label={<span>审查模板<TermHint title="审查模板" content="只影响新的 Reviewer Run；已有 Run 使用自己的快照。" /></span>}>
             <Select options={templateOptions} />
           </Form.Item>
           {archivedMount ? <Alert

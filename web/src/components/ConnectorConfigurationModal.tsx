@@ -115,14 +115,14 @@ export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Pro
           style={{ marginBottom: 12 }}
           message={configuration?.mode === 'setup_pending' ? '连接器正在等待首次配置' : configuration ? `当前配置版本 ${configuration.version}` : '正在读取连接器配置…'}
           description={<Space size={4}>
-            配置字段由连接器插件自定义，coordinator 只做透传保存。
+            配置字段由连接器插件自定义，Coordinator 只做透传保存。
             <TermHint title="实例配置说明" content="settings 是连接器自定义的 JSON 对象；提交时未回传的密钥字段会按 preserve_secrets 保留原值。" />
           </Space>}
         />
       )}
       {secretFields.length > 0 ? (
         <div style={{ marginBottom: 8 }}>
-          {secretFields.map((key) => <Tag key={key} color="processing">密钥字段: {key}</Tag>)}
+          {secretFields.map((key) => <Tag key={key} color="processing">密钥字段：{key}</Tag>)}
         </div>
       ) : null}
       <Input.TextArea

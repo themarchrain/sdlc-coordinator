@@ -210,9 +210,9 @@ function NotificationStep({ secrets, people }: { secrets: TenantConfigurationVie
     </> : null}
     {provider === 'feishu' ? <>
       <Form.Item name={['im', 'feishu', 'webhook_url']} label="飞书群机器人 Webhook" rules={[{ validator: validateHTTPURL }]}><Input className="mono" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." /></Form.Item>
-      <SecretField name="feishu_secret" clearName="clear_feishu_secret" label="签名 Secret（可选）" configured={secrets.feishu_secret_configured} optional />
+      <SecretField name="feishu_secret" clearName="clear_feishu_secret" label="签名 Secret" configured={secrets.feishu_secret_configured} optional />
     </> : null}
-    <Form.Item name={['people', 'reviewer_person_ids']} label="审查完成后固定提醒人" extra="从人员资产选择;保存为人员显示名,供 IM 提及渲染。"><Select mode="multiple" options={options} placeholder="选择提醒人" /></Form.Item>
+    <Form.Item name={['people', 'reviewer_person_ids']} label="审查完成后固定提醒人" extra="从人员资产选择；保存为人员显示名，供 IM 提及渲染。"><Select mode="multiple" options={options} placeholder="选择提醒人" /></Form.Item>
     <LegacyReviewerValues />
   </div>
 }
@@ -232,7 +232,7 @@ function SummaryStep({ form, fieldErrors }: { form: FormInstance<OrgConfigFormVa
     <p>配置原子写入本组织的租户库，保存后立即生效，不需要重启服务，也不影响其他组织。</p>
     <div className="configuration-summary-grid">
       <div><span>代码仓库</span><strong>{values?.codehost?.base_url || '未填写'}</strong></div>
-      <div><span>IM 通知</span><strong>{values?.im?.provider ? values.im.provider : '未配置'}</strong></div>
+      <div><span>IM 通知</span><strong>{imProviderLabel(values?.im?.provider)}</strong></div>
       <div><span>执行 CLI</span><strong><span className="agent-provider-label"><AgentIcon provider={values?.runner?.provider} />{agentProviderLabel(values?.runner?.provider) || '跟随系统默认'}</span></strong></div>
       <div><span>推理强度</span><strong>{values?.runner?.effort || '跟随系统默认'}</strong></div>
       <div><span>单任务超时</span><strong>{values?.runner?.task_timeout_minutes ? `${values.runner.task_timeout_minutes} 分钟` : '跟随系统默认'}</strong></div>
@@ -304,6 +304,11 @@ function durationMinutes(raw: string): number {
 function minutesToDuration(minutes?: number): string {
   const value = Number(minutes)
   return Number.isFinite(value) && value > 0 ? `${Math.round(value)}m` : ''
+}
+
+function imProviderLabel(provider?: string) {
+  if (!provider) return '未配置'
+  return ({ telegram: 'Telegram', feishu: '飞书' } as Record<string, string>)[provider] ?? provider
 }
 
 function validateHTTPURL(_: unknown, value?: string) {
