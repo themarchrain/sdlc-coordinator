@@ -22,9 +22,12 @@ describe('formatDateTime', () => {
     expect(formatDateTime('2026-08-08T15:04:00Z', 'zh-CN', utc)).toBe('2026/08/08')
   })
 
-  it('keeps the date and time fallback when no options are given', () => {
+  it('keeps a 24-hour clock in the default fallback', () => {
     const value = '2026-08-08T15:04:00Z'
-    expect(formatDateTime(value, 'en')).toBe(new Date(value).toLocaleString('en'))
+    for (const locale of ['en', 'zh-CN'] as const) {
+      expect(formatDateTime(value, locale)).toBe(new Date(value).toLocaleString(locale, { hourCycle: 'h23' }))
+    }
+    expect(formatDateTime(value, 'en')).not.toMatch(/\b(AM|PM)\b/)
   })
 })
 
