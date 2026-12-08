@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Spin } from 'antd'
 
 import { portalApi, type PortalSessionPayload } from '../api/portal'
+import { LocaleSwitch } from '../components/LocaleSwitch'
 import { PortalChangePasswordPage } from './PortalChangePasswordPage'
 import { PortalLoginPage } from './PortalLoginPage'
 import { PortalRegisterPage } from './PortalRegisterPage'
@@ -62,14 +63,19 @@ function PortalSessionGate() {
 // PortalApp 是新认证体系的门户页面区，挂载于 /admin/portal/*。
 export function PortalApp() {
   return (
-    <Routes>
-      <Route path="login" element={<PortalLoginPage />} />
-      <Route path="register" element={<PortalRegisterPage />} />
-      <Route element={<PortalSessionGate />}>
-        <Route path="select-tenant" element={<SelectTenantPage />} />
-        <Route path="change-password" element={<PortalChangePasswordPage />} />
-      </Route>
-      <Route path="*" element={<Navigate to="login" replace />} />
-    </Routes>
+    <>
+      <div className="portal-locale">
+        <LocaleSwitch className="locale-switch" />
+      </div>
+      <Routes>
+        <Route path="login" element={<PortalLoginPage />} />
+        <Route path="register" element={<PortalRegisterPage />} />
+        <Route element={<PortalSessionGate />}>
+          <Route path="select-tenant" element={<SelectTenantPage />} />
+          <Route path="change-password" element={<PortalChangePasswordPage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="login" replace />} />
+      </Routes>
+    </>
   )
 }

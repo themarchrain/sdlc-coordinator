@@ -3,6 +3,7 @@ import { BgColorsOutlined } from '@ant-design/icons'
 import { Button, Drawer } from 'antd'
 
 import { AppearancePanel } from './AppearancePanel'
+import { LocaleSwitch } from './LocaleSwitch'
 
 /**
  * 外观主题入口（全局外壳用）：图标按钮 + 右侧抽屉承载 AppearancePanel。
@@ -31,6 +32,9 @@ export function AppearanceDrawerButton() {
         onClose={() => setOpen(false)}
         destroyOnClose
       >
+        <div className="appearance-drawer__locale">
+          <LocaleSwitch className="locale-switch" />
+        </div>
         <AppearancePanel />
       </Drawer>
     </>

@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AdminApiError, adminApi, queryString } from './client'
+import { getLocaleSnapshot, initWebI18n, setLocale } from '../i18n'
+import { displayRequestError } from '../i18n/requestError'
 
 function response(body: unknown, status = 200): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), {
@@ -12,6 +14,14 @@ function response(body: unknown, status = 200): Response {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('admin API client', () => {
+  beforeAll(async () => {
+    await initWebI18n()
+  })
+
+  beforeEach(async () => {
+    await setLocale('zh-CN')
+  })
+
   it('builds stable query strings and omits empty values', () => {
     expect(queryString({ page: 2, status: 'running', role: '', enabled: false, missing: undefined })).toBe('?page=2&status=running&enabled=false')
   })
@@ -21,6 +31,35 @@ describe('admin API client', () => {
     vi.stubGlobal('fetch', fetchMock)
     await adminApi.listTasks({ page: 1, page_size: 20, status: 'human_required' })
     expect(fetchMock).toHaveBeenCalledWith('/api/admin/tasks?page=1&page_size=20&status=human_required', expect.any(Object))
+    const init = fetchMock.mock.calls[0][1] as RequestInit
+    expect(new Headers(init.headers).get('Accept-Language')).toBe('zh-CN')
+  })
+
+  it('sends the current locale and forwards abort signals', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(response({ mode: 'ready', revision: 1 })))
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+    await adminApi.configuration(controller.signal)
+    await setLocale('en')
+    await adminApi.configuration(controller.signal)
+
+    const chinese = fetchMock.mock.calls[0][1] as RequestInit
+    const english = fetchMock.mock.calls[1][1] as RequestInit
+    expect(new Headers(chinese.headers).get('Accept-Language')).toBe('zh-CN')
+    expect(new Headers(english.headers).get('Accept-Language')).toBe('en')
+    expect(chinese.signal).toBe(controller.signal)
+    expect(english.signal).toBe(controller.signal)
+  })
+
+  it('keeps a same-language write error across a locale round trip', async () => {
+    const requestRevision = getLocaleSnapshot().revision
+    const error = new AdminApiError(422, 'validation_failed', '仅支持 low、medium、high、xhigh 或 max', undefined, 'zh-CN', requestRevision)
+    await setLocale('en')
+    await setLocale('zh-CN')
+    expect(getLocaleSnapshot().revision).toBe(requestRevision + 2)
+    expect(displayRequestError(error)).toBe('仅支持 low、medium、high、xhigh 或 max')
+    expect(displayRequestError(new AdminApiError(422, 'validation_failed', '仅支持 low、medium、high、xhigh 或 max', undefined, 'en', requestRevision))).toBe('请求失败')
+    expect(displayRequestError(new Error('socket closed'))).toBe('请求失败')
   })
 
   it('queries automation metrics with window and task type filters', async () => {
@@ -32,11 +71,14 @@ describe('admin API client', () => {
 
   it('normalizes the admin error envelope', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ error: { code: 'connector_unavailable', message: '连接器当前不可用', details: { retryable: true } } }, 502)))
-    await expect(adminApi.probeConnector('connector-1')).rejects.toEqual(expect.objectContaining<Partial<AdminApiError>>({
+    const error = await adminApi.probeConnector('connector-1').catch((reason: unknown) => reason)
+    expect(error).toEqual(expect.objectContaining<Partial<AdminApiError>>({
       status: 502,
       code: 'connector_unavailable',
       message: '连接器当前不可用',
+      locale: 'zh-CN',
     }))
+    expect((error as AdminApiError).localeRevision).toBe(getLocaleSnapshot().revision)
   })
 
   it('only addresses a registered connector by ID', async () => {

@@ -1,0 +1,9 @@
+{
+  "messageUnavailable": "提示暂不可用。",
+  "requestFailed": "请求失败",
+  "language": "语言",
+  "loading": "正在加载",
+  "dataLoadFailed": "数据加载失败",
+  "reload": "重新加载",
+  "noRecords": "当前没有记录"
+}

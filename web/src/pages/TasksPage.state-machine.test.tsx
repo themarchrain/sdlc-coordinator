@@ -71,7 +71,7 @@ describe('Task drawer state machine', () => {
   it('lets a failed detail load be retried', async () => {
     vi.spyOn(adminApi, 'getTask').mockRejectedValueOnce(new Error('temporary failure')).mockResolvedValue({ task_id: 'task-a', status: 'pending' })
     openTask()
-    await screen.findByText('temporary failure')
+    await screen.findByText('请求失败')
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
 
     expect(await screen.findByRole('group', { name: '待派发（pending），当前状态' })).toBeInTheDocument()

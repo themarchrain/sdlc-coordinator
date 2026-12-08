@@ -7,6 +7,7 @@ import { portalApi, type PortalSessionPayload } from '../api/portal'
 import { PortalRegisterPage } from './PortalRegisterPage'
 import { SelectTenantPage } from './SelectTenantPage'
 import { PortalChangePasswordPage } from './PortalChangePasswordPage'
+import { PortalApp } from './PortalApp'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -90,4 +91,42 @@ describe('PortalChangePasswordPage', () => {
     expect(portalApi.changePassword).toHaveBeenCalledWith('initial-pass-01', 'changed-pass-01')
     expect(await screen.findByTestId('location')).toHaveTextContent('/portal/login')
   })
+})
+
+describe('PortalApp language entry', () => {
+  const languageRoutes: { path: string; session?: PortalSessionPayload }[] = [
+    { path: '/portal/login' },
+    { path: '/portal/register' },
+    {
+      path: '/portal/select-tenant',
+      session: {
+        user: { id: 6, username: 'multi', role: 'user', must_change_password: false },
+        scope: { kind: 'unscoped' },
+        tenants: [],
+      },
+    },
+    {
+      path: '/portal/change-password',
+      session: {
+        user: { id: 7, username: 'newcomer', role: 'user', must_change_password: true },
+        scope: { kind: 'tenant', tenant: { id: 2, slug: 'acme', display_name: 'Acme 组织', status: 'active' } },
+      },
+    },
+  ]
+
+  for (const route of languageRoutes) {
+    it(`offers the language switch on ${route.path}`, async () => {
+      if (route.session) {
+        vi.spyOn(portalApi, 'session').mockResolvedValue(route.session)
+      }
+      render(
+        <MemoryRouter initialEntries={[route.path]}>
+          <Routes>
+            <Route path="/portal/*" element={<PortalApp />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      expect(await screen.findByRole('combobox', { name: '语言' })).toBeInTheDocument()
+    })
+  }
 })

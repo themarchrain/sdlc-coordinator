@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { portalApi, PortalApiError } from './portal'
+import { initWebI18n, setLocale } from '../i18n'
+import { displayRequestError } from '../i18n/requestError'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -19,6 +21,14 @@ function mockFetchOnce(status: number, payload: unknown) {
 }
 
 describe('portalApi', () => {
+  beforeAll(async () => {
+    await initWebI18n()
+  })
+
+  beforeEach(async () => {
+    await setLocale('zh-CN')
+  })
+
   it('logs in and returns the session payload', async () => {
     const payload = {
       user: { id: 1, username: 'u', role: 'user', must_change_password: false },
@@ -31,6 +41,8 @@ describe('portalApi', () => {
       '/api/portal/auth/login',
       expect.objectContaining({ method: 'POST', credentials: 'same-origin' }),
     )
+    const init = (fetch as ReturnType<typeof vi.fn>).mock.calls[0][1] as RequestInit
+    expect(new Headers(init.headers).get('Accept-Language')).toBe('zh-CN')
   })
 
   it('throws PortalApiError with backend code on failure', async () => {
@@ -40,6 +52,23 @@ describe('portalApi', () => {
     expect((error as PortalApiError).status).toBe(401)
     expect((error as PortalApiError).code).toBe('invalid_credentials')
     expect((error as PortalApiError).message).toBe('账号或密码错误')
+    expect((error as PortalApiError).locale).toBe('zh-CN')
+  })
+
+  it('sends the selected language on portal requests', async () => {
+    await setLocale('en')
+    mockFetchOnce(200, { ok: true })
+    await portalApi.logout()
+    const init = (fetch as ReturnType<typeof vi.fn>).mock.calls[0][1] as RequestInit
+    expect(new Headers(init.headers).get('Accept-Language')).toBe('en')
+  })
+
+  it('keeps a same-language login error across a locale round trip', async () => {
+    const error = new PortalApiError(401, 'invalid_credentials', '账号或密码错误', 'zh-CN', 1)
+    await setLocale('en')
+    await setLocale('zh-CN')
+    expect(displayRequestError(error)).toBe('账号或密码错误')
+    expect(displayRequestError(new PortalApiError(401, 'invalid_credentials', 'Incorrect username or password.', 'en', 1))).toBe('请求失败')
   })
 
   it('registers with an invite code and selects tenants', async () => {

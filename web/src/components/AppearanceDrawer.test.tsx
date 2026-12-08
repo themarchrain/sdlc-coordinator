@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { AppearanceDrawerButton } from './AppearanceDrawer'
@@ -95,5 +95,18 @@ describe('AppearanceDrawerButton', { timeout: 20_000 }, () => {
     expect(document.querySelector('.theme-card--active')?.textContent).toContain('Supabase')
     expect(document.querySelectorAll('.theme-card')).toHaveLength(THEME_LIST.length)
     expect(screen.getByRole('button', { name: /外观主题：Supabase/ })).toBeInTheDocument()
+  })
+
+  it('switches the interface language from the appearance drawer', async () => {
+    render(<ThemeProvider><AppearanceDrawerButton /></ThemeProvider>)
+    fireEvent.click(screen.getByRole('button', { name: '外观主题' }))
+
+    const select = screen.getByRole('combobox', { name: '语言' })
+    fireEvent.mouseDown(select)
+    fireEvent.click(await screen.findByTitle('English'))
+
+    await waitFor(() => expect(document.documentElement.lang).toBe('en'))
+    expect(localStorage.getItem('coordinator-locale')).toBe('en')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })

@@ -1,0 +1,9 @@
+{
+  "messageUnavailable": "Message unavailable.",
+  "requestFailed": "Request failed.",
+  "language": "Language",
+  "loading": "Loading",
+  "dataLoadFailed": "Failed to load data",
+  "reload": "Reload",
+  "noRecords": "No records yet"
+}
