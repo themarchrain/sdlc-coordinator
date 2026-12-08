@@ -89,7 +89,7 @@ export function TenantDetailPage() {
     const endpoints = runnerDraft.split('\n').map((line) => line.trim()).filter(Boolean)
     try {
       await portalApi.superReplaceRunnerAssignments(tenantId, endpoints)
-      message.success('runner 指派已更新')
+      message.success('Runner 指派已更新')
       await reload()
     } catch (reason) {
       message.error(reason instanceof Error ? reason.message : '更新失败')

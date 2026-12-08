@@ -121,13 +121,15 @@ export function OperationsPage() {
         <div className="panel-heading"><div><h2>失败 / 未核验的 Effects</h2></div><Button icon={<RedoOutlined />} onClick={loadEffects}>刷新</Button></div>
         {effectsError ? <ErrorState error={effectsError} onRetry={loadEffects} /> : <Table
           size="small" rowKey={(row) => String(row.effect_id)} pagination={false} dataSource={effects}
+          tableLayout="fixed"
+          scroll={{ x: 660 }}
           locale={{ emptyText: '当前没有待人工重试的 Effect' }}
           columns={[
-            { title: 'Effect', dataIndex: 'effect_id', render: (value) => <span className="mono">{String(value)}</span> },
-            { title: '类型', dataIndex: 'kind' },
-            { title: '状态', dataIndex: 'status', render: (value) => <StatusTag status={String(value)} /> },
-            { title: '失败原因', dataIndex: 'error_message', render: (value) => <span className="error-copy">{String(value || '未记录')}</span> },
-            { title: '操作', render: (_, row) => {
+            { title: 'Effect', dataIndex: 'effect_id', width: 190, render: (value) => <span className="mono table-cell-wrap">{String(value)}</span> },
+            { title: '类型', dataIndex: 'kind', width: 100 },
+            { title: '状态', dataIndex: 'status', width: 110, render: (value) => <StatusTag status={String(value)} /> },
+            { title: '失败原因', dataIndex: 'error_message', width: 170, render: (value) => <span className="error-copy table-cell-wrap">{String(value || '未记录')}</span> },
+            { title: '操作', width: 90, render: (_, row) => {
               const retryable = String(row.status) === 'failed'
               return <Button size="small" disabled={!retryable}
                 title={retryable ? undefined : '消息可能已送达，重新入队会重复发送；仅 failed 状态可重新入队'}

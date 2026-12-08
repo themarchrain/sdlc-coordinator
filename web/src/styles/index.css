@@ -2,9 +2,8 @@
 @tailwind utilities;
 
 .task-state-panel { min-width: 0; }
-.task-state-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.task-state-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .task-state-current { color: var(--primary); font-size: 12px; font-weight: 600; }
-.task-state-description { margin: 8px 0 12px; color: var(--mute); font-size: 12px; line-height: 1.7; }
 .task-state-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--hairline); border-radius: var(--radius-lg); background: var(--surface-detail); }
 .task-state-scroll svg { display: block; width: 100%; min-width: 720px; }
 .task-state-edge { fill: none; stroke: var(--mute); stroke-width: 1.4; stroke-linejoin: round; opacity: .8; }
@@ -533,6 +532,7 @@ a:hover { color: var(--link-hover); }
 .configuration-map-row { display: grid; grid-template-columns: 160px minmax(220px, 1fr) 34px; gap: 8px; align-items: start; }
 .configuration-map-row .ant-form-item { margin: 0; }
 .configuration-inline-title { margin-bottom: 12px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.configuration-inline-title--end { justify-content: flex-end; }
 .configuration-inline-title h3 { margin: 5px 0 0; color: var(--ink-label); font-size: 16px; }
 .configuration-inline-title .ant-form-item { margin: 0; }
 .configuration-history-entry { margin-top: 14px; display: flex; align-items: center; gap: 12px; }
@@ -580,6 +580,9 @@ a:hover { color: var(--link-hover); }
 .people-identity-row .ant-form-item { margin-bottom: 0; }
 .people-identity-row .ant-form-item-explain { min-height: 22px; }
 .people-identity-actions { display: flex; align-items: center; align-self: start; gap: 4px; padding-top: 30px; }
+.ant-form-vertical .ant-form-item.people-availability-row:not(.ant-form-item-horizontal) .ant-form-item-row { flex-direction: row; align-items: center; gap: 12px; }
+.ant-form-vertical .ant-form-item.people-availability-row:not(.ant-form-item-horizontal) .ant-form-item-label { flex: none; padding: 0; }
+.ant-form-vertical .ant-form-item.people-availability-row:not(.ant-form-item-horizontal) .ant-form-item-control { flex: none; width: auto; }
 .people-lookup-field { display: grid; gap: 6px; margin: 14px 0; color: var(--ink-field); }
 .people-candidates { display: grid; gap: 8px; width: 100%; margin-top: 16px; }
 .people-candidates .ant-radio-wrapper { display: flex; padding: 10px; border: 1px solid var(--hairline-row); border-radius: var(--radius-lg); }
@@ -602,7 +605,7 @@ a:hover { color: var(--link-hover); }
 .codex-metric > strong { display: block; margin: 7px 0 5px; color: var(--ink-display); font: 650 20px/1.2 var(--font-display); }
 .codex-metric > small { display: block; overflow: hidden; color: var(--faint-alt); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .codex-token-ledger { position: relative; padding: 13px 20px 14px; display: grid; grid-template-columns: repeat(3, minmax(120px, 1fr)); gap: 20px; background: var(--canvas-soft); border-top: 1px solid var(--hairline-codex); }
-.codex-token-ledger > div:not(.codex-token-ledger__track) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.codex-token-ledger > div:not(.codex-token-ledger__track) { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; }
 .codex-token-ledger strong { color: var(--ink-label); font: 650 12px/1.4 var(--font-display); }
 .codex-token-ledger__track { position: absolute; inset: auto 0 0; height: 2px; background: var(--hairline-json); }
 .codex-token-ledger__track i { display: block; height: 100%; background: var(--bar-usage); }

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { TaskStateMachinePanel } from './TaskStateMachinePanel'
@@ -17,6 +17,19 @@ describe('TaskStateMachinePanel', () => {
     expect(screen.getByRole('group', { name: `${label}（${status}），当前状态` })).toHaveAttribute('aria-current', 'true')
     expect(container.querySelectorAll('[aria-current="true"]')).toHaveLength(1)
     expect(container.querySelectorAll('path[marker-end]')).toHaveLength(30)
+  })
+
+  it('keeps the legend in a heading hint and the diagram description', async () => {
+    const { container } = render(<TaskStateMachinePanel status="running" />)
+
+    expect(container.querySelector('.task-state-description')).not.toBeInTheDocument()
+    const diagram = screen.getByRole('img', { name: 'Task 状态机' })
+    const description = document.getElementById(diagram.getAttribute('aria-describedby')!)
+    expect(description?.tagName.toLowerCase()).toBe('desc')
+    expect(description).toHaveTextContent('高亮为 Task 当前状态，箭头表示允许迁移，不代表实际历史路径。虚线表示人工停止。专用生命周期仍由后端裁决。')
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '关于 状态机' }))
+    expect(await screen.findByText('高亮为 Task 当前状态；箭头表示允许迁移，不代表实际历史路径；虚线表示人工停止。专用生命周期仍由后端裁决。', { selector: '.term-hint__body' })).toBeInTheDocument()
   })
 
   it('distinguishes manual stops and shows interruption as a terminal state', () => {

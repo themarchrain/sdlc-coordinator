@@ -169,7 +169,7 @@ describe('ConfigurationPage', () => {
     // pi 派生值只读展示，不落库、不可编辑。
     // pi 派生协议/模型在只读提示内展示；同页槽位卡标题同名文本会重复出现，
     // 因此按提示容器整体断言。
-    const piNote = screen.getByText(/pi 生效协议/).closest('div')
+    const piNote = screen.getByText(/Pi 生效协议/).closest('div')
     expect(piNote?.textContent).toContain('openai-completions')
     expect(piNote?.textContent).toContain('m-completions')
     expect(screen.queryByRole('combobox', { name: 'pi 协议' })).not.toBeInTheDocument()

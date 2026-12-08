@@ -23,6 +23,9 @@ describe('PersonEditor', () => {
     expect(screen.getByLabelText('用户名')).toHaveValue('alice')
     expect(screen.getByLabelText('用户 ID')).toHaveValue('7101')
     expect(screen.getByRole('switch', { name: '允许在新配置中选择' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: '允许在新配置中选择' }).closest('.configuration-form-grid')).toBeNull()
+    expect(screen.queryByText(/与代码托管平台强绑定/)).not.toBeInTheDocument()
+    expect(screen.getByText('平台身份').closest('.ant-divider')).toHaveClass('ant-divider-with-text-center')
   })
 
   it('keeps a new person disabled by default', async () => {

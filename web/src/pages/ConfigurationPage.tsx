@@ -38,6 +38,7 @@ import type {
 } from '../api/types'
 import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
+import { agentProviderLabel } from '../content/agent-providers'
 import { useConfigurationStatus } from '../app/configurationStatus'
 import { ConfigurationSwitchesPanel } from './ConfigurationSwitchesPanel'
 
@@ -535,7 +536,7 @@ function AgentRunnerStep({ secrets, capabilities, capabilitiesFailed }: { secret
     /> : null}
     <div className="configuration-form-grid">
       <Form.Item name={['agent_runner', 'service_url']} label="Runner 服务地址" rules={[{ required: true }, { validator: validateHTTPURL }]} extra="使用可达的服务名和端口，例如 http://agent-runner:8081。该地址是默认端点，不是多个 Runner 的地址列表。"><Input placeholder="http://agent-runner:8081" /></Form.Item>
-      <Form.Item name={['agent_runner', 'provider']} label="默认执行 CLI" rules={[{ required: true }]} extra="只能选择当前接入槽位支持的 CLI；组织端仅能在系统已支持的范围内选择。">
+      <Form.Item name={['agent_runner', 'provider']} label="默认执行 CLI" rules={[{ required: true }]} extra="只能选择当前接入槽位支持的 CLI。">
         <Select
           aria-label="默认执行 CLI"
           disabled={capabilitiesFailed}
@@ -547,7 +548,7 @@ function AgentRunnerStep({ secrets, capabilities, capabilitiesFailed }: { secret
         : provider === 'claude-cli'
           ? '裸 Agent，不加载个人 Claude Code 配置、MCP、skills 或历史会话。要求 anthropic-messages 槽位配置完整。'
           : '裸 Agent，不加载个人 Codex 配置、MCP、skills 或历史会话。要求 openai-responses 槽位配置完整。'}</div>
-      {capabilities?.pi_protocol ? <div className="configuration-provider-note">pi 生效协议：<strong>{capabilities.pi_protocol}</strong>，模型 <strong>{capabilities.pi_model}</strong>（按槽位优先级派生，只读）</div> : null}
+      {capabilities?.pi_protocol ? <div className="configuration-provider-note">Pi 生效协议：<strong>{capabilities.pi_protocol}</strong>，模型 <strong>{capabilities.pi_model}</strong>（按槽位优先级派生，只读）</div> : null}
       {/* 推理强度与单任务超时已下沉组织配置（组织可选、系统兜底）；保留隐藏
           注册字段让保存 payload 原样回传加载值——后端整行替换语义下缺键会把
           系统兜底值静默清空。 */}
@@ -571,7 +572,7 @@ function AgentRunnerStep({ secrets, capabilities, capabilitiesFailed }: { secret
           children: <section className="configuration-slot-card" data-protocol={key}>
             <header className="configuration-slot-head"><h3>{label}</h3><p>{hint}</p></header>
             <div className="configuration-form-grid configuration-slot-fields">
-              <Form.Item name={['agent_runner', 'connections', key, 'base_url']} label={`${key} 接入地址`} rules={[{ validator: validateHTTPURL }]} extra="槽位完整要求 base URL、API Key 与模型同时填写。"><Input placeholder="https://llm.example.com/v1" /></Form.Item>
+              <Form.Item name={['agent_runner', 'connections', key, 'base_url']} label={`${key} 接入地址`} rules={[{ validator: validateHTTPURL }]} extra="槽位需同时填写 base URL、API Key 与模型三项。"><Input placeholder="https://llm.example.com/v1" /></Form.Item>
               <Form.Item name={['agent_runner', 'connections', key, 'model']} label={`${key} 模型`}><Input className="mono" placeholder="模型 ID" /></Form.Item>
               <SecretField name={['secrets', 'connections', key, 'api_key']} clearName={['secrets', 'connections', key, 'clear_api_key']} label="API Key" configured={status?.api_key_configured ?? false} />
               <SecretField name={['secrets', 'connections', key, 'custom_headers_json']} clearName={['secrets', 'connections', key, 'clear_custom_headers_json']} label="自定义 Header JSON" configured={status?.custom_headers_configured ?? false} optional />
@@ -605,7 +606,7 @@ function SummaryStep({ form, fieldErrors }: { form: FormInstance<ConfigurationFo
     <h2>保存完整配置并重启</h2>
     <p>保存时会在数据库中新增一版运行配置。当前进程不会热替换已有 Client；重启后使用新版本。Runner 的实际工作目录由部署配置管理，不随此表单保存而改变。</p>
     <div className="configuration-summary-grid">
-      <div><span>Agent Runner</span><strong>{values?.agent_runner?.provider ? `${values.agent_runner.provider} / ${values.agent_runner.service_url}` : '未填写'}</strong></div>
+      <div><span>Agent Runner</span><strong>{values?.agent_runner?.provider ? `${agentProviderLabel(values.agent_runner.provider)} / ${values.agent_runner.service_url}` : '未填写'}</strong></div>
       <div><span>Scheduler</span><strong>{values?.scheduler?.enabled ? `每 ${values.scheduler.interval}` : '停用'}</strong></div>
     </div>
     {Object.keys(fieldErrors).length > 0 ? <Alert type="error" showIcon message="以下字段未通过校验" description={<ul>{Object.entries(fieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>：{detail}</li>)}</ul> } /> : null}

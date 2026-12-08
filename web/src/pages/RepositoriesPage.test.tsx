@@ -174,6 +174,38 @@ describe('RepositoriesPage', () => {
     await waitFor(() => expect(patch).toHaveBeenCalledWith('repo_a', expect.objectContaining({ verify_command: 'make test' })))
   })
 
+  it('keeps the repository form notes in field popovers', async () => {
+    renderPage([])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+
+    expect(within(dialog).queryByText(/Webhook Secret 用于验证/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/Token 只用于创建或轮换/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/验证命令是自动验证的测试面下限/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/提交身份成对生效/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/仓库启用中，提交身份只读/)).not.toBeInTheDocument()
+
+    fireEvent.mouseEnter(within(dialog).getByRole('button', { name: '关于 Webhook Secret' }))
+    expect(await screen.findByText(/平台侧 webhook 的 secret 需与此处一致/)).toBeInTheDocument()
+
+    fireEvent.mouseEnter(within(dialog).getByRole('button', { name: '关于 验证命令' }))
+    expect(await screen.findByText(/复放开发记录里登记的测试命令/)).toBeInTheDocument()
+
+    fireEvent.mouseEnter(within(dialog).getByRole('button', { name: '关于 提交身份' }))
+    expect(await screen.findByText(/sdlc-coordinator-dev/)).toBeInTheDocument()
+  })
+
+  it('explains why the git identity is read-only on an enabled repository', async () => {
+    renderPage()
+
+    const row = await screen.findByText('Coordinator').then((node) => node.closest('tr')!)
+    fireEvent.click(within(row).getByRole('button', { name: '编辑仓库' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('仓库启用中，提交身份只读；停用后可修改。')).toBeInTheDocument()
+  })
+
   it('opens the edit dialog with repository basic fields', async () => {
     renderPage()
     const patch = vi.spyOn(adminApi, 'patchRepository').mockResolvedValue(repositories[0])
@@ -203,7 +235,9 @@ describe('RepositoriesPage git identity', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText('提交作者姓名')).toHaveValue('Release Bot')
     expect(within(dialog).getByLabelText('提交作者邮箱')).toHaveValue('bot@example.com')
-    expect(within(dialog).getByText(/sdlc-coordinator-dev/)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/仓库启用中，提交身份只读/)).not.toBeInTheDocument()
+    fireEvent.mouseEnter(within(dialog).getByRole('button', { name: '关于 提交身份' }))
+    expect(await screen.findByText(/sdlc-coordinator-dev/)).toBeInTheDocument()
     fireEvent.change(within(dialog).getByLabelText('提交作者姓名'), { target: { value: 'Renamed Bot' } })
     fireEvent.change(within(dialog).getByLabelText('提交作者邮箱'), { target: { value: 'renamed@example.com' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
