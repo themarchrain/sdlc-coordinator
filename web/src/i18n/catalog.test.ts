@@ -1,3 +1,7 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import * as ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 import enCommon from './locales/en/common.json'
@@ -82,6 +86,42 @@ function baseEntries(entries: Map<string, string>): [string, string][] {
   return [...entries].filter(([key]) => !pluralSuffix.test(key))
 }
 
+const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const qualifiedKey = /^(common|shell|portal|superadmin|configuration|integrations|operations|reviewTemplates|tasks|observability):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)$/
+
+function sourceFiles(dir: string, files: string[] = []): string[] {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'locales' || entry.name === 'test' || entry.name === 'node_modules') continue
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      sourceFiles(full, files)
+    } else if (!/\.(test|spec)\.(ts|tsx)$/.test(entry.name) && /\.(ts|tsx)$/.test(entry.name)) {
+      files.push(full)
+    }
+  }
+  return files
+}
+
+function literalKeys(file: string): string[] {
+  const text = fs.readFileSync(file, 'utf8')
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+  const keys: string[] = []
+  const visit = (node: ts.Node) => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      if (qualifiedKey.test(node.text)) keys.push(node.text)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return keys
+}
+
+function hasKey(namespace: string, key: string): boolean {
+  return [flatten(catalogs[namespace]['zh-CN']), flatten(catalogs[namespace].en)].every(
+    (entries) => entries.has(key) || entries.has(`${key}_one`) || entries.has(`${key}_other`),
+  )
+}
+
 describe('translation catalog', () => {
   it.each(Object.keys(catalogs))('keeps the same entries in both languages for %s', (namespace) => {
     const chinese = flatten(catalogs[namespace]['zh-CN'])
@@ -128,5 +168,17 @@ describe('translation catalog', () => {
         }
       }
     }
+  })
+
+  it('references only keys that exist in both languages', () => {
+    const missing: string[] = []
+    for (const file of sourceFiles(sourceRoot)) {
+      for (const qualified of literalKeys(file)) {
+        const match = qualified.match(qualifiedKey)
+        if (!match) continue
+        if (!hasKey(match[1], match[2])) missing.push(`${path.relative(sourceRoot, file)}: ${qualified}`)
+      }
+    }
+    expect(missing).toEqual([])
   })
 })

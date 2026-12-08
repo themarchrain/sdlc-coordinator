@@ -129,6 +129,7 @@
   },
   "filters": {
     "taskId": "Task ID",
+    "runId": "Run ID",
     "workerRole": "Worker role",
     "runStatus": "Run status",
     "artifactKind": "Artifact kind",

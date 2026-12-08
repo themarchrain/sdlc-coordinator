@@ -127,6 +127,7 @@
   },
   "filters": {
     "taskId": "Task ID",
+    "runId": "Run ID",
     "workerRole": "Worker 角色",
     "runStatus": "执行状态",
     "artifactKind": "产物类型",
