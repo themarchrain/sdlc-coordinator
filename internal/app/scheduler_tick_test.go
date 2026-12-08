@@ -45,16 +45,19 @@ func (r *recordingTick) tick(_ context.Context, request orchestrator.TickRequest
 	return &orchestrator.TickResult{}, nil
 }
 
-func TestScheduledTickSkipsWhenSchedulingIsPaused(t *testing.T) {
+func TestScheduledTickPollsRunningRunsWhenSchedulingIsPaused(t *testing.T) {
 	settings := &fakeHotSettings{bools: map[string]bool{controlplane.SchedulerPausedSetting: true}}
 	inner := &recordingTick{}
 
 	result, err := scheduledTick(settings, inner.tick, zap.NewNop())(context.Background(), orchestrator.TickRequest{})
 	if err != nil || result == nil {
-		t.Fatalf("paused tick = %#v, %v; want an empty result, nil", result, err)
+		t.Fatalf("paused tick = %#v, %v; want a poll result, nil", result, err)
 	}
-	if inner.calls != 0 {
-		t.Fatalf("paused scheduling must not run the tick, got %d calls", inner.calls)
+	if inner.calls != 1 {
+		t.Fatalf("paused scheduling must poll running runs, got %d calls", inner.calls)
+	}
+	if !inner.request.PollOnly {
+		t.Fatalf("paused tick request = %#v, want PollOnly", inner.request)
 	}
 	if settings.boolReads != 1 {
 		t.Fatalf("one round must read the pause setting once, got %d reads", settings.boolReads)
@@ -71,6 +74,9 @@ func TestScheduledTickRunsWhenPauseSettingIsUnreadable(t *testing.T) {
 	if inner.calls != 1 {
 		t.Fatalf("unreadable pause setting must keep scheduling, got %d calls", inner.calls)
 	}
+	if inner.request.PollOnly {
+		t.Fatalf("unreadable pause setting must run the normal tick, got %#v", inner.request)
+	}
 }
 
 func TestScheduledTickRunsWhenNotPaused(t *testing.T) {
@@ -83,6 +89,9 @@ func TestScheduledTickRunsWhenNotPaused(t *testing.T) {
 	}
 	if inner.calls != 1 || inner.request != request {
 		t.Fatalf("tick calls=%d request=%#v, want one call with the original request", inner.calls, inner.request)
+	}
+	if inner.request.PollOnly {
+		t.Fatalf("unpaused tick must not be poll-only")
 	}
 	if settings.boolReads != 1 {
 		t.Fatalf("one round must read the pause setting once, got %d reads", settings.boolReads)

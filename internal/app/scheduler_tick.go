@@ -17,8 +17,8 @@ type hotSettings interface {
 	SettingDuration(ctx context.Context, key string) (time.Duration, error)
 }
 
-// scheduledTick 是自动调度的入口，每轮读一次 scheduler.paused。暂停时整轮
-// 跳过；读失败按未暂停继续，控制面库抖动不应停掉调度。
+// scheduledTick 是自动调度的入口，每轮读一次 scheduler.paused。暂停时只轮询
+// 在途 run 并续租；读失败按未暂停继续，控制面库抖动不应停掉调度。
 func scheduledTick(settings hotSettings, tick scheduler.TickFunc, logger *zap.Logger) scheduler.TickFunc {
 	if logger == nil {
 		logger = zap.NewNop()
@@ -29,8 +29,9 @@ func scheduledTick(settings hotSettings, tick scheduler.TickFunc, logger *zap.Lo
 			logger.Warn("read scheduler.paused failed", zap.Error(err))
 		}
 		if paused {
-			logger.Debug("automatic tick skipped because scheduling is paused")
-			return &orchestrator.TickResult{}, nil
+			logger.Debug("automatic tick paused; polling running runs only")
+			request.PollOnly = true
+			return tick(ctx, request)
 		}
 		return tick(ctx, request)
 	}

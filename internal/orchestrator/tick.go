@@ -18,6 +18,8 @@ type TickRequest struct {
 	RecoveryLimit       int    `json:"recovery_limit,omitempty"`
 	EffectLimit         int    `json:"effect_limit,omitempty"`
 	GateLimit           int    `json:"gate_limit,omitempty"`
+	// PollOnly 只轮询在途 run 并续租，供暂停期间的调度心跳使用。
+	PollOnly bool `json:"-"`
 }
 
 type TickResult struct {
@@ -87,49 +89,12 @@ func (o *Orchestrator) parkWorkerRoleWithoutRunner(ctx context.Context, task mod
 // 瞬时失败误判为交付冲突，因此 Tick 必须串行。
 var ErrTickInProgress = errors.New("scheduler tick is already running")
 
-func (o *Orchestrator) Tick(ctx context.Context, req TickRequest) (*TickResult, error) {
-	if !o.tickMu.TryLock() {
-		return nil, ErrTickInProgress
-	}
-	defer o.tickMu.Unlock()
-	result := &TickResult{}
-	if err := o.ReconcileStops(ctx, 20); err != nil {
-		return nil, fmt.Errorf("reconcile task stops: %w", err)
-	}
+// pollOnlyRunLimit 与 ListRunning 的默认上限一致；暂停心跳要尽量覆盖在途 run，
+// 避免常规轮询额度把部分 run 饿到租约过期。
+const pollOnlyRunLimit = 100
 
-	pollRun := func(run model.Run) {
-		var runnerResult *ReviewerRunnerReconcileResult
-		var reconcileErr error
-		if run.WorkerRole == "DeveloperWorker" {
-			runnerResult, reconcileErr = o.ReconcileDeveloperRunner(ctx, run.RunID)
-		} else if run.WorkerRole == "TesterWorker" {
-			runnerResult, reconcileErr = o.ReconcileTesterRunner(ctx, run.RunID)
-		} else {
-			runnerResult, reconcileErr = o.ReconcileReviewerRunner(ctx, run.RunID)
-		}
-		if reconcileErr != nil {
-			result.PolledRuns = append(result.PolledRuns, PollRunTickResult{RunID: run.RunID, Status: run.Status, Error: reconcileErr.Error()})
-			return
-		}
-		storedRun, getErr := o.runs.GetByRunID(ctx, run.RunID)
-		if getErr != nil {
-			// 单个 run 的重读失败不应放大为整个 Tick 的失败：写入该 run 自己的
-			// poll 错误后继续处理剩余 run 与后续阶段。
-			result.PolledRuns = append(result.PolledRuns, PollRunTickResult{RunID: run.RunID, Status: run.Status, Error: getErr.Error()})
-			return
-		}
-		terminal := storedRun.Status == model.RunStatusSucceeded || storedRun.Status == model.RunStatusFailed || storedRun.Status == model.RunStatusBlocked
-		pollResult := PollRunTickResult{
-			RunID: run.RunID, Status: storedRun.Status, ExecutionStatus: string(runnerResult.Execution.Status),
-			Terminal: terminal, Applied: runnerResult.Submission != nil,
-		}
-		if storedRun.Status == model.RunStatusFailed || storedRun.Status == model.RunStatusBlocked {
-			pollResult.Error = storedRun.ErrorMessage
-		}
-		result.PolledRuns = append(result.PolledRuns, pollResult)
-	}
-
-	runningRuns, err := o.runs.ListRunning(ctx, req.PollLimit)
+func (o *Orchestrator) pollRunningRuns(ctx context.Context, limit int, result *TickResult) (*TickResult, error) {
+	runningRuns, err := o.runs.ListRunning(ctx, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list running runs: %w", err)
 	}
@@ -137,7 +102,58 @@ func (o *Orchestrator) Tick(ctx context.Context, req TickRequest) (*TickResult, 
 		if run.ExternalSystem != agentRunnerExternalSystem {
 			continue
 		}
-		pollRun(run)
+		o.pollRun(ctx, run, result)
+	}
+	return result, nil
+}
+
+func (o *Orchestrator) pollRun(ctx context.Context, run model.Run, result *TickResult) {
+	var runnerResult *ReviewerRunnerReconcileResult
+	var reconcileErr error
+	if run.WorkerRole == "DeveloperWorker" {
+		runnerResult, reconcileErr = o.ReconcileDeveloperRunner(ctx, run.RunID)
+	} else if run.WorkerRole == "TesterWorker" {
+		runnerResult, reconcileErr = o.ReconcileTesterRunner(ctx, run.RunID)
+	} else {
+		runnerResult, reconcileErr = o.ReconcileReviewerRunner(ctx, run.RunID)
+	}
+	if reconcileErr != nil {
+		result.PolledRuns = append(result.PolledRuns, PollRunTickResult{RunID: run.RunID, Status: run.Status, Error: reconcileErr.Error()})
+		return
+	}
+	storedRun, getErr := o.runs.GetByRunID(ctx, run.RunID)
+	if getErr != nil {
+		// 单个 run 的重读失败不应放大为整个 Tick 的失败：写入该 run 自己的
+		// poll 错误后继续处理剩余 run 与后续阶段。
+		result.PolledRuns = append(result.PolledRuns, PollRunTickResult{RunID: run.RunID, Status: run.Status, Error: getErr.Error()})
+		return
+	}
+	terminal := storedRun.Status == model.RunStatusSucceeded || storedRun.Status == model.RunStatusFailed || storedRun.Status == model.RunStatusBlocked
+	pollResult := PollRunTickResult{
+		RunID: run.RunID, Status: storedRun.Status, ExecutionStatus: string(runnerResult.Execution.Status),
+		Terminal: terminal, Applied: runnerResult.Submission != nil,
+	}
+	if storedRun.Status == model.RunStatusFailed || storedRun.Status == model.RunStatusBlocked {
+		pollResult.Error = storedRun.ErrorMessage
+	}
+	result.PolledRuns = append(result.PolledRuns, pollResult)
+}
+
+func (o *Orchestrator) Tick(ctx context.Context, req TickRequest) (*TickResult, error) {
+	if !o.tickMu.TryLock() {
+		return nil, ErrTickInProgress
+	}
+	defer o.tickMu.Unlock()
+	result := &TickResult{}
+	if req.PollOnly {
+		return o.pollRunningRuns(ctx, pollOnlyRunLimit, result)
+	}
+	if err := o.ReconcileStops(ctx, 20); err != nil {
+		return nil, fmt.Errorf("reconcile task stops: %w", err)
+	}
+
+	if _, err := o.pollRunningRuns(ctx, req.PollLimit, result); err != nil {
+		return nil, err
 	}
 
 	// MCP 主通道首提即终态化 run 行，此类 run 不会再进 ListRunning，但执行
@@ -149,7 +165,7 @@ func (o *Orchestrator) Tick(ctx context.Context, req TickRequest) (*TickResult, 
 	terminalRuns, sweepErr := o.runs.ListTerminalWithActiveExecution(ctx, req.PollLimit)
 	if sweepErr == nil {
 		for _, run := range terminalRuns {
-			pollRun(run)
+			o.pollRun(ctx, run, result)
 		}
 	}
 
