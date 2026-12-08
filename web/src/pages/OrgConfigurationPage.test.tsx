@@ -513,4 +513,27 @@ describe('OrgConfigurationPage', () => {
     expect(update).toHaveBeenCalledTimes(1)
     expect(screen.getByDisplayValue('https://github.com')).toBeInTheDocument()
   })
+
+  it('keeps same-locale 422 field errors after a language round trip', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const delayed = deferred<never>()
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockReturnValueOnce(delayed.promise)
+
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+
+    await act(async () => { await setLocale('en') })
+    await act(async () => { await setLocale('zh-CN') })
+    await act(async () => {
+      delayed.reject(new AdminApiError(422, 'validation_failed', '组织配置校验失败', { 'codehost.base_url': '必须是完整的 http 或 https 地址' }))
+    })
+
+    expect(await screen.findByText(/必须是完整的 http 或 https 地址/)).toBeInTheDocument()
+    expect(update).toHaveBeenCalledTimes(1)
+  })
 })
