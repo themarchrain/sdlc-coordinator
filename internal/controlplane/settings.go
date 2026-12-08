@@ -42,7 +42,7 @@ var settingDefinitions = []Definition{
 		Key:         SchedulerPausedSetting,
 		Kind:        SettingKindBool,
 		Default:     "false",
-		Description: "暂停自动调度：后台不再执行自动 tick，手动触发不受影响",
+		Description: "暂停自动调度：暂停新任务派发与自动副作用，保留在途 run 的轮询与续租；手动触发不受影响",
 	},
 	{
 		Key:         ArtifactRetentionSetting,
