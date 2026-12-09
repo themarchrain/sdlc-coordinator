@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BgColorsOutlined } from '@ant-design/icons'
+import { SettingOutlined } from '@ant-design/icons'
 import { Button, Drawer } from 'antd'
 import { useTranslation } from 'react-i18next'
 
@@ -7,9 +7,8 @@ import { AppearancePanel } from './AppearancePanel'
 import { LocaleSwitch } from './LocaleSwitch'
 
 /**
- * 外观主题入口（全局外壳用）：图标按钮 + 右侧抽屉承载 AppearancePanel。
- * 主题是本地浏览器偏好，入口从系统配置页（超管专属路由）迁到两个外壳后，
- * 成员/组织管理员/超管都能随时换肤；面板本体保持自包含、原样复用。
+ * 偏好设置入口（全局外壳用）：齿轮按钮 + 右侧抽屉承载语言与外观主题。
+ * 两项都是本地浏览器偏好，不写入服务端配置。
  */
 export function AppearanceDrawerButton() {
   const [open, setOpen] = useState(false)
@@ -20,23 +19,26 @@ export function AppearanceDrawerButton() {
       <Button
         className="appearance-trigger"
         type="text"
-        icon={<BgColorsOutlined />}
-        aria-label={t('shell:appearance.title')}
-        title={t('shell:appearance.title')}
+        icon={<SettingOutlined />}
+        aria-label={t('shell:preferences.title')}
+        title={t('shell:preferences.title')}
         onClick={() => setOpen(true)}
       />
       <Drawer
         className="appearance-drawer"
-        title={t('shell:appearance.title')}
+        title={t('shell:preferences.title')}
         placement="right"
         width={480}
         open={open}
         onClose={() => setOpen(false)}
         destroyOnClose
+        extra={
+          <div className="appearance-drawer__locale">
+            <span className="appearance-drawer__locale-label">{t('common:language')}</span>
+            <LocaleSwitch className="locale-switch" />
+          </div>
+        }
       >
-        <div className="appearance-drawer__locale">
-          <LocaleSwitch className="locale-switch" />
-        </div>
         <AppearancePanel />
       </Drawer>
     </>
