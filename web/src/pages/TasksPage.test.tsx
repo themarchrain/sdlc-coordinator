@@ -35,6 +35,8 @@ describe('TasksPage', () => {
     renderTasks('/tasks?status=running&task_id=task-deep-link')
 
     expect(await screen.findByText('task-deep-link')).toBeInTheDocument()
+    const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).queryByRole('combobox', { name: '语言' })).toBeNull()
     expect(adminApi.getTask).toHaveBeenCalledWith('task-deep-link')
     expect(adminApi.taskTimeline).toHaveBeenCalledWith('task-deep-link')
     expect(adminApi.listTasks).toHaveBeenCalledWith(expect.objectContaining({ status: 'running' }))

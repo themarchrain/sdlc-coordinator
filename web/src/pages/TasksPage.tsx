@@ -14,7 +14,6 @@ import { StopControl } from '../components/StopControl'
 import { TaskRecoveryControl } from '../components/TaskRecoveryControl'
 import { TaskStateMachinePanel } from '../components/TaskStateMachinePanel'
 import { AuditJson, TaskContextDetail } from '../components/StructuredDetail'
-import { LocaleSwitch } from '../components/LocaleSwitch'
 import type { TimelineSlots } from '../themes/types'
 import { useTheme } from '../theme/useTheme'
 import { useRemote } from '../hooks/useRemote'
@@ -136,7 +135,6 @@ function TaskDrawer({ taskID, onClose, onRecovered }: { taskID?: string; onClose
     <Drawer title={<span className="mono">{taskID}</span>} width="min(860px, 100vw)" open={Boolean(taskID)} onClose={onClose} destroyOnClose>
       <div className="task-detail-toolbar">
         <Button size="small" onClick={reload}>{t('tasks:drawer.refresh')}</Button>
-        <LocaleSwitch />
         {detailSnapshot ? <time dateTime={detailSnapshot.loadedAt}>{t('tasks:drawer.loadedAt', { time: formatDateTime(detailSnapshot.loadedAt, locale) })}</time> : null}
       </div>
       {loading ? <LoadingState /> : error ? <ErrorState error={error} onRetry={reload} /> : detail && timelineSnapshot ? (
