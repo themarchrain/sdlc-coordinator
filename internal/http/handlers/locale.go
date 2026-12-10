@@ -9,16 +9,32 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// Accept-Language is parsed before authentication; cap the total size so
+// unauthenticated callers cannot force large joins and parses.
+const maxAcceptLanguageBytes = 4 << 10
+
 // BrowserLocale selects the response language for one browser API request and
 // advertises it on the response.
 func BrowserLocale() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		locale := i18n.Resolve(strings.Join(c.Request.Header.Values("Accept-Language"), ","))
+		locale := requestLocale(c.Request.Header)
 		c.Request = c.Request.WithContext(i18n.WithLocale(c.Request.Context(), locale))
 		c.Header("Content-Language", string(locale))
 		mergeVary(c.Writer.Header(), "Accept-Language")
 		c.Next()
 	}
+}
+
+func requestLocale(header http.Header) i18n.Locale {
+	values := header.Values("Accept-Language")
+	total := 0
+	for _, value := range values {
+		total += len(value)
+		if total > maxAcceptLanguageBytes {
+			return i18n.ZhCN
+		}
+	}
+	return i18n.Resolve(strings.Join(values, ","))
 }
 
 func mergeVary(header http.Header, value string) {

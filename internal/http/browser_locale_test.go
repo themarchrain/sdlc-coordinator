@@ -135,6 +135,26 @@ func TestBrowserLocaleMergesRepeatedHeaders(t *testing.T) {
 	}
 }
 
+func TestBrowserLocaleFallsBackForOversizedHeader(t *testing.T) {
+	world := newFullyWiredWorld(t)
+	oversized := strings.Repeat("en,", 2048) + "en"
+	response := browserRequest(t, world.Router, "/api/portal/auth/session", map[string][]string{
+		"Accept-Language": {oversized},
+	})
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("oversized header status = %d, body %s", response.Code, response.Body.String())
+	}
+	if message := errorMessage(t, response); message != "请先登录" {
+		t.Fatalf("oversized header message = %q", message)
+	}
+	if language := response.Header().Get("Content-Language"); language != "zh-CN" {
+		t.Fatalf("oversized header content language = %q", language)
+	}
+	if vary := response.Header().Get("Vary"); !strings.Contains(vary, "Accept-Language") {
+		t.Fatalf("oversized header vary = %q", vary)
+	}
+}
+
 func TestBrowserLocaleMergesVary(t *testing.T) {
 	cases := []struct {
 		name     string
