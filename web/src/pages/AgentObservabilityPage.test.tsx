@@ -36,6 +36,7 @@ describe('AgentObservabilityPage', () => {
     render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
 
     expect(await screen.findByText('缓存命中')).toBeInTheDocument()
+    expect(screen.getByText('100 个缓存 Token')).toBeInTheDocument()
     expect(screen.getByText('66.7%')).toBeInTheDocument()
     expect(screen.getByText('150')).toBeInTheDocument()
     expect(screen.getByText('Claude Code')).toBeInTheDocument()

@@ -102,7 +102,7 @@ function ExecutionSummaryPanel({ data }: { data: import('../api/types').AgentExe
       <Metric label={t('observability:agent.summary.success')} value={formatPercent(success)} note={t('observability:agent.summary.successCount', { count: data.status_counts.succeeded ?? 0 })} />
       <Metric label={t('observability:agent.summary.average')} value={formatDuration(data.average_duration_seconds)} note={t('observability:agent.summary.p50', { value: formatDuration(data.p50_duration_seconds) })} />
       <Metric label={t('observability:agent.summary.p90')} value={formatDuration(data.p90_duration_seconds)} note={t('observability:agent.summary.p90Note')} />
-      <Metric label={t('observability:agent.summary.cache')} value={formatPercent(cache)} note={t('observability:agent.summary.cachedTokens', { count: formatNumber(data.cached_input_tokens) })} />
+      <Metric label={t('observability:agent.summary.cache')} value={formatPercent(cache)} note={t('observability:agent.summary.cachedTokens', { count: data.cached_input_tokens })} />
       <Metric label={t('observability:agent.summary.errors')} value={formatNumber(data.error_count)} note={t('observability:agent.summary.timeouts', { count: data.timeout_count })} />
     </div>
     <div className="codex-token-ledger" aria-label={t('observability:agent.tokens.aria')}>

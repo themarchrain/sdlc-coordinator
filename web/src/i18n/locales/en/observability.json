@@ -332,8 +332,8 @@
       "errors": "Failed executions",
       "turns_one": "{{count}} model turn",
       "turns_other": "{{count}} model turns",
-      "cachedTokens_one": "{{count}} cached token",
-      "cachedTokens_other": "{{count}} cached tokens",
+      "cachedTokens_one": "{{count, number}} cached token",
+      "cachedTokens_other": "{{count, number}} cached tokens",
       "timeouts_one": "{{count}} timeout",
       "timeouts_other": "{{count}} timeouts"
     },
