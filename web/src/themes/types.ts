@@ -103,6 +103,8 @@ export interface ThemeDefinition {
   family: ThemeFamilyId
   /** 是否暗色主题（影响卡片徽标与首屏防白闪底色） */
   isDark: boolean
+  /** 侧栏面是否为深色（仅当亮色主题使用深色侧栏时显式声明，供品牌图标选白/墨两版） */
+  sidebarDark?: boolean
   /** 浏览器 chrome 预设色（meta[name=theme-color] 与首屏底色） */
   chromeColor: string
   /** 外观面板五色示意条 */

@@ -23,4 +23,16 @@ describe('BrandIcon', () => {
     const image = container.querySelector('img.brand-icon')
     expect(image?.getAttribute('src')).toMatch(/\/brand\/coordinator-mark-on-dark\.svg$/)
   })
+
+  it.each(['apple', 'nvidia', 'nintendo-2001'])(
+    'uses the white mark on %s because its sidebar is dark',
+    (themeId) => {
+      localStorage.setItem(THEME_STORAGE_KEY, themeId)
+
+      const { container } = render(<ThemeProvider><BrandIcon /></ThemeProvider>)
+
+      const image = container.querySelector('img.brand-icon')
+      expect(image?.getAttribute('src')).toMatch(/\/brand\/coordinator-mark-on-dark\.svg$/)
+    },
+  )
 })
