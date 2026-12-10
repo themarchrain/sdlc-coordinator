@@ -6,9 +6,11 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/gin-gonic/gin"
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/orchestrator"
+
+	"github.com/gin-gonic/gin"
 )
 
 type adminTaskStops interface {
@@ -21,12 +23,12 @@ func (h *AdminOperationHandler) stopTarget(kind, idParam string) gin.HandlerFunc
 	return func(c *gin.Context) {
 		actor := currentActor(c)
 		if actor == nil || actor.ID == 0 {
-			writeAdminError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
+			writeLocalizedError(c, http.StatusUnauthorized, "unauthenticated", i18n.KeyAuthSignInRequired)
 			return
 		}
 		operations, ok := h.operationsFor(c).(adminTaskStops)
 		if !ok || operations == nil {
-			writeAdminError(c, http.StatusServiceUnavailable, "operations_unavailable", "停止操作不可用")
+			writeLocalizedError(c, http.StatusServiceUnavailable, "operations_unavailable", i18n.KeyStopUnavailable)
 			return
 		}
 		var request struct {
@@ -37,7 +39,7 @@ func (h *AdminOperationHandler) stopTarget(kind, idParam string) gin.HandlerFunc
 			return
 		}
 		if utf8.RuneCountInString(request.Reason) > 500 {
-			writeAdminError(c, http.StatusBadRequest, "invalid_body", "停止原因最多 500 个字符")
+			writeLocalizedError(c, http.StatusBadRequest, "invalid_body", i18n.KeyStopReasonTooLong)
 			return
 		}
 		stop := operations.StopTask
@@ -48,7 +50,7 @@ func (h *AdminOperationHandler) stopTarget(kind, idParam string) gin.HandlerFunc
 		}
 		result, err := stop(c.Request.Context(), c.Param(idParam), orchestrator.StopActor{UserID: strconv.FormatUint(uint64(actor.ID), 10)}, request.Reason)
 		if err != nil {
-			writeAdminError(c, statusFromError(err), "stop_failed", "停止操作失败")
+			writeLocalizedError(c, statusFromError(err), "stop_failed", i18n.KeyStopFailed)
 			return
 		}
 		status := http.StatusAccepted

@@ -2,7 +2,13 @@ import '@testing-library/jest-dom/vitest'
 import '../styles/index.css'
 import { act, cleanup } from '@testing-library/react'
 import { message, notification } from 'antd'
-import { afterEach } from 'vitest'
+import { afterEach, beforeAll } from 'vitest'
+
+import { initWebI18n, setLocale } from '../i18n'
+
+beforeAll(async () => {
+  await initWebI18n()
+})
 
 afterEach(async () => {
   await act(async () => {
@@ -10,6 +16,9 @@ afterEach(async () => {
     notification.destroy()
   })
   cleanup()
+  await setLocale('zh-CN')
+  localStorage.removeItem('coordinator-locale')
+  document.documentElement.lang = 'zh-CN'
 })
 
 Object.defineProperty(window, 'matchMedia', {

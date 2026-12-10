@@ -4,6 +4,8 @@ import { Descriptions, Tag } from 'antd'
 import type { EntityKey } from '../api/types'
 import { JsonViewer } from './JsonViewer'
 import { StatusTag } from './StatusTag'
+import { getLocaleSnapshot, uiText, uiTextOr } from '../i18n'
+import { formatDateTime } from '../i18n/format'
 
 type DataRecord = Record<string, unknown>
 type DetailField = { label: string; value: unknown; wide?: boolean }
@@ -18,21 +20,13 @@ const jsonFieldsByEntity: Record<EntityKey, string[]> = {
   'result-submissions': ['raw_payload_json', 'canonical_json'],
 }
 
-const fieldLabels: Record<string, string> = {
-  artifact_id: 'Artifact ID', attempt_count: '尝试次数', body: '消息正文', canonical_json: '规范化结果', child_task_id: '下游 Task',
-  completed_at: '完成时间', created_at: '创建时间', critical: '关键副作用', dedupe_key: '幂等键', dependency_id: 'Dependency ID',
-  effect_id: 'Effect ID', error_message: '错误信息', event_action: '事件动作', event_id: 'Event ID', event_type: '事件类型',
-  external_id: '外部 ID', external_system: '外部系统', external_url: '外部地址', kind: '类型', last_reconciled_at: '最近核对时间',
-  lease_until: '租约截止', name: '名称', operation_marker: '操作标记', parent_task_id: '上游 Task', payload_hash: 'Payload Hash',
-  format: '消息格式', mentions: '通知人员', project_id: '项目 ID', provider: '执行端', raw: '原始响应', received_at: '接收时间', reconcile_attempt_count: '核对次数', relation: '依赖关系', result: '执行结果', role: 'Worker 角色',
-  run_id: 'Run ID', source: '来源', status: '状态', submission_id: 'Submission ID', target: '目标', target_iid: '目标 IID',
-  target_type: '目标类型', task_id: 'Task ID', tool_name: '工具名称', updated_at: '更新时间', url: '地址', worker_role: 'Worker 角色',
-  writeback_id: 'Writeback ID',
+function fieldLabel(key: string) {
+  return uiTextOr(`observability:fields.${key}`, humanize(key))
 }
 
 export function TaskContextDetail({ value }: { value: unknown }) {
   const context = parseRecord(value)
-  if (!context) return <EmptyDetail text="任务未保存结构化上下文" />
+  if (!context) return <EmptyDetail text={uiText('observability:sections.emptyTaskContext')} />
 
   const issue = asRecord(context.issue)
   const mergeRequest = asRecord(context.merge_request)
@@ -44,16 +38,16 @@ export function TaskContextDetail({ value }: { value: unknown }) {
 
   return (
     <div className="structured-stack">
-      {issue ? <WorkItemSection title="Issue 信息" item={issue} linkLabel="打开 Issue" /> : null}
+      {issue ? <WorkItemSection title={uiText('observability:sections.issue')} item={issue} linkLabel={uiText('observability:detail.openIssue')} /> : null}
       {mergeRequest ? <MergeRequestSection item={mergeRequest} /> : null}
-      {originIssue ? <WorkItemSection title="原始 Issue" item={originIssue} linkLabel="打开原始 Issue" /> : null}
+      {originIssue ? <WorkItemSection title={uiText('observability:sections.originalIssue')} item={originIssue} linkLabel={uiText('observability:detail.openOriginalIssue')} /> : null}
       {reworkRequest ? <ReworkSection request={reworkRequest} /> : null}
       {project ? <ProjectSection project={project} /> : null}
       {repos.length ? <RepositorySection repos={repos} /> : null}
       {hasLineage ? <DerivedTaskSection context={context} /> : null}
       {context.workspace_strategy ? (
-        <DetailSection title="执行环境">
-          <DetailGrid fields={[{ label: 'Workspace 策略', value: mono(context.workspace_strategy) }]} />
+        <DetailSection title={uiText('observability:sections.executionEnvironment')}>
+          <DetailGrid fields={[{ label: uiText('observability:sections.workspace'), value: mono(context.workspace_strategy) }]} />
         </DetailSection>
       ) : null}
     </div>
@@ -68,10 +62,10 @@ export function EntityDetail({ entity, detail }: { entity: EntityKey; detail: Da
 
   return (
     <div className="drawer-stack">
-      <DetailSection title="基础信息">
+      <DetailSection title={uiText('observability:sections.basicInfo')}>
         <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={summaryEntries.map(([key, value]) => ({
           key,
-          label: fieldLabels[key] ?? humanize(key),
+          label: fieldLabel(key),
           span: isLongValue(key, value) ? { xs: 1, sm: 2 } : 1,
           children: renderKnownValue(key, value),
         }))} />
@@ -79,7 +73,7 @@ export function EntityDetail({ entity, detail }: { entity: EntityKey; detail: Da
       {jsonFields.map((key) => hasValue(detail[key]) ? (
         <StructuredPayload key={key} title={payloadTitle(key)} value={detail[key]} />
       ) : null)}
-      <AuditJson label={`原始${entityLabel(entity)}数据`} value={detail} />
+      <AuditJson label={uiText('observability:detail.rawEntity', { entity: entityLabel(entity) })} value={detail} />
     </div>
   )
 }
@@ -101,63 +95,63 @@ function RunDetail({ detail }: { detail: DataRecord }) {
   const testResults = asArray(artifacts?.test_results)
   const changedFiles = asArray(artifacts?.changed_files)
 
-  const common = [
-    ['状态', <StatusTag status={String(detail.status ?? '')} />],
-    ['Worker 角色', detail.worker_role],
-    ['Task ID', mono(detail.task_id)],
-    ['外部系统', detail.external_system],
-    ['外部 ID', mono(detail.external_id)],
-    ['开始时间', formatTime(detail.started_at)],
-    ['完成时间', formatTime(detail.completed_at)],
-    ['错误信息', detail.error_message],
-  ] satisfies Array<[string, ReactNode | unknown]>
+  const common: Array<{ key: string; label: string; value: ReactNode | unknown }> = [
+    { key: 'status', label: uiText('observability:detail.status'), value: <StatusTag status={String(detail.status ?? '')} /> },
+    { key: 'worker_role', label: fieldLabel('worker_role'), value: detail.worker_role },
+    { key: 'task_id', label: fieldLabel('task_id'), value: mono(detail.task_id) },
+    { key: 'external_system', label: fieldLabel('external_system'), value: detail.external_system },
+    { key: 'external_id', label: fieldLabel('external_id'), value: mono(detail.external_id) },
+    { key: 'started_at', label: uiText('observability:detail.startedAt'), value: formatTime(detail.started_at) },
+    { key: 'completed_at', label: uiText('observability:detail.completedAt'), value: formatTime(detail.completed_at) },
+    { key: 'error_message', label: fieldLabel('error_message'), value: detail.error_message },
+  ]
 
   return (
     <div className="drawer-stack">
-      <DetailSection title="Run 概况">
-        <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={common.filter(([, value]) => hasRenderableValue(value)).map(([label, value]) => ({
-          key: label,
+      <DetailSection title={uiText('observability:sections.runOverview')}>
+        <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={common.filter(({ value }) => hasRenderableValue(value)).map(({ key, label, value }) => ({
+          key,
           label,
-          span: label === '错误信息' ? { xs: 1, sm: 2 } : 1,
+          span: key === 'error_message' ? { xs: 1, sm: 2 } : 1,
           children: value as ReactNode,
         }))} />
         <div className="detail-actions">
-          {isURL(detail.external_url) ? <a href={String(detail.external_url)} target="_blank" rel="noreferrer">打开外部执行</a> : null}
+          {isURL(detail.external_url) ? <a href={String(detail.external_url)} target="_blank" rel="noreferrer">{uiText('observability:detail.openExternal')}</a> : null}
         </div>
       </DetailSection>
 
       {input ? (
-        <DetailSection title="执行输入">
+        <DetailSection title={uiText('observability:sections.executionInput')}>
           <DetailGrid fields={[
-            { label: '任务类型', value: mono(input.type) },
-            { label: 'Workspace 策略', value: mono(input.workspace_strategy) },
-            { label: '目标', value: input.objective, wide: true },
-            { label: '成功标准', value: listText(input.success_criteria), wide: true },
-            { label: '回调地址', value: link(input.callback_url), wide: true },
+            { label: uiText('observability:detail.taskType'), value: mono(input.type) },
+            { label: uiText('observability:sections.workspace'), value: mono(input.workspace_strategy) },
+            { label: uiText('observability:detail.objective'), value: input.objective, wide: true },
+            { label: uiText('observability:detail.successCriteria'), value: listText(input.success_criteria), wide: true },
+            { label: uiText('observability:detail.callback'), value: link(input.callback_url), wide: true },
           ]} />
           {repos.length ? <RepositoryList repos={repos} /> : null}
         </DetailSection>
       ) : null}
 
       {output ? (
-        <DetailSection title="执行结果">
+        <DetailSection title={uiText('observability:sections.executionOutput')}>
           <DetailGrid fields={[
-            { label: '结果状态', value: output.status ? <StatusTag status={String(output.status)} /> : undefined },
-            { label: '审查结论', value: mono(artifacts?.review_verdict) },
-            { label: '交付分支', value: mono(artifacts?.delivery_branch) },
+            { label: uiText('observability:detail.resultStatus'), value: output.status ? <StatusTag status={String(output.status)} /> : undefined },
+            { label: uiText('observability:detail.reviewVerdict'), value: mono(artifacts?.review_verdict) },
+            { label: uiText('observability:detail.deliveryBranch'), value: mono(artifacts?.delivery_branch) },
             { label: 'Commit SHA', value: mono(artifacts?.commit_sha) },
-            { label: '结果摘要', value: output.summary, wide: true },
-            { label: '审查测试摘要', value: artifacts?.review_test_summary, wide: true },
+            { label: uiText('observability:detail.summary'), value: output.summary, wide: true },
+            { label: uiText('observability:detail.reviewTestSummary'), value: artifacts?.review_test_summary, wide: true },
           ]} />
-          {changedFiles.length ? <ValueList title="变更文件" values={changedFiles} monoValues /> : null}
+          {changedFiles.length ? <ValueList title={uiText('observability:detail.changedFiles')} values={changedFiles} monoValues /> : null}
           {testResults.length ? <TestResultList values={testResults} /> : null}
-          {asArray(artifacts?.review_findings).length ? <ValueList title="审查发现" values={asArray(artifacts?.review_findings)} /> : null}
-          {asRecordArray(output.writebacks).length ? <IntentList title="写回意图" values={asRecordArray(output.writebacks)} /> : null}
-          {asRecordArray(output.effects).length ? <IntentList title="副作用意图" values={asRecordArray(output.effects)} /> : null}
+          {asArray(artifacts?.review_findings).length ? <ValueList title={uiText('observability:detail.reviewFindings')} values={asArray(artifacts?.review_findings)} /> : null}
+          {asRecordArray(output.writebacks).length ? <IntentList title={uiText('observability:detail.writebackIntents')} values={asRecordArray(output.writebacks)} /> : null}
+          {asRecordArray(output.effects).length ? <IntentList title={uiText('observability:detail.effectIntents')} values={asRecordArray(output.effects)} /> : null}
         </DetailSection>
       ) : null}
 
-      <AuditJson label="原始 Run 数据" value={detail} />
+      <AuditJson label={uiText('observability:detail.rawEntity', { entity: 'Run' })} value={detail} />
     </div>
   )
 }
@@ -166,12 +160,12 @@ function WorkItemSection({ title, item, linkLabel }: { title: string; item: Data
   return (
     <DetailSection title={title}>
       <DetailGrid fields={[
-        { label: 'IID', value: mono(item.iid) },
-        { label: '标题', value: item.title },
-        { label: '描述', value: item.description, wide: true },
-        { label: '目标', value: item.objective, wide: true },
-        { label: '验收标准', value: item.acceptance_criteria, wide: true },
-        { label: '负责人', value: people(item.assignees) },
+        { label: uiText('observability:detail.iid'), value: mono(item.iid) },
+        { label: uiText('observability:detail.title'), value: item.title },
+        { label: uiText('observability:detail.description'), value: item.description, wide: true },
+        { label: uiText('observability:detail.objective'), value: item.objective, wide: true },
+        { label: uiText('observability:detail.acceptance'), value: item.acceptance_criteria, wide: true },
+        { label: uiText('observability:detail.assignee'), value: people(item.assignees) },
       ]} />
       {isURL(item.url) ? <div className="detail-actions"><a href={String(item.url)} target="_blank" rel="noreferrer">{linkLabel}</a></div> : null}
     </DetailSection>
@@ -180,33 +174,33 @@ function WorkItemSection({ title, item, linkLabel }: { title: string; item: Data
 
 function MergeRequestSection({ item }: { item: DataRecord }) {
   return (
-    <DetailSection title="MR 信息">
+    <DetailSection title={uiText('observability:sections.mergeRequest')}>
       <DetailGrid fields={[
-        { label: 'IID', value: mono(item.iid) },
-        { label: '标题', value: item.title },
-        { label: '状态', value: item.state ? <StatusTag status={String(item.state)} /> : undefined },
-        { label: '审查模式', value: mono(item.review_mode) },
-        { label: '源分支', value: mono(item.source_branch) },
-        { label: '目标分支', value: mono(item.target_branch) },
+        { label: uiText('observability:detail.iid'), value: mono(item.iid) },
+        { label: uiText('observability:detail.title'), value: item.title },
+        { label: uiText('observability:detail.status'), value: item.state ? <StatusTag status={String(item.state)} /> : undefined },
+        { label: uiText('observability:detail.reviewMode'), value: mono(item.review_mode) },
+        { label: uiText('observability:detail.sourceBranch'), value: mono(item.source_branch) },
+        { label: uiText('observability:detail.targetBranch'), value: mono(item.target_branch) },
         { label: 'Head SHA', value: mono(item.head_sha ?? item.expected_head_sha) },
         { label: 'Base SHA', value: mono(item.base_sha) },
-        { label: '作者', value: person(item.author) },
-        { label: '描述', value: item.description, wide: true },
+        { label: uiText('observability:detail.author'), value: person(item.author) },
+        { label: uiText('observability:detail.description'), value: item.description, wide: true },
       ]} />
-      {isURL(item.url) ? <div className="detail-actions"><a href={String(item.url)} target="_blank" rel="noreferrer">打开 MR</a></div> : null}
+      {isURL(item.url) ? <div className="detail-actions"><a href={String(item.url)} target="_blank" rel="noreferrer">{uiText('observability:detail.openMr')}</a></div> : null}
     </DetailSection>
   )
 }
 
 function ReworkSection({ request }: { request: DataRecord }) {
   return (
-    <DetailSection title="接续开发请求">
+    <DetailSection title={uiText('observability:sections.rework')}>
       <DetailGrid fields={[
-        { label: '人工要求', value: request.context, wide: true },
-        { label: '发起人', value: person(request.requester) },
+        { label: uiText('observability:detail.manualRequest'), value: request.context, wide: true },
+        { label: uiText('observability:detail.requester'), value: person(request.requester) },
         { label: 'Discussion ID', value: mono(request.discussion_id) },
         { label: 'Note ID', value: mono(request.note_id) },
-        { label: '评论地址', value: link(request.note_url, '打开评论') },
+        { label: uiText('observability:detail.commentUrl'), value: link(request.note_url, uiText('observability:detail.openComment')) },
       ]} />
     </DetailSection>
   )
@@ -214,10 +208,10 @@ function ReworkSection({ request }: { request: DataRecord }) {
 
 function ProjectSection({ project }: { project: DataRecord }) {
   return (
-    <DetailSection title="项目">
+    <DetailSection title={uiText('observability:sections.project')}>
       <DetailGrid fields={[
-        { label: '项目路径', value: mono(project.path) },
-        { label: '项目 ID', value: mono(project.id) },
+        { label: uiText('observability:detail.projectPath'), value: mono(project.path) },
+        { label: uiText('observability:detail.projectId'), value: mono(project.id) },
       ]} />
     </DetailSection>
   )
@@ -225,19 +219,19 @@ function ProjectSection({ project }: { project: DataRecord }) {
 
 function DerivedTaskSection({ context }: { context: DataRecord }) {
   return (
-    <DetailSection title="派生任务信息">
+    <DetailSection title={uiText('observability:sections.derived')}>
       <DetailGrid fields={[
-        { label: '上游 Task', value: mono(context.parent_task_id) },
-        { label: '上游 Run', value: mono(context.parent_run_id) },
-        { label: '任务序号', value: mono(context.next_task_index) },
-        { label: '仓库权限范围', value: repositoryScope(context.allowed_repos), wide: true },
+        { label: uiText('observability:detail.parentTask'), value: mono(context.parent_task_id) },
+        { label: uiText('observability:detail.parentRun'), value: mono(context.parent_run_id) },
+        { label: uiText('observability:detail.taskIndex'), value: mono(context.next_task_index) },
+        { label: uiText('observability:detail.repoScope'), value: repositoryScope(context.allowed_repos), wide: true },
       ]} />
     </DetailSection>
   )
 }
 
 function RepositorySection({ repos }: { repos: DataRecord[] }) {
-  return <DetailSection title="代码仓库"><RepositoryList repos={repos} /></DetailSection>
+  return <DetailSection title={uiText('observability:sections.repositories')}><RepositoryList repos={repos} /></DetailSection>
 }
 
 function RepositoryList({ repos }: { repos: DataRecord[] }) {
@@ -245,7 +239,7 @@ function RepositoryList({ repos }: { repos: DataRecord[] }) {
     <div className="repo-list">
       {repos.map((repo, index) => (
         <div className="repo-row" key={`${String(repo.name ?? repo.url ?? 'repo')}-${index}`}>
-          <div><strong>{String(repo.name ?? '未命名仓库')}</strong><span>{link(repo.url)}</span></div>
+          <div><strong>{String(repo.name ?? uiText('observability:detail.unnamedRepo'))}</strong><span>{link(repo.url)}</span></div>
           <div><span className="mono">{String(repo.branch ?? '—')}</span><Tag>{String(repo.access ?? 'unknown')}</Tag></div>
         </div>
       ))}
@@ -264,9 +258,9 @@ function GenericRecord({ record }: { record: DataRecord }) {
     <div className="generic-record">
       {Object.entries(record).map(([key, value]) => {
         const nested = asRecord(value)
-        if (nested) return <div className="generic-record__group" key={key}><strong>{fieldLabels[key] ?? humanize(key)}</strong><GenericRecord record={nested} /></div>
-        if (Array.isArray(value)) return <ValueList key={key} title={fieldLabels[key] ?? humanize(key)} values={value} />
-        return <DetailGrid key={key} fields={[{ label: fieldLabels[key] ?? humanize(key), value: renderKnownValue(key, value) }]} />
+        if (nested) return <div className="generic-record__group" key={key}><strong>{fieldLabel(key)}</strong><GenericRecord record={nested} /></div>
+        if (Array.isArray(value)) return <ValueList key={key} title={fieldLabel(key)} values={value} />
+        return <DetailGrid key={key} fields={[{ label: fieldLabel(key), value: renderKnownValue(key, value) }]} />
       })}
     </div>
   )
@@ -278,7 +272,7 @@ function DetailSection({ title, children }: { title: string; children: ReactNode
 
 function DetailGrid({ fields }: { fields: DetailField[] }) {
   const visible = fields.filter((field) => hasRenderableValue(field.value))
-  if (!visible.length) return <EmptyDetail text="暂无可展示字段" />
+  if (!visible.length) return <EmptyDetail text={uiText('observability:sections.noFields')} />
   return (
     <dl className="detail-grid">
       {visible.map((field) => <div className={field.wide ? 'detail-grid__wide' : undefined} key={field.label}><dt>{field.label}</dt><dd>{field.value as ReactNode}</dd></div>)}
@@ -298,11 +292,11 @@ function ValueList({ title, values, monoValues = false }: { title: string; value
 function TestResultList({ values }: { values: unknown[] }) {
   return (
     <div className="value-list">
-      <div className="value-list__title">测试结果</div>
+      <div className="value-list__title">{uiText('observability:detail.testResults')}</div>
       <div className="test-result-list">{values.map((value, index) => {
         const result = asRecord(value)
         if (!result) return <div key={index}>{String(value)}</div>
-        return <div className="test-result" key={index}><div><strong className="mono">{String(result.command ?? `测试 ${index + 1}`)}</strong>{typeof result.passed === 'boolean' ? <StatusTag status={result.passed ? 'succeeded' : 'failed'} /> : null}</div><p>{String(result.summary ?? result.output ?? '—')}</p></div>
+        return <div className="test-result" key={index}><div><strong className="mono">{String(result.command ?? uiText('observability:detail.testIndex', { index: index + 1 }))}</strong>{typeof result.passed === 'boolean' ? <StatusTag status={result.passed ? 'succeeded' : 'failed'} /> : null}</div><p>{String(result.summary ?? result.output ?? '—')}</p></div>
       })}</div>
     </div>
   )
@@ -314,7 +308,7 @@ function IntentList({ title, values }: { title: string; values: DataRecord[] }) 
       <div className="value-list__title">{title}</div>
       <div className="intent-list">{values.map((value, index) => (
         <div className="intent-row" key={`${String(value.kind ?? 'intent')}-${index}`}>
-          <strong>{String(value.kind ?? '未标记类型')}</strong>
+          <strong>{String(value.kind ?? uiText('observability:detail.untypedIntent'))}</strong>
           <span>{String(value.project_id ?? value.target ?? value.dedupe_key ?? '—')}</span>
         </div>
       ))}</div>
@@ -360,7 +354,7 @@ function person(value: unknown): string | undefined {
   const name = String(entry.name ?? '').trim()
   const username = String(entry.username ?? '').trim()
   const email = String(entry.email ?? '').trim()
-  const identity = name && username && name !== username ? `${name}（${username}）` : username || name || email || String(entry.id ?? '')
+  const identity = name && username && name !== username ? uiText('common:personWithUsername', { name, username }) : username || name || email || String(entry.id ?? '')
   if (!identity) return undefined
   return email && email !== identity ? `${identity} · ${email}` : identity
 }
@@ -371,7 +365,7 @@ function repositoryScope(value: unknown): ReactNode {
   const writable = asArray(scope.writable).map(String)
   const readable = asArray(scope.readable).map(String)
   if (!writable.length && !readable.length) return undefined
-  return <div className="scope-list">{writable.map((repo) => <span key={`w-${repo}`}><Tag color="processing">可写</Tag><span className="mono">{repo}</span></span>)}{readable.map((repo) => <span key={`r-${repo}`}><Tag>只读</Tag><span className="mono">{repo}</span></span>)}</div>
+  return <div className="scope-list">{writable.map((repo) => <span key={`w-${repo}`}><Tag color="processing">{uiText('observability:detail.writable')}</Tag><span className="mono">{repo}</span></span>)}{readable.map((repo) => <span key={`r-${repo}`}><Tag>{uiText('observability:detail.readonly')}</Tag><span className="mono">{repo}</span></span>)}</div>
 }
 
 function mono(value: unknown): ReactNode {
@@ -384,7 +378,7 @@ function link(value: unknown, label?: string): ReactNode {
 
 function listText(value: unknown): ReactNode {
   const values = asArray(value)
-  return values.length ? values.map(String).join('；') : undefined
+  return values.length ? values.map(String).join(uiText('common:listSeparator')) : undefined
 }
 
 function renderKnownValue(key: string, value: unknown): ReactNode {
@@ -392,14 +386,14 @@ function renderKnownValue(key: string, value: unknown): ReactNode {
   if (key === 'status') return <StatusTag status={String(value)} />
   if (key.endsWith('_at')) return formatTime(value)
   if (key === 'external_url' || key === 'url') return link(value)
-  if (typeof value === 'boolean') return value ? '是' : '否'
+  if (typeof value === 'boolean') return value ? uiText('common:yes') : uiText('common:no')
   if (key.endsWith('_id') || key === 'dedupe_key' || key === 'payload_hash' || key === 'operation_marker') return mono(value)
   return String(value)
 }
 
 function renderListValue(value: unknown): ReactNode {
   if (isURL(value)) return link(value)
-  if (asRecord(value)) return Object.entries(value as DataRecord).map(([key, child]) => `${fieldLabels[key] ?? humanize(key)}: ${String(child ?? '—')}`).join('；')
+  if (asRecord(value)) return Object.entries(value as DataRecord).map(([key, child]) => `${fieldLabel(key)}: ${String(child ?? '—')}`).join(uiText('common:listSeparator'))
   return String(value ?? '—')
 }
 
@@ -420,8 +414,7 @@ function isLongValue(key: string, value: unknown) {
 }
 
 function formatTime(value: unknown) {
-  if (!value) return '—'
-  return new Date(String(value)).toLocaleString('zh-CN', { hour12: false })
+  return formatDateTime(value, getLocaleSnapshot().locale, { hourCycle: 'h23' })
 }
 
 function humanize(value: string) {
@@ -429,15 +422,12 @@ function humanize(value: string) {
 }
 
 function payloadTitle(key: string) {
-  return ({
-    metadata_json: '元数据', request_json: '请求内容', response_json: '响应内容', payload_json: '原始事件 Payload',
-    normalized_json: '规范化事件', raw_payload_json: '原始回传 Payload', canonical_json: '规范化回传结果',
-  } as Record<string, string>)[key] ?? humanize(key)
+  return uiTextOr(`observability:payload.${key}`, humanize(key))
 }
 
 function entityLabel(entity: EntityKey) {
   return ({
-    runs: ' Run ', artifacts: ' Artifact ', dependencies: ' Dependency ', writebacks: ' Writeback ', effects: ' Effect ',
-    'inbound-events': ' Inbound Event ', 'result-submissions': ' Result Submission ',
+    runs: 'Run', artifacts: 'Artifact', dependencies: 'Dependency', writebacks: 'Writeback', effects: 'Effect',
+    'inbound-events': 'Inbound Event', 'result-submissions': 'Result Submission',
   } as Record<EntityKey, string>)[entity]
 }

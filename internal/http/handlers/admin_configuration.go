@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"sdlc-coordinator/internal/configuration"
+	"sdlc-coordinator/internal/i18n"
 
 	"github.com/gin-gonic/gin"
 )
@@ -54,41 +55,36 @@ func (handler *AdminConfigurationHandler) Restore(c *gin.Context) {
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请求 JSON 不符合恢复契约")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyConfigurationRestoreContractInvalid)
 		return
 	}
 	if err := ensureConfigurationJSONEOF(decoder); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请求只能包含一个 JSON 对象")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyCommonSingleJSONObject)
 		return
 	}
 	result, validationErrors, err := handler.service.Restore(c.Request.Context(), request.Revision, request.ExpectedRevision)
 	if err != nil {
 		var conflict *configuration.ActiveRunsConflictError
 		if errors.As(err, &conflict) {
-			c.JSON(http.StatusConflict, gin.H{"error": gin.H{
-				"code": "active_runs_conflict", "message": conflict.Error(), "request_id": "",
-				"details": gin.H{"runs": conflict.Runs},
-			}})
+			writeActiveRunsConflict(c, conflict)
 			return
 		}
 		switch {
 		case errors.Is(err, configuration.ErrRevisionConflict):
-			writeAdminError(c, http.StatusConflict, "revision_conflict", "运行配置已被其他管理员更新，请刷新页面后重新提交")
+			writeLocalizedError(c, http.StatusConflict, "revision_conflict", i18n.KeyConfigurationRevisionConflict)
 		case errors.Is(err, configuration.ErrExpectedRevisionRequired):
-			writeAdminError(c, http.StatusBadRequest, "invalid_request", "请求缺少 expected_revision")
+			writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyConfigurationExpectedRevisionRequired)
 		case errors.Is(err, configuration.ErrSnapshotNotFound):
-			writeAdminError(c, http.StatusNotFound, "revision_not_found", "指定的历史版本不存在")
+			writeLocalizedError(c, http.StatusNotFound, "revision_not_found", i18n.KeyConfigurationRevisionNotFound)
 		case errors.Is(err, configuration.ErrSnapshotSchemaExpired):
-			writeAdminError(c, http.StatusUnprocessableEntity, "revision_schema_expired", "历史版本 schema 过期，无法恢复")
+			writeLocalizedError(c, http.StatusUnprocessableEntity, "revision_schema_expired", i18n.KeyConfigurationRevisionSchemaExpired)
 		default:
-			writeAdminError(c, http.StatusInternalServerError, "internal_error", "恢复运行配置失败")
+			writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyConfigurationRestoreFailed)
 		}
 		return
 	}
 	if len(validationErrors) > 0 {
-		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
-			"code": "validation_failed", "message": "运行配置校验失败", "request_id": "", "details": validationErrors,
-		}})
+		writeLocalizedErrorDetails(c, http.StatusUnprocessableEntity, "validation_failed", validationErrors, i18n.KeyConfigurationValidationFailed)
 		return
 	}
 	c.JSON(http.StatusOK, result)
@@ -101,7 +97,7 @@ func (handler *AdminConfigurationHandler) Revisions(c *gin.Context) {
 	}
 	revisions, total, err := handler.service.Revisions(c.Request.Context(), page, pageSize)
 	if err != nil {
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "读取运行配置历史失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyConfigurationHistoryReadFailed)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"revisions": revisions, "total": total, "page": page, "page_size": pageSize})
@@ -110,16 +106,16 @@ func (handler *AdminConfigurationHandler) Revisions(c *gin.Context) {
 func (handler *AdminConfigurationHandler) Revision(c *gin.Context) {
 	revision, err := strconv.ParseUint(c.Param("revision"), 10, 64)
 	if err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "revision 必须是非负整数")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyConfigurationRevisionInvalid)
 		return
 	}
 	view, err := handler.service.Revision(c.Request.Context(), revision)
 	if err != nil {
 		if errors.Is(err, configuration.ErrSnapshotNotFound) {
-			writeAdminError(c, http.StatusNotFound, "revision_not_found", "指定的历史版本不存在")
+			writeLocalizedError(c, http.StatusNotFound, "revision_not_found", i18n.KeyConfigurationRevisionNotFound)
 			return
 		}
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "读取运行配置历史失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyConfigurationHistoryReadFailed)
 		return
 	}
 	c.JSON(http.StatusOK, view)
@@ -132,7 +128,7 @@ func parseRevisionPageParams(c *gin.Context) (int, int, bool) {
 	if raw := c.Query("page"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil || parsed < 1 {
-			writeAdminError(c, http.StatusBadRequest, "invalid_request", "page 必须是不小于 1 的整数")
+			writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyCommonPagePositive)
 			return 0, 0, false
 		}
 		page = parsed
@@ -141,7 +137,7 @@ func parseRevisionPageParams(c *gin.Context) (int, int, bool) {
 	if raw := c.Query("page_size"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil || parsed < 1 {
-			writeAdminError(c, http.StatusBadRequest, "invalid_request", "page_size 必须是不小于 1 的整数")
+			writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyCommonPageSizePositive)
 			return 0, 0, false
 		}
 		pageSize = parsed
@@ -165,7 +161,7 @@ func (handler *AdminConfigurationHandler) Validate(c *gin.Context) {
 	if !ok {
 		return
 	}
-	validationErrors := handler.service.Validate(request)
+	validationErrors := handler.service.ValidateForLocale(request, i18n.FromContext(c.Request.Context()))
 	c.JSON(http.StatusOK, gin.H{
 		"valid":        len(validationErrors) == 0,
 		"field_errors": validationErrors,
@@ -181,27 +177,22 @@ func (handler *AdminConfigurationHandler) Update(c *gin.Context) {
 	if err != nil {
 		var conflict *configuration.ActiveRunsConflictError
 		if errors.As(err, &conflict) {
-			c.JSON(http.StatusConflict, gin.H{"error": gin.H{
-				"code": "active_runs_conflict", "message": conflict.Error(), "request_id": "",
-				"details": gin.H{"runs": conflict.Runs},
-			}})
+			writeActiveRunsConflict(c, conflict)
 			return
 		}
 		if errors.Is(err, configuration.ErrRevisionConflict) {
-			writeAdminError(c, http.StatusConflict, "revision_conflict", "运行配置已被其他管理员更新，请刷新页面后重新提交")
+			writeLocalizedError(c, http.StatusConflict, "revision_conflict", i18n.KeyConfigurationRevisionConflict)
 			return
 		}
 		if errors.Is(err, configuration.ErrExpectedRevisionRequired) {
-			writeAdminError(c, http.StatusBadRequest, "invalid_request", "请求缺少 expected_revision")
+			writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyConfigurationExpectedRevisionRequired)
 			return
 		}
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "保存运行配置失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyConfigurationSaveFailed)
 		return
 	}
 	if len(validationErrors) > 0 {
-		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
-			"code": "validation_failed", "message": "运行配置校验失败", "request_id": "", "details": validationErrors,
-		}})
+		writeLocalizedErrorDetails(c, http.StatusUnprocessableEntity, "validation_failed", validationErrors, i18n.KeyConfigurationValidationFailed)
 		return
 	}
 	c.JSON(http.StatusOK, result)
@@ -220,13 +211,14 @@ type ConfigurationCapabilities struct {
 // 生效协议/模型。协议派生按 slots.go 的固定优先级，不落库、不可编辑。
 func (handler *AdminConfigurationHandler) Capabilities(c *gin.Context) {
 	slots := handler.service.Runtime().AgentRunner.Connections
+	locale := i18n.FromContext(c.Request.Context())
 	view := ConfigurationCapabilities{
 		SupportedCLIs: configuration.SupportedCLIs(slots),
 		CLIReasons:    map[string]string{},
 	}
 	for _, cli := range []string{"codex-cli", "claude-cli", "pi-cli"} {
 		if !configuration.CLISupportedBySlots(cli, slots) {
-			view.CLIReasons[cli] = cliRequirementReason(cli)
+			view.CLIReasons[cli] = cliRequirementReason(cli, locale)
 		}
 	}
 	if slot, format, err := configuration.ResolveCLIConnection("pi-cli", slots); err == nil {
@@ -236,32 +228,37 @@ func (handler *AdminConfigurationHandler) Capabilities(c *gin.Context) {
 	c.JSON(http.StatusOK, view)
 }
 
-func cliRequirementReason(cli string) string {
+func cliRequirementReason(cli string, locale i18n.Locale) string {
 	switch cli {
 	case "codex-cli":
-		return "未配置 openai-responses 槽位"
+		return i18n.Text(locale, i18n.KeyConfigurationCapabilityNoResponses)
 	case "claude-cli":
-		return "未配置 anthropic-messages 槽位"
+		return i18n.Text(locale, i18n.KeyConfigurationCapabilityNoAnthropic)
 	case "pi-cli":
-		return "未配置任何完整的接入槽位"
+		return i18n.Text(locale, i18n.KeyConfigurationCapabilityNoCompleteSlot)
 	default:
-		return "不支持的执行 CLI"
+		return i18n.Text(locale, i18n.KeyConfigurationCapabilityUnsupportedCLI)
 	}
+}
+
+func writeActiveRunsConflict(c *gin.Context, conflict *configuration.ActiveRunsConflictError) {
+	writeLocalizedErrorDetails(c, http.StatusConflict, "active_runs_conflict",
+		gin.H{"runs": conflict.Runs}, i18n.KeyConfigurationActiveRunsConflict, len(conflict.Runs))
 }
 
 func (handler *AdminConfigurationHandler) Restart(c *gin.Context) {
 	if handler.shutdown == nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "restart_unavailable", "当前运行方式不支持应用内重启")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "restart_unavailable", i18n.KeyConfigurationRestartUnsupported)
 		return
 	}
 	if handler.service.Status().Mode != configuration.ModeRestartRequired {
 		newer, err := handler.service.HasNewerRevision(c.Request.Context())
 		if err != nil {
-			writeAdminError(c, http.StatusInternalServerError, "internal_error", "读取运行配置版本失败")
+			writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyConfigurationVersionReadFailed)
 			return
 		}
 		if !newer {
-			writeAdminError(c, http.StatusConflict, "restart_not_required", "当前没有等待生效的配置")
+			writeLocalizedError(c, http.StatusConflict, "restart_not_required", i18n.KeyConfigurationRestartNotRequired)
 			return
 		}
 	}
@@ -280,11 +277,11 @@ func decodeConfigurationUpdate(c *gin.Context) (configuration.UpdateRequest, boo
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请求 JSON 不符合配置契约")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyConfigurationContractInvalid)
 		return configuration.UpdateRequest{}, false
 	}
 	if err := ensureConfigurationJSONEOF(decoder); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请求只能包含一个 JSON 对象")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyCommonSingleJSONObject)
 		return configuration.UpdateRequest{}, false
 	}
 	return request, true

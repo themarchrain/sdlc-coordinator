@@ -1,18 +1,20 @@
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 
 import { PageHeading } from '../components/PageHeading'
 
 export function MemberHomePage() {
+  const { t } = useTranslation()
   return (
     <div>
-      <PageHeading eyebrow="成员工作台" title="工作台" />
+      <PageHeading eyebrow={t('observability:memberHome.eyebrow')} title={t('observability:memberHome.title')} />
       <section className="surface-panel">
-        <p>你当前是组织成员，可以查看任务、数据查询和 Agent 运行情况。写操作由组织管理员执行。</p>
+        <p>{t('observability:memberHome.body')}</p>
         <ul className="mt-4 flex flex-col gap-2">
-          <li><Link to="/tasks">任务查询</Link></li>
-          <li><Link to="/explorer">数据查询</Link></li>
-          <li><Link to="/agents">Agent 运行</Link></li>
-          <li><Link to="/requirements">需求列表（只读）</Link></li>
+          <li><Link to="/tasks">{t('observability:memberHome.tasks')}</Link></li>
+          <li><Link to="/explorer">{t('observability:memberHome.explorer')}</Link></li>
+          <li><Link to="/agents">{t('observability:memberHome.agents')}</Link></li>
+          <li><Link to="/requirements">{t('observability:memberHome.requirements')}</Link></li>
         </ul>
       </section>
     </div>

@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { portalApi, type PortalSessionPayload } from '../api/portal'
+import { PortalApiError, portalApi, type PortalSessionPayload } from '../api/portal'
+import { setLocale } from '../i18n'
 import { PortalLoginPage } from './PortalLoginPage'
 
 afterEach(() => vi.restoreAllMocks())
@@ -32,6 +33,26 @@ describe('PortalLoginPage', () => {
     expect(document.body.textContent).not.toContain('租户')
     expect(document.body.textContent).not.toContain('公司')
     expect(document.body.textContent).not.toContain('企业')
+  })
+
+  it('shows the login form and existing server error in English', async () => {
+    const user = userEvent.setup()
+    await setLocale('en')
+    vi.spyOn(portalApi, 'login').mockRejectedValue(
+      new PortalApiError(401, 'invalid_credentials', 'Please sign in.', 'en'),
+    )
+    render(
+      <MemoryRouter initialEntries={['/portal/login']}>
+        <Routes>
+          <Route path="/portal/login" element={<PortalLoginPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Username'), 'member')
+    await user.type(screen.getByLabelText('Password'), 'password-001')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText('Please sign in.')).toBeInTheDocument()
   })
 
   it('navigates tenant scoped sessions to the admin workspace root', async () => {

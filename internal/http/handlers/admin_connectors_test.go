@@ -175,7 +175,7 @@ func newAdminConnectorHandlerTestRouter(t *testing.T, remote connectors.RemoteCl
 	}
 	service := connectors.NewService(connectors.NewConnectorRepository(db), remote)
 	router := gin.New()
-	NewAdminConnectorHandler(service).RegisterRoutes(router.Group("/api/admin"))
+	NewAdminConnectorHandler(service).RegisterRoutes(router.Group("/api/admin", BrowserLocale()))
 	return router, service
 }
 
@@ -198,5 +198,60 @@ func decodeAdminConnectorJSON(t *testing.T, recorder *httptest.ResponseRecorder,
 	t.Helper()
 	if err := json.Unmarshal(recorder.Body.Bytes(), target); err != nil {
 		t.Fatalf("decode %q: %v", recorder.Body.String(), err)
+	}
+}
+
+func TestConnectorLocalePreservesRemoteDiagnostic(t *testing.T) {
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":{"code":"upstream_busy","message":"synthetic upstream detail"}}`))
+	}))
+	defer remote.Close()
+
+	router, service := newAdminConnectorHandlerTestRouter(t, connectors.NewHTTPClient())
+	connector, err := service.Create(context.Background(), connectors.CreateConnectorRequest{
+		Kind: "state_source_sync", DisplayName: "Synthetic", BaseURL: remote.URL, Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("create connector: %v", err)
+	}
+	path := "/api/admin/connectors/" + connector.ConnectorID + "/probe"
+
+	cases := []struct {
+		header string
+		prefix string
+	}{
+		{header: "", prefix: "无法连接同步器 "},
+		{header: "en", prefix: "Unable to reach the connector. "},
+	}
+	for _, testCase := range cases {
+		request := httptest.NewRequest(http.MethodPost, path, nil)
+		if testCase.header != "" {
+			request.Header.Set("Accept-Language", testCase.header)
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusBadGateway {
+			t.Fatalf("%q status = %d body=%s", testCase.header, recorder.Code, recorder.Body.String())
+		}
+		var payload struct {
+			Error struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if payload.Error.Code != "connector_remote_error" {
+			t.Fatalf("%q code = %q", testCase.header, payload.Error.Code)
+		}
+		if !strings.HasPrefix(payload.Error.Message, testCase.prefix) {
+			t.Fatalf("%q message = %q, want prefix %q", testCase.header, payload.Error.Message, testCase.prefix)
+		}
+		if !strings.Contains(payload.Error.Message, "connector remote_error (503) [upstream_busy]") {
+			t.Fatalf("%q message lost the remote diagnostic: %q", testCase.header, payload.Error.Message)
+		}
 	}
 }

@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
 import type { Connector } from '../api/types'
+import { setLocale } from '../i18n'
 import { ConnectorConfigurationModal } from './ConnectorConfigurationModal'
 
 afterEach(() => vi.restoreAllMocks())
@@ -70,7 +71,33 @@ describe('ConnectorConfigurationModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /保存/ }))
 
     expect(await screen.findByText('JSON 解析失败')).toBeInTheDocument()
+    expect(await screen.findAllByText('设置必须是合法的 JSON 对象')).not.toHaveLength(0)
+    expect(screen.queryByText(/Expected property name|Unexpected token|JSON at position/)).not.toBeInTheDocument()
     expect(update).not.toHaveBeenCalled()
+  })
+
+  it('keeps the JSON draft when the interface language changes', async () => {
+    const load = vi.spyOn(adminApi, 'connectorConfiguration').mockResolvedValue({
+      mode: 'ready',
+      version: 3,
+      restart_required: false,
+      settings: { region: 'cn' },
+      secret_fields: [],
+    })
+
+    render(<ConnectorConfigurationModal connector={connector} onClose={() => undefined} onSaved={() => undefined} />)
+
+    const editor = await screen.findByLabelText('连接器设置 JSON')
+    fireEvent.change(editor, { target: { value: '{"region":"cn","limit":5}' } })
+
+    await act(async () => {
+      await setLocale('en')
+    })
+
+    expect(screen.getByLabelText('Connector settings JSON')).toHaveValue('{"region":"cn","limit":5}')
+    expect(screen.getByText(/Instance configuration/)).toBeInTheDocument()
+    expect(screen.getByText('Current configuration version 3')).toBeInTheDocument()
+    expect(load).toHaveBeenCalledTimes(1)
   })
 
   it('shows the load error but still saves what the operator typed', async () => {

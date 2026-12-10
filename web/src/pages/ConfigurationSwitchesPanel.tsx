@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Divider, InputNumber, message, Space, Switch, Tag } from 'antd'
+import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../api/client'
 import type { SettingView } from '../api/types'
+import { uiText } from '../i18n'
+import { displayRequestError } from '../i18n/requestError'
 
 const settingLabels: Record<string, string> = {
-  'scheduler.paused': '暂停自动调度',
-  'orchestrator.artifact_retention': '产物保留时长（小时）',
+  'scheduler.paused': 'configuration:switches.schedulerPaused',
+  'orchestrator.artifact_retention': 'configuration:switches.artifactRetention',
 }
 
 function byTopic(a: SettingView, b: SettingView): number {
@@ -60,6 +63,7 @@ export function ConfigurationSwitchesPanel({
   switchingReviewTemplates,
   onToggleReviewTemplates,
 }: ConfigurationSwitchesPanelProps) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<SettingView[]>([])
   const [failed, setFailed] = useState(false)
@@ -80,45 +84,45 @@ export function ConfigurationSwitchesPanel({
 
   if (!open) {
     return <div className="surface-panel configuration-history-entry">
-      <Button onClick={() => setOpen(true)}>功能开关与运行参数</Button>
-      <span>审查模板开关与即时生效的运行参数。</span>
+      <Button onClick={() => setOpen(true)}>{t('configuration:switches.entry')}</Button>
+      <span>{t('configuration:switches.entryDescription')}</span>
     </div>
   }
 
   return <section className="surface-panel configuration-switch-card">
     <div className="configuration-inline-title">
       <div className="configuration-switch-head">
-        <h3>功能开关与运行参数</h3>
-        <Tag color="success">即时生效</Tag>
+        <h3>{t('configuration:switches.title')}</h3>
+        <Tag color="success">{t('configuration:switches.immediate')}</Tag>
       </div>
-      <Button onClick={() => setOpen(false)}>收起</Button>
+      <Button onClick={() => setOpen(false)}>{t('configuration:switches.collapse')}</Button>
     </div>
 
-    <div className="configuration-switch-head"><strong>功能开关</strong></div>
+    <div className="configuration-switch-head"><strong>{t('configuration:switches.featureGroup')}</strong></div>
     <div className="configuration-switch-row">
       <div>
-        <strong>审查模板</strong>
+        <strong>{t('configuration:switches.reviewTemplates')}</strong>
       </div>
       <Switch
         checked={reviewTemplatesEnabled}
         loading={switchingReviewTemplates}
-        checkedChildren="开启"
-        unCheckedChildren="关闭"
-        aria-label="审查模板全站开关"
+        checkedChildren={t('configuration:switches.on')}
+        unCheckedChildren={t('configuration:switches.off')}
+        aria-label={t('configuration:switches.reviewTemplatesAria')}
         onChange={(checked) => onToggleReviewTemplates(checked)}
       />
     </div>
 
     <Divider />
 
-    <div className="configuration-switch-head"><strong>运行参数</strong></div>
+    <div className="configuration-switch-head"><strong>{t('configuration:switches.runtimeGroup')}</strong></div>
     {failed
       ? <Alert
         className="configuration-alert"
         type="error"
         showIcon
-        message="运行参数暂不可读，请稍后重试"
-        action={<Button size="small" onClick={() => void load()}>重试</Button>}
+        message={t('configuration:switches.loadFailed')}
+        action={<Button size="small" onClick={() => void load()}>{t('configuration:switches.retry')}</Button>}
       />
       : null}
     {[...items].sort(byTopic).map((item) => <RuntimeSettingRow key={item.key} item={item} onSaved={load} />)}
@@ -126,22 +130,24 @@ export function ConfigurationSwitchesPanel({
 }
 
 function RuntimeSettingRow({ item, onSaved }: { item: SettingView; onSaved: () => Promise<void> }) {
+  const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [input, setInput] = useState<number | null>(() => roundHours(toHours(item.value)))
-  const label = settingLabels[item.key] ?? item.key
+  const labelKey = settingLabels[item.key]
+  const label = labelKey ? t(labelKey) : item.key
 
   useEffect(() => {
     setInput(roundHours(toHours(item.value)))
   }, [item])
 
-  const write = async (run: () => Promise<unknown>, done: string) => {
+  const write = async (run: () => Promise<unknown>, doneKey: string) => {
     setBusy(true)
     try {
       await run()
-      message.success(done)
+      message.success(uiText(doneKey))
       await onSaved()
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '运行参数保存失败')
+      message.error(displayRequestError(reason, 'configuration:switches.saveFailed'))
     } finally {
       setBusy(false)
     }
@@ -154,30 +160,30 @@ function RuntimeSettingRow({ item, onSaved }: { item: SettingView; onSaved: () =
   return <div className="configuration-switch-row">
     <div>
       <strong>{label}</strong>
-      {item.source === 'invalid' ? <Tag color="error">存储值非法：{item.value}</Tag> : null}
-      {item.source === 'stored' && item.updated_by ? <p className="form-note">最近由 {item.updated_by} 设置</p> : null}
+      {item.source === 'invalid' ? <Tag color="error">{t('configuration:switches.invalidStored', { value: item.value })}</Tag> : null}
+      {item.source === 'stored' && item.updated_by ? <p className="form-note">{t('configuration:switches.updatedBy', { user: item.updated_by })}</p> : null}
     </div>
     <Space>
       {item.source !== 'default'
-        ? <Button type="link" loading={busy} onClick={() => void write(() => adminApi.resetSetting(item.key), '已恢复默认值')}>恢复默认</Button>
+        ? <Button type="link" loading={busy} onClick={() => void write(() => adminApi.resetSetting(item.key), 'configuration:switches.defaultRestored')}>{t('configuration:switches.resetDefault')}</Button>
         : null}
       {item.kind === 'bool'
         ? <Switch
           checked={item.source !== 'invalid' && item.value === 'true'}
           loading={busy}
           disabled={item.source === 'invalid'}
-          checkedChildren="开启"
-          unCheckedChildren="关闭"
+          checkedChildren={t('configuration:switches.on')}
+          unCheckedChildren={t('configuration:switches.off')}
           aria-label={label}
-          onChange={(checked) => void write(() => adminApi.updateSetting(item.key, checked ? 'true' : 'false'), '运行参数已保存')}
+          onChange={(checked) => void write(() => adminApi.updateSetting(item.key, checked ? 'true' : 'false'), 'configuration:switches.saved')}
         />
         : <>
           <InputNumber aria-label={label} value={input} onChange={(value) => setInput(typeof value === 'number' ? value : null)} />
           <Button
             disabled={!dirty}
             loading={busy}
-            onClick={() => void write(() => adminApi.updateSetting(item.key, next ?? item.value), '运行参数已保存')}
-          >保存</Button>
+            onClick={() => void write(() => adminApi.updateSetting(item.key, next ?? item.value), 'configuration:switches.saved')}
+          >{t('configuration:switches.save')}</Button>
         </>}
     </Space>
   </div>

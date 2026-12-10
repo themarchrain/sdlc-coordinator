@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"sdlc-coordinator/internal/i18n"
 	agentobservability "sdlc-coordinator/internal/observability/agent"
 	"sdlc-coordinator/internal/store/repository"
 
@@ -39,7 +40,7 @@ func (handler *AdminAgentObservabilityHandler) AgentExecutionSummary(c *gin.Cont
 	}
 	summary, err := handler.queryFor(c).ExecutionSummary(c.Request.Context(), filter)
 	if err != nil {
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "查询 Agent 执行摘要失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyObservabilitySummaryQueryFailed)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -59,7 +60,7 @@ func (handler *AdminAgentObservabilityHandler) ListAgentExecutions(c *gin.Contex
 	}
 	page, err := handler.queryFor(c).ListExecutions(c.Request.Context(), filter)
 	if err != nil {
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "查询 Agent 执行记录失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyObservabilityRecordsQueryFailed)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": page.Items, "page": page.Page, "page_size": page.PageSize, "total": page.Total})
@@ -68,11 +69,11 @@ func (handler *AdminAgentObservabilityHandler) ListAgentExecutions(c *gin.Contex
 func (handler *AdminAgentObservabilityHandler) GetAgentExecution(c *gin.Context) {
 	detail, err := handler.queryFor(c).GetExecution(c.Request.Context(), c.Param("execution_id"))
 	if errors.Is(err, repository.ErrNotFound) {
-		writeAdminError(c, http.StatusNotFound, "not_found", "Agent 执行记录不存在")
+		writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyObservabilityRecordNotFound)
 		return
 	}
 	if err != nil {
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "查询 Agent 执行详情失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyObservabilityDetailQueryFailed)
 		return
 	}
 	c.JSON(http.StatusOK, detail)
@@ -93,7 +94,7 @@ func parseExecutionFilter(c *gin.Context, withPage bool) (agentobservability.Exe
 		filter.PageSize, err = parsePositiveQueryInt(c.Query("page_size"), 20)
 	}
 	if err != nil || filter.PageSize > 100 {
-		writeAdminError(c, http.StatusBadRequest, "invalid_query", "page 和 page_size 必须是有效正整数，且 page_size 不超过 100")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_query", i18n.KeyCommonPageAndSize)
 		return agentobservability.ExecutionFilter{}, false
 	}
 	return filter, true

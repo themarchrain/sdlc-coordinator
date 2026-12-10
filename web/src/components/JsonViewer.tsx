@@ -1,5 +1,6 @@
 import { Button, Tooltip } from 'antd'
 import { CopyOutlined } from '@ant-design/icons'
+import { useTranslation } from 'react-i18next'
 
 function formatted(value: unknown): string {
   if (typeof value === 'string' && !value.trim()) return '—'
@@ -21,14 +22,16 @@ function normalizeJSON(value: unknown, key = ''): unknown {
   return value ?? null
 }
 
-export function JsonViewer({ value, label = '原始数据' }: { value: unknown; label?: string }) {
+export function JsonViewer({ value, label }: { value: unknown; label?: string }) {
+  const { t } = useTranslation()
   const text = formatted(value)
+  const resolvedLabel = label ?? t('common:rawData')
   return (
     <section className="json-viewer">
       <div className="json-viewer__bar">
-        <span>{label}</span>
-        <Tooltip title="复制">
-          <Button type="text" size="small" aria-label={`复制${label}`} icon={<CopyOutlined />} onClick={() => navigator.clipboard?.writeText(text)} />
+        <span>{resolvedLabel}</span>
+        <Tooltip title={t('common:copy')}>
+          <Button type="text" size="small" aria-label={t('common:copyAria', { label: resolvedLabel })} icon={<CopyOutlined />} onClick={() => navigator.clipboard?.writeText(text)} />
         </Tooltip>
       </div>
       <pre>{text}</pre>

@@ -8,6 +8,7 @@ import (
 
 	"sdlc-coordinator/internal/adapters/codehost"
 	"sdlc-coordinator/internal/failure"
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/store/repository"
@@ -128,28 +129,36 @@ type RecoveryFactsReader interface {
 }
 
 func (o *Orchestrator) AssessTaskRecovery(ctx context.Context, taskID string) (RecoveryAssessment, error) {
-	return AssessTaskRecovery(ctx, o.recoveryReader, taskID)
+	return assessTaskRecovery(ctx, o.recoveryReader, taskID, i18n.FromContext(ctx))
 }
 
 func AssessTaskRecovery(ctx context.Context, reader RecoveryFactsReader, taskID string) (RecoveryAssessment, error) {
+	return assessTaskRecovery(ctx, reader, taskID, i18n.ZhCN)
+}
+
+func assessTaskRecovery(ctx context.Context, reader RecoveryFactsReader, taskID string, locale i18n.Locale) (RecoveryAssessment, error) {
 	if reader == nil {
-		return RecoveryAssessment{Classification: failure.ClassificationUnknown, ReasonCode: RecoverySafetyCheckUnavailable, ReasonSummary: "恢复安全检查不可用"}, fmt.Errorf("recovery facts reader is required")
+		return RecoveryAssessment{Classification: failure.ClassificationUnknown, ReasonCode: RecoverySafetyCheckUnavailable, ReasonSummary: i18n.Text(locale, i18n.KeyRecoveryCheckReaderUnavailable)}, fmt.Errorf("recovery facts reader is required")
 	}
 	assessmentCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	facts, err := reader.Read(assessmentCtx, taskID)
+	facts, err := reader.Read(i18n.WithLocale(assessmentCtx, locale), taskID)
 	if err != nil {
 		return RecoveryAssessment{
 			Classification: failure.Classify(nil),
 			ReasonCode:     RecoverySafetyCheckUnavailable,
-			ReasonSummary:  "恢复安全检查暂不可用，请稍后重试",
+			ReasonSummary:  i18n.Text(locale, i18n.KeyRecoveryCheckTemporarilyUnavailable),
 			CheckedAt:      time.Now().UTC(),
 		}, fmt.Errorf("assess task recovery: %w", err)
 	}
-	return EvaluateTaskRecovery(facts), nil
+	return evaluateTaskRecovery(facts, locale), nil
 }
 
 func EvaluateTaskRecovery(facts RecoveryFacts) RecoveryAssessment {
+	return evaluateTaskRecovery(facts, i18n.ZhCN)
+}
+
+func evaluateTaskRecovery(facts RecoveryFacts, locale i18n.Locale) RecoveryAssessment {
 	info := facts.FailureInfo
 	assessment := RecoveryAssessment{
 		Classification:    failure.Classify(info),
@@ -184,20 +193,20 @@ func EvaluateTaskRecovery(facts RecoveryFacts) RecoveryAssessment {
 	}
 
 	if facts.Task == nil {
-		addBlocker(RecoverySafetyTaskNotFound, "任务不存在", "")
+		addBlocker(RecoverySafetyTaskNotFound, i18n.Text(locale, i18n.KeyRecoveryReasonTaskNotFound), "")
 	} else {
 		if facts.Task.Status != model.TaskStatusBlocked {
-			addBlocker(RecoverySafetyTaskNotBlocked, fmt.Sprintf("任务当前状态为 %s，只有 blocked 任务可以恢复", facts.Task.Status), "请刷新任务状态")
+			addBlocker(RecoverySafetyTaskNotBlocked, i18n.Text(locale, i18n.KeyRecoveryReasonTaskNotBlocked, facts.Task.Status), i18n.Text(locale, i18n.KeyRecoveryReasonTaskNotBlockedRemediation))
 		}
 		if facts.Stop != nil {
-			addBlocker(RecoverySafetyStopRequested, "任务存在人工停止决定，停止优先于恢复", "")
+			addBlocker(RecoverySafetyStopRequested, i18n.Text(locale, i18n.KeyRecoveryReasonStopRequested), "")
 		}
 	}
 
-	assessment.UnconfirmedExecutions = evaluateExecutionSafety(facts, addBlocker)
-	evaluateExternalActions(facts, addBlocker)
-	evaluateObjectAndRepository(facts, addBlocker)
-	evaluateConflicts(facts, addBlocker)
+	assessment.UnconfirmedExecutions = evaluateExecutionSafety(facts, locale, addBlocker)
+	evaluateExternalActions(facts, locale, addBlocker)
+	evaluateObjectAndRepository(facts, locale, addBlocker)
+	evaluateConflicts(facts, locale, addBlocker)
 
 	assessment.SafetyBlockers = blockers
 	if len(blockers) > 0 {
@@ -215,22 +224,22 @@ func EvaluateTaskRecovery(facts RecoveryFacts) RecoveryAssessment {
 		// 这类失败只能先在环境上修，再新建任务。
 		assessment.Eligible = false
 		assessment.ReasonCode = RecoveryReasonFailurePrerequisite
-		assessment.ReasonSummary = firstNonEmpty(infoSummary(info), "任务前置条件未满足")
-		assessment.Remediation = "请先修复缺失的 CLI、配置或依赖；修复后请新建任务，此类失败不会被恢复"
+		assessment.ReasonSummary = firstNonEmpty(infoSummary(info), i18n.Text(locale, i18n.KeyRecoveryReasonPrerequisiteFallback))
+		assessment.Remediation = i18n.Text(locale, i18n.KeyRecoveryReasonPrerequisiteRemediation)
 	case failure.ClassificationFatal:
 		assessment.Eligible = false
 		assessment.ReasonCode = RecoveryReasonFailureFatal
-		assessment.ReasonSummary = firstNonEmpty(infoSummary(info), "原任务已不适合继续执行")
-		assessment.Remediation = firstNonEmpty(infoSummary(info), "请按错误摘要处理任务对象或输入")
+		assessment.ReasonSummary = firstNonEmpty(infoSummary(info), i18n.Text(locale, i18n.KeyRecoveryReasonFatalFallback))
+		assessment.Remediation = firstNonEmpty(infoSummary(info), i18n.Text(locale, i18n.KeyRecoveryReasonFatalRemediation))
 	case failure.ClassificationTransient:
 		assessment.Eligible = true
 		assessment.ReasonCode = RecoveryReasonEligible
-		assessment.ReasonSummary = "失败属于可重试的外部暂时故障，恢复后将按正常策略重新排队"
+		assessment.ReasonSummary = i18n.Text(locale, i18n.KeyRecoveryReasonTransient)
 	case failure.ClassificationUnknown:
 		assessment.Eligible = true
 		assessment.RequiresRiskConfirmation = true
 		assessment.ReasonCode = RecoveryReasonUnknownConfirmation
-		assessment.ReasonSummary = "无法判定失败原因，恢复后可能立即再次阻塞，也可能产生额外模型调用费用"
+		assessment.ReasonSummary = i18n.Text(locale, i18n.KeyRecoveryReasonUnknown)
 	}
 	return assessment
 }
@@ -238,11 +247,11 @@ func EvaluateTaskRecovery(facts RecoveryFacts) RecoveryAssessment {
 // evaluateExecutionSafety checks every execution of the task, because an older
 // uncertain execution can still hold the workspace. It returns the executions
 // that only a human exit confirmation can clear.
-func evaluateExecutionSafety(facts RecoveryFacts, add func(string, string, string)) []UnconfirmedExecution {
+func evaluateExecutionSafety(facts RecoveryFacts, locale i18n.Locale, add func(string, string, string)) []UnconfirmedExecution {
 	source := sourceRun(facts)
 	var unconfirmed []UnconfirmedExecution
 	for _, execution := range facts.Executions {
-		blocker, blocked := executionExitBlocker(facts, execution)
+		blocker, blocked := executionExitBlocker(facts, execution, locale)
 		if !blocked {
 			continue
 		}
@@ -255,14 +264,14 @@ func evaluateExecutionSafety(facts RecoveryFacts, add func(string, string, strin
 	// 也没有可确认的对象，只能换任务。
 	if source == nil {
 		if !facts.DispatchProvenNotSent {
-			add(RecoverySafetyExecutionUnconfirmed, "缺少前次执行已结束或未开始的受信证据", "该任务没有可对账的执行记录，请新建任务")
+			add(RecoverySafetyExecutionUnconfirmed, i18n.Text(locale, i18n.KeyRecoveryReasonExecutionNoEvidence), i18n.Text(locale, i18n.KeyRecoveryReasonExecutionNoRecordRemediation))
 		}
 		return unconfirmed
 	}
 	execution := latestExecutionForRun(facts.Executions, source.RunID)
 	if execution == nil {
 		if !facts.DispatchProvenNotSent {
-			add(RecoverySafetyExecutionUnconfirmed, "缺少前次执行的结束记录，Runner 404 或投影缺失不能证明执行已退出", "该任务没有可对账的执行记录，请新建任务")
+			add(RecoverySafetyExecutionUnconfirmed, i18n.Text(locale, i18n.KeyRecoveryReasonExecutionNoEndRecord), i18n.Text(locale, i18n.KeyRecoveryReasonExecutionNoRecordRemediation))
 		}
 		return unconfirmed
 	}
@@ -270,11 +279,11 @@ func evaluateExecutionSafety(facts RecoveryFacts, add func(string, string, strin
 		return unconfirmed
 	}
 	if execution.ExecutionID != "" && execution.ExecutionID != source.RunID {
-		add(RecoverySafetyExecutionUnconfirmed, "执行身份与旧 Run 不一致", "请先完成执行对账")
+		add(RecoverySafetyExecutionUnconfirmed, i18n.Text(locale, i18n.KeyRecoveryReasonExecutionIdentityMismatch), i18n.Text(locale, i18n.KeyRecoveryReasonExecutionReconcileRemediation))
 		return unconfirmed
 	}
 	if strings.TrimSpace(execution.RequestHash) == "" {
-		add(RecoverySafetyExecutionUnconfirmed, "执行记录缺少请求身份 hash，不能证明是本次受信执行", "请先完成执行对账")
+		add(RecoverySafetyExecutionUnconfirmed, i18n.Text(locale, i18n.KeyRecoveryReasonExecutionRequestHashMissing), i18n.Text(locale, i18n.KeyRecoveryReasonExecutionReconcileRemediation))
 	}
 	return unconfirmed
 }
@@ -298,13 +307,13 @@ func unconfirmedExecutionOf(execution model.AgentExecution) UnconfirmedExecution
 // executionExitBlocker reports why one execution record fails to prove that its
 // process is gone. Every execution of the task is checked, not just the source
 // run, because an older uncertain execution can still hold the workspace.
-func executionExitBlocker(facts RecoveryFacts, execution model.AgentExecution) (SafetyBlocker, bool) {
+func executionExitBlocker(facts RecoveryFacts, execution model.AgentExecution, locale i18n.Locale) (SafetyBlocker, bool) {
 	// 派发请求从未发出时不存在进程，不用人工确认。
 	if facts.DispatchProvenNotSentRuns[execution.RunID] {
 		return SafetyBlocker{}, false
 	}
 	if execution.Status == model.AgentExecutionStatusDispatching || model.ExecutionIsActive(&execution) {
-		return SafetyBlocker{Code: RecoverySafetyExecutionActive, Summary: "前次执行仍可能在运行，不能恢复", Remediation: "请等待执行结束并确认退出结果"}, true
+		return SafetyBlocker{Code: RecoverySafetyExecutionActive, Summary: i18n.Text(locale, i18n.KeyRecoveryReasonExecutionActive), Remediation: i18n.Text(locale, i18n.KeyRecoveryReasonExecutionActiveRemediation)}, true
 	}
 	if !model.ExecutionNeedsExitConfirmation(&execution) {
 		return SafetyBlocker{}, false
@@ -312,7 +321,7 @@ func executionExitBlocker(facts RecoveryFacts, execution model.AgentExecution) (
 	if exitConfirmationCoversExecution(facts, execution) {
 		return SafetyBlocker{}, false
 	}
-	return SafetyBlocker{Code: RecoverySafetyExecutionUnconfirmed, Summary: "存在没有退出证明的历史执行，不能恢复", Remediation: "请先确认该执行已退出"}, true
+	return SafetyBlocker{Code: RecoverySafetyExecutionUnconfirmed, Summary: i18n.Text(locale, i18n.KeyRecoveryReasonExecutionUnconfirmedHistory), Remediation: i18n.Text(locale, i18n.KeyRecoveryReasonExecutionExitConfirmRemediation)}, true
 }
 
 // exitConfirmationCoversExecution requires the confirmation to describe this
@@ -334,7 +343,7 @@ func exitConfirmationCoversExecution(facts RecoveryFacts, execution model.AgentE
 	return false
 }
 
-func evaluateExternalActions(facts RecoveryFacts, add func(string, string, string)) {
+func evaluateExternalActions(facts RecoveryFacts, locale i18n.Locale, add func(string, string, string)) {
 	now := facts.CheckedAt
 	if now.IsZero() {
 		now = time.Now().UTC()
@@ -342,17 +351,17 @@ func evaluateExternalActions(facts RecoveryFacts, add func(string, string, strin
 	for _, submission := range facts.ResultSubmissions {
 		switch submission.Status {
 		case model.ResultSubmissionStatusProcessing:
-			add(RecoverySafetySubmissionProcessing, "存在仍在处理的结果提交", "请等待结果提交完成")
+			add(RecoverySafetySubmissionProcessing, i18n.Text(locale, i18n.KeyRecoveryReasonSubmissionProcessing), i18n.Text(locale, i18n.KeyRecoveryReasonSubmissionProcessingRemediation))
 		case model.ResultSubmissionStatusUnknown, model.ResultSubmissionStatusInterrupted:
-			add(RecoverySafetySubmissionUnsettled, "存在结果不明的结果提交", "请先完成结果对账")
+			add(RecoverySafetySubmissionUnsettled, i18n.Text(locale, i18n.KeyRecoveryReasonSubmissionUnsettled), i18n.Text(locale, i18n.KeyRecoveryReasonSubmissionUnsettledRemediation))
 		}
 	}
 	for _, writeback := range facts.Writebacks {
 		switch writeback.Status {
 		case model.WritebackStatusPending, model.WritebackStatusRunning:
-			add(RecoverySafetyWritebackPending, "存在未完成的写回动作", "请等待写回完成")
+			add(RecoverySafetyWritebackPending, i18n.Text(locale, i18n.KeyRecoveryReasonWritebackPending), i18n.Text(locale, i18n.KeyRecoveryReasonWritebackPendingRemediation))
 		case model.WritebackStatusUnknown:
-			add(RecoverySafetyWritebackUnknown, "存在结果不明的写回动作", "请先完成写回对账")
+			add(RecoverySafetyWritebackUnknown, i18n.Text(locale, i18n.KeyRecoveryReasonWritebackUnknown), i18n.Text(locale, i18n.KeyRecoveryReasonWritebackUnknownRemediation))
 		}
 	}
 	for _, effect := range facts.Effects {
@@ -361,7 +370,7 @@ func evaluateExternalActions(facts RecoveryFacts, add func(string, string, strin
 		}
 		switch effect.Status {
 		case model.EffectStatusPending, model.EffectStatusRunning, model.EffectStatusDeliveryUnverified:
-			add(RecoverySafetyCriticalEffectPending, "存在未决的关键副作用", "请先完成副作用对账")
+			add(RecoverySafetyCriticalEffectPending, i18n.Text(locale, i18n.KeyRecoveryReasonCriticalEffect), i18n.Text(locale, i18n.KeyRecoveryReasonCriticalEffectRemediation))
 		}
 	}
 	for _, admission := range facts.ActionAdmissions {
@@ -369,59 +378,61 @@ func evaluateExternalActions(facts RecoveryFacts, add func(string, string, strin
 			continue
 		}
 		if admission.CompletedAt == nil && admission.NotSentAt == nil {
-			add(RecoverySafetyActionUnsettled, "存在未完成或结果不明的 Git 动作", "请先完成 Git 动作对账")
+			add(RecoverySafetyActionUnsettled, i18n.Text(locale, i18n.KeyRecoveryReasonActionUnsettled), i18n.Text(locale, i18n.KeyRecoveryReasonActionUnsettledRemediation))
 		}
 	}
 	for _, lease := range facts.WorkItemLeases {
 		if lease.LeaseUntil.After(now) {
-			add(RecoverySafetyActiveExecutionLease, "存在仍有效的执行权租约，旧结果仍可能推进", "请等待租约释放")
+			add(RecoverySafetyActiveExecutionLease, i18n.Text(locale, i18n.KeyRecoveryReasonActiveLease), i18n.Text(locale, i18n.KeyRecoveryReasonActiveLeaseRemediation))
 		}
 	}
 	if facts.MergeGateAudit != nil && strings.TrimSpace(facts.MergeGateAudit.Decision) == "" {
-		add(RecoverySafetyMergeAuditUnsettled, "存在未裁决的合并门禁记录", "请先完成合并门禁对账")
+		add(RecoverySafetyMergeAuditUnsettled, i18n.Text(locale, i18n.KeyRecoveryReasonMergeAudit), i18n.Text(locale, i18n.KeyRecoveryReasonMergeAuditRemediation))
 	}
 }
 
-func evaluateObjectAndRepository(facts RecoveryFacts, add func(string, string, string)) {
+func evaluateObjectAndRepository(facts RecoveryFacts, locale i18n.Locale, add func(string, string, string)) {
 	if facts.TaskObjectValid != nil && !*facts.TaskObjectValid {
-		add(RecoverySafetyTaskObjectInvalid, firstNonEmpty(facts.TaskObjectReason, "任务对象已失效或不完整"), "请按任务对象原因修复后重新评估")
+		add(RecoverySafetyTaskObjectInvalid, firstNonEmpty(facts.TaskObjectReason, i18n.Text(locale, i18n.KeyRecoveryReasonObjectInvalid)), i18n.Text(locale, i18n.KeyRecoveryReasonObjectInvalidRemediation))
 	}
 	if facts.ContextValid != nil && !*facts.ContextValid {
-		add(RecoverySafetyTaskContextInvalid, firstNonEmpty(facts.ContextReason, "任务上下文无效"), "请修复任务上下文后重新评估")
+		add(RecoverySafetyTaskContextInvalid, firstNonEmpty(facts.ContextReason, i18n.Text(locale, i18n.KeyRecoveryReasonContextInvalid)), i18n.Text(locale, i18n.KeyRecoveryReasonContextInvalidRemediation))
 	}
 	if facts.RepositoryLookupError != "" && facts.Repository == nil {
 		code := RecoverySafetyRepositoryLookupFailed
+		summary := i18n.Text(locale, i18n.KeyRecoveryReasonRepositoryLookupFailed)
 		if facts.Task != nil && (facts.Task.RepositoryID == nil || strings.TrimSpace(*facts.Task.RepositoryID) == "") {
 			code = RecoverySafetyRepositoryNotBound
+			summary = i18n.Text(locale, i18n.KeyRecoveryReasonRepositoryNotBound)
 		}
-		add(code, facts.RepositoryLookupError, "请先完成仓库绑定并确认仓库启用")
+		add(code, summary, i18n.Text(locale, i18n.KeyRecoveryReasonRepositoryLookupRemediation))
 		return
 	}
 	if facts.Repository == nil {
-		add(RecoverySafetyRepositoryNotBound, "任务缺少注册仓库绑定", "请先绑定可用的注册仓库")
+		add(RecoverySafetyRepositoryNotBound, i18n.Text(locale, i18n.KeyRecoveryReasonRepositoryNotBound), i18n.Text(locale, i18n.KeyRecoveryReasonRepositoryNotBoundRemediation))
 		return
 	}
 	if facts.Repository.Status != registeredrepo.StatusEnabled {
-		add(RecoverySafetyRepositoryDisabled, "任务绑定的仓库未启用", "请先启用仓库后重新评估")
+		add(RecoverySafetyRepositoryDisabled, i18n.Text(locale, i18n.KeyRecoveryReasonRepositoryDisabled), i18n.Text(locale, i18n.KeyRecoveryReasonRepositoryDisabledRemediation))
 	}
 }
 
-func evaluateConflicts(facts RecoveryFacts, add func(string, string, string)) {
+func evaluateConflicts(facts RecoveryFacts, locale i18n.Locale, add func(string, string, string)) {
 	if facts.HeadCheckRequired {
 		switch {
 		case facts.HeadCheckUnavailable:
-			add(RecoverySafetyHeadCheckUnavailable, "无法读取当前 PR/MR head，不能确认任务是否已过时", "请稍后重试")
+			add(RecoverySafetyHeadCheckUnavailable, i18n.Text(locale, i18n.KeyRecoveryReasonHeadUnavailable), i18n.Text(locale, i18n.KeyRecoveryReasonHeadRetryRemediation))
 		case strings.TrimSpace(facts.CurrentHeadSHA) == "":
-			add(RecoverySafetyHeadCheckUnavailable, "当前 PR/MR head 为空，不能确认任务是否已过时", "请稍后重试")
+			add(RecoverySafetyHeadCheckUnavailable, i18n.Text(locale, i18n.KeyRecoveryReasonHeadEmpty), i18n.Text(locale, i18n.KeyRecoveryReasonHeadRetryRemediation))
 		case facts.ExpectedHeadSHA != "" && !strings.EqualFold(facts.ExpectedHeadSHA, facts.CurrentHeadSHA):
-			add(RecoverySafetyHeadSuperseded, "任务绑定的 head 已被新提交替代", "请创建面向新 head 的新任务")
+			add(RecoverySafetyHeadSuperseded, i18n.Text(locale, i18n.KeyRecoveryReasonHeadSuperseded), i18n.Text(locale, i18n.KeyRecoveryReasonHeadSupersededRemediation))
 		}
 	}
 	if facts.ObjectStateCheckRequired {
 		if facts.ObjectStateUnavailable {
-			add(RecoverySafetyObjectStateUnavailable, firstNonEmpty(facts.ObjectStateError, "无法读取任务目标的开放状态"), "请稍后重试")
+			add(RecoverySafetyObjectStateUnavailable, i18n.Text(locale, i18n.KeyRecoveryReasonObjectStateUnavailable), i18n.Text(locale, i18n.KeyRecoveryReasonHeadRetryRemediation))
 		} else if facts.CurrentObjectState != string(codehost.MergeRequestStateOpen) {
-			add(RecoverySafetyObjectNotOpen, "任务目标已关闭或已合并，不能恢复", "请新建面向当前目标的任务")
+			add(RecoverySafetyObjectNotOpen, i18n.Text(locale, i18n.KeyRecoveryReasonObjectNotOpen), i18n.Text(locale, i18n.KeyRecoveryReasonObjectNotOpenRemediation))
 		}
 	}
 }

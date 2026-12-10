@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AutoComplete, Button, Descriptions, Drawer, Form, Input, Select, Space, Table, Timeline } from 'antd'
 import { useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../api/client'
 import type { StopStatus, TaskSummary } from '../api/types'
@@ -16,6 +17,8 @@ import { AuditJson, TaskContextDetail } from '../components/StructuredDetail'
 import type { TimelineSlots } from '../themes/types'
 import { useTheme } from '../theme/useTheme'
 import { useRemote } from '../hooks/useRemote'
+import { uiTextOr, useAppLocale } from '../i18n'
+import { formatDateTime } from '../i18n/format'
 
 const roles = ['DeveloperWorker', 'TesterWorker', 'ReviewerWorker']
 const taskTypes = ['develop_from_issue', 'review_mr', 'rework_merge_request', 'upstream_fix', 'verify_merge_request', 'generated_from_next_task']
@@ -23,6 +26,8 @@ const taskStatuses = ['pending', 'claimed', 'running', 'finalizing', 'waiting_up
 const taskFilterKeys = ['status', 'role', 'type', 'repository'] as const
 
 export function TasksPage() {
+  const { t } = useTranslation()
+  const { locale } = useAppLocale()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -57,14 +62,14 @@ export function TasksPage() {
 
   return (
     <div>
-      <PageHeading eyebrow="协调任务状态" title="任务轨迹" />
+      <PageHeading eyebrow={t('tasks:page.eyebrow')} title={t('tasks:page.title')} />
       <section className="surface-panel filter-panel">
         <Form form={form} layout="inline" onFinish={submitFilters}>
-          <Form.Item name="status"><Select allowClear placeholder="任务状态" options={taskStatuses.map((value) => ({ value, label: optionLabel(value) }))} style={{ width: 180 }} /></Form.Item>
-          <Form.Item name="role"><Select allowClear placeholder="Worker 角色" options={roles.map((value) => ({ value }))} style={{ width: 180 }} /></Form.Item>
-          <Form.Item name="type"><AutoComplete allowClear placeholder="任务类型" options={taskTypes.map((value) => ({ value, label: optionLabel(value) }))} filterOption={(input, option) => String(option?.value ?? '').includes(input) || String(option?.label ?? '').includes(input)} style={{ width: 220 }} /></Form.Item>
-          <Form.Item name="repository"><Input allowClear placeholder="仓库路径" /></Form.Item>
-          <Form.Item><Space><Button type="primary" htmlType="submit">查询</Button><Button onClick={clearFilters}>清空</Button></Space></Form.Item>
+          <Form.Item name="status"><Select allowClear placeholder={t('tasks:page.filterStatus')} options={taskStatuses.map((value) => ({ value, label: uiTextOr(`tasks:status.${value}`, value) }))} style={{ width: 180 }} /></Form.Item>
+          <Form.Item name="role"><Select allowClear placeholder={t('tasks:page.filterRole')} options={roles.map((value) => ({ value }))} style={{ width: 180 }} /></Form.Item>
+          <Form.Item name="type"><AutoComplete allowClear placeholder={t('tasks:page.filterType')} options={taskTypes.map((value) => ({ value, label: uiTextOr(`tasks:type.${value}`, value) }))} filterOption={(input, option) => String(option?.value ?? '').includes(input) || String(option?.label ?? '').includes(input)} style={{ width: 220 }} /></Form.Item>
+          <Form.Item name="repository"><Input allowClear placeholder={t('tasks:page.filterRepo')} /></Form.Item>
+          <Form.Item><Space><Button type="primary" htmlType="submit">{t('tasks:page.search')}</Button><Button onClick={clearFilters}>{t('tasks:page.clear')}</Button></Space></Form.Item>
         </Form>
       </section>
 
@@ -78,21 +83,21 @@ export function TasksPage() {
             scroll={{ x: 1620 }}
             dataSource={tasks.data?.items ?? []}
             onRow={(row) => ({ onClick: () => setSearchParams(patchSearchParams(searchParams, { task_id: String(row.task_id) })) })}
-            pagination={{ className: 'table-pagination', current: page, pageSize, total: tasks.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 15, 20, 50], showLessItems: true, showTotal: (total) => `共 ${total} 条`, onChange: setPage, onShowSizeChange: (_current, size) => { setPageSize(size); setPage(1) } }}
+            pagination={{ className: 'table-pagination', current: page, pageSize, total: tasks.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 15, 20, 50], showLessItems: true, showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPageSize(size); setPage(1) } }}
             columns={[
               { title: 'Task', dataIndex: 'task_id', width: 270, render: (value) => <span className="mono table-cell-wrap">{String(value || '—')}</span> },
-              { title: '状态', dataIndex: 'status', width: 140, render: (value) => <StatusTag status={String(value)} /> },
-              { title: '角色 / 类型', width: 210, render: (_, row) => <div><strong>{row.role}</strong><small className="table-secondary">{row.type}</small></div> },
-              { title: '仓库', width: 280, render: (_, row) => {
+              { title: t('tasks:page.columns.status'), dataIndex: 'status', width: 140, render: (value) => <StatusTag status={String(value)} /> },
+              { title: t('tasks:page.columns.roleType'), width: 210, render: (_, row) => <div><strong>{row.role}</strong><small className="table-secondary">{row.type}</small></div> },
+              { title: t('tasks:page.columns.repo'), width: 280, render: (_, row) => {
                 const source = row.source_repo ? String(row.source_repo) : ''
                 const target = row.target_repo ? String(row.target_repo) : ''
                 if (!source && !target) return <span className="dim">—</span>
                 if (!target || source === target) return <span className="mono table-repo table-cell-wrap">{source || target}</span>
                 return <div className="mono table-repo table-cell-wrap">{source}<span>→ {target}</span></div>
               } },
-              { title: '当前 Run', dataIndex: 'current_run_id', width: 270, render: (value) => <span className="mono table-cell-wrap">{String(value || '—')}</span> },
-              { title: '错误摘要', dataIndex: 'last_error', width: 270, ellipsis: true, render: (value) => <span className={value ? 'error-copy' : 'muted-copy'}>{String(value || '—')}</span> },
-              { title: '更新时间', dataIndex: 'updated_at', width: 180, render: formatTime },
+              { title: t('tasks:page.columns.currentRun'), dataIndex: 'current_run_id', width: 270, render: (value) => <span className="mono table-cell-wrap">{String(value || '—')}</span> },
+              { title: t('tasks:page.columns.error'), dataIndex: 'last_error', width: 270, ellipsis: true, render: (value) => <span className={value ? 'error-copy' : 'muted-copy'}>{String(value || '—')}</span> },
+              { title: t('tasks:page.columns.updatedAt'), dataIndex: 'updated_at', width: 180, render: (value) => formatDateTime(value, locale) },
             ]}
           />
         )}
@@ -103,44 +108,58 @@ export function TasksPage() {
 }
 
 function TaskDrawer({ taskID, onClose, onRecovered }: { taskID?: string; onClose: () => void; onRecovered: () => void }) {
+  const { t } = useTranslation()
+  const { locale } = useAppLocale()
   const { theme } = useTheme()
   const tenantID = useWorkspaceSession().session?.scope.tenant?.id
-  const request = useRemote(async () => {
-    const [task, events] = await Promise.all([adminApi.getTask(taskID!), adminApi.taskTimeline(taskID!)])
-    return { taskID, tenantID, task, timeline: events.items, loadedAt: new Date().toISOString() }
-  }, [taskID, tenantID], Boolean(taskID))
-  const snapshot = request.data?.taskID === taskID && request.data?.tenantID === tenantID ? request.data : undefined
-  const detail = snapshot?.task
+  const detailRequest = useRemote(async () => ({
+    taskID,
+    tenantID,
+    task: await adminApi.getTask(taskID!),
+    loadedAt: new Date().toISOString(),
+  }), [taskID, tenantID], Boolean(taskID))
+  const timelineRequest = useRemote(async () => ({
+    taskID,
+    tenantID,
+    items: (await adminApi.taskTimeline(taskID!)).items,
+  }), [taskID, tenantID], Boolean(taskID), { localeSensitive: true })
+  const detailSnapshot = detailRequest.data?.taskID === taskID && detailRequest.data?.tenantID === tenantID ? detailRequest.data : undefined
+  const timelineSnapshot = timelineRequest.data?.taskID === taskID && timelineRequest.data?.tenantID === tenantID ? timelineRequest.data : undefined
+  const detail = detailSnapshot?.task
+  const reload = () => { detailRequest.reload(); timelineRequest.reload() }
+  const loading = (detailRequest.loading && !detailSnapshot) || (timelineRequest.loading && !timelineSnapshot)
+    || (!detailSnapshot && !detailRequest.error && taskID) || (!timelineSnapshot && !timelineRequest.error && taskID)
+  const error = detailRequest.error ?? timelineRequest.error
 
   return (
     <Drawer title={<span className="mono">{taskID}</span>} width="min(860px, 100vw)" open={Boolean(taskID)} onClose={onClose} destroyOnClose>
       <div className="task-detail-toolbar">
-        <Button size="small" onClick={request.reload}>刷新</Button>
-        {snapshot ? <time dateTime={snapshot.loadedAt}>读取于 {formatTime(snapshot.loadedAt)}</time> : null}
+        <Button size="small" onClick={reload}>{t('tasks:drawer.refresh')}</Button>
+        {detailSnapshot ? <time dateTime={detailSnapshot.loadedAt}>{t('tasks:drawer.loadedAt', { time: formatDateTime(detailSnapshot.loadedAt, locale) })}</time> : null}
       </div>
-      {request.loading || (!snapshot && !request.error && taskID) ? <LoadingState /> : request.error ? <ErrorState error={request.error} onRetry={request.reload} /> : detail && snapshot ? (
+      {loading ? <LoadingState /> : error ? <ErrorState error={error} onRetry={reload} /> : detail && timelineSnapshot ? (
         <div className="drawer-stack">
-          <StopControl target="task" id={taskID!} canStop={detail.can_stop === true} initialStop={detail.stop as StopStatus | null | undefined} onChanged={request.reload} />
-          <TaskRecoveryControl taskID={taskID!} status={String(detail.status || '')} onRecovered={() => { request.reload(); onRecovered() }} />
+          <StopControl target="task" id={taskID!} canStop={detail.can_stop === true} initialStop={detail.stop as StopStatus | null | undefined} onChanged={reload} />
+          <TaskRecoveryControl taskID={taskID!} status={String(detail.status || '')} onRecovered={() => { reload(); onRecovered() }} />
           <Descriptions size="small" column={{ xs: 1, sm: 2 }} bordered items={[
-            { key: 'status', label: '状态', children: <StatusTag status={String(detail.status || '')} /> },
-            { key: 'role', label: '角色', children: String(detail.role || '—') },
-            { key: 'type', label: '类型', children: String(detail.type || '—') },
-            { key: 'run', label: '当前 Run', children: <span className="mono">{String(detail.current_run_id || '—')}</span> },
-            { key: 'generation', label: '恢复代次', children: String(detail.recovery_generation ?? 0) },
-            { key: 'attempts', label: '累计尝试', children: String(detail.attempt_count ?? '—') },
-            { key: 'cycle', label: '本轮已耗 / 上限', children: `${String(detail.retry_cycle_attempt_count ?? 0)} / ${String(detail.retry_cycle_max_attempts ?? '—')}` },
-            { key: 'objective', label: '目标', span: { xs: 1, sm: 2 }, children: String(detail.objective || '—') },
-            { key: 'acceptance', label: '验收标准', span: { xs: 1, sm: 2 }, children: String(detail.acceptance_criteria || '—') },
-            { key: 'error', label: '错误', span: { xs: 1, sm: 2 }, children: <span className="error-copy">{String(detail.last_error || '—')}</span> },
+            { key: 'status', label: t('tasks:drawer.status'), children: <StatusTag status={String(detail.status || '')} /> },
+            { key: 'role', label: t('tasks:drawer.role'), children: String(detail.role || '—') },
+            { key: 'type', label: t('tasks:drawer.type'), children: String(detail.type || '—') },
+            { key: 'run', label: t('tasks:drawer.currentRun'), children: <span className="mono">{String(detail.current_run_id || '—')}</span> },
+            { key: 'generation', label: t('tasks:drawer.recoveryGeneration'), children: String(detail.recovery_generation ?? 0) },
+            { key: 'attempts', label: t('tasks:drawer.attempts'), children: String(detail.attempt_count ?? '—') },
+            { key: 'cycle', label: t('tasks:drawer.cycle'), children: `${String(detail.retry_cycle_attempt_count ?? 0)} / ${String(detail.retry_cycle_max_attempts ?? '—')}` },
+            { key: 'objective', label: t('tasks:drawer.objective'), span: { xs: 1, sm: 2 }, children: String(detail.objective || '—') },
+            { key: 'acceptance', label: t('tasks:drawer.acceptance'), span: { xs: 1, sm: 2 }, children: String(detail.acceptance_criteria || '—') },
+            { key: 'error', label: t('tasks:drawer.error'), span: { xs: 1, sm: 2 }, children: <span className="error-copy">{String(detail.last_error || '—')}</span> },
           ]} />
           <TaskStateMachinePanel status={String(detail.status || '')} />
           <TaskContextDetail value={detail.context_json} />
-          <section><div className="section-label">生命周期</div><Timeline items={snapshot.timeline.map((event) => ({
+          <section><div className="section-label">{t('tasks:drawer.lifecycle')}</div><Timeline items={timelineSnapshot.items.map((event) => ({
             color: timelineColor(event.status, theme.slots.timeline),
-            children: <div className="timeline-entry"><div><strong>{event.title}</strong>{event.status ? <StatusTag status={event.status} /> : null}</div><p>{event.summary || '无补充摘要'}</p><time>{formatTime(event.occurred_at)}</time></div>,
+            children: <div className="timeline-entry"><div><strong>{event.title}</strong>{event.status ? <StatusTag status={event.status} /> : null}</div><p>{event.summary || t('tasks:drawer.noSummary')}</p><time>{formatDateTime(event.occurred_at, locale)}</time></div>,
           }))} /></section>
-          <AuditJson label="原始任务数据" value={detail} />
+          <AuditJson label={t('tasks:drawer.rawTask')} value={detail} />
         </div>
       ) : null}
     </Drawer>
@@ -151,23 +170,9 @@ function cleanValues(values: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value).map(([key, value]) => [key, String(value)]))
 }
 
-function formatTime(value: unknown) {
-  if (!value) return '—'
-  return new Date(String(value)).toLocaleString('zh-CN', { hour12: false })
-}
-
 function timelineColor(status: string, slots: TimelineSlots) {
   if (['failed', 'blocked', 'unavailable'].includes(status)) return slots.error
   if (['human_required', 'retry_pending', 'waiting_upstream'].includes(status)) return slots.warning
   if (['succeeded', 'approved'].includes(status)) return slots.success
   return slots.info
-}
-
-function optionLabel(value: string) {
-  return ({
-    interrupted: '已中断', pending: '待派发', claimed: '已领取', running: '运行中', finalizing: '结果收口中', retry_pending: '等待重试', waiting_upstream: '等待上游',
-    waiting_merge: '等待合并', human_required: '需要人工', blocked: '已阻塞', succeeded: '已成功', develop_from_issue: 'Issue 开发', review_mr: 'MR 审查',
-    rework_merge_request: 'MR 接续开发', upstream_fix: '上游修复', verify_merge_request: 'MR 验证', generated_from_next_task: '派生任务',
-    DeveloperWorker: '开发', TesterWorker: '验证', ReviewerWorker: '审查',
-  } as Record<string, string>)[value] ?? value
 }

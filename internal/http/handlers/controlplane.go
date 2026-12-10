@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"sdlc-coordinator/internal/controlplane"
+	"sdlc-coordinator/internal/i18n"
 
 	"github.com/gin-gonic/gin"
 )
@@ -108,7 +109,7 @@ func (handler *ControlPlaneHandler) RequirePortalAuth(c *gin.Context) {
 		switch c.FullPath() {
 		case "/api/portal/auth/change-password", "/api/portal/auth/logout", "/api/portal/auth/session":
 		default:
-			writeAdminError(c, http.StatusForbidden, "password_change_required", "首次登录请先修改密码")
+			writeLocalizedError(c, http.StatusForbidden, "password_change_required", i18n.KeyAuthPasswordChangeRequired)
 			c.Abort()
 			return
 		}
@@ -125,7 +126,7 @@ func (handler *ControlPlaneHandler) RequirePortalAuth(c *gin.Context) {
 func (handler *ControlPlaneHandler) RequireTenantScope(c *gin.Context) {
 	info := handler.sessionInfo(c)
 	if info == nil {
-		writeAdminError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "unauthenticated", i18n.KeyAuthSignInRequired)
 		c.Abort()
 		return
 	}
@@ -133,15 +134,15 @@ func (handler *ControlPlaneHandler) RequireTenantScope(c *gin.Context) {
 	case info.SupportMode:
 		// 超管支持访问：带审计进入的组织上下文
 	case info.SuperAdminMode:
-		writeAdminError(c, http.StatusForbidden, "super_admin_scope_required", "超级管理员需通过支持访问进入组织上下文")
+		writeLocalizedError(c, http.StatusForbidden, "super_admin_scope_required", i18n.KeyAuthSuperAdminScopeRequired)
 		c.Abort()
 		return
 	case info.EffectiveTenant == nil:
-		writeAdminError(c, http.StatusForbidden, "tenant_scope_required", "请先选择组织")
+		writeLocalizedError(c, http.StatusForbidden, "tenant_scope_required", i18n.KeyAuthTenantScopeRequired)
 		c.Abort()
 		return
 	case info.EffectiveTenant.Status != controlplane.TenantStatusActive:
-		writeAdminError(c, http.StatusForbidden, "tenant_disabled", "该组织已被停用")
+		writeLocalizedError(c, http.StatusForbidden, "tenant_disabled", i18n.KeyAuthTenantDisabled)
 		c.Abort()
 		return
 	}
@@ -158,7 +159,7 @@ func (handler *ControlPlaneHandler) RequireTenantAdmin(c *gin.Context) {
 	roleName, _ := role.(string)
 	if !info.SupportMode && roleName != controlplane.RoleTenantAdmin {
 		// 隔离头条②：普通成员对管理 API 一律 403
-		writeAdminError(c, http.StatusForbidden, "forbidden", "需要组织管理员权限")
+		writeLocalizedError(c, http.StatusForbidden, "forbidden", i18n.KeyAuthAdminRoleRequired)
 		c.Abort()
 		return
 	}
@@ -169,7 +170,7 @@ func (handler *ControlPlaneHandler) RequireTenantAdmin(c *gin.Context) {
 func (handler *ControlPlaneHandler) RequireSuperAdmin(c *gin.Context) {
 	info := handler.sessionInfo(c)
 	if info == nil || !info.SuperAdminMode {
-		writeAdminError(c, http.StatusForbidden, "forbidden", "需要超级管理员权限")
+		writeLocalizedError(c, http.StatusForbidden, "forbidden", i18n.KeyAuthSuperAdminRoleRequired)
 		c.Abort()
 		return
 	}
@@ -186,7 +187,7 @@ type portalLoginBody struct {
 func (handler *ControlPlaneHandler) Login(c *gin.Context) {
 	var body portalLoginBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请输入账号和密码")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyAuthPortalLoginMissing)
 		return
 	}
 	result, err := handler.service.Login(c.Request.Context(), body.Username, body.Password, c.ClientIP())
@@ -207,7 +208,7 @@ type portalRegisterBody struct {
 func (handler *ControlPlaneHandler) Register(c *gin.Context) {
 	var body portalRegisterBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请填写用户名、密码和邀请码")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyAuthPortalRegisterMissing)
 		return
 	}
 	result, err := handler.service.RegisterWithInviteCode(c.Request.Context(), body.Username, body.Password, body.InviteCode)
@@ -226,7 +227,7 @@ type portalSelectTenantBody struct {
 func (handler *ControlPlaneHandler) SelectTenant(c *gin.Context) {
 	var body portalSelectTenantBody
 	if err := c.ShouldBindJSON(&body); err != nil || body.TenantID == 0 {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请选择组织")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyAuthSelectTenantMissing)
 		return
 	}
 	result, err := handler.service.SelectTenant(c.Request.Context(), portalCookieToken(c), body.TenantID)
@@ -246,12 +247,12 @@ type portalChangePasswordBody struct {
 func (handler *ControlPlaneHandler) ChangePassword(c *gin.Context) {
 	var body portalChangePasswordBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请填写当前密码和新密码")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyAuthChangePasswordMissing)
 		return
 	}
 	actor := currentActor(c)
 	if actor == nil {
-		writeAdminError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "unauthenticated", i18n.KeyAuthSignInRequired)
 		return
 	}
 	if err := handler.service.ChangePassword(c.Request.Context(), actor.ID, body.CurrentPassword, body.NewPassword); err != nil {
@@ -282,7 +283,7 @@ type portalSwitchAccountBody struct {
 func (handler *ControlPlaneHandler) SwitchAccount(c *gin.Context) {
 	var body portalSwitchAccountBody
 	if err := c.ShouldBindJSON(&body); err != nil || strings.TrimSpace(body.Token) == "" {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请提供要切换的会话")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyAuthSwitchSessionMissing)
 		return
 	}
 	if err := handler.service.SwitchAccount(c.Request.Context(), body.Token); err != nil {
@@ -302,7 +303,7 @@ type portalRevokeSavedBody struct {
 func (handler *ControlPlaneHandler) RevokeSaved(c *gin.Context) {
 	var body portalRevokeSavedBody
 	if err := c.ShouldBindJSON(&body); err != nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "请提供要退出的账号列表")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyAuthRevokeSessionsMissing)
 		return
 	}
 	if err := handler.service.RevokeSavedSessions(c.Request.Context(), body.Tokens); err != nil {
@@ -316,7 +317,7 @@ func (handler *ControlPlaneHandler) RevokeSaved(c *gin.Context) {
 func (handler *ControlPlaneHandler) Session(c *gin.Context) {
 	info := handler.sessionInfo(c)
 	if info == nil {
-		writeAdminError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "unauthenticated", i18n.KeyAuthSignInRequired)
 		return
 	}
 	payload := portalAuthPayload(info.User, info.Scope, info.Tenants)
@@ -335,7 +336,7 @@ func (handler *ControlPlaneHandler) Session(c *gin.Context) {
 func (handler *ControlPlaneHandler) TenantProfile(c *gin.Context) {
 	info := handler.sessionInfo(c)
 	if info == nil || info.EffectiveTenant == nil {
-		writeAdminError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "unauthenticated", i18n.KeyAuthSignInRequired)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -421,11 +422,11 @@ func (handler *ControlPlaneHandler) CreateInviteCode(c *gin.Context) {
 	}
 	// 参数夹紧：0 取默认，越界直接 400，避免签出「已过期/零次」废码。
 	if body.ExpiresInHours < 0 || body.ExpiresInHours > 720 {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "有效期须在 1-720 小时之间（留空默认 72）")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyAuthInviteExpiryInvalid)
 		return
 	}
 	if body.MaxUses < 0 || body.MaxUses > 1000 {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "次数上限须在 1-1000 之间（留空默认 10）")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyAuthInviteUsesInvalid)
 		return
 	}
 	tenant := effectiveTenant(c)
@@ -544,50 +545,50 @@ func formatTimePtr(value *time.Time) any {
 func writeControlPlaneError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, controlplane.ErrUnauthenticated):
-		writeAdminError(c, http.StatusUnauthorized, "unauthenticated", "请先登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "unauthenticated", i18n.KeyAuthSignInRequired)
 	case errors.Is(err, controlplane.ErrSessionRevoked):
-		writeAdminError(c, http.StatusUnauthorized, "session_revoked", "会话已失效，请重新登录")
+		writeLocalizedError(c, http.StatusUnauthorized, "session_revoked", i18n.KeyAuthSessionRevoked)
 	case errors.Is(err, controlplane.ErrInvalidCredentials):
-		writeAdminError(c, http.StatusUnauthorized, "invalid_credentials", "账号或密码错误")
+		writeLocalizedError(c, http.StatusUnauthorized, "invalid_credentials", i18n.KeyAuthInvalidCredentials)
 	case errors.Is(err, controlplane.ErrRateLimited):
 		c.Header("Retry-After", "60")
-		writeAdminError(c, http.StatusTooManyRequests, "rate_limited", "尝试过于频繁，请稍后再试")
+		writeLocalizedError(c, http.StatusTooManyRequests, "rate_limited", i18n.KeyAuthRateLimited)
 	case errors.Is(err, controlplane.ErrPasswordChangeRequired):
-		writeAdminError(c, http.StatusForbidden, "password_change_required", "请先修改密码")
+		writeLocalizedError(c, http.StatusForbidden, "password_change_required", i18n.KeyAuthPasswordChangeFirst)
 	case errors.Is(err, controlplane.ErrInvalidInput):
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "输入不合法")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyCommonInvalidInput)
 	case errors.Is(err, controlplane.ErrReasonRequired):
-		writeAdminError(c, http.StatusBadRequest, "reason_required", "请填写支持访问理由")
+		writeLocalizedError(c, http.StatusBadRequest, "reason_required", i18n.KeyAuthReasonRequired)
 	case errors.Is(err, controlplane.ErrCannotRemoveSelf):
-		writeAdminError(c, http.StatusBadRequest, "cannot_remove_self", "不能移除自己的成员关系")
+		writeLocalizedError(c, http.StatusBadRequest, "cannot_remove_self", i18n.KeyAuthCannotRemoveSelf)
 	case errors.Is(err, controlplane.ErrUsernameTaken):
-		writeAdminError(c, http.StatusConflict, "username_taken", "用户名已被占用")
+		writeLocalizedError(c, http.StatusConflict, "username_taken", i18n.KeyAuthUsernameTaken)
 	case errors.Is(err, controlplane.ErrRunnerEndpointAssigned):
-		writeAdminError(c, http.StatusConflict, "runner_endpoint_assigned", "Runner 端点已指派给其他组织")
+		writeLocalizedError(c, http.StatusConflict, "runner_endpoint_assigned", i18n.KeyAuthRunnerEndpointAssigned)
 	case errors.Is(err, controlplane.ErrMembershipExists):
-		writeAdminError(c, http.StatusConflict, "membership_exists", "该成员关系已存在")
+		writeLocalizedError(c, http.StatusConflict, "membership_exists", i18n.KeyAuthMembershipExists)
 	case errors.Is(err, controlplane.ErrSlugTaken):
-		writeAdminError(c, http.StatusConflict, "slug_taken", "组织标识已被占用")
+		writeLocalizedError(c, http.StatusConflict, "slug_taken", i18n.KeyAuthSlugTaken)
 	case errors.Is(err, controlplane.ErrTenantAlreadyDisabled):
-		writeAdminError(c, http.StatusConflict, "state_conflict", "组织状态已处于目标状态")
+		writeLocalizedError(c, http.StatusConflict, "state_conflict", i18n.KeyAuthStateConflict)
 	case errors.Is(err, controlplane.ErrTenantNotDisabled):
-		writeAdminError(c, http.StatusConflict, "state_conflict", "组织状态已处于目标状态")
+		writeLocalizedError(c, http.StatusConflict, "state_conflict", i18n.KeyAuthStateConflict)
 	case errors.Is(err, controlplane.ErrInviteInvalid):
-		writeAdminError(c, http.StatusBadRequest, "invalid_invite_code", "邀请码无效或已过期")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_invite_code", i18n.KeyAuthInvalidInvite)
 	case errors.Is(err, controlplane.ErrTenantDisabled):
-		writeAdminError(c, http.StatusForbidden, "tenant_disabled", "该组织已被停用")
+		writeLocalizedError(c, http.StatusForbidden, "tenant_disabled", i18n.KeyAuthTenantDisabled)
 	case errors.Is(err, controlplane.ErrNoMemberships):
-		writeAdminError(c, http.StatusForbidden, "no_memberships", "账号未加入任何可用组织")
+		writeLocalizedError(c, http.StatusForbidden, "no_memberships", i18n.KeyAuthNoMemberships)
 	case errors.Is(err, controlplane.ErrForbidden):
-		writeAdminError(c, http.StatusForbidden, "forbidden", "没有执行该操作的权限")
+		writeLocalizedError(c, http.StatusForbidden, "forbidden", i18n.KeyAuthForbidden)
 	case errors.Is(err, controlplane.ErrTenantNotFound):
-		writeAdminError(c, http.StatusNotFound, "not_found", "资源不存在")
+		writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyCommonResourceNotFound)
 	case errors.Is(err, controlplane.ErrUserNotFound):
-		writeAdminError(c, http.StatusNotFound, "not_found", "资源不存在")
+		writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyCommonResourceNotFound)
 	case errors.Is(err, controlplane.ErrMembershipNotFound):
-		writeAdminError(c, http.StatusNotFound, "not_found", "资源不存在")
+		writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyCommonResourceNotFound)
 	default:
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "服务暂不可用")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyCommonServiceUnavailable)
 	}
 }
 
@@ -595,7 +596,7 @@ func writeControlPlaneError(c *gin.Context, err error) {
 func parseUintParam(c *gin.Context, name string) (uint, bool) {
 	value, err := strconv.ParseUint(c.Param(name), 10, 64)
 	if err != nil || value == 0 {
-		writeAdminError(c, http.StatusBadRequest, "invalid_request", "路径参数不合法")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyCommonInvalidPathParam)
 		return 0, false
 	}
 	return uint(value), true

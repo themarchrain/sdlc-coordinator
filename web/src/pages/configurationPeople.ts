@@ -1,5 +1,6 @@
 import { adminApi } from '../api/client'
 import type { Person, TenantConfigurationView } from '../api/types'
+import { uiText } from '../i18n'
 
 export interface ConfigurationPeopleSelection {
   rework_person_ids: string[]
@@ -63,7 +64,9 @@ export function buildRuntimePeopleFields(selection: ConfigurationPeopleSelection
   selection.legacy_reviewer_mentions.forEach((mention) => addUnique(reviewerMentions, mention))
 
   if (unresolved.length > 0) {
-    throw new Error(`人员“${unresolved.join('、')}”缺少当前 CodeHost 的有效身份，请重新选择或补全人员资产`)
+    throw new Error(uiText('configuration:peopleValidation.missingIdentity', {
+      names: unresolved.join(uiText('configuration:peopleValidation.separator')),
+    }))
   }
   return { rework_allowed_user_ids: reworkIDs, reviewer_mentions: reviewerMentions }
 }

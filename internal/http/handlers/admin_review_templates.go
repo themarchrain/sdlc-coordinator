@@ -11,6 +11,7 @@ import (
 
 	"sdlc-coordinator/internal/agent"
 	"sdlc-coordinator/internal/controlplane"
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/reviewtemplate"
 	"sdlc-coordinator/internal/reviewtemplate/skillfile"
 
@@ -91,19 +92,19 @@ func decodeReviewTemplateBody(c *gin.Context, target any) bool {
 	if err := decoder.Decode(target); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeAdminError(c, http.StatusRequestEntityTooLarge, "request_too_large", "请求体超过 8 MiB")
+			writeLocalizedError(c, http.StatusRequestEntityTooLarge, "request_too_large", i18n.KeyCommonRequestTooLarge8)
 			return false
 		}
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "请求 JSON 非法")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_body", i18n.KeyCommonInvalidJSON)
 		return false
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeAdminError(c, http.StatusRequestEntityTooLarge, "request_too_large", "请求体超过 8 MiB")
+			writeLocalizedError(c, http.StatusRequestEntityTooLarge, "request_too_large", i18n.KeyCommonRequestTooLarge8)
 			return false
 		}
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "请求只能包含一个 JSON 对象")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_body", i18n.KeyCommonSingleJSONObject)
 		return false
 	}
 	return true
@@ -111,16 +112,16 @@ func decodeReviewTemplateBody(c *gin.Context, target any) bool {
 
 func (handler *AdminReviewTemplateHandler) requireEnabled(c *gin.Context) bool {
 	if handler.service == nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "review_templates_unavailable", "审查模板开关暂不可读，请稍后重试")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "review_templates_unavailable", i18n.KeyRepoTemplatesSwitchUnreadable)
 		return false
 	}
 	enabled, err := handler.service.ReviewTemplatesEnabled(c.Request.Context())
 	if err != nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "review_templates_unavailable", "审查模板开关暂不可读，请稍后重试")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "review_templates_unavailable", i18n.KeyRepoTemplatesSwitchUnreadable)
 		return false
 	}
 	if !enabled {
-		writeAdminError(c, http.StatusNotFound, "review_templates_disabled", "审查模板功能未开启")
+		writeLocalizedError(c, http.StatusNotFound, "review_templates_disabled", i18n.KeyTemplatesDisabled)
 		return false
 	}
 	return true
@@ -129,7 +130,7 @@ func (handler *AdminReviewTemplateHandler) requireEnabled(c *gin.Context) bool {
 func (handler *AdminReviewTemplateHandler) serviceFor(c *gin.Context) (*reviewtemplate.Service, bool) {
 	store, ok := TenantStoreFrom(c)
 	if !ok {
-		writeAdminError(c, http.StatusForbidden, "tenant_scope_required", "请先进入组织上下文")
+		writeLocalizedError(c, http.StatusForbidden, "tenant_scope_required", i18n.KeyAuthEnterOrganizationFirst)
 		return nil, false
 	}
 	options := make([]reviewtemplate.ServiceOption, 0, 1)
@@ -386,7 +387,7 @@ func (handler *AdminReviewTemplateHandler) Duplicate(c *gin.Context) {
 
 func (handler *AdminReviewTemplateHandler) SetEnabled(c *gin.Context) {
 	if handler.service == nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "review_templates_unavailable", "审查模板开关暂不可写")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "review_templates_unavailable", i18n.KeyTemplatesSwitchUnwritable)
 		return
 	}
 	var body reviewTemplatesSwitchBody
@@ -394,15 +395,15 @@ func (handler *AdminReviewTemplateHandler) SetEnabled(c *gin.Context) {
 		return
 	}
 	if body.Enabled == nil {
-		writeAdminError(c, http.StatusBadRequest, "invalid_body", "enabled 必填")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_body", i18n.KeyTemplatesEnabledRequired)
 		return
 	}
 	if err := handler.service.SetReviewTemplatesEnabled(c.Request.Context(), currentActor(c), *body.Enabled); err != nil {
 		if errors.Is(err, controlplane.ErrForbidden) {
-			writeAdminError(c, http.StatusForbidden, "forbidden", "没有执行该操作的权限")
+			writeLocalizedError(c, http.StatusForbidden, "forbidden", i18n.KeyAuthForbidden)
 			return
 		}
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "审查模板开关写入失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyTemplatesSwitchWriteFailed)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"review_templates_enabled": *body.Enabled})
@@ -454,15 +455,15 @@ func reviewTemplateDetailJSON(detail *reviewtemplate.TemplateDetail) gin.H {
 func writeReviewTemplateError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, reviewtemplate.ErrTemplateNotFound):
-		writeAdminError(c, http.StatusNotFound, "review_template_not_found", "审查模板不存在")
+		writeLocalizedError(c, http.StatusNotFound, "review_template_not_found", i18n.KeyTemplateNotFound)
 	case errors.Is(err, reviewtemplate.ErrTemplateArchived):
-		writeAdminError(c, http.StatusConflict, "review_template_archived", "审查模板已归档")
+		writeLocalizedError(c, http.StatusConflict, "review_template_archived", i18n.KeyTemplateArchived)
 	case errors.Is(err, reviewtemplate.ErrRevisionConflict):
-		writeAdminError(c, http.StatusConflict, "revision_conflict", "模板已被其他管理员更新，请刷新后重试")
+		writeLocalizedError(c, http.StatusConflict, "revision_conflict", i18n.KeyTemplateRevisionConflict)
 	case errors.Is(err, reviewtemplate.ErrNameConflict):
-		writeAdminError(c, http.StatusConflict, "name_conflict", "同名审查模板已存在")
+		writeLocalizedError(c, http.StatusConflict, "name_conflict", i18n.KeyTemplateNameConflict)
 	case errors.Is(err, reviewtemplate.ErrBuiltinReadOnly):
-		writeAdminError(c, http.StatusConflict, "builtin_read_only", "内置模板只读，请另存为租户副本")
+		writeLocalizedError(c, http.StatusConflict, "builtin_read_only", i18n.KeyTemplateBuiltinReadOnly)
 	case errors.Is(err, reviewtemplate.ErrInvalidName),
 		errors.Is(err, reviewtemplate.ErrInvalidDescription),
 		errors.Is(err, reviewtemplate.ErrTemplateInvalid),
@@ -479,6 +480,6 @@ func writeReviewTemplateError(c *gin.Context, err error) {
 		errors.Is(err, skillfile.ErrPathConflict):
 		writeAdminError(c, http.StatusUnprocessableEntity, "invalid_template", err.Error())
 	default:
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "审查模板操作失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyTemplatesOperationFailed)
 	}
 }

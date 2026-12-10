@@ -65,6 +65,7 @@ func openReviewTemplateHTTPDB(t *testing.T) *gorm.DB {
 func newReviewTemplateHTTPRouter(t *testing.T, db *gorm.DB, stub *reviewTemplateSwitchStub) *gin.Engine {
 	t.Helper()
 	router := gin.New()
+	router.Use(BrowserLocale())
 	router.Use(func(c *gin.Context) {
 		setTenantStore(c, &tenantdb.Store{DB: db})
 		c.Set(cpSessionKey, &controlplane.SessionInfo{
@@ -441,5 +442,40 @@ func TestBuiltinTemplateVisibleAndCopiedToTenant(t *testing.T) {
 	mounted := performReviewTemplateJSON(t, router, http.MethodPatch, "/api/admin/repositories/repo_builtin", map[string]any{"review_template_id": reviewtemplate.BuiltinGoCodeReview})
 	if mounted.Code != http.StatusOK || !strings.Contains(mounted.Body.String(), reviewtemplate.BuiltinGoCodeReview) {
 		t.Fatalf("mount builtin = %d: %s", mounted.Code, mounted.Body.String())
+	}
+}
+
+func TestReviewTemplateDisabledLocaleKeepsStatus(t *testing.T) {
+	db := openReviewTemplateHTTPDB(t)
+	router := newReviewTemplateHTTPRouter(t, db, &reviewTemplateSwitchStub{enabled: false})
+	cases := []struct {
+		header  string
+		message string
+	}{
+		{header: "", message: "审查模板功能未开启"},
+		{header: "en", message: "Review templates are disabled."},
+	}
+	for _, testCase := range cases {
+		request := httptest.NewRequest(http.MethodGet, "/api/admin/review-templates", nil)
+		if testCase.header != "" {
+			request.Header.Set("Accept-Language", testCase.header)
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusNotFound {
+			t.Fatalf("%q status = %d body=%s", testCase.header, recorder.Code, recorder.Body.String())
+		}
+		var payload struct {
+			Error struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if payload.Error.Code != "review_templates_disabled" || payload.Error.Message != testCase.message {
+			t.Fatalf("%q error = %#v", testCase.header, payload.Error)
+		}
 	}
 }

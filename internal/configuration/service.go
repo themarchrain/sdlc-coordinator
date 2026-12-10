@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"sdlc-coordinator/internal/i18n"
 )
 
 type EditableRuntimeConfig struct {
@@ -292,7 +294,7 @@ func (service *Service) Revisions(ctx context.Context, page, pageSize int) ([]Re
 	}
 	views := make([]RevisionView, 0, len(records))
 	for _, record := range records {
-		views = append(views, revisionViewFromRecord(record))
+		views = append(views, revisionViewFromRecord(record, i18n.FromContext(ctx)))
 	}
 	return views, total, nil
 }
@@ -302,14 +304,14 @@ func (service *Service) Revision(ctx context.Context, revision uint64) (*Revisio
 	if err != nil {
 		return nil, err
 	}
-	view := revisionViewFromRecord(*record)
+	view := revisionViewFromRecord(*record, i18n.FromContext(ctx))
 	return &view, nil
 }
 
 // revisionViewFromRecord 重演恢复路径的前半段做预检：payload 先按当前结构
 // 解码（失败即 schema 过期），再 ApplyDefaults+Validate 按当前校验规则重验
 // ——两者都拒绝恢复；视图本身始终脱敏，密钥只保留 configured 状态。
-func revisionViewFromRecord(record SnapshotRecord) RevisionView {
+func revisionViewFromRecord(record SnapshotRecord, locale i18n.Locale) RevisionView {
 	view := RevisionView{
 		Revision:  record.Revision,
 		Status:    SnapshotStatus(record.Status),
@@ -319,15 +321,15 @@ func revisionViewFromRecord(record SnapshotRecord) RevisionView {
 	}
 	var cfg RuntimeConfig
 	if err := json.Unmarshal([]byte(record.PayloadJSON), &cfg); err != nil {
-		view.UnrestorableReason = "历史快照 schema 过期，无法按当前结构解析"
+		view.UnrestorableReason = i18n.Text(locale, i18n.KeyConfigurationSnapshotSchemaExpired)
 		return view
 	}
 	cfg = ApplyDefaults(cfg)
 	masked := MaskRuntimeConfig(cfg)
 	view.Config = &masked.Config
 	view.Secrets = &masked.Secrets
-	if validationErrors := Validate(cfg); len(validationErrors) > 0 {
-		view.UnrestorableReason = "按当前校验规则不合格：" + formatValidationErrors(validationErrors)
+	if validationErrors := ValidateForLocale(cfg, locale); len(validationErrors) > 0 {
+		view.UnrestorableReason = i18n.Text(locale, i18n.KeyConfigurationRevisionInvalidReason, formatValidationErrors(validationErrors))
 		return view
 	}
 	view.Restorable = true
@@ -335,11 +337,15 @@ func revisionViewFromRecord(record SnapshotRecord) RevisionView {
 }
 
 func (service *Service) Validate(request UpdateRequest) ValidationErrors {
+	return service.ValidateForLocale(request, i18n.ZhCN)
+}
+
+func (service *Service) ValidateForLocale(request UpdateRequest, locale i18n.Locale) ValidationErrors {
 	service.mu.RLock()
 	baseline := service.current
 	service.mu.RUnlock()
 	candidate := mergeUpdate(baseline, request)
-	return Validate(candidate)
+	return ValidateForLocale(candidate, locale)
 }
 
 func (service *Service) Update(ctx context.Context, request UpdateRequest) (*UpdateResult, ValidationErrors, error) {
@@ -420,7 +426,8 @@ func (service *Service) save(ctx context.Context, request UpdateRequest, source 
 		return nil, nil, ErrRevisionConflict
 	}
 	candidate := mergeUpdate(baseline, request)
-	validationErrors := Validate(candidate)
+	locale := i18n.FromContext(ctx)
+	validationErrors := ValidateForLocale(candidate, locale)
 	if len(validationErrors) > 0 {
 		return nil, validationErrors, nil
 	}
@@ -498,6 +505,7 @@ func (service *Service) checkConsumerDependencies(ctx context.Context, candidate
 	if err != nil {
 		return nil, fmt.Errorf("list runner consumers: %w", err)
 	}
+	locale := i18n.FromContext(ctx)
 	stranded := []string{}
 	for _, consumer := range consumers {
 		cli := strings.TrimSpace(consumer.Provider)
@@ -505,14 +513,15 @@ func (service *Service) checkConsumerDependencies(ctx context.Context, candidate
 			cli = strings.TrimSpace(candidate.AgentRunner.Provider)
 		}
 		if !CLISupportedBySlots(cli, candidate.AgentRunner.Connections) {
-			stranded = append(stranded, fmt.Sprintf("组织 %d 的执行 CLI %s", consumer.TenantID, cli))
+			stranded = append(stranded, i18n.Text(locale, i18n.KeyConfigurationConsumerEntry, consumer.TenantID, cli))
 		}
 	}
 	if len(stranded) == 0 {
 		return nil, nil
 	}
+	separator := i18n.Text(locale, i18n.KeyCommonListSeparator)
 	return ValidationErrors{
-		"agent_runner.connections": fmt.Sprintf("删除或更换槽位导致消费者失去依赖：%s", strings.Join(stranded, "；")),
+		"agent_runner.connections": i18n.Text(locale, i18n.KeyConfigurationConsumerStranded, strings.Join(stranded, separator)),
 	}, nil
 }
 

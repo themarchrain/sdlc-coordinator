@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AdminApiError, adminApi } from '../api/client'
 import type { SettingView } from '../api/types'
+import { setLocale } from '../i18n'
 import { ConfigurationSwitchesPanel } from './ConfigurationSwitchesPanel'
 
 afterEach(() => vi.restoreAllMocks())
@@ -264,5 +265,17 @@ describe('ConfigurationSwitchesPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }))
 
     expect(await screen.findByRole('switch', { name: '暂停自动调度' })).toBeInTheDocument()
+  }, 15000)
+
+  it('renders feature switches and runtime rows in English', async () => {
+    await setLocale('en')
+    renderPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'Feature switches and runtime parameters' }))
+
+    expect(await screen.findByRole('switch', { name: 'Site-wide review template switch' })).toBeInTheDocument()
+    expect(screen.getByText('Feature switches')).toBeInTheDocument()
+    expect(screen.getByText('Runtime parameters')).toBeInTheDocument()
+    expect(screen.getByText('Pause automatic scheduling')).toBeInTheDocument()
+    expect(screen.getByText('Artifact retention (hours)')).toBeInTheDocument()
   }, 15000)
 })

@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Descriptions } from 'antd'
+import { useTranslation } from 'react-i18next'
 import { adminApi } from '../api/client'
 import type { StopStatus, StopTarget } from '../api/types'
 import { useWorkspaceSession } from '../app/workspaceSession'
+import { useAppLocale } from '../i18n'
+import { formatDateTime } from '../i18n/format'
+import { displayRequestError } from '../i18n/requestError'
 
 export interface StopControlProps {
   target: StopTarget
@@ -24,6 +28,8 @@ export function StopControl(props: StopControlProps) {
 }
 
 function StopControlBody({ target, id, canStop, initialStop, onChanged, permitted }: StopControlProps & { permitted: boolean }) {
+  const { t } = useTranslation()
+  const { locale } = useAppLocale()
   const [stop, setStop] = useState(initialStop)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -49,7 +55,7 @@ function StopControlBody({ target, id, canStop, initialStop, onChanged, permitte
         }
       } catch (reason) {
         if (!current) return
-        setError(reason instanceof Error ? reason.message : '读取停止状态失败')
+        setError(displayRequestError(reason, 'tasks:stop.loadFailed'))
       }
       if (current) timer = setTimeout(poll, 2000)
     }
@@ -68,31 +74,31 @@ function StopControlBody({ target, id, canStop, initialStop, onChanged, permitte
       setStop(result)
       onChanged?.()
     } catch (reason) {
-      if (active.current) setError(reason instanceof Error ? reason.message : '停止请求失败')
+      if (active.current) setError(displayRequestError(reason, 'tasks:stop.requestFailed'))
     } finally {
       sending.current = false
       if (active.current) setBusy(false)
     }
   }
 
-  const label = stop?.confirmation_kind === 'no_remote_target' ? '无需取消执行'
-    : stop?.confirmation_kind === 'create_blocked' ? '未启动，已阻止启动'
-      : stop?.confirmation_kind === 'execution_exited' && stop.exit_confirmed ? '执行已退出'
-        : stop?.scope === 'execution_cleanup' ? '正在停止残留执行，等待退出确认' : '已中断，执行停止待确认'
+  const label = stop?.confirmation_kind === 'no_remote_target' ? t('tasks:stop.state.noRemoteTarget')
+    : stop?.confirmation_kind === 'create_blocked' ? t('tasks:stop.state.createBlocked')
+      : stop?.confirmation_kind === 'execution_exited' && stop.exit_confirmed ? t('tasks:stop.state.executionExited')
+        : stop?.scope === 'execution_cleanup' ? t('tasks:stop.state.executionCleanup') : t('tasks:stop.state.waiting')
 
   if (!stop && !error && (!permitted || !canStop)) return null
-  return <section className="drawer-stack" aria-label="停止管理">
-    {permitted && canStop && !stop ? <Button danger loading={busy} disabled={busy} onClick={stopNow}>停止</Button> : null}
+  return <section className="drawer-stack" aria-label={t('tasks:stop.aria')}>
+    {permitted && canStop && !stop ? <Button danger loading={busy} disabled={busy} onClick={stopNow}>{t('tasks:stop.stop')}</Button> : null}
     {error ? <Alert type="error" message={error} /> : null}
     {stop ? <>
       <Alert type={isConfirmed(stop) ? 'info' : 'warning'} message={label} />
-      {stop.scope === 'execution_cleanup' ? <p>仅清理残留执行，保留已完成交付。</p> : null}
+      {stop.scope === 'execution_cleanup' ? <p>{t('tasks:stop.cleanupNote')}</p> : null}
       <Descriptions size="small" bordered column={1} items={[
-        { key: 'actor', label: '停止人', children: stop.requested_by },
-        { key: 'time', label: '停止时间', children: new Date(stop.requested_at).toLocaleString() },
-        { key: 'reason', label: '原因', children: stop.reason || '—' },
+        { key: 'actor', label: t('tasks:stop.actor'), children: stop.requested_by },
+        { key: 'time', label: t('tasks:stop.time'), children: formatDateTime(stop.requested_at, locale) },
+        { key: 'reason', label: t('tasks:stop.reason'), children: stop.reason || '—' },
       ]} />
-      {(stop.unknown_writebacks || stop.unknown_messages) ? <p>待核实外部动作：代码写回 {stop.unknown_writebacks || 0} 条，IM 消息 {stop.unknown_messages || 0} 条。</p> : null}
+      {(stop.unknown_writebacks || stop.unknown_messages) ? <p>{t('tasks:stop.unknownActions', { writebacks: stop.unknown_writebacks || 0, messages: stop.unknown_messages || 0 })}</p> : null}
     </> : null}
   </section>
 }

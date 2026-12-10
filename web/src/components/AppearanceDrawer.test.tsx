@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { AppearanceDrawerButton } from './AppearanceDrawer'
@@ -17,18 +17,23 @@ describe('AppearanceDrawerButton', { timeout: 20_000 }, () => {
   it('opens the drawer from the trigger button and renders the panel summary', () => {
     render(<ThemeProvider><AppearanceDrawerButton /></ThemeProvider>)
 
-    const trigger = screen.getByRole('button', { name: '外观主题' })
+    const trigger = screen.getByRole('button', { name: '偏好设置' })
+    expect(trigger.querySelector('.anticon-setting')).toBeTruthy()
     expect(document.querySelectorAll('.theme-card')).toHaveLength(0)
     fireEvent.click(trigger)
 
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByText('偏好设置')).toBeInTheDocument()
+    expect(screen.getByText('语言')).toBeInTheDocument()
+    expect(screen.getByText('语言')).toHaveAttribute('aria-hidden', 'true')
+    expect(document.querySelector('.ant-drawer-header .ant-select')).toBeTruthy()
     expect(screen.getByRole('region', { name: '外观主题' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /外观主题：默认/ })).toBeInTheDocument()
   })
 
   it('renders all theme cards grouped by curated family with light/dark chips after expanding', () => {
     render(<ThemeProvider><AppearanceDrawerButton /></ThemeProvider>)
-    fireEvent.click(screen.getByRole('button', { name: '外观主题' }))
+    fireEvent.click(screen.getByRole('button', { name: '偏好设置' }))
 
     fireEvent.click(screen.getByRole('button', { name: /外观主题：默认/ }))
     expect(screen.getByText('本地浏览器偏好，不写入服务端配置。')).toBeInTheDocument()
@@ -46,7 +51,7 @@ describe('AppearanceDrawerButton', { timeout: 20_000 }, () => {
 
   it('narrows the grid to dark themes when the dark chip is pressed', () => {
     render(<ThemeProvider><AppearanceDrawerButton /></ThemeProvider>)
-    fireEvent.click(screen.getByRole('button', { name: '外观主题' }))
+    fireEvent.click(screen.getByRole('button', { name: '偏好设置' }))
 
     fireEvent.click(screen.getByRole('button', { name: /外观主题：默认/ }))
     expect(document.querySelectorAll('.theme-card')).toHaveLength(THEME_LIST.length)
@@ -65,7 +70,7 @@ describe('AppearanceDrawerButton', { timeout: 20_000 }, () => {
 
   it('filters theme cards by the search keyword and restores the full grid on clear', () => {
     render(<ThemeProvider><AppearanceDrawerButton /></ThemeProvider>)
-    fireEvent.click(screen.getByRole('button', { name: '外观主题' }))
+    fireEvent.click(screen.getByRole('button', { name: '偏好设置' }))
 
     fireEvent.click(screen.getByRole('button', { name: /外观主题：默认/ }))
     fireEvent.change(screen.getByRole('textbox', { name: '搜索主题' }), { target: { value: 'framer' } })
@@ -83,7 +88,7 @@ describe('AppearanceDrawerButton', { timeout: 20_000 }, () => {
 
   it('switches the live theme immediately when a card is clicked and stays expanded', () => {
     render(<ThemeProvider><AppearanceDrawerButton /></ThemeProvider>)
-    fireEvent.click(screen.getByRole('button', { name: '外观主题' }))
+    fireEvent.click(screen.getByRole('button', { name: '偏好设置' }))
 
     expect(document.documentElement.dataset.theme).toBe('default')
 
@@ -95,5 +100,18 @@ describe('AppearanceDrawerButton', { timeout: 20_000 }, () => {
     expect(document.querySelector('.theme-card--active')?.textContent).toContain('Supabase')
     expect(document.querySelectorAll('.theme-card')).toHaveLength(THEME_LIST.length)
     expect(screen.getByRole('button', { name: /外观主题：Supabase/ })).toBeInTheDocument()
+  })
+
+  it('switches the interface language from the preferences drawer', async () => {
+    render(<ThemeProvider><AppearanceDrawerButton /></ThemeProvider>)
+    fireEvent.click(screen.getByRole('button', { name: '偏好设置' }))
+
+    const select = screen.getByRole('combobox', { name: '语言' })
+    fireEvent.mouseDown(select)
+    fireEvent.click(await screen.findByTitle('English'))
+
+    await waitFor(() => expect(document.documentElement.lang).toBe('en'))
+    expect(localStorage.getItem('coordinator-locale')).toBe('en')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })

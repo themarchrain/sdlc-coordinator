@@ -22,6 +22,7 @@ import type {
   ConfigurationValidationResult,
   ConfigurationView,
   ConfigurationRevisionPage,
+  ConfigurationRevisionView,
   ConfigurationRestoreRequest,
   EntityKey,
   Overview,
@@ -56,6 +57,7 @@ import type {
   TickResult,
   TimelineEvent,
 } from './types'
+import { getLocaleSnapshot, type AppLocale } from '../i18n'
 
 interface AdminErrorEnvelope {
   error?: {
@@ -73,6 +75,8 @@ export class AdminApiError extends Error {
     public readonly code: string,
     message: string,
     public readonly details?: unknown,
+    public readonly locale?: AppLocale,
+    public readonly localeRevision?: number,
   ) {
     super(message)
     this.name = 'AdminApiError'
@@ -101,26 +105,33 @@ export function queryString(query: Query = {}): string {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const locale = getLocaleSnapshot()
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json')
+  headers.set('Accept-Language', locale.locale)
   if (init.body !== undefined) headers.set('Content-Type', 'application/json')
   const response = await fetch(path, { ...init, headers })
   const text = await response.text()
   let payload: unknown = null
+  let parsedEnvelope = false
   if (text) {
     try {
       payload = JSON.parse(text)
+      parsedEnvelope = true
     } catch {
       payload = { error: { code: 'invalid_response', message: text } }
     }
   }
   if (!response.ok) {
     const envelope = (payload ?? {}) as AdminErrorEnvelope
+    const serverMessage = typeof envelope.error?.message === 'string' && envelope.error.message !== '' ? envelope.error.message : undefined
     throw new AdminApiError(
       response.status,
       envelope.error?.code ?? 'request_failed',
-      envelope.error?.message ?? envelope.details ?? `${response.status} ${response.statusText}`,
+      serverMessage ?? envelope.details ?? `${response.status} ${response.statusText}`,
       envelope.error?.details,
+      parsedEnvelope && serverMessage !== undefined ? locale.locale : undefined,
+      parsedEnvelope && serverMessage !== undefined ? locale.revision : undefined,
     )
   }
   return payload as T
@@ -141,6 +152,7 @@ export const adminApi = {
 	validateConfiguration: (value: ConfigurationUpdateRequest) => request<ConfigurationValidationResult>('/api/admin/configuration/validate', { method: 'POST', body: jsonBody(value) }),
 	updateConfiguration: (value: ConfigurationUpdateRequest) => request<ConfigurationUpdateResult>('/api/admin/configuration', { method: 'PUT', body: jsonBody(value) }),
 	configurationRevisions: (query: Query = {}, signal?: AbortSignal) => request<ConfigurationRevisionPage>(`/api/admin/configuration/revisions${queryString(query)}`, { signal }),
+	configurationRevision: (revision: number, signal?: AbortSignal) => request<ConfigurationRevisionView>(`/api/admin/configuration/revisions/${revision}`, { signal }),
 	restoreConfiguration: (value: ConfigurationRestoreRequest) => request<ConfigurationUpdateResult>('/api/admin/configuration/restore', { method: 'POST', body: jsonBody(value) }),
 	restartConfiguration: () => request<{ status: string }>('/api/admin/configuration/restart', { method: 'POST', body: jsonBody({}) }),
 

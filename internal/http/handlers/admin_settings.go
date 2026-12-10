@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"sdlc-coordinator/internal/controlplane"
+	"sdlc-coordinator/internal/i18n"
 
 	"github.com/gin-gonic/gin"
 )
@@ -38,10 +39,27 @@ func (handler *AdminSettingsHandler) RegisterRoutes(group *gin.RouterGroup) {
 func (handler *AdminSettingsHandler) List(c *gin.Context) {
 	items, err := handler.service.ListSettings(c.Request.Context())
 	if err != nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "settings_unavailable", "热设置暂不可读，请稍后重试")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "settings_unavailable", i18n.KeySettingsUnavailable)
 		return
 	}
+	locale := i18n.FromContext(c.Request.Context())
+	for index := range items {
+		items[index].Description = localizedSettingDescription(locale, items[index].Key, items[index].Description)
+	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func localizedSettingDescription(locale i18n.Locale, key, fallback string) string {
+	var catalogKey i18n.Key
+	switch key {
+	case controlplane.SchedulerPausedSetting:
+		catalogKey = i18n.KeySettingsDescriptionSchedulerPaused
+	case controlplane.ArtifactRetentionSetting:
+		catalogKey = i18n.KeySettingsDescriptionArtifactRetention
+	default:
+		return fallback
+	}
+	return i18n.Text(locale, catalogKey)
 }
 
 func (handler *AdminSettingsHandler) Update(c *gin.Context) {
@@ -75,34 +93,34 @@ func decodeAdminSettingsBody(c *gin.Context, target any) bool {
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
-		writeAdminSettingsBodyError(c, err, "请求 JSON 非法")
+		writeAdminSettingsBodyError(c, err, i18n.KeyCommonInvalidJSON)
 		return false
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		writeAdminSettingsBodyError(c, err, "请求只能包含一个 JSON 对象")
+		writeAdminSettingsBodyError(c, err, i18n.KeyCommonSingleJSONObject)
 		return false
 	}
 	return true
 }
 
-func writeAdminSettingsBodyError(c *gin.Context, err error, message string) {
+func writeAdminSettingsBodyError(c *gin.Context, err error, key i18n.Key) {
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		writeAdminError(c, http.StatusRequestEntityTooLarge, "request_too_large", "请求体超过 4 KiB")
+		writeLocalizedError(c, http.StatusRequestEntityTooLarge, "request_too_large", i18n.KeyCommonRequestTooLarge4)
 		return
 	}
-	writeAdminError(c, http.StatusBadRequest, "invalid_body", message)
+	writeLocalizedError(c, http.StatusBadRequest, "invalid_body", key)
 }
 
 func writeSettingError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, controlplane.ErrForbidden):
-		writeAdminError(c, http.StatusForbidden, "forbidden", "没有执行该操作的权限")
+		writeLocalizedError(c, http.StatusForbidden, "forbidden", i18n.KeyAuthForbidden)
 	case errors.Is(err, controlplane.ErrUnknownSetting):
-		writeAdminError(c, http.StatusNotFound, "unknown_setting", "未登记的设置项")
+		writeLocalizedError(c, http.StatusNotFound, "unknown_setting", i18n.KeySettingsUnknownKey)
 	case errors.Is(err, controlplane.ErrInvalidSettingValue):
-		writeAdminError(c, http.StatusBadRequest, "invalid_setting_value", "设置值不合法："+err.Error())
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_setting_value", i18n.KeySettingsInvalidValue, err.Error())
 	default:
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "热设置写入失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeySettingsWriteFailed)
 	}
 }

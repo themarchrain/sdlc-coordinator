@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { useTheme } from '../theme/useTheme'
 
@@ -18,13 +19,14 @@ const VIEW_W = 100
 const VIEW_H = 28
 
 export function Sparkline({ data, color, format, ariaLabel }: SparklineProps) {
+  const { t } = useTranslation()
   const { theme } = useTheme()
   const lineColor = color ?? theme.slots.sparkline.default
   const [hoverIndex, setHoverIndex] = useState<number | null>(null)
   const points = useMemo(() => data.filter((point) => point.value != null), [data])
 
   if (points.length < 2) {
-    return <div className="sparkline sparkline--empty">暂无趋势</div>
+    return <div className="sparkline sparkline--empty">{t('common:noTrend')}</div>
   }
 
   const values = points.map((point) => point.value as number)

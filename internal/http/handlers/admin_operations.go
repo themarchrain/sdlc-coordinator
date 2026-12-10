@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/orchestrator"
 	"sdlc-coordinator/internal/store/repository"
@@ -84,7 +85,7 @@ func (handler *AdminOperationHandler) TickDefaults(c *gin.Context) {
 func (handler *AdminOperationHandler) Tick(c *gin.Context) {
 	operations := handler.operationsFor(c)
 	if operations == nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "operations_unavailable", "Scheduler 操作不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "operations_unavailable", i18n.KeyOperationsSchedulerUnavailable)
 		return
 	}
 	var request orchestrator.TickRequest
@@ -103,22 +104,22 @@ func (handler *AdminOperationHandler) RetryEffect(c *gin.Context) {
 	operations := handler.operationsFor(c)
 	effects := handler.effectsFor(c)
 	if operations == nil || effects == nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "operations_unavailable", "Effect 重试操作不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "operations_unavailable", i18n.KeyOperationsEffectRetryUnavailable)
 		return
 	}
 	effect, err := effects.GetEffect(c.Request.Context(), c.Param("effect_id"))
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			writeAdminError(c, http.StatusNotFound, "not_found", "Effect 不存在")
+			writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyOperationsEffectNotFound)
 			return
 		}
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "查询 Effect 失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyOperationsEffectQueryFailed)
 		return
 	}
 	retried, err := operations.RetryEffect(c.Request.Context(), effect.DedupeKey)
 	if err != nil {
 		if errors.Is(err, orchestrator.ErrEffectNotRetryable) {
-			writeAdminError(c, http.StatusConflict, "effect_not_retryable", "Effect 当前状态不可重试")
+			writeLocalizedError(c, http.StatusConflict, "effect_not_retryable", i18n.KeyOperationsEffectNotRetryable)
 			return
 		}
 		writeAdminError(c, statusFromError(err), "effect_retry_failed", err.Error())
@@ -134,7 +135,7 @@ type RebindTaskRequest struct {
 func (handler *AdminOperationHandler) RebindTask(c *gin.Context) {
 	operations := handler.operationsFor(c)
 	if operations == nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "operations_unavailable", "Scheduler 操作不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "operations_unavailable", i18n.KeyOperationsSchedulerUnavailable)
 		return
 	}
 	var request RebindTaskRequest

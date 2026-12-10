@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"sdlc-coordinator/internal/controlplane"
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/tenantdb"
 
 	"github.com/gin-gonic/gin"
@@ -50,7 +51,7 @@ func BindTenantStore(resolver tenantdb.Resolver) gin.HandlerFunc {
 			store = resolver.Main()
 		}
 		if err != nil || store == nil || store.DB == nil {
-			writeAdminError(c, http.StatusInternalServerError, "internal_error", "租户数据面暂不可用")
+			writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyTenantDataPlaneUnavailable)
 			c.Abort()
 			return
 		}

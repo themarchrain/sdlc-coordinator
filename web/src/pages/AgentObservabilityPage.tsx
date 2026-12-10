@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Descriptions, Drawer, Form, Input, Select, Space, Table, Timeline } from 'antd'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../api/client'
 import { useWorkspaceSession } from '../app/workspaceSession'
@@ -15,6 +16,8 @@ import { StatusTag } from '../components/StatusTag'
 import type { EventTypeSlots } from '../themes/types'
 import { useTheme } from '../theme/useTheme'
 import { useRemote } from '../hooks/useRemote'
+import { getLocaleSnapshot, uiText, uiTextOr } from '../i18n'
+import { formatDateTime, formatNumber as formatLocaleNumber } from '../i18n/format'
 
 const statuses = ['accepted', 'starting', 'running', 'succeeded', 'failed', 'cancelled', 'interrupted']
 const roles = ['ReviewerWorker', 'DeveloperWorker']
@@ -22,6 +25,7 @@ const providers = ['codex-cli', 'claude-cli', 'pi-cli']
 const filterKeys = ['provider', 'status', 'role', 'task_id', 'run_id'] as const
 
 export function AgentObservabilityPage() {
+  const { t } = useTranslation()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -50,17 +54,17 @@ export function AgentObservabilityPage() {
   }
 
   return <div>
-    <PageHeading eyebrow="Agent 执行观测" title="Agent 运行" action={<Button onClick={() => { summary.reload(); executions.reload() }}>刷新快照</Button>} />
+    <PageHeading eyebrow={t('observability:agent.eyebrow')} title={t('observability:agent.title')} action={<Button onClick={() => { summary.reload(); executions.reload() }}>{t('observability:agent.refresh')}</Button>} />
     {summary.loading ? <LoadingState /> : summary.error ? <ErrorState error={summary.error} onRetry={summary.reload} /> : summary.data ? <ExecutionSummaryPanel data={summary.data} /> : null}
 
     <section className="surface-panel filter-panel codex-filter-panel">
       <Form form={form} layout="inline" onFinish={submit}>
-        <Form.Item name="provider"><Select allowClear placeholder="Provider（全部）" options={providers.map((value) => ({ value, label: <span className="agent-provider-label"><AgentIcon provider={value} />{agentProviderLabel(value)}</span> }))} style={{ width: 180 }} /></Form.Item>
-        <Form.Item name="status"><Select allowClear placeholder="执行状态" options={statuses.map((value) => ({ value, label: statusLabel(value) }))} style={{ width: 170 }} /></Form.Item>
-        <Form.Item name="role"><Select allowClear placeholder="Worker 角色" options={roles.map((value) => ({ value }))} style={{ width: 180 }} /></Form.Item>
-        <Form.Item name="task_id"><Input allowClear placeholder="Task ID" /></Form.Item>
-        <Form.Item name="run_id"><Input allowClear placeholder="Run ID" /></Form.Item>
-        <Form.Item><Space><Button type="primary" htmlType="submit">查询</Button><Button onClick={clear}>清空</Button></Space></Form.Item>
+        <Form.Item name="provider"><Select allowClear placeholder={t('observability:agent.providerAll')} options={providers.map((value) => ({ value, label: <span className="agent-provider-label"><AgentIcon provider={value} />{agentProviderLabel(value)}</span> }))} style={{ width: 180 }} /></Form.Item>
+        <Form.Item name="status"><Select allowClear placeholder={t('observability:agent.statusPlaceholder')} options={statuses.map((value) => ({ value, label: statusLabel(value) }))} style={{ width: 170 }} /></Form.Item>
+        <Form.Item name="role"><Select allowClear placeholder={t('observability:agent.rolePlaceholder')} options={roles.map((value) => ({ value }))} style={{ width: 180 }} /></Form.Item>
+        <Form.Item name="task_id"><Input allowClear placeholder={t('observability:agent.taskIdPlaceholder')} /></Form.Item>
+        <Form.Item name="run_id"><Input allowClear placeholder={t('observability:agent.runIdPlaceholder')} /></Form.Item>
+        <Form.Item><Space><Button type="primary" htmlType="submit">{t('observability:agent.query')}</Button><Button onClick={clear}>{t('observability:agent.clear')}</Button></Space></Form.Item>
       </Form>
     </section>
 
@@ -70,17 +74,17 @@ export function AgentObservabilityPage() {
         rowKey="execution_id"
         dataSource={executions.data?.items ?? []}
         onRow={(row) => ({ onClick: () => setSearchParams(patchSearchParams(searchParams, { execution_id: row.execution_id })) })}
-        pagination={{ current: page, pageSize, total: executions.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: (total) => `共 ${total} 条`, onChange: setPage, onShowSizeChange: (_current, size) => { setPage(1); setPageSize(size) } }}
+        pagination={{ current: page, pageSize, total: executions.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPage(1); setPageSize(size) } }}
         scroll={{ x: 1332 }}
         columns={[
-          { title: 'Execution', dataIndex: 'execution_id', width: 260, render: (value) => <span className="mono table-cell-wrap">{value}</span> },
-          { title: '状态', dataIndex: 'status', width: 120, render: (value) => <StatusTag status={value} /> },
-          { title: 'Provider', dataIndex: 'provider', width: 152, render: (value) => <span className="mono"><span className="agent-provider-label"><AgentIcon provider={value} />{agentProviderLabel(value) || '—'}</span></span> },
-          { title: '职责', width: 190, render: (_, row) => <div><strong>{row.role}</strong><small className="table-secondary">{taskTypeLabel(row.task_type)}</small></div> },
-          { title: '模型', width: 180, render: (_, row) => <div><span className="mono">{row.model || '—'}</span><small className="table-secondary">{row.effort || '—'}</small></div> },
-          { title: '仓库', dataIndex: 'repository', width: 220, render: (value) => <span className="mono table-cell-wrap">{value || '—'}</span> },
-          { title: '耗时', dataIndex: 'duration_seconds', width: 100, render: formatDuration },
-          { title: '启动时间', dataIndex: 'started_at', width: 180, render: formatTime },
+          { title: t('observability:agent.columns.execution'), dataIndex: 'execution_id', width: 260, render: (value) => <span className="mono table-cell-wrap">{value}</span> },
+          { title: t('observability:agent.columns.status'), dataIndex: 'status', width: 120, render: (value) => <StatusTag status={value} /> },
+          { title: t('observability:agent.columns.provider'), dataIndex: 'provider', width: 152, render: (value) => <span className="mono"><span className="agent-provider-label"><AgentIcon provider={value} />{agentProviderLabel(value) || '—'}</span></span> },
+          { title: t('observability:agent.columns.role'), width: 190, render: (_, row) => <div><strong>{row.role}</strong><small className="table-secondary">{taskTypeLabel(row.task_type)}</small></div> },
+          { title: t('observability:agent.columns.model'), width: 180, render: (_, row) => <div><span className="mono">{row.model || '—'}</span><small className="table-secondary">{row.effort || '—'}</small></div> },
+          { title: t('observability:agent.columns.repository'), dataIndex: 'repository', width: 220, render: (value) => <span className="mono table-cell-wrap">{value || '—'}</span> },
+          { title: t('observability:agent.columns.duration'), dataIndex: 'duration_seconds', width: 100, render: formatDuration },
+          { title: t('observability:agent.columns.startedAt'), dataIndex: 'started_at', width: 180, render: (value) => formatTime(value) },
         ]}
       />}
     </section>
@@ -89,21 +93,22 @@ export function AgentObservabilityPage() {
 }
 
 function ExecutionSummaryPanel({ data }: { data: import('../api/types').AgentExecutionSummary }) {
+  const { t } = useTranslation()
   const success = data.total_executions ? (data.status_counts.succeeded ?? 0) / data.total_executions : null
   const cache = data.cache_hit_ratio
   return <section className="surface-panel codex-summary">
     <div className="codex-summary__facts">
-      <Metric label="执行总数" value={formatNumber(data.total_executions)} note={`${data.turn_count} 个模型回合`} />
-      <Metric label="成功占比" value={formatPercent(success)} note={`${data.status_counts.succeeded ?? 0} 次成功`} />
-      <Metric label="平均耗时" value={formatDuration(data.average_duration_seconds)} note={`P50 ${formatDuration(data.p50_duration_seconds)}`} />
-      <Metric label="长尾耗时" value={formatDuration(data.p90_duration_seconds)} note="成功与失败执行均计入" />
-      <Metric label="缓存命中" value={formatPercent(cache)} note={`${formatNumber(data.cached_input_tokens)} 个缓存 Token`} />
-      <Metric label="异常执行" value={formatNumber(data.error_count)} note={`${data.timeout_count} 次超时`} />
+      <Metric label={t('observability:agent.summary.total')} value={formatNumber(data.total_executions)} note={t('observability:agent.summary.turns', { count: data.turn_count })} />
+      <Metric label={t('observability:agent.summary.success')} value={formatPercent(success)} note={t('observability:agent.summary.successCount', { count: data.status_counts.succeeded ?? 0 })} />
+      <Metric label={t('observability:agent.summary.average')} value={formatDuration(data.average_duration_seconds)} note={t('observability:agent.summary.p50', { value: formatDuration(data.p50_duration_seconds) })} />
+      <Metric label={t('observability:agent.summary.p90')} value={formatDuration(data.p90_duration_seconds)} note={t('observability:agent.summary.p90Note')} />
+      <Metric label={t('observability:agent.summary.cache')} value={formatPercent(cache)} note={t('observability:agent.summary.cachedTokens', { count: data.cached_input_tokens })} />
+      <Metric label={t('observability:agent.summary.errors')} value={formatNumber(data.error_count)} note={t('observability:agent.summary.timeouts', { count: data.timeout_count })} />
     </div>
-    <div className="codex-token-ledger" aria-label="Token 构成">
-      <div><span>输入 Token</span><strong>{formatNumber(data.input_tokens)}</strong></div>
-      <div><span>其中缓存</span><strong>{formatNumber(data.cached_input_tokens)}</strong></div>
-      <div><span>输出 Token</span><strong>{formatNumber(data.output_tokens)}</strong></div>
+    <div className="codex-token-ledger" aria-label={t('observability:agent.tokens.aria')}>
+      <div><span>{t('observability:agent.tokens.input')}</span><strong>{formatNumber(data.input_tokens)}</strong></div>
+      <div><span>{t('observability:agent.tokens.cached')}</span><strong>{formatNumber(data.cached_input_tokens)}</strong></div>
+      <div><span>{t('observability:agent.tokens.output')}</span><strong>{formatNumber(data.output_tokens)}</strong></div>
       <div className="codex-token-ledger__track" aria-hidden="true"><i style={{ width: `${Math.min(100, (cache ?? 0) * 100)}%` }} /></div>
     </div>
   </section>
@@ -123,23 +128,24 @@ function AgentExecutionDrawer({ executionID, onClose }: { executionID?: string; 
 }
 
 function ExecutionDetailBody({ data }: { data: AgentExecutionDetail }) {
+  const { t } = useTranslation()
   const { theme } = useTheme()
   const usage = executionUsage(data.events)
   return <div className="drawer-stack">
-    <div className="detail-actions"><Link to={`/tasks?task_id=${encodeURIComponent(data.task_id)}`}>查看 Task</Link><Link to={`/explorer?entity=runs&run_id=${encodeURIComponent(data.run_id)}`}>查看 Run</Link></div>
+    <div className="detail-actions"><Link to={`/tasks?task_id=${encodeURIComponent(data.task_id)}`}>{t('observability:agent.detail.viewTask')}</Link><Link to={`/explorer?entity=runs&run_id=${encodeURIComponent(data.run_id)}`}>{t('observability:agent.detail.viewRun')}</Link></div>
     <Descriptions size="small" bordered column={{ xs: 1, sm: 2 }} items={[
-      { key: 'status', label: '状态', children: <StatusTag status={data.status} /> },
-      { key: 'provider', label: 'Provider', children: <span className="mono"><span className="agent-provider-label"><AgentIcon provider={data.provider} />{agentProviderLabel(data.provider) || '—'}</span></span> },
-      { key: 'role', label: '职责', children: data.role },
-      { key: 'model', label: '模型', children: <span className="mono">{data.model || '—'}</span> },
-      { key: 'effort', label: '推理强度', children: data.effort || '—' },
-      { key: 'repository', label: '仓库', span: { xs: 1, sm: 2 }, children: <span className="mono">{data.repository || '—'}</span> },
-      { key: 'duration', label: '耗时', children: formatDuration(data.duration_seconds) },
-      { key: 'tokens', label: 'Token 消耗', span: { xs: 1, sm: 2 }, children: usage ? `输入 ${formatNumber(usage.input)} · 其中缓存 ${formatNumber(usage.cached)} · 输出 ${formatNumber(usage.output)}` : '—' },
-      { key: 'cost', label: '估算费用', children: usage?.cost === undefined ? '—' : `$${usage.cost.toFixed(4)}` },
-      { key: 'error', label: '错误', children: data.error_code || '—' },
+      { key: 'status', label: t('observability:agent.detail.status'), children: <StatusTag status={data.status} /> },
+      { key: 'provider', label: t('observability:agent.detail.provider'), children: <span className="mono"><span className="agent-provider-label"><AgentIcon provider={data.provider} />{agentProviderLabel(data.provider) || '—'}</span></span> },
+      { key: 'role', label: t('observability:agent.detail.role'), children: data.role },
+      { key: 'model', label: t('observability:agent.detail.model'), children: <span className="mono">{data.model || '—'}</span> },
+      { key: 'effort', label: t('observability:agent.detail.effort'), children: data.effort || '—' },
+      { key: 'repository', label: t('observability:agent.detail.repository'), span: { xs: 1, sm: 2 }, children: <span className="mono">{data.repository || '—'}</span> },
+      { key: 'duration', label: t('observability:agent.detail.duration'), children: formatDuration(data.duration_seconds) },
+      { key: 'tokens', label: t('observability:agent.detail.tokens'), span: { xs: 1, sm: 2 }, children: usage ? t('observability:agent.detail.tokenLine', { input: formatNumber(usage.input), cached: formatNumber(usage.cached), output: formatNumber(usage.output) }) : '—' },
+      { key: 'cost', label: t('observability:agent.detail.cost'), children: usage?.cost === undefined ? '—' : `$${usage.cost.toFixed(4)}` },
+      { key: 'error', label: t('observability:agent.detail.error'), children: data.error_code || '—' },
     ]} />
-    <section><div className="section-label">执行事件</div><Timeline items={data.events.map((event) => ({
+    <section><div className="section-label">{t('observability:agent.detail.events')}</div><Timeline items={data.events.map((event) => ({
       color: eventTypeColor(event.type, theme.slots.eventType),
       children: <div className="timeline-entry"><div><strong>{event.type}</strong><span className="mono">#{event.seq}</span></div><p>{eventSummary(event.payload)}</p><time>{formatTime(event.occurred_at)}</time></div>,
     }))} /></section>
@@ -156,14 +162,16 @@ export function eventTypeColor(type: string, slots: EventTypeSlots) {
 
 function eventSummary(payload: Record<string, unknown>) {
   const values = Object.entries(payload).map(([key, value]) => `${key}: ${formatPayloadValue(value)}`)
-  return values.length ? values.join(' · ') : '无附加字段'
+  return values.length ? values.join(' · ') : uiText('observability:agent.emptyPayload')
 }
 
 function formatPayloadValue(value: unknown) {
   return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)
 }
 
-function formatNumber(value: number) { return new Intl.NumberFormat('zh-CN').format(value ?? 0) }
+function formatNumber(value: number) {
+  return formatLocaleNumber(value ?? 0, getLocaleSnapshot().locale)
+}
 
 type ExecutionUsage = { input: number; cached: number; output: number; cost?: number }
 
@@ -215,7 +223,12 @@ function toNumber(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 function formatPercent(value: number | null) { return value === null ? '—' : `${(value * 100).toFixed(1)}%` }
-function formatDuration(value?: number) { return value === undefined || value === null ? '—' : value < 60 ? `${value.toFixed(1)} 秒` : `${(value / 60).toFixed(1)} 分钟` }
-function formatTime(value?: string) { return value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—' }
-function taskTypeLabel(value: string) { return ({ review_mr: 'MR 审查', develop_from_issue: 'Issue 开发', rework_merge_request: 'MR 接续开发' } as Record<string, string>)[value] ?? value }
-function statusLabel(value: string) { return ({ accepted: '已接收', starting: '启动中', running: '运行中', succeeded: '已成功', failed: '已失败', cancelled: '已取消', interrupted: '已中断' } as Record<string, string>)[value] ?? value }
+function formatDuration(value?: number) {
+  if (value === undefined || value === null) return '—'
+  return value < 60
+    ? uiText('common:durationSeconds', { value: value.toFixed(1) })
+    : uiText('common:durationMinutes', { value: (value / 60).toFixed(1) })
+}
+function formatTime(value?: string) { return formatDateTime(value, getLocaleSnapshot().locale) }
+function taskTypeLabel(value: string) { return uiTextOr(`observability:option.${value}`, value) }
+function statusLabel(value: string) { return uiTextOr(`observability:option.${value}`, value) }

@@ -1,23 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Descriptions, Input, Modal, Space } from 'antd'
+import { useTranslation } from 'react-i18next'
 
 import { adminApi, AdminApiError } from '../api/client'
 import type { ExecutionExitConfirmation, RecoverTaskResponse, RecoveryAssessment, UnconfirmedExecution } from '../api/types'
 import { useWorkspaceSession } from '../app/workspaceSession'
+import { getLocaleSnapshot, uiText, useAppLocale } from '../i18n'
+import { formatDateTime } from '../i18n/format'
+import { displayRequestError } from '../i18n/requestError'
 
 export interface TaskRecoveryControlProps {
   taskID: string
   status: string
   onRecovered: () => void
-}
-
-const RISK_COPY = '系统无法判定失败原因，恢复后可能立即再次阻塞，也可能产生额外模型调用费用'
-
-const classificationLabels: Record<string, string> = {
-  transient: '暂时故障',
-  prerequisite: '前置条件缺失',
-  fatal: '致命错误',
-  unknown: '原因不明',
 }
 
 let requestSequence = 0
@@ -34,37 +29,31 @@ interface RecoveryFailure {
 // Only a network error or a server failure leaves the outcome unknown.
 function describeRecoveryFailure(cause: unknown): RecoveryFailure {
   if (!(cause instanceof AdminApiError)) {
-    return { kind: 'unknown', message: '恢复请求结果未知，请先刷新任务后再决定是否重试' }
+    return { kind: 'unknown', message: uiText('tasks:recovery.failure.unknown') }
   }
   switch (cause.status) {
     case 400:
       if (cause.code === 'recovery_risk_confirmation_required') {
-        return { kind: 'stale', message: '风险确认要求已变化，正在刷新恢复资格', refresh: true }
+        return { kind: 'stale', message: uiText('tasks:recovery.failure.riskChanged'), refresh: true }
       }
-      return { kind: 'refused', message: '恢复请求参数无效，请刷新后重试' }
+      return { kind: 'refused', message: uiText('tasks:recovery.failure.invalidRequest') }
     case 403:
-      return { kind: 'refused', message: '当前会话没有恢复权限' }
+      return { kind: 'refused', message: uiText('tasks:recovery.failure.forbidden') }
     case 404:
-      return { kind: 'missing', message: '任务不存在或已被删除' }
+      return { kind: 'missing', message: uiText('tasks:recovery.failure.missing') }
     case 409:
-      if (cause.code === 'execution_still_running') return { kind: 'refused', message: '该执行仍在运行，不能确认退出' }
-      if (cause.code === 'execution_exit_not_required') return { kind: 'stale', message: '该执行已有结束记录，无需确认退出', refresh: true }
-      if (cause.code === 'execution_status_unknown') return { kind: 'refused', message: 'Runner 返回了无法识别的执行状态，请联系运维核对后再确认' }
-      if (cause.code === 'execution_not_found') return { kind: 'stale', message: '任务下已没有这条执行记录，正在刷新恢复资格', refresh: true }
-      if (cause.code === 'execution_evidence_changed') return { kind: 'stale', message: '执行证据已变化，正在刷新恢复资格', refresh: true }
-      if (cause.code === 'recovery_request_conflict') return { kind: 'stale', message: '该请求编号已用于另一份确认，正在刷新恢复资格', refresh: true }
-      return { kind: 'stale', message: '任务状态已变化，正在刷新恢复资格', refresh: true }
+      if (cause.code === 'execution_still_running') return { kind: 'refused', message: uiText('tasks:recovery.failure.stillRunning') }
+      if (cause.code === 'execution_exit_not_required') return { kind: 'stale', message: uiText('tasks:recovery.failure.exitNotRequired'), refresh: true }
+      if (cause.code === 'execution_status_unknown') return { kind: 'refused', message: uiText('tasks:recovery.failure.statusUnknown') }
+      if (cause.code === 'execution_not_found') return { kind: 'stale', message: uiText('tasks:recovery.failure.executionMissing'), refresh: true }
+      if (cause.code === 'execution_evidence_changed') return { kind: 'stale', message: uiText('tasks:recovery.failure.evidenceChanged'), refresh: true }
+      if (cause.code === 'recovery_request_conflict') return { kind: 'stale', message: uiText('tasks:recovery.failure.requestConflict'), refresh: true }
+      return { kind: 'stale', message: uiText('tasks:recovery.failure.stateChanged'), refresh: true }
     case 503:
-      return { kind: 'unavailable', message: '恢复安全检查暂不可用，可重试' }
+      return { kind: 'unavailable', message: uiText('tasks:recovery.failure.checkUnavailable') }
     default:
-      return { kind: 'unknown', message: '恢复请求结果未知，请先刷新任务后再决定是否重试' }
+      return { kind: 'unknown', message: uiText('tasks:recovery.failure.unknown') }
   }
-}
-
-function formatCheckedAt(value?: string) {
-  if (!value) return '—'
-  const parsed = new Date(value)
-  return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString('zh-CN', { hour12: false })
 }
 
 // isRequestConflict reports the one answer that retires a request id: the
@@ -91,6 +80,8 @@ export function TaskRecoveryControl(props: TaskRecoveryControlProps) {
 }
 
 function TaskRecoveryControlBody({ taskID, status, onRecovered, permitted, canConfirmExit }: TaskRecoveryControlProps & { permitted: boolean; canConfirmExit: boolean }) {
+  const { t } = useTranslation()
+  const { locale, revision } = useAppLocale()
   const [assessment, setAssessment] = useState<RecoveryAssessment>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
@@ -125,10 +116,12 @@ function TaskRecoveryControlBody({ taskID, status, onRecovered, permitted, canCo
     }
     let current = true
     const controller = new AbortController()
+    const issuedRevision = getLocaleSnapshot().revision
+    const isCurrent = () => current && getLocaleSnapshot().revision === issuedRevision
     setLoading(true)
     setError(undefined)
     adminApi.taskRecovery(taskID, controller.signal).then((next) => {
-      if (!current) return
+      if (!isCurrent()) return
       if (lastRevision.current && lastRevision.current !== next.block_revision) {
         requestID.current = ''
         setRiskOpen(false)
@@ -140,12 +133,12 @@ function TaskRecoveryControlBody({ taskID, status, onRecovered, permitted, canCo
       setAssessment(next)
       setLoading(false)
     }).catch((cause) => {
-      if (!current || controller.signal.aborted) return
-      setError(cause instanceof Error ? cause.message : '读取恢复资格失败')
+      if (!isCurrent() || controller.signal.aborted) return
+      setError(displayRequestError(cause, 'tasks:recovery.failure.loadFailed'))
       setLoading(false)
     })
     return () => { current = false; controller.abort() }
-  }, [taskID, status, permitted, reloadVersion])
+  }, [taskID, status, permitted, reloadVersion, revision])
 
   useEffect(() => {
     if (!riskOpen || !assessment) return
@@ -157,15 +150,15 @@ function TaskRecoveryControlBody({ taskID, status, onRecovered, permitted, canCo
   }, [riskOpen, assessment])
 
   if (!permitted || status !== 'blocked') return null
-  if (loading && !assessment) return <Alert type="info" message="正在检查恢复资格" />
+  if (loading && !assessment) return <Alert type="info" message={t('tasks:recovery.loading')} />
   if (error && !assessment) {
-    return <Alert type="error" message={error} action={<Button size="small" onClick={() => setReloadVersion((value) => value + 1)}>重试检查</Button>} />
+    return <Alert type="error" message={error} action={<Button size="small" onClick={() => setReloadVersion((value) => value + 1)}>{t('tasks:recovery.retryCheck')}</Button>} />
   }
   if (!assessment) return null
 
   const safetyBlockers = assessment.safety_blockers ?? []
   const canRecover = !loading && !error && assessment.eligible && safetyBlockers.length === 0
-  const buttonLabel = assessment.requires_risk_confirmation ? '风险恢复' : '恢复任务'
+  const buttonLabel = assessment.requires_risk_confirmation ? t('tasks:recovery.button.risk') : t('tasks:recovery.button.recover')
 
   const openRisk = () => {
     setRiskAcknowledged(false)
@@ -185,12 +178,12 @@ function TaskRecoveryControlBody({ taskID, status, onRecovered, permitted, canCo
     if (sending.current || !assessment) return
     if (!assessment.eligible || safetyBlockers.length > 0) {
       closeRisk()
-      setError('当前任务已不能恢复，请查看最新的恢复资格')
+      setError(t('tasks:recovery.cannotRecover'))
       setErrorKind('refused')
       return
     }
     if (assessment.requires_risk_confirmation && (!riskAcknowledged || !reason.trim())) {
-      setFormError('请确认风险并填写恢复说明')
+      setFormError(t('tasks:recovery.form.confirmRisk'))
       return
     }
     sending.current = true
@@ -221,26 +214,26 @@ function TaskRecoveryControlBody({ taskID, status, onRecovered, permitted, canCo
     }
   }
 
-  return <section className="drawer-stack" aria-label="任务恢复">
-    {adopted ? <Alert type="success" message="恢复已受理" description={`恢复代次 ${adopted.recovery.source_generation} → ${adopted.recovery.target_generation}；任务已进入待派发，尚未开始运行。`} /> : null}
+  return <section className="drawer-stack" aria-label={t('tasks:recovery.sectionAria')}>
+    {adopted ? <Alert type="success" message={t('tasks:recovery.recoveryAccepted')} description={t('tasks:recovery.generationLine', { from: adopted.recovery.source_generation, to: adopted.recovery.target_generation })} /> : null}
     {exitFeedback ? <Alert type={exitFeedback.kind} message={exitFeedback.message} /> : null}
     <Descriptions size="small" bordered column={1} items={[
-      { key: 'classification', label: '恢复判断', children: classificationLabels[assessment.classification] ?? assessment.classification },
-      { key: 'reason', label: '判断说明', children: assessment.reason_summary || '—' },
-      { key: 'stage', label: '失败阶段', children: assessment.failure_stage || '—' },
-      { key: 'source_run', label: '来源执行', children: assessment.source_run_id || '—' },
-      { key: 'checked_at', label: '资格检查时间', children: formatCheckedAt(assessment.checked_at) },
-      { key: 'failure', label: '原始错误', children: <span className="error-copy">{assessment.failure_summary || '—'}</span> },
+      { key: 'classification', label: t('tasks:recovery.labels.classification'), children: assessment.classification === 'transient' || assessment.classification === 'prerequisite' || assessment.classification === 'fatal' || assessment.classification === 'unknown' ? t(`tasks:recovery.classification.${assessment.classification}`) : assessment.classification },
+      { key: 'reason', label: t('tasks:recovery.labels.reason'), children: assessment.reason_summary || '—' },
+      { key: 'stage', label: t('tasks:recovery.labels.stage'), children: assessment.failure_stage || '—' },
+      { key: 'source_run', label: t('tasks:recovery.labels.sourceRun'), children: assessment.source_run_id || '—' },
+      { key: 'checked_at', label: t('tasks:recovery.labels.checkedAt'), children: formatDateTime(assessment.checked_at, locale) },
+      { key: 'failure', label: t('tasks:recovery.labels.failure'), children: <span className="error-copy">{assessment.failure_summary || '—'}</span> },
     ]} />
-    {safetyBlockers.length > 0 ? <Alert type="warning" message="存在未解除的安全阻塞" description={<>
-      <ul>{safetyBlockers.map((blocker) => <li key={blocker.code}>{blocker.summary}{blocker.remediation ? `；${blocker.remediation}` : ''}</li>)}</ul>
+    {safetyBlockers.length > 0 ? <Alert type="warning" message={t('tasks:recovery.blockersTitle')} description={<>
+      <ul>{safetyBlockers.map((blocker) => <li key={blocker.code}>{blocker.remediation ? t('tasks:recovery.blockerLine', { summary: blocker.summary, remediation: blocker.remediation }) : blocker.summary}</li>)}</ul>
       {canConfirmExit && safetyBlockers.some((blocker) => blocker.code === 'execution_unconfirmed')
         ? <ExecutionExitConfirm taskID={taskID} executions={assessment.unconfirmed_executions ?? []}
           onPick={() => setExitFeedback(undefined)}
           onConfirmed={(feedback) => { if (feedback) setExitFeedback(feedback); setReloadVersion((value) => value + 1) }} />
         : null}
     </>} /> : null}
-    {!canRecover && safetyBlockers.length === 0 ? <Alert type="warning" message={assessment.reason_summary || '当前任务不能恢复'} /> : null}
+    {!canRecover && safetyBlockers.length === 0 ? <Alert type="warning" message={assessment.reason_summary || t('tasks:recovery.cannotRecover')} /> : null}
     {error ? <Alert type="error" message={error} action={errorKind === 'stale' || errorKind === 'unavailable' || errorKind === 'unknown' ? <Button size="small" onClick={() => {
       if (errorKind === 'unavailable') {
         setError(undefined)
@@ -249,15 +242,15 @@ function TaskRecoveryControlBody({ taskID, status, onRecovered, permitted, canCo
       } else {
         setReloadVersion((value) => value + 1)
       }
-    }}>{errorKind === 'unavailable' ? '重试' : errorKind === 'stale' ? '刷新资格' : '刷新任务'}</Button> : undefined} /> : null}
+    }}>{errorKind === 'unavailable' ? t('tasks:recovery.action.retry') : errorKind === 'stale' ? t('tasks:recovery.action.refreshEligibility') : t('tasks:recovery.action.refreshTask')}</Button> : undefined} /> : null}
     {canRecover && !adopted ? <Space>
       <Button type={assessment.requires_risk_confirmation ? 'default' : 'primary'} danger={assessment.requires_risk_confirmation} loading={submitting} disabled={submitting} onClick={assessment.requires_risk_confirmation ? openRisk : submit}>{buttonLabel}</Button>
     </Space> : null}
-    <Modal open={riskOpen} title="确认风险恢复" okText="确认恢复" cancelText="取消" confirmLoading={submitting} okButtonProps={{ disabled: !riskAcknowledged || !reason.trim() || submitting }} onCancel={closeRisk} onOk={submit}>
+    <Modal open={riskOpen} title={t('tasks:recovery.modal.title')} okText={t('tasks:recovery.modal.ok')} cancelText={t('tasks:recovery.modal.cancel')} confirmLoading={submitting} okButtonProps={{ disabled: !riskAcknowledged || !reason.trim() || submitting }} onCancel={closeRisk} onOk={submit}>
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-        <Alert type="warning" message={RISK_COPY} />
-        <Checkbox checked={riskAcknowledged} onChange={(event) => setRiskAcknowledged(event.target.checked)}>我已了解并确认风险</Checkbox>
-        <Input.TextArea aria-label="恢复说明" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} showCount rows={4} placeholder="说明为什么现在恢复，以及已核实的风险" />
+        <Alert type="warning" message={t('tasks:recovery.riskCopy')} />
+        <Checkbox checked={riskAcknowledged} onChange={(event) => setRiskAcknowledged(event.target.checked)}>{t('tasks:recovery.form.ack')}</Checkbox>
+        <Input.TextArea aria-label={t('tasks:recovery.form.reasonAria')} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} showCount rows={4} placeholder={t('tasks:recovery.form.reasonPlaceholder')} />
         {formError ? <span className="error-copy">{formError}</span> : null}
       </Space>
     </Modal>
@@ -265,6 +258,7 @@ function TaskRecoveryControlBody({ taskID, status, onRecovered, permitted, canCo
 }
 
 function ExecutionExitConfirm({ taskID, executions, onPick, onConfirmed }: { taskID: string; executions: UnconfirmedExecution[]; onPick: () => void; onConfirmed: (feedback?: ExecutionExitFeedback) => void }) {
+  const { t } = useTranslation()
   const [target, setTarget] = useState<UnconfirmedExecution>()
   const [acknowledged, setAcknowledged] = useState(false)
   const [reason, setReason] = useState('')
@@ -322,16 +316,16 @@ function ExecutionExitConfirm({ taskID, executions, onPick, onConfirmed }: { tas
   return <>
     <ul>
       {executions.map((execution) => <li key={execution.execution_id}>
-        <code>{execution.execution_id}</code>（Run {execution.run_id}，状态 {execution.status}）
-        {' '}<Button size="small" onClick={() => { onPick(); setTarget(execution) }}>确认已退出</Button>
+        <code>{execution.execution_id}</code>{t('tasks:recovery.exit.line', { run: execution.run_id, status: execution.status })}
+        {' '}<Button size="small" onClick={() => { onPick(); setTarget(execution) }}>{t('tasks:recovery.exit.confirmedButton')}</Button>
       </li>)}
     </ul>
-    <Modal open={Boolean(target)} title="确认该执行已退出" okText="提交确认" cancelText="取消" confirmLoading={submitting} okButtonProps={{ disabled: !acknowledged || !reason.trim() || submitting }} onCancel={close} onOk={submit}>
+    <Modal open={Boolean(target)} title={t('tasks:recovery.exit.modalTitle')} okText={t('tasks:recovery.exit.modalOk')} cancelText={t('tasks:recovery.exit.cancel')} confirmLoading={submitting} okButtonProps={{ disabled: !acknowledged || !reason.trim() || submitting }} onCancel={close} onOk={submit}>
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-        <Alert type="warning" message="该确认只记录你核实过的证据，不会停止或改写执行记录，也不会直接恢复任务。" />
-        {target ? <span>确认对象：<code>{target.execution_id}</code>（Run {target.run_id}，状态 {target.status}）</span> : null}
-        <Checkbox checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)}>我确认该执行进程已经退出，且不会再回写结果</Checkbox>
-        <Input.TextArea aria-label="确认说明" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} showCount rows={3} placeholder="说明在哪里、用什么方式确认了该执行已经退出" />
+        <Alert type="warning" message={t('tasks:recovery.exit.warning')} />
+        {target ? <span>{t('tasks:recovery.exit.target')}<code>{target.execution_id}</code>{t('tasks:recovery.exit.line', { run: target.run_id, status: target.status })}</span> : null}
+        <Checkbox checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)}>{t('tasks:recovery.exit.ack')}</Checkbox>
+        <Input.TextArea aria-label={t('tasks:recovery.exit.reasonAria')} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} showCount rows={3} placeholder={t('tasks:recovery.exit.reasonPlaceholder')} />
         {error ? <span className="error-copy">{error}</span> : null}
       </Space>
     </Modal>
@@ -341,13 +335,13 @@ function ExecutionExitConfirm({ taskID, executions, onPick, onConfirmed }: { tas
 // remoteOutcomeCopy reports what the runner answered, so the operator can tell
 // an attested exit from one the runner confirmed.
 function remoteOutcomeCopy(stored: ExecutionExitConfirmation) {
-  const detail = stored.remote_message ? `：${stored.remote_message}` : ''
+  const detail = stored.remote_message ? uiText('tasks:recovery.exit.detailSuffix', { message: stored.remote_message }) : ''
   switch (stored.remote_state) {
     case 'terminal':
-      return `已记录退出确认；Runner 回报执行已结束${detail}`
+      return uiText('tasks:recovery.exit.outcomeTerminal', { detail })
     case 'not_found':
-      return `已记录退出确认；Runner 没有这条执行记录${detail}`
+      return uiText('tasks:recovery.exit.outcomeNotFound', { detail })
     default:
-      return `已记录退出确认；未能读取 Runner 执行状态${detail}`
+      return uiText('tasks:recovery.exit.outcomeUnknown', { detail })
   }
 }

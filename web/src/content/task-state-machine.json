@@ -1,16 +1,16 @@
 {
   "nodes": [
-    { "id": "pending", "label": "待派发", "x": 24, "y": 36 },
-    { "id": "claimed", "label": "已领取", "x": 214, "y": 36 },
-    { "id": "running", "label": "运行中", "x": 404, "y": 36 },
-    { "id": "finalizing", "label": "结果收口中", "x": 594, "y": 36 },
-    { "id": "retry_pending", "label": "等待重试", "x": 214, "y": 204 },
-    { "id": "human_required", "label": "需要人工", "x": 24, "y": 204 },
-    { "id": "waiting_upstream", "label": "等待上游", "x": 404, "y": 204 },
-    { "id": "waiting_merge", "label": "等待合并", "x": 594, "y": 204 },
-    { "id": "succeeded", "label": "已成功", "x": 404, "y": 372 },
-    { "id": "blocked", "label": "已阻塞", "x": 594, "y": 372 },
-    { "id": "interrupted", "label": "已中断", "x": 24, "y": 540 }
+    { "id": "pending", "x": 24, "y": 36 },
+    { "id": "claimed", "x": 214, "y": 36 },
+    { "id": "running", "x": 404, "y": 36 },
+    { "id": "finalizing", "x": 594, "y": 36 },
+    { "id": "retry_pending", "x": 214, "y": 204 },
+    { "id": "human_required", "x": 24, "y": 204 },
+    { "id": "waiting_upstream", "x": 404, "y": 204 },
+    { "id": "waiting_merge", "x": 594, "y": 204 },
+    { "id": "succeeded", "x": 404, "y": 372 },
+    { "id": "blocked", "x": 594, "y": 372 },
+    { "id": "interrupted", "x": 24, "y": 540 }
   ],
   "edges": [
     { "from": "pending", "to": "claimed", "path": "M174 68 H208" },

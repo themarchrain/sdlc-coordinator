@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Checkbox, Form, Input, message, Modal, Select, Table, Tag } from 'antd'
+import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../../api/client'
 import type { BatchIdentityLookupItem, IdentityLookupCandidate, Person, PersonInput } from '../../api/types'
+import { uiText } from '../../i18n'
+import { displayRequestError } from '../../i18n/requestError'
 
 type SaveState = { succeeded: number; failed: number }
 
 export function BatchIdentityLookupModal({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
+  const { t } = useTranslation()
   const [baseURLs, setBaseURLs] = useState<string[]>([])
   const [baseURL, setBaseURL] = useState('')
   const [token, setToken] = useState('')
@@ -39,7 +43,7 @@ export function BatchIdentityLookupModal({ open, onClose, onSaved }: { open: boo
       setBaseURLs(urls)
       setBaseURL((current) => current && urls.includes(current) ? current : (urls[0] || ''))
     }).catch((reason) => {
-      if (active) message.error(reason instanceof Error ? reason.message : '读取待补全人员失败')
+      if (active) message.error(displayRequestError(reason, 'configuration:batchLookup.loadFailed'))
     }).finally(() => {
       if (active) setLoadingAddresses(false)
     })
@@ -64,9 +68,9 @@ export function BatchIdentityLookupModal({ open, onClose, onSaved }: { open: boo
       })
       setCandidateByKey(choices)
       setSelectedKeys(selected)
-      if (result.items.length === 0) message.info('当前地址下没有待补全的 GitLab 身份')
+      if (result.items.length === 0) message.info(uiText('configuration:batchLookup.none'))
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '批量查询 GitLab 身份失败')
+      message.error(displayRequestError(reason, 'configuration:batchLookup.queryFailed'))
     } finally {
       setQuerying(false)
       setToken('')
@@ -90,7 +94,7 @@ export function BatchIdentityLookupModal({ open, onClose, onSaved }: { open: boo
       const selectedItems = items.filter((item) => selectedKeys.includes(itemKey(item)))
       const results = await Promise.allSettled(selectedItems.map(async (item) => {
         const candidate = item.candidates[candidateByKey[itemKey(item)]]
-        if (!candidate) throw new Error(`人员 ${item.display_name} 尚未选择候选身份`)
+        if (!candidate) throw new Error(uiText('configuration:batchLookup.missingCandidate', { name: item.display_name }))
         const person = await adminApi.getPerson(item.person_id)
         await adminApi.updatePerson(person.person_id, buildPersonUpdate(person, item.identity_id, candidate))
       }))
@@ -99,10 +103,10 @@ export function BatchIdentityLookupModal({ open, onClose, onSaved }: { open: boo
       setSaveState({ succeeded, failed })
       if (succeeded > 0) await onSaved()
       if (failed === 0) {
-        message.success(`已保存 ${succeeded} 个人员的 GitLab 身份`)
+        message.success(uiText('configuration:batchLookup.savedCount', { count: succeeded }))
         onClose()
       } else {
-        message.warning(`已保存 ${succeeded} 人，${failed} 人保存失败`)
+        message.warning(uiText('configuration:batchLookup.partial', { succeeded, failed }))
       }
     } finally {
       setSaving(false)
@@ -111,51 +115,51 @@ export function BatchIdentityLookupModal({ open, onClose, onSaved }: { open: boo
 
   const columns = useMemo(() => [
     {
-      title: '保存', width: 66,
+      title: t('configuration:batchLookup.save'), width: 66,
       render: (_: unknown, item: BatchIdentityLookupItem) => {
         const key = itemKey(item)
-        return <Checkbox aria-label={`保存 ${item.display_name}`} checked={selectedKeys.includes(key)} disabled={candidateByKey[key] === undefined} onChange={(event) => toggleSelected(item, event.target.checked)} />
+        return <Checkbox aria-label={t('configuration:batchLookup.saveAria', { name: item.display_name })} checked={selectedKeys.includes(key)} disabled={candidateByKey[key] === undefined} onChange={(event) => toggleSelected(item, event.target.checked)} />
       },
     },
-    { title: '人员', width: 180, render: (_: unknown, item: BatchIdentityLookupItem) => <div><strong>{item.display_name}</strong><small className="table-secondary">{item.email}</small></div> },
+    { title: t('configuration:batchLookup.name'), width: 180, render: (_: unknown, item: BatchIdentityLookupItem) => <div><strong>{item.display_name}</strong><small className="table-secondary">{item.email}</small></div> },
     {
-      title: '匹配结果',
+      title: t('configuration:batchLookup.match'),
       render: (_: unknown, item: BatchIdentityLookupItem) => {
         const key = itemKey(item)
-        if (item.error_code) return <Tag>查询失败</Tag>
-        if (item.candidates.length === 0) return <Tag>未找到</Tag>
+        if (item.error_code) return <Tag>{t('configuration:batchLookup.queryError')}</Tag>
+        if (item.candidates.length === 0) return <Tag>{t('configuration:batchLookup.notFound')}</Tag>
         return <Select
-          aria-label={`候选身份 ${item.display_name}`}
+          aria-label={t('configuration:batchLookup.candidateAria', { name: item.display_name })}
           value={candidateByKey[key]}
-          placeholder="请选择候选身份"
+          placeholder={t('configuration:batchLookup.candidatePlaceholder')}
           options={item.candidates.map((candidate, index) => ({ value: index, label: `${candidate.username} / ID ${candidate.external_user_id}` }))}
           onChange={(value) => selectCandidate(item, value)}
         />
       },
     },
     {
-      title: '状态', width: 110,
+      title: t('configuration:batchLookup.status'), width: 110,
       render: (_: unknown, item: BatchIdentityLookupItem) => item.error_code
-        ? <Tag>查询失败</Tag>
-        : item.exact_match_index !== null ? <Tag color="processing">精准匹配</Tag> : item.candidates.length > 0 ? <Tag color="warning">待确认</Tag> : <Tag>未找到</Tag>,
+        ? <Tag>{t('configuration:batchLookup.queryError')}</Tag>
+        : item.exact_match_index !== null ? <Tag color="processing">{t('configuration:batchLookup.exact')}</Tag> : item.candidates.length > 0 ? <Tag color="warning">{t('configuration:batchLookup.confirm')}</Tag> : <Tag>{t('configuration:batchLookup.notFound')}</Tag>,
     },
-  ], [candidateByKey, selectedKeys])
+  ], [candidateByKey, selectedKeys, t])
 
-  return <Modal title="统一查询 GitLab 用户 ID" open={open} width={880} destroyOnClose maskClosable={false} onCancel={onClose} footer={[
-    <Button key="cancel" onClick={onClose}>关闭</Button>,
-    <Button key="save" type="primary" loading={saving} disabled={selectedKeys.length === 0} onClick={saveSelected}>保存选中结果</Button>,
+  return <Modal title={t('configuration:batchLookup.title')} open={open} width={880} destroyOnClose maskClosable={false} onCancel={onClose} footer={[
+    <Button key="cancel" onClick={onClose}>{t('configuration:batchLookup.close')}</Button>,
+    <Button key="save" type="primary" loading={saving} disabled={selectedKeys.length === 0} onClick={saveSelected}>{t('configuration:batchLookup.saveSelected')}</Button>,
   ]}>
-    <p className="form-note">对同一 GitLab 地址下的待补全人员统一查询。Token 只用于本次预览，查询结束后立即清空。</p>
+    <p className="form-note">{t('configuration:batchLookup.hint')}</p>
     <div className="people-batch-controls">
-      <Form.Item label="GitLab 地址" required>
-        <Select aria-label="GitLab 地址" loading={loadingAddresses} value={baseURL || undefined} options={baseURLs.map((value) => ({ value, label: value }))} onChange={(value) => { setBaseURL(value); setItems([]); setSelectedKeys([]) }} placeholder="暂无待补全的 GitLab 地址" />
+      <Form.Item label={t('configuration:batchLookup.baseUrl')} required>
+        <Select aria-label={t('configuration:batchLookup.baseUrl')} loading={loadingAddresses} value={baseURL || undefined} options={baseURLs.map((value) => ({ value, label: value }))} onChange={(value) => { setBaseURL(value); setItems([]); setSelectedKeys([]) }} placeholder={t('configuration:batchLookup.baseUrlPlaceholder')} />
       </Form.Item>
-      <Form.Item label="临时 GitLab Token" required>
-        <Input.Password aria-label="临时 GitLab Token" autoComplete="new-password" value={token} onChange={(event) => setToken(event.target.value)} />
+      <Form.Item label={t('configuration:batchLookup.token')} required>
+        <Input.Password aria-label={t('configuration:batchLookup.token')} autoComplete="new-password" value={token} onChange={(event) => setToken(event.target.value)} />
       </Form.Item>
-      <Button className="people-batch-query" loading={querying} disabled={!baseURL || !token} onClick={query}>查询待补全人员</Button>
+      <Button className="people-batch-query" loading={querying} disabled={!baseURL || !token} onClick={query}>{t('configuration:batchLookup.query')}</Button>
     </div>
-    {saveState ? <Alert type={saveState.failed > 0 ? 'warning' : 'success'} showIcon message={`保存结果：成功 ${saveState.succeeded} 人，失败 ${saveState.failed} 人`} /> : null}
+    {saveState ? <Alert type={saveState.failed > 0 ? 'warning' : 'success'} showIcon message={t('configuration:batchLookup.result', { succeeded: saveState.succeeded, failed: saveState.failed })} /> : null}
     {items.length > 0 ? <Table<BatchIdentityLookupItem> className="people-batch-results" size="small" rowKey={itemKey} dataSource={items} columns={columns} pagination={false} /> : null}
   </Modal>
 }

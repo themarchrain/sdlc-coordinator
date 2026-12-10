@@ -21,6 +21,7 @@ import type { FormInstance } from 'antd'
 type SecretFieldName = (string | number)[]
 import { CheckCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 
 import { AdminApiError, adminApi } from '../api/client'
 import { APP_VERSION } from '../app/version'
@@ -40,6 +41,9 @@ import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { agentProviderLabel } from '../content/agent-providers'
 import { useConfigurationStatus } from '../app/configurationStatus'
+import { getLocaleSnapshot, uiText, useAppLocale } from '../i18n'
+import { formatDateTime } from '../i18n/format'
+import { displayRequestError } from '../i18n/requestError'
 import { ConfigurationSwitchesPanel } from './ConfigurationSwitchesPanel'
 
 type ConfigurationFormValues = Omit<EditableRuntimeConfiguration, 'agent_runner'> & {
@@ -52,22 +56,19 @@ type ConfigurationFormValues = Omit<EditableRuntimeConfiguration, 'agent_runner'
 type ActiveRunConflict = { run_id: string; provider: string; api: string }
 
 const slotFormats = [
-  { key: 'anthropic-messages', label: 'Anthropic Messages', hint: 'claude-cli 固定使用本槽位；pi-cli 在无更高优先级槽位时回退到这里。' },
-  { key: 'openai-completions', label: 'OpenAI Completions', hint: 'pi-cli 的最高优先级协议；同一网关可同时兼容多种协议并分别填入。' },
-  { key: 'openai-responses', label: 'OpenAI Responses', hint: 'codex-cli 固定使用本槽位；pi-cli 的次优先协议。' },
+  { key: 'anthropic-messages', label: 'Anthropic Messages', hintKey: 'configuration:slotFormats.anthropicMessages' },
+  { key: 'openai-completions', label: 'OpenAI Completions', hintKey: 'configuration:slotFormats.openaiCompletions' },
+  { key: 'openai-responses', label: 'OpenAI Responses', hintKey: 'configuration:slotFormats.openaiResponses' },
 ] as const
 
-const stepItems = [
-  { title: '运行边界' },
-  { title: 'Agent Runner' },
-  { title: '调度' },
-  { title: '保存启用' },
-]
+const stepTitles = ['runtimeBoundary', 'agentRunner', 'scheduler', 'summary'] as const
 
 export function ConfigurationPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const { sync } = useConfigurationStatus()
+  const { t } = useTranslation()
+  const { locale } = useAppLocale()
   const [form] = Form.useForm<ConfigurationFormValues>()
   const [status, setStatus] = useState<ConfigurationStatus>()
   const [view, setView] = useState<ConfigurationView>()
@@ -95,10 +96,20 @@ export function ConfigurationPage() {
       })
       .catch(setError)
       .finally(() => setLoading(false))
-    adminApi.configurationCapabilities()
-      .then(setCapabilities)
-      .catch(() => setCapabilitiesFailed(true))
   }, [form, sync])
+
+  useEffect(() => {
+    let active = true
+    setCapabilitiesFailed(false)
+    adminApi.configurationCapabilities()
+      .then((next) => { if (active) setCapabilities(next) })
+      .catch(() => { if (active) setCapabilitiesFailed(true) })
+    return () => { active = false }
+  }, [locale])
+
+  useEffect(() => {
+    setFieldErrors({})
+  }, [locale])
 
   useEffect(() => {
     if (!restarting) return
@@ -110,7 +121,7 @@ export function ConfigurationPage() {
         if (nextStatus.mode === 'ready') {
           window.clearInterval(timer)
           setRestarting(false)
-          message.success('Coordinator 已按新配置恢复运行')
+          message.success(uiText('configuration:save.resumed'))
           // 向导（/setup）的落地由边界接管（送首页）：navigate 走
           // transition，会输给边界的紧急重定向。/settings 重新保存时
           // 边界的 ready 重定向不触发，沿用既有落地首页。
@@ -128,6 +139,7 @@ export function ConfigurationPage() {
 
   const saveAndRestart = async () => {
     if (!view) return
+    const issuedLocale = getLocaleSnapshot().locale
     setSaving(true)
     setFieldErrors({})
     setConflictRuns([])
@@ -136,8 +148,9 @@ export function ConfigurationPage() {
       const request = toUpdateRequest(values, view.revision)
       const validation = await adminApi.validateConfiguration(request)
       if (!validation.valid) {
+        if (getLocaleSnapshot().locale !== issuedLocale) return
         setFieldErrors(validation.field_errors)
-        message.error('配置仍有未通过的字段')
+        message.error(uiText('configuration:save.validationFailed'))
         return
       }
       const updated = await adminApi.updateConfiguration(request)
@@ -146,18 +159,27 @@ export function ConfigurationPage() {
       setView(updated.configuration)
       await adminApi.restartConfiguration()
       setRestarting(true)
-      message.success('配置已保存，Coordinator 正在重启')
+      message.success(uiText('configuration:save.saved'))
     } catch (reason) {
       if (reason instanceof AdminApiError && reason.code === 'active_runs_conflict') {
         // 409 在途冲突：列出受影响 run，保留表单内容，不自动刷新或重试。
         const details = (reason.details ?? {}) as { runs?: ActiveRunConflict[] }
         setConflictRuns(details.runs ?? [])
-        message.error('存在在途执行使用该接入槽位，保存被拒绝')
+        message.error(uiText('configuration:save.activeRunsConflict'))
         return
       }
-      message.error(reason instanceof AdminApiError && reason.code === 'revision_conflict'
-        ? '运行配置已被其他管理员更新，请刷新页面后重新提交'
-        : reason instanceof Error ? reason.message : '保存配置失败')
+      if (reason instanceof AdminApiError && reason.code === 'revision_conflict') {
+        message.error(uiText('configuration:save.revisionConflict'))
+        return
+      }
+      if (reason instanceof AdminApiError && reason.code === 'validation_failed') {
+        if (getLocaleSnapshot().locale === issuedLocale) {
+          setFieldErrors(asFieldErrors(reason.details))
+        }
+        message.error(uiText('configuration:save.validationFailed'))
+        return
+      }
+      message.error(displayRequestError(reason, 'configuration:save.failed'))
     } finally {
       setSaving(false)
     }
@@ -170,12 +192,14 @@ export function ConfigurationPage() {
     setView(result.configuration)
     await adminApi.restartConfiguration()
     setRestarting(true)
-    message.success('已恢复历史版本，Coordinator 正在重启')
+    message.success(uiText('configuration:save.restored'))
   }
 
   if (loading) return <LoadingState />
   if (error) return <ErrorState error={error} />
-  if (!status || !view) return <ErrorState error={new Error('配置状态不完整')} />
+  if (!status || !view) return <ErrorState error={undefined} fallbackKey="configuration:save.incomplete" />
+
+  const stepItems = stepTitles.map((key) => ({ title: t(`configuration:steps.${key}`) }))
 
   const toggleReviewTemplates = async (enabled: boolean) => {
     setSwitchingReviewTemplates(true)
@@ -183,9 +207,9 @@ export function ConfigurationPage() {
       const result = await adminApi.updateReviewTemplatesSwitch(enabled)
       setReviewTemplatesEnabled(result.review_templates_enabled)
       sync({ ...status, review_templates_enabled: result.review_templates_enabled })
-      message.success(result.review_templates_enabled ? '审查模板已开启' : '审查模板已关闭')
+      message.success(uiText(result.review_templates_enabled ? 'configuration:switches.reviewTemplatesEnabled' : 'configuration:switches.reviewTemplatesDisabled'))
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '开关保存失败')
+      message.error(displayRequestError(reason, 'configuration:switches.switchSaveFailed'))
     } finally {
       setSwitchingReviewTemplates(false)
     }
@@ -193,20 +217,20 @@ export function ConfigurationPage() {
 
   return <div className="configuration-page">
     <PageHeading
-      eyebrow={isSetup ? '首次启动' : '运行配置'}
-      title={isSetup ? '初始化 Coordinator' : '系统配置'}
+      eyebrow={isSetup ? t('configuration:heading.setupEyebrow') : t('configuration:heading.eyebrow')}
+      title={isSetup ? t('configuration:heading.setupTitle') : t('configuration:heading.title')}
     />
 
-    {status.mode === 'configuration_error' ? <Alert className="configuration-alert" type="error" showIcon message="已保存配置无法装配" description={status.configuration_error || '请修正配置并重新启用。'} /> : null}
-    {restarting ? <Alert className="configuration-alert" type="info" showIcon icon={<ReloadOutlined spin />} message="服务正在重启" description="页面会持续检查服务状态。Docker 部署会自动拉起；本地 go run 需要手工重新启动。" /> : null}
+    {status.mode === 'configuration_error' ? <Alert className="configuration-alert" type="error" showIcon message={t('configuration:alerts.configurationErrorTitle')} description={status.configuration_error || t('configuration:alerts.configurationErrorFallback')} /> : null}
+    {restarting ? <Alert className="configuration-alert" type="info" showIcon icon={<ReloadOutlined spin />} message={t('configuration:alerts.restartingTitle')} description={t('configuration:alerts.restartingDescription')} /> : null}
 
     <section className="surface-panel configuration-shell">
       <div className="configuration-status-rail">
-        <div><span>当前模式</span><Tag color={status.mode === 'ready' ? 'success' : status.mode === 'configuration_error' ? 'error' : 'processing'}>{modeLabel(status.mode)}</Tag></div>
-        <div><span>系统版本</span><strong>{APP_VERSION}</strong></div>
-        <div><span>配置版本</span><strong>rev {status.revision}</strong></div>
-        <div><span>凭证状态</span><strong>{configuredCount} / 3 已配置</strong></div>
-        <p>配置未完成时，Scheduler、Webhook 和 Agent Runner 均不会推进。</p>
+        <div><span>{t('configuration:statusRail.mode')}</span><Tag color={status.mode === 'ready' ? 'success' : status.mode === 'configuration_error' ? 'error' : 'processing'}>{t(`configuration:mode.${status.mode}`)}</Tag></div>
+        <div><span>{t('configuration:statusRail.version')}</span><strong>{APP_VERSION}</strong></div>
+        <div><span>{t('configuration:statusRail.revision')}</span><strong>{t('configuration:statusRail.revisionValue', { revision: status.revision })}</strong></div>
+        <div><span>{t('configuration:statusRail.credentials')}</span><strong>{t('configuration:statusRail.credentialsValue', { configured: configuredCount })}</strong></div>
+        <p>{t('configuration:statusRail.paused')}</p>
       </div>
 
       <div className="configuration-workbench">
@@ -216,8 +240,8 @@ export function ConfigurationPage() {
           className="configuration-alert"
           type="error"
           showIcon
-          message="存在在途执行使用该接入槽位"
-          description={<ul>{conflictRuns.map((run) => <li key={run.run_id}><code>{run.run_id}</code>：{run.provider} / {run.api}</li>)}</ul>}
+          message={t('configuration:alerts.conflictTitle')}
+          description={<ul>{conflictRuns.map((run) => <li key={run.run_id}><code>{run.run_id}</code>{t('common:labelSeparator')}{run.provider} / {run.api}</li>)}</ul>}
         /> : null}
         <Form form={form} layout="vertical" requiredMark="optional" className="configuration-form">
           <div hidden={step !== 0}><RuntimeBoundaryStep status={status} /></div>
@@ -227,10 +251,10 @@ export function ConfigurationPage() {
         </Form>
 
         <div className="configuration-actions">
-          <Button disabled={step === 0 || saving || restarting} onClick={() => setStep((current) => current - 1)}>上一步</Button>
+          <Button disabled={step === 0 || saving || restarting} onClick={() => setStep((current) => current - 1)}>{t('configuration:actions.previous')}</Button>
           {step < stepItems.length - 1
-            ? <Button type="primary" onClick={() => setStep((current) => current + 1)}>下一步</Button>
-            : <Button type="primary" icon={<CheckCircleOutlined />} loading={saving || restarting} onClick={saveAndRestart}>保存并启用</Button>}
+            ? <Button type="primary" onClick={() => setStep((current) => current + 1)}>{t('configuration:actions.next')}</Button>
+            : <Button type="primary" icon={<CheckCircleOutlined />} loading={saving || restarting} onClick={saveAndRestart}>{t('configuration:actions.saveAndRestart')}</Button>}
         </div>
       </div>
     </section>
@@ -246,33 +270,35 @@ export function ConfigurationPage() {
 }
 
 const historySourceLabels: Record<ConfigurationRevisionView['source'], string> = {
-  ui: '管理员保存',
-  env_import: '环境导入',
-  restore: '历史恢复',
+  ui: 'configuration:history.sourceUi',
+  env_import: 'configuration:history.sourceEnvImport',
+  restore: 'configuration:history.sourceRestore',
 }
 
 const agentRunnerDiffLabels = [
-  ['service_url', 'Runner 服务地址'],
-  ['provider', '执行 Provider'],
-  ['effort', '推理强度'],
-  ['task_timeout', '任务超时'],
+  ['service_url', 'configuration:history.fieldLabels.service_url'],
+  ['provider', 'configuration:history.fieldLabels.provider'],
+  ['effort', 'configuration:history.fieldLabels.effort'],
+  ['task_timeout', 'configuration:history.fieldLabels.task_timeout'],
 ] as const
 
 const schedulerDiffLabels = [
-  ['enabled', 'Scheduler 启用'],
-  ['interval', '执行间隔'],
-  ['callback_base_url', '回调地址'],
-  ['dispatch_limit', '派发上限'],
-  ['poll_limit', '轮询上限'],
-  ['reconciliation_limit', '写回对账上限'],
-  ['finalization_limit', '结果完成上限'],
-  ['recovery_limit', '租约恢复上限'],
-  ['effect_limit', '通知执行上限'],
+  ['enabled', 'configuration:history.fieldLabels.enabled'],
+  ['interval', 'configuration:history.fieldLabels.interval'],
+  ['callback_base_url', 'configuration:history.fieldLabels.callback_base_url'],
+  ['dispatch_limit', 'configuration:history.fieldLabels.dispatch_limit'],
+  ['poll_limit', 'configuration:history.fieldLabels.poll_limit'],
+  ['reconciliation_limit', 'configuration:history.fieldLabels.reconciliation_limit'],
+  ['finalization_limit', 'configuration:history.fieldLabels.finalization_limit'],
+  ['recovery_limit', 'configuration:history.fieldLabels.recovery_limit'],
+  ['effect_limit', 'configuration:history.fieldLabels.effect_limit'],
 ] as const
 
 // 历史版本面板：懒加载（展开才请求），列表与 diff 一律来自服务端脱敏视图，
 // 密钥只保留 configured 状态、任何界面不出现密钥值。
 function ConfigurationHistoryPanel({ current, onRestored }: { current: ConfigurationView; onRestored: (result: ConfigurationUpdateResult) => void }) {
+  const { t } = useTranslation()
+  const { locale } = useAppLocale()
   const [open, setOpen] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -297,13 +323,38 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
       .finally(() => setHistoryLoading(false))
   }, [])
 
+  useEffect(() => {
+    if (open) loadHistory(page, pageSize)
+    // The language change refreshes localized history copy without closing the panel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locale])
+
+  useEffect(() => {
+    setRestoreFieldErrors({})
+  }, [locale])
+
+  useEffect(() => {
+    if (!blockedRevision) return
+    let active = true
+    adminApi.configurationRevision(blockedRevision.revision)
+      .then((detail) => { if (active) setBlockedRevision(detail) })
+      .catch(() => undefined)
+    return () => { active = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locale])
+
   const closeDialog = () => {
     setSelected(undefined)
     setRestoreFieldErrors({})
   }
 
+  const openBlockedReason = (record: ConfigurationRevisionView) => {
+    setBlockedRevision(record)
+  }
+
   const confirmRestore = async () => {
     if (!selected) return
+    const issuedLocale = getLocaleSnapshot().locale
     setRestoring(true)
     setRestoreFieldErrors({})
     try {
@@ -312,14 +363,16 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
       await onRestored(result)
     } catch (reason) {
       if (reason instanceof AdminApiError && reason.code === 'revision_conflict') {
-        message.error('运行配置已被其他管理员更新，请刷新页面后重新提交')
+        message.error(uiText('configuration:history.revisionConflict'))
       } else if (reason instanceof AdminApiError && reason.code === 'validation_failed') {
-        setRestoreFieldErrors(asFieldErrors(reason.details))
+        if (getLocaleSnapshot().locale === issuedLocale) {
+          setRestoreFieldErrors(asFieldErrors(reason.details))
+        }
       } else if (reason instanceof AdminApiError && reason.code === 'revision_schema_expired') {
-        message.error('历史版本 schema 过期，无法恢复')
+        message.error(uiText('configuration:history.schemaExpired'))
         closeDialog()
       } else {
-        message.error(reason instanceof Error ? reason.message : '恢复历史版本失败')
+        message.error(displayRequestError(reason, 'configuration:history.restoreFailed'))
       }
     } finally {
       setRestoring(false)
@@ -327,24 +380,24 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
   }
 
   const diffRows = useMemo(
-    () => selected?.config ? revisionDiffRows(current.config, selected.config) : [],
-    [current, selected],
+    () => selected?.config ? revisionDiffRows(current.config, selected.config, t) : [],
+    [current, selected, t],
   )
   const selectedSecrets = selected?.secrets
 
   if (!open) {
     return <div className="surface-panel configuration-history-entry">
-      <Button onClick={() => { setOpen(true); loadHistory(1, 20) }}>历史版本</Button>
-      <span>从不可变的配置历史中挑选一版恢复。</span>
+      <Button onClick={() => { setOpen(true); loadHistory(1, 20) }}>{t('configuration:history.entry')}</Button>
+      <span>{t('configuration:history.entryDescription')}</span>
     </div>
   }
 
   return <section className="surface-panel configuration-history">
     <div className="configuration-inline-title">
-      <div><h3>历史版本</h3></div>
-      <Button onClick={() => setOpen(false)}>收起</Button>
+      <div><h3>{t('configuration:history.title')}</h3></div>
+      <Button onClick={() => setOpen(false)}>{t('configuration:history.collapse')}</Button>
     </div>
-    {historyError ? <Alert type="error" showIcon message="历史版本读取失败" description={historyError instanceof Error ? historyError.message : undefined} /> : null}
+    {historyError ? <Alert type="error" showIcon message={t('configuration:history.loadFailed')} description={displayRequestError(historyError)} /> : null}
     <Table
       size="small"
       loading={historyLoading}
@@ -358,63 +411,63 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
         onChange: loadHistory,
       }}
       columns={[
-        { title: '版本', dataIndex: 'revision', render: (revision: number) => `rev ${revision}` },
-        { title: '时间', dataIndex: 'created_at', render: (value: string) => formatTime(value) },
-        { title: '来源', dataIndex: 'source', render: (source: ConfigurationRevisionView['source']) => historySourceLabels[source] ?? source },
+        { title: t('configuration:history.version'), dataIndex: 'revision', render: (revision: number) => `rev ${revision}` },
+        { title: t('configuration:history.time'), dataIndex: 'created_at', render: (value: string) => formatDateTime(value, locale) },
+        { title: t('configuration:history.source'), dataIndex: 'source', render: (source: ConfigurationRevisionView['source']) => historySourceLabels[source] ? t(historySourceLabels[source]) : source },
         {
-          title: '恢复预检',
+          title: t('configuration:history.precheck'),
           dataIndex: 'restorable',
           render: (restorable: boolean, record) => {
-            if (record.revision === current.revision) return <Tag>当前版本</Tag>
+            if (record.revision === current.revision) return <Tag>{t('configuration:history.current')}</Tag>
             return restorable
-              ? <Tag color="success">可恢复</Tag>
+              ? <Tag color="success">{t('configuration:history.restorable')}</Tag>
               : <div className="configuration-history-blocked">
-                  <Tag color="error">不可恢复</Tag>
-                  <Button type="link" size="small" aria-label={`查看 rev ${record.revision} 不可恢复原因`} onClick={() => setBlockedRevision(record)}>查看原因</Button>
+                  <Tag color="error">{t('configuration:history.unrestorable')}</Tag>
+                  <Button type="link" size="small" aria-label={t('configuration:history.viewReason', { revision: record.revision })} onClick={() => openBlockedReason(record)}>{t('configuration:history.reason')}</Button>
                 </div>
           },
         },
         {
-          title: '操作',
-          render: (_, record) => <Button size="small" disabled={!record.restorable || record.revision === current.revision} onClick={() => { setRestoreFieldErrors({}); setSelected(record) }}>恢复</Button>,
+          title: t('configuration:history.actions'),
+          render: (_, record) => <Button size="small" disabled={!record.restorable || record.revision === current.revision} onClick={() => { setRestoreFieldErrors({}); setSelected(record) }}>{t('configuration:history.restore')}</Button>,
         },
       ]}
     />
     {blockedRevision ? <Modal
-      title={`rev ${blockedRevision.revision} 不可恢复原因`}
+      title={t('configuration:history.reasonTitle', { revision: blockedRevision.revision })}
       open
       onCancel={() => setBlockedRevision(undefined)}
       styles={{ body: { maxHeight: '60vh', overflowY: 'auto' } }}
-      footer={<Button onClick={() => setBlockedRevision(undefined)}>关闭</Button>}
+      footer={<Button onClick={() => setBlockedRevision(undefined)}>{t('configuration:history.close')}</Button>}
     >
-      <p className="configuration-history-reason">{blockedRevision.unrestorable_reason || '未通过当前恢复预检。'}</p>
+      <p className="configuration-history-reason">{blockedRevision.unrestorable_reason || t('configuration:history.reasonFallback')}</p>
     </Modal> : null}
     <Modal
-      title={selected ? `恢复 rev ${selected.revision}` : '恢复历史版本'}
+      title={selected ? t('configuration:history.restoreTitle', { revision: selected.revision }) : t('configuration:history.restoreFallbackTitle')}
       open={selected !== undefined}
       width={640}
       styles={{ body: { maxHeight: '60vh', overflowY: 'auto' } }}
       onCancel={closeDialog}
       footer={[
-        <Button key="cancel" onClick={closeDialog}>取消</Button>,
-        <Button key="confirm" type="primary" loading={restoring} onClick={confirmRestore}>确认恢复</Button>,
+        <Button key="cancel" onClick={closeDialog}>{t('configuration:history.cancel')}</Button>,
+        <Button key="confirm" type="primary" loading={restoring} onClick={confirmRestore}>{t('configuration:history.confirmRestore')}</Button>,
       ]}
     >
       <Alert
         className="configuration-alert"
         type="warning"
         showIcon
-        message="恢复会以所选历史版本为候选追加一版新配置，并按现行流程重启后生效；历史记录本身不会被改写。API Key 与自定义 Header 会一并恢复为该历史版本的值（页面不显示明文），该版本未配置的密钥会被清空。"
+        message={t('configuration:history.warning')}
       />
       {Object.keys(restoreFieldErrors).length > 0
-        ? <Alert type="error" showIcon message="恢复被拒绝：所选版本未通过当前校验规则" description={<ul>{Object.entries(restoreFieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>：{detail}</li>)}</ul>} />
+        ? <Alert type="error" showIcon message={t('configuration:history.rejected')} description={<ul>{Object.entries(restoreFieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>{t('common:labelSeparator')}{detail}</li>)}</ul>} />
         : null}
       {selected?.config
         ? <table className="configuration-diff">
-            <thead><tr><th>字段</th><th>当前</th><th>所选</th></tr></thead>
+            <thead><tr><th>{t('configuration:history.fields')}</th><th>{t('configuration:history.currentColumn')}</th><th>{t('configuration:history.selectedColumn')}</th></tr></thead>
             <tbody>
               {diffRows.length === 0
-                ? <tr><td colSpan={3}>所选版本与当前配置的非密钥字段一致</td></tr>
+                ? <tr><td colSpan={3}>{t('configuration:history.noDiff')}</td></tr>
                 : diffRows.map((row) => <tr key={row.field}><td>{row.field}</td><td>{row.current}</td><td>{row.incoming}</td></tr>)}
             </tbody>
           </table>
@@ -425,8 +478,8 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
               <div key={slot}>
                 <span>{slot}</span>
                 <strong>
-                  API Key {current.secrets.connections?.[slot]?.api_key_configured ? '已配置' : '未配置'} → {selectedSecrets.connections?.[slot]?.api_key_configured ? '已配置' : '未配置'}
-                  ；Header {current.secrets.connections?.[slot]?.custom_headers_configured ? '已配置' : '未配置'} → {selectedSecrets.connections?.[slot]?.custom_headers_configured ? '已配置' : '未配置'}
+                  API Key {current.secrets.connections?.[slot]?.api_key_configured ? t('configuration:history.secretConfigured') : t('configuration:history.secretMissing')} → {selectedSecrets.connections?.[slot]?.api_key_configured ? t('configuration:history.secretConfigured') : t('configuration:history.secretMissing')}
+                  {t('common:listSeparator')}Header {current.secrets.connections?.[slot]?.custom_headers_configured ? t('configuration:history.secretConfigured') : t('configuration:history.secretMissing')} → {selectedSecrets.connections?.[slot]?.custom_headers_configured ? t('configuration:history.secretConfigured') : t('configuration:history.secretMissing')}
                 </strong>
               </div>
             ))}
@@ -436,26 +489,26 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
   </section>
 }
 
-function revisionDiffRows(current: EditableRuntimeConfiguration, incoming: EditableRuntimeConfiguration) {
+function revisionDiffRows(current: EditableRuntimeConfiguration, incoming: EditableRuntimeConfiguration, t: (key: string) => string) {
   const rows: Array<{ field: string; current: string; incoming: string }> = []
-  const describe = (value: unknown) => typeof value === 'boolean' ? (value ? '启用' : '停用') : String(value)
-  for (const [key, label] of agentRunnerDiffLabels) {
+  const describe = (value: unknown) => typeof value === 'boolean' ? (value ? t('configuration:history.enabled') : t('configuration:history.disabled')) : String(value)
+  for (const [key, labelKey] of agentRunnerDiffLabels) {
     if (current.agent_runner[key] !== incoming.agent_runner[key]) {
-      rows.push({ field: label, current: describe(current.agent_runner[key]), incoming: describe(incoming.agent_runner[key]) })
+      rows.push({ field: t(labelKey), current: describe(current.agent_runner[key]), incoming: describe(incoming.agent_runner[key]) })
     }
   }
   for (const { key } of slotFormats) {
     const currentSlot = current.agent_runner.connections?.[key]
     const incomingSlot = incoming.agent_runner.connections?.[key]
-    for (const [field, label] of [['base_url', '接入地址'], ['model', '执行模型']] as const) {
+    for (const [field, labelKey] of [['base_url', 'configuration:history.fieldLabels.base_url'], ['model', 'configuration:history.fieldLabels.model']] as const) {
       if ((currentSlot?.[field] ?? '') !== (incomingSlot?.[field] ?? '')) {
-        rows.push({ field: `${key} ${label}`, current: describe(currentSlot?.[field] ?? ''), incoming: describe(incomingSlot?.[field] ?? '') })
+        rows.push({ field: `${key} ${t(labelKey)}`, current: describe(currentSlot?.[field] ?? ''), incoming: describe(incomingSlot?.[field] ?? '') })
       }
     }
   }
-  for (const [key, label] of schedulerDiffLabels) {
+  for (const [key, labelKey] of schedulerDiffLabels) {
     if (current.scheduler[key] !== incoming.scheduler[key]) {
-      rows.push({ field: label, current: describe(current.scheduler[key]), incoming: describe(incoming.scheduler[key]) })
+      rows.push({ field: t(labelKey), current: describe(current.scheduler[key]), incoming: describe(incoming.scheduler[key]) })
     }
   }
   return rows
@@ -474,26 +527,22 @@ function asFieldErrors(details: unknown): Record<string, string> {
   return result
 }
 
-function formatTime(value: string) {
-  const parsed = new Date(value)
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString()
-}
-
 function RuntimeBoundaryStep({ status }: { status: ConfigurationStatus }) {
+  const { t } = useTranslation()
   const initialSetup = status.mode === 'setup_pending' && status.revision === 0
   const importedLegacy = status.source === 'env_import'
   const stateTitle = initialSetup
-    ? '当前尚未完成初始化'
+    ? t('configuration:boundary.initialTitle')
     : status.mode === 'configuration_error'
-      ? '当前配置未能正常启动'
+      ? t('configuration:boundary.errorTitle')
       : importedLegacy
-        ? '已导入旧配置，等待你确认'
-        : '准备更新当前运行配置'
+        ? t('configuration:boundary.importedTitle')
+        : t('configuration:boundary.updateTitle')
   const stateDescription = initialSetup
-    ? '自动化能力尚未启动。完成本向导并保存后，Coordinator 才会开始按你的配置运行。'
+    ? t('configuration:boundary.initialDescription')
     : status.mode === 'configuration_error'
-      ? '请检查并修正下面的配置，然后重新保存启用。'
-      : '已有配置和历史数据会保留；最后保存时会以本次填写内容作为新的完整运行配置。'
+      ? t('configuration:boundary.errorDescription')
+      : t('configuration:boundary.updateDescription')
 
   return <div className="configuration-step-copy">
     <h2>{stateTitle}</h2>
@@ -503,52 +552,53 @@ function RuntimeBoundaryStep({ status }: { status: ConfigurationStatus }) {
           className="configuration-init-status"
           type="info"
           showIcon
-          message="系统尚未初始化，请完成以下配置后启用。"
-          description="请依次完成 Agent Runner 和调度设置。最后一步点击“保存并启用”后，系统会保存完整配置并自动重启；重启完成后自动化能力才会开始运行。组织级配置（代码仓库默认值、通知）由组织管理员在组织工作台维护。"
+          message={t('configuration:boundary.initialAlertTitle')}
+          description={t('configuration:boundary.initialAlertDescription')}
         />
       : <Alert
           className="configuration-init-status"
           type={status.mode === 'configuration_error' ? 'error' : 'info'}
           showIcon
-          message="系统已初始化，点击“下一步”开始更新配置，手动确认后，将重启并应用。"
-          description="请依次完成 Agent Runner 和调度设置。最后一步点击“保存并启用”后，系统会用本次填写的完整配置覆盖当前运行配置，并自动重启；重启完成后新配置才会生效。组织级配置（代码仓库默认值、通知）由组织管理员在组织工作台维护。"
+          message={t('configuration:boundary.updateAlertTitle')}
+          description={t('configuration:boundary.updateAlertDescription')}
         />}
-    {importedLegacy ? <Alert type="success" showIcon message="旧环境变量已完成一次性导入；请确认后保存，后续以数据库中的运行配置为准。" /> : null}
+    {importedLegacy ? <Alert type="success" showIcon message={t('configuration:boundary.importedAlert')} /> : null}
   </div>
 }
 
 function AgentRunnerStep({ secrets, capabilities, capabilitiesFailed }: { secrets: ConfigurationView['secrets']; capabilities?: ConfigurationCapabilities; capabilitiesFailed: boolean }) {
+  const { t } = useTranslation()
   const provider = Form.useWatch(['agent_runner', 'provider']) || 'codex-cli'
   return <div>
     <Alert
       className="configuration-alert"
       type="info"
       showIcon
-      message="Reviewer 与 Developer 通过独立 Runner 执行"
-      description="Coordinator 通过 HTTP 调用 Runner，仓库准备、执行和交付由 Runner 完成。这里填写 Coordinator 可访问的默认 Runner 地址；接入信息按 API 格式分成三个槽位，各槽位独立持有 base URL、API Key 与模型。"
+      message={t('configuration:agentRunner.introTitle')}
+      description={t('configuration:agentRunner.introDescription')}
     />
     {capabilitiesFailed ? <Alert
       className="configuration-alert"
       type="warning"
       showIcon
-      message="系统能力加载失败"
-      description="无法读取当前槽位支持的 CLI 列表，默认执行 CLI 暂不可修改；请刷新页面后重试。"
+      message={t('configuration:agentRunner.capabilitiesFailedTitle')}
+      description={t('configuration:agentRunner.capabilitiesFailedDescription')}
     /> : null}
     <div className="configuration-form-grid">
-      <Form.Item name={['agent_runner', 'service_url']} label="Runner 服务地址" rules={[{ required: true }, { validator: validateHTTPURL }]} extra="使用可达的服务名和端口，例如 http://agent-runner:8081。该地址是默认端点，不是多个 Runner 的地址列表。"><Input placeholder="http://agent-runner:8081" /></Form.Item>
-      <Form.Item name={['agent_runner', 'provider']} label="默认执行 CLI" rules={[{ required: true }]} extra="只能选择当前接入槽位支持的 CLI。">
+      <Form.Item name={['agent_runner', 'service_url']} label={t('configuration:agentRunner.serviceUrlLabel')} rules={[{ required: true }, { validator: validateHTTPURL }]} extra={t('configuration:agentRunner.serviceUrlExtra')}><Input placeholder="http://agent-runner:8081" /></Form.Item>
+      <Form.Item name={['agent_runner', 'provider']} label={t('configuration:agentRunner.providerLabel')} rules={[{ required: true }]} extra={t('configuration:agentRunner.providerExtra')}>
         <Select
-          aria-label="默认执行 CLI"
+          aria-label={t('configuration:agentRunner.providerLabel')}
           disabled={capabilitiesFailed}
           options={(capabilities?.supported_clis ?? []).map((cli) => ({ value: cli, label: cli }))}
         />
       </Form.Item>
       <div className="configuration-provider-note">{provider === 'pi-cli'
-        ? '裸 Agent，不加载个人 Pi 配置、MCP、skills 或历史会话。协议按槽位优先级自动派生（Completions 优先），见下方只读提示。'
+        ? t('configuration:agentRunner.piNote')
         : provider === 'claude-cli'
-          ? '裸 Agent，不加载个人 Claude Code 配置、MCP、skills 或历史会话。要求 anthropic-messages 槽位配置完整。'
-          : '裸 Agent，不加载个人 Codex 配置、MCP、skills 或历史会话。要求 openai-responses 槽位配置完整。'}</div>
-      {capabilities?.pi_protocol ? <div className="configuration-provider-note">Pi 生效协议：<strong>{capabilities.pi_protocol}</strong>，模型 <strong>{capabilities.pi_model}</strong>（按槽位优先级派生，只读）</div> : null}
+          ? t('configuration:agentRunner.claudeNote')
+          : t('configuration:agentRunner.codexNote')}</div>
+      {capabilities?.pi_protocol ? <div className="configuration-provider-note">{t('configuration:agentRunner.piProtocolPrefix')}<strong>{capabilities.pi_protocol}</strong>{t('configuration:agentRunner.piProtocolMiddle')}<strong>{capabilities.pi_model}</strong>{t('configuration:agentRunner.piProtocolSuffix')}</div> : null}
       {/* 推理强度与单任务超时已下沉组织配置（组织可选、系统兜底）；保留隐藏
           注册字段让保存 payload 原样回传加载值——后端整行替换语义下缺键会把
           系统兜底值静默清空。 */}
@@ -560,64 +610,67 @@ function AgentRunnerStep({ secrets, capabilities, capabilitiesFailed }: { secret
       type="card"
       tabBarGutter={8}
       defaultActiveKey={['openai-completions', 'openai-responses', 'anthropic-messages'].find((key) => secrets.connections?.[key]?.api_key_configured) ?? 'openai-responses'}
-      items={slotFormats.map(({ key, label, hint }) => {
+      items={slotFormats.map(({ key, label, hintKey }) => {
         const status = secrets.connections?.[key]
         return {
           key,
           forceRender: true,
           label: <span className="configuration-slot-tab" data-protocol={key}>
             <span className="configuration-slot-title">{label}</span>
-            <span className="configuration-slot-status">{status?.api_key_configured ? '已配置' : <strong>未配置</strong>}</span>
+            <span className="configuration-slot-status">{status?.api_key_configured ? t('configuration:agentRunner.slotConfigured') : <strong>{t('configuration:agentRunner.slotMissing')}</strong>}</span>
           </span>,
           children: <section className="configuration-slot-card" data-protocol={key}>
-            <header className="configuration-slot-head"><h3>{label}</h3><p>{hint}</p></header>
+            <header className="configuration-slot-head"><h3>{label}</h3><p>{t(hintKey)}</p></header>
             <div className="configuration-form-grid configuration-slot-fields">
-              <Form.Item name={['agent_runner', 'connections', key, 'base_url']} label={`${key} 接入地址`} rules={[{ validator: validateHTTPURL }]} extra="槽位需同时填写 base URL、API Key 与模型三项。"><Input placeholder="https://llm.example.com/v1" /></Form.Item>
-              <Form.Item name={['agent_runner', 'connections', key, 'model']} label={`${key} 模型`}><Input className="mono" placeholder="模型 ID" /></Form.Item>
-              <SecretField name={['secrets', 'connections', key, 'api_key']} clearName={['secrets', 'connections', key, 'clear_api_key']} label="API Key" configured={status?.api_key_configured ?? false} />
-              <SecretField name={['secrets', 'connections', key, 'custom_headers_json']} clearName={['secrets', 'connections', key, 'clear_custom_headers_json']} label="自定义 Header JSON" configured={status?.custom_headers_configured ?? false} optional />
+              <Form.Item name={['agent_runner', 'connections', key, 'base_url']} label={t('configuration:agentRunner.slotBaseUrl', { key })} rules={[{ validator: validateHTTPURL }]} extra={t('configuration:agentRunner.slotBaseUrlExtra')}><Input placeholder="https://llm.example.com/v1" /></Form.Item>
+              <Form.Item name={['agent_runner', 'connections', key, 'model']} label={t('configuration:agentRunner.slotModel', { key })}><Input className="mono" placeholder={t('configuration:agentRunner.modelPlaceholder')} /></Form.Item>
+              <SecretField name={['secrets', 'connections', key, 'api_key']} clearName={['secrets', 'connections', key, 'clear_api_key']} label={t('configuration:agentRunner.apiKey')} configured={status?.api_key_configured ?? false} />
+              <SecretField name={['secrets', 'connections', key, 'custom_headers_json']} clearName={['secrets', 'connections', key, 'clear_custom_headers_json']} label={t('configuration:agentRunner.customHeaders')} configured={status?.custom_headers_configured ?? false} optional />
             </div>
           </section>,
         }
       })}
     />
-    <Alert type="info" showIcon message="工作区由 Runner 部署配置管理" description="Runner 通过 AGENT_RUNNER_WORKSPACE_ROOT 和目录挂载管理实际工作目录。修改目录需要调整部署配置并重新创建 Runner 容器。Coordinator 通过 HTTP 操作 Runner 工作区，无需挂载该目录，多个 Runner 各自保存文件。" />
+    <Alert type="info" showIcon message={t('configuration:agentRunner.workspaceTitle')} description={t('configuration:agentRunner.workspaceDescription')} />
   </div>
 }
 
 function RuntimeSettingsStep() {
+  const { t } = useTranslation()
   const limits = [
-    ['dispatch_limit', '派发'], ['poll_limit', '轮询'], ['reconciliation_limit', '写回对账'],
-    ['finalization_limit', '结果完成'], ['recovery_limit', '租约恢复'], ['effect_limit', '通知执行'],
+    ['dispatch_limit', 'configuration:runtime.dispatch'], ['poll_limit', 'configuration:runtime.poll'], ['reconciliation_limit', 'configuration:runtime.reconciliation'],
+    ['finalization_limit', 'configuration:runtime.finalization'], ['recovery_limit', 'configuration:runtime.recovery'], ['effect_limit', 'configuration:runtime.effect'],
   ] as const
   return <div>
-    <div className="configuration-inline-title"><div><h3>Scheduler</h3></div><Form.Item name={['scheduler', 'enabled']} valuePropName="checked"><Switch checkedChildren="启用" unCheckedChildren="停用" /></Form.Item></div>
+    <div className="configuration-inline-title"><div><h3>{t('configuration:runtime.scheduler')}</h3></div><Form.Item name={['scheduler', 'enabled']} valuePropName="checked"><Switch checkedChildren={t('configuration:runtime.enable')} unCheckedChildren={t('configuration:runtime.disable')} /></Form.Item></div>
     <div className="configuration-form-grid">
-      <Form.Item name={['scheduler', 'interval']} label="执行间隔" rules={[{ required: true }]}><Input className="mono" placeholder="30s" /></Form.Item>
-      <Form.Item name={['scheduler', 'callback_base_url']} label="MCP 结果回调地址" rules={[{ required: true }, { validator: validateHTTPURL }]} extra="填写 Runner 内 Agent 可访问的完整 MCP 地址，包含 /mcp，例如 http://sdlc-gateway:80/mcp。GitHub 等平台的 Webhook 接收地址独立配置。"><Input className="mono" placeholder="http://sdlc-gateway:80/mcp" /></Form.Item>
+      <Form.Item name={['scheduler', 'interval']} label={t('configuration:runtime.interval')} rules={[{ required: true }]}><Input className="mono" placeholder="30s" /></Form.Item>
+      <Form.Item name={['scheduler', 'callback_base_url']} label={t('configuration:runtime.callback')} rules={[{ required: true }, { validator: validateHTTPURL }]} extra={t('configuration:runtime.callbackExtra')}><Input className="mono" placeholder="http://sdlc-gateway:80/mcp" /></Form.Item>
     </div>
-    <div className="configuration-limit-grid">{limits.map(([name, label]) => <Form.Item key={name} name={['scheduler', name]} label={`${label}上限`} rules={[{ required: true }]}><InputNumber min={0} precision={0} /></Form.Item>)}</div>
+    <div className="configuration-limit-grid">{limits.map(([name, labelKey]) => <Form.Item key={name} name={['scheduler', name]} label={t('configuration:runtime.limitLabel', { label: t(labelKey) })} rules={[{ required: true }]}><InputNumber min={0} precision={0} /></Form.Item>)}</div>
   </div>
 }
 
 function SummaryStep({ form, fieldErrors }: { form: FormInstance<ConfigurationFormValues>; fieldErrors: Record<string, string> }) {
+  const { t } = useTranslation()
   const values = Form.useWatch([], form) as ConfigurationFormValues | undefined
   return <div className="configuration-summary">
-    <h2>保存完整配置并重启</h2>
-    <p>保存时会在数据库中新增一版运行配置。当前进程不会热替换已有 Client；重启后使用新版本。Runner 的实际工作目录由部署配置管理，不随此表单保存而改变。</p>
+    <h2>{t('configuration:summary.title')}</h2>
+    <p>{t('configuration:summary.description')}</p>
     <div className="configuration-summary-grid">
-      <div><span>Agent Runner</span><strong>{values?.agent_runner?.provider ? `${agentProviderLabel(values.agent_runner.provider)} / ${values.agent_runner.service_url}` : '未填写'}</strong></div>
-      <div><span>Scheduler</span><strong>{values?.scheduler?.enabled ? `每 ${values.scheduler.interval}` : '停用'}</strong></div>
+      <div><span>{t('configuration:summary.agentRunner')}</span><strong>{values?.agent_runner?.provider ? `${agentProviderLabel(values.agent_runner.provider)} / ${values.agent_runner.service_url}` : t('configuration:summary.notFilled')}</strong></div>
+      <div><span>{t('configuration:summary.scheduler')}</span><strong>{values?.scheduler?.enabled ? t('configuration:summary.every', { interval: values.scheduler.interval }) : t('configuration:summary.disabled')}</strong></div>
     </div>
-    {Object.keys(fieldErrors).length > 0 ? <Alert type="error" showIcon message="以下字段未通过校验" description={<ul>{Object.entries(fieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>：{detail}</li>)}</ul> } /> : null}
+    {Object.keys(fieldErrors).length > 0 ? <Alert type="error" showIcon message={t('configuration:summary.fieldErrorsTitle')} description={<ul>{Object.entries(fieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>{t('common:labelSeparator')}{detail}</li>)}</ul> } /> : null}
   </div>
 }
 
 function SecretField({ name, clearName, label, configured, optional = false }: { name: SecretFieldName; clearName: SecretFieldName; label: string; configured: boolean; optional?: boolean }) {
+  const { t } = useTranslation()
   return <div className="configuration-secret-field">
-    <div className="configuration-secret-label"><span>{label}{optional ? '（可选）' : ''}</span>{configured ? <Tag color="success">已配置</Tag> : <Tag>未配置</Tag>}</div>
-    <Form.Item name={name}><Input.Password autoComplete="new-password" placeholder={configured ? '留空保留当前值；输入新值进行替换' : '输入新值'} /></Form.Item>
-    <Form.Item name={clearName} valuePropName="checked"><Checkbox>明确清除当前值</Checkbox></Form.Item>
+    <div className="configuration-secret-label"><span>{label}{optional ? t('configuration:secret.optional') : ''}</span>{configured ? <Tag color="success">{t('configuration:secret.configured')}</Tag> : <Tag>{t('configuration:secret.missing')}</Tag>}</div>
+    <Form.Item name={name}><Input.Password autoComplete="new-password" placeholder={configured ? t('configuration:secret.keepPlaceholder') : t('configuration:secret.enterPlaceholder')} /></Form.Item>
+    <Form.Item name={clearName} valuePropName="checked"><Checkbox>{t('configuration:secret.clear')}</Checkbox></Form.Item>
   </div>
 }
 
@@ -685,18 +738,14 @@ function durationMinutes(raw: string): number {
   }
 }
 
-function modeLabel(mode: ConfigurationStatus['mode']) {
-  return ({ setup_pending: '等待初始化', ready: '运行中', restart_required: '等待重启', configuration_error: '配置错误' } as const)[mode]
-}
-
 function validateHTTPURL(_: unknown, value?: string) {
   if (!value) return Promise.resolve()
   try {
     const parsed = new URL(value)
     return parsed.protocol === 'http:' || parsed.protocol === 'https:'
       ? Promise.resolve()
-      : Promise.reject(new Error('仅支持 http 或 https 地址'))
+      : Promise.reject(new Error(uiText('configuration:validation.httpOnly')))
   } catch {
-    return Promise.reject(new Error('请输入完整的 http 或 https 地址'))
+    return Promise.reject(new Error(uiText('configuration:validation.httpFull')))
   }
 }

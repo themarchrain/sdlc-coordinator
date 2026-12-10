@@ -766,8 +766,14 @@ a:hover { color: var(--link-hover); }
 .theme-family__count { color: var(--faint-note); font-size: 11px; }
 .theme-family__desc { margin-left: auto; color: var(--faint-note); font-size: 11px; }
 
-/* 外观主题抽屉：面板作为抽屉唯一内容时去掉页级底边距；入口按钮本身随外壳布局。 */
+/* 偏好设置抽屉：语言在页头、外观面板占满正文；入口按钮本身随外壳布局。 */
 .appearance-drawer .appearance-panel { margin-bottom: 0; }
+.appearance-drawer__locale { display: flex; align-items: center; gap: 8px; }
+.appearance-drawer__locale-label { color: var(--mute); font-size: 12px; }
+.locale-switch { min-width: 128px; }
+
+/* 门户认证页与强制改密页的语言入口：固定在右上角，不参与各页面布局。 */
+.portal-locale { position: fixed; top: 16px; right: 16px; z-index: 50; }
 
 .agent-provider-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .agent-icon { display: inline-block; flex: none; width: 14px; height: 14px; }

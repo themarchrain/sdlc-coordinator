@@ -46,7 +46,7 @@ describe('SuperAdminOverviewPage', () => {
     render(<MemoryRouter><SuperAdminOverviewPage /></MemoryRouter>)
 
     expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
-    expect(screen.getByText('boom')).toBeInTheDocument()
+    expect(screen.getByText('请求失败')).toBeInTheDocument()
   })
 
   it('shows the loading skeleton before the payload arrives', () => {

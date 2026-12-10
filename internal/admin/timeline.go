@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/model"
 )
 
@@ -16,15 +17,16 @@ func (service *QueryService) TaskTimeline(ctx context.Context, taskID string) ([
 	if err != nil {
 		return nil, err
 	}
+	locale := i18n.FromContext(ctx)
 
 	events := []TimelineEvent{newTimelineEvent(
 		"timeline:task:"+task.TaskID+":created", task.CreatedAt, "task", "created", "",
-		"Task 已创建", task.Type, "task", task.TaskID,
+		i18n.Text(locale, i18n.KeyTimelineTaskCreated), task.Type, "task", task.TaskID,
 	)}
 	if task.UpdatedAt.After(task.CreatedAt) {
 		events = append(events, newTimelineEvent(
 			"timeline:task:"+task.TaskID+":snapshot", task.UpdatedAt, "task", "state_snapshot", string(task.Status),
-			"Task 当前状态", task.LastError, "task", task.TaskID,
+			i18n.Text(locale, i18n.KeyTimelineTaskSnapshot), task.LastError, "task", task.TaskID,
 		))
 	}
 
@@ -35,18 +37,18 @@ func (service *QueryService) TaskTimeline(ctx context.Context, taskID string) ([
 	for _, run := range runs {
 		events = append(events, newTimelineEvent(
 			"timeline:run:"+run.RunID+":created", run.CreatedAt, "run", "created", string(run.Status),
-			"Run 已创建", run.WorkerRole, "run", run.RunID,
+			i18n.Text(locale, i18n.KeyTimelineRunCreated), run.WorkerRole, "run", run.RunID,
 		))
 		if run.StartedAt != nil {
 			events = append(events, newTimelineEvent(
 				"timeline:run:"+run.RunID+":started", *run.StartedAt, "run", "started", string(run.Status),
-				"Worker 已开始执行", run.ExternalID, "run", run.RunID,
+				i18n.Text(locale, i18n.KeyTimelineRunStarted), run.ExternalID, "run", run.RunID,
 			))
 		}
 		if run.CompletedAt != nil {
 			events = append(events, newTimelineEvent(
 				"timeline:run:"+run.RunID+":completed", *run.CompletedAt, "run", "completed", string(run.Status),
-				"Run 已结束", run.ErrorMessage, "run", run.RunID,
+				i18n.Text(locale, i18n.KeyTimelineRunCompleted), run.ErrorMessage, "run", run.RunID,
 			))
 		}
 	}
@@ -75,15 +77,16 @@ func (service *QueryService) TaskTimeline(ctx context.Context, taskID string) ([
 		return nil, err
 	}
 	for _, stop := range stops {
-		events = append(events, newTimelineEvent("stop-request:"+stop.StopID, stop.RequestedAt, "stop", "requested", "interrupted", "人工停止", stop.RequestedBy+"："+stop.Reason, "stop", stop.StopID))
+		summary := i18n.Text(locale, i18n.KeyTimelineStopSummary, stop.RequestedBy, stop.Reason)
+		events = append(events, newTimelineEvent("stop-request:"+stop.StopID, stop.RequestedAt, "stop", "requested", "interrupted", i18n.Text(locale, i18n.KeyTimelineStopRequested), summary, "stop", stop.StopID))
 		if stop.ConfirmedAt != nil && stop.ConfirmationKind != "" {
-			label := "执行已退出"
+			labelKey := i18n.KeyTimelineStopConfirmedExit
 			if stop.ConfirmationKind == model.StopConfirmationNoRemoteTarget {
-				label = "无需取消执行"
+				labelKey = i18n.KeyTimelineStopConfirmedNoRemote
 			} else if stop.ConfirmationKind == model.StopConfirmationCreateBlocked {
-				label = "未启动，已阻止启动"
+				labelKey = i18n.KeyTimelineStopConfirmedCreateBlocked
 			}
-			events = append(events, newTimelineEvent("stop-confirmed:"+stop.StopID, *stop.ConfirmedAt, "stop", "confirmed", "confirmed", label, "", "stop", stop.StopID))
+			events = append(events, newTimelineEvent("stop-confirmed:"+stop.StopID, *stop.ConfirmedAt, "stop", "confirmed", "confirmed", i18n.Text(locale, labelKey), "", "stop", stop.StopID))
 		}
 	}
 	var recoveries []model.TaskRecovery
@@ -93,8 +96,8 @@ func (service *QueryService) TaskTimeline(ctx context.Context, taskID string) ([
 	for _, recovery := range recoveries {
 		events = append(events, newTimelineEvent(
 			"recovery:"+recovery.RecoveryID+":accepted", recovery.RequestedAt, "recovery", "accepted", "pending",
-			"恢复已受理",
-			fmt.Sprintf("操作者=%s；风险确认=%t；理由=%s；来源Run=%s；代次=%d→%d", recovery.RequestedBy, recovery.RiskAcknowledged, recovery.Reason, recovery.SourceRunID, recovery.SourceGeneration, recovery.TargetGeneration),
+			i18n.Text(locale, i18n.KeyTimelineRecoveryAccepted),
+			i18n.Text(locale, i18n.KeyTimelineRecoverySummary, recovery.RequestedBy, recovery.RiskAcknowledged, recovery.Reason, recovery.SourceRunID, recovery.SourceGeneration, recovery.TargetGeneration),
 			"task_recovery", recovery.RecoveryID,
 		))
 	}
@@ -107,16 +110,17 @@ func (service *QueryService) appendSubmissionEvents(ctx context.Context, taskID 
 	if err := service.db.WithContext(ctx).Where("task_id = ?", taskID).Find(&submissions).Error; err != nil {
 		return fmt.Errorf("timeline result submissions: %w", err)
 	}
+	locale := i18n.FromContext(ctx)
 	for _, submission := range submissions {
 		*events = append(*events, newTimelineEvent(
 			"timeline:result_submission:"+submission.SubmissionID+":received", submission.CreatedAt,
-			"result_submission", "received", string(submission.Status), "结果已回传", submission.ToolName,
+			"result_submission", "received", string(submission.Status), i18n.Text(locale, i18n.KeyTimelineSubmissionReceived), submission.ToolName,
 			"result_submission", submission.SubmissionID,
 		))
 		if submission.CompletedAt != nil {
 			*events = append(*events, newTimelineEvent(
 				"timeline:result_submission:"+submission.SubmissionID+":completed", *submission.CompletedAt,
-				"result_submission", "completed", string(submission.Status), "结果处理完成", submission.ErrorMessage,
+				"result_submission", "completed", string(submission.Status), i18n.Text(locale, i18n.KeyTimelineSubmissionCompleted), submission.ErrorMessage,
 				"result_submission", submission.SubmissionID,
 			))
 		}
@@ -129,10 +133,11 @@ func (service *QueryService) appendArtifactEvents(ctx context.Context, taskID st
 	if err := service.db.WithContext(ctx).Where("task_id = ?", taskID).Find(&artifacts).Error; err != nil {
 		return fmt.Errorf("timeline artifacts: %w", err)
 	}
+	locale := i18n.FromContext(ctx)
 	for _, artifact := range artifacts {
 		*events = append(*events, newTimelineEvent(
 			"timeline:artifact:"+artifact.ArtifactID+":materialized", artifact.CreatedAt,
-			"artifact", "materialized", "", "Artifact 已物化", artifact.Kind+": "+artifact.Name,
+			"artifact", "materialized", "", i18n.Text(locale, i18n.KeyTimelineArtifactMaterialized), artifact.Kind+": "+artifact.Name,
 			"artifact", artifact.ArtifactID,
 		))
 	}
@@ -146,10 +151,11 @@ func (service *QueryService) appendDependencyEvents(ctx context.Context, taskID 
 		Find(&dependencies).Error; err != nil {
 		return fmt.Errorf("timeline dependencies: %w", err)
 	}
+	locale := i18n.FromContext(ctx)
 	for _, dependency := range dependencies {
 		*events = append(*events, newTimelineEvent(
 			"timeline:dependency:"+dependency.DependencyID+":created", dependency.CreatedAt,
-			"dependency", "created", string(dependency.Status), "依赖已建立", dependency.Relation,
+			"dependency", "created", string(dependency.Status), i18n.Text(locale, i18n.KeyTimelineDependencyCreated), dependency.Relation,
 			"dependency", dependency.DependencyID,
 		))
 	}
@@ -161,15 +167,16 @@ func (service *QueryService) appendWritebackEvents(ctx context.Context, taskID s
 	if err := service.db.WithContext(ctx).Where("task_id = ?", taskID).Find(&writebacks).Error; err != nil {
 		return fmt.Errorf("timeline writebacks: %w", err)
 	}
+	locale := i18n.FromContext(ctx)
 	for _, writeback := range writebacks {
 		*events = append(*events, newTimelineEvent(
 			"timeline:writeback:"+writeback.WritebackID+":created", writeback.CreatedAt,
-			"writeback", "created", "", "Writeback 已创建", writeback.Kind,
+			"writeback", "created", "", i18n.Text(locale, i18n.KeyTimelineWritebackCreated), writeback.Kind,
 			"writeback", writeback.WritebackID,
 		))
 		*events = append(*events, newTimelineEvent(
 			"timeline:writeback:"+writeback.WritebackID+":snapshot", writeback.UpdatedAt,
-			"writeback", "state_snapshot", string(writeback.Status), "Writeback 当前状态", writeback.ErrorMessage,
+			"writeback", "state_snapshot", string(writeback.Status), i18n.Text(locale, i18n.KeyTimelineWritebackSnapshot), writeback.ErrorMessage,
 			"writeback", writeback.WritebackID,
 		))
 	}
@@ -181,15 +188,16 @@ func (service *QueryService) appendEffectEvents(ctx context.Context, taskID stri
 	if err := service.db.WithContext(ctx).Where("task_id = ?", taskID).Find(&effects).Error; err != nil {
 		return fmt.Errorf("timeline effects: %w", err)
 	}
+	locale := i18n.FromContext(ctx)
 	for _, effect := range effects {
 		*events = append(*events, newTimelineEvent(
 			"timeline:effect:"+effect.EffectID+":created", effect.CreatedAt,
-			"effect", "created", "", "Effect 已创建", effect.Kind,
+			"effect", "created", "", i18n.Text(locale, i18n.KeyTimelineEffectCreated), effect.Kind,
 			"effect", effect.EffectID,
 		))
 		*events = append(*events, newTimelineEvent(
 			"timeline:effect:"+effect.EffectID+":snapshot", effect.UpdatedAt,
-			"effect", "state_snapshot", string(effect.Status), "Effect 当前状态", effect.ErrorMessage,
+			"effect", "state_snapshot", string(effect.Status), i18n.Text(locale, i18n.KeyTimelineEffectSnapshot), effect.ErrorMessage,
 			"effect", effect.EffectID,
 		))
 	}
@@ -203,6 +211,7 @@ func (service *QueryService) appendInboundEventEvents(ctx context.Context, taskD
 		Find(&inboundEvents).Error; err != nil {
 		return fmt.Errorf("timeline inbound events: %w", err)
 	}
+	locale := i18n.FromContext(ctx)
 	for _, inbound := range inboundEvents {
 		if !jsonContainsExactString(inbound.NormalizedJSON, taskDedupeKey) {
 			continue
@@ -213,7 +222,7 @@ func (service *QueryService) appendInboundEventEvents(ctx context.Context, taskD
 		}
 		*events = append(*events, newTimelineEvent(
 			"timeline:inbound_event:"+inbound.EventID+":received", occurredAt,
-			"inbound_event", "received", string(inbound.Status), "外部事件已接收", inbound.EventType,
+			"inbound_event", "received", string(inbound.Status), i18n.Text(locale, i18n.KeyTimelineInboundEventReceived), inbound.EventType,
 			"inbound_event", inbound.EventID,
 		))
 	}

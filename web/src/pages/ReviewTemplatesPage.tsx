@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { Button, Form, Input, Modal, Space, Table, Tag, message } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
+import { useTranslation } from 'react-i18next'
 
 import { adminApi, AdminApiError } from '../api/client'
 import type {
@@ -13,6 +14,9 @@ import type {
 import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { useRemote } from '../hooks/useRemote'
+import { uiText, useAppLocale } from '../i18n'
+import { formatDateTime } from '../i18n/format'
+import { displayRequestError } from '../i18n/requestError'
 import {
   readTemplateArchive,
   readTemplateFolder,
@@ -51,18 +55,9 @@ function draftFromDetail(detail: ReviewTemplateDetail): EditorDraft {
   }
 }
 
-function formatTime(value?: string) {
-  if (!value) return '—'
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return '—'
-  return parsed.toLocaleString('zh-CN', { hour12: false })
-}
-
-function templateSourceLabel(source: string) {
-  return source === 'builtin' ? '内置' : '自建'
-}
-
 export function ReviewTemplatesPage() {
+  const { t } = useTranslation()
+  const { locale } = useAppLocale()
   const templates = useRemote(() => adminApi.listReviewTemplates(), [])
   const [draft, setDraft] = useState<EditorDraft>()
   const [activeFile, setActiveFile] = useState(0)
@@ -99,7 +94,7 @@ export function ReviewTemplatesPage() {
       setNewFilePath('reference/')
       setImportSummary(undefined)
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '读取模板失败')
+      message.error(displayRequestError(error, 'reviewTemplates:loadTemplateFailed'))
     }
   }
 
@@ -120,7 +115,7 @@ export function ReviewTemplatesPage() {
     try {
       applyImport(await readTemplateFolder(selected, relativePath))
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '读取文件夹失败')
+      message.error(error instanceof Error ? error.message : uiText('reviewTemplates:folderFailed'))
     }
   }
 
@@ -132,7 +127,7 @@ export function ReviewTemplatesPage() {
     try {
       applyImport(await readTemplateArchive(file))
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '读取压缩包失败')
+      message.error(error instanceof Error ? error.message : uiText('reviewTemplates:archiveFailed'))
     }
   }
 
@@ -146,11 +141,11 @@ export function ReviewTemplatesPage() {
   const addFile = () => {
     const path = newFilePath.trim()
     if (!path) {
-      message.error('请输入文件路径')
+      message.error(uiText('reviewTemplates:pathRequired'))
       return
     }
     if (draft?.files.some((file) => file.path === path)) {
-      message.error('文件路径已存在')
+      message.error(uiText('reviewTemplates:pathExists'))
       return
     }
     setDraft((current) => current ? { ...current, files: [...current.files, { path, content: '' }] } : current)
@@ -161,7 +156,7 @@ export function ReviewTemplatesPage() {
   const removeFile = () => {
     if (!draft || draft.files.length <= 1) return
     if (currentFile?.path === 'SKILL.md') {
-      message.error('入口文件 SKILL.md 不能删除')
+      message.error(uiText('reviewTemplates:entryCannotDelete'))
       return
     }
     setDraft({ ...draft, files: draft.files.filter((_, index) => index !== activeFile) })
@@ -171,7 +166,7 @@ export function ReviewTemplatesPage() {
   const save = async () => {
     if (!draft) return
     if (!draft.name.trim()) {
-      message.error('请输入模板名称')
+      message.error(uiText('reviewTemplates:nameRequired'))
       return
     }
     setSaving(true)
@@ -183,20 +178,20 @@ export function ReviewTemplatesPage() {
           description: draft.description,
           files: draft.files,
         })
-        message.success('已保存新版本')
+        message.success(uiText('reviewTemplates:saved'))
       } else {
         await adminApi.createReviewTemplate({
           name: draft.name.trim(),
           description: draft.description,
           files: draft.files,
         })
-        message.success('模板已创建')
+        message.success(uiText('reviewTemplates:created'))
       }
       setDraft(undefined)
       templates.reload()
     } catch (error) {
       const conflict = error instanceof AdminApiError && error.code === 'revision_conflict'
-      message.error(conflict ? '模板已被其他管理员更新，请关闭后重新打开编辑' : (error instanceof Error ? error.message : '保存失败'))
+      message.error(conflict ? uiText('reviewTemplates:conflict') : displayRequestError(error, 'reviewTemplates:saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -208,13 +203,13 @@ export function ReviewTemplatesPage() {
       setPreview(result)
       setPreviewTitle(name)
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '预览失败')
+      message.error(displayRequestError(error, 'reviewTemplates:previewFailed'))
     }
   }
 
   const previewDraft = () => {
     if (!draft?.templateID) {
-      message.info('新模板保存后才能预览指针块')
+      message.info(uiText('reviewTemplates:previewAfterSave'))
       return
     }
     void openPreview(draft.templateID, draft.name)
@@ -228,7 +223,7 @@ export function ReviewTemplatesPage() {
       const result = await adminApi.reviewTemplateRepositories(summary.template_id)
       setArchiveRows(result.items)
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '读取挂载明细失败')
+      message.error(displayRequestError(error, 'reviewTemplates:mountDetailFailed'))
     } finally {
       setArchiveLoading(false)
     }
@@ -239,11 +234,11 @@ export function ReviewTemplatesPage() {
     setArchiving(true)
     try {
       await adminApi.archiveReviewTemplate(archiveTarget.template_id)
-      message.success('模板已归档')
+      message.success(uiText('reviewTemplates:archived'))
       setArchiveTarget(undefined)
       templates.reload()
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '归档失败')
+      message.error(displayRequestError(error, 'reviewTemplates:archiveFailed'))
     } finally {
       setArchiving(false)
     }
@@ -251,17 +246,17 @@ export function ReviewTemplatesPage() {
 
   const restore = (summary: ReviewTemplateSummary) => {
     Modal.confirm({
-      title: '恢复该模板？',
-      content: '恢复后，仍挂着本模板的仓库从下一次新 Run 起可以再次使用；既有 Run 的决定与快照不变。',
-      okText: '恢复',
-      cancelText: '取消',
+      title: t('reviewTemplates:restoreTitle'),
+      content: t('reviewTemplates:restoreBody'),
+      okText: t('reviewTemplates:restore'),
+      cancelText: t('reviewTemplates:cancel'),
       onOk: async () => {
         try {
           await adminApi.restoreReviewTemplate(summary.template_id)
-          message.success('模板已恢复')
+          message.success(uiText('reviewTemplates:restored'))
           templates.reload()
         } catch (error) {
-          message.error(error instanceof Error ? error.message : '恢复失败')
+          message.error(displayRequestError(error, 'reviewTemplates:restoreFailed'))
         }
       },
     })
@@ -269,22 +264,22 @@ export function ReviewTemplatesPage() {
 
   const openDuplicate = (summary: ReviewTemplateSummary) => {
     setDuplicateTarget(summary)
-    setDuplicateName(`${summary.name}（副本）`)
+    setDuplicateName(t('reviewTemplates:duplicateName', { name: summary.name }))
   }
 
   const confirmDuplicate = async () => {
     if (!duplicateTarget || !duplicateName.trim()) {
-      message.error('请输入副本名称')
+      message.error(uiText('reviewTemplates:duplicateNameRequired'))
       return
     }
     setDuplicating(true)
     try {
       await adminApi.duplicateReviewTemplate(duplicateTarget.template_id, duplicateName.trim())
-      message.success('副本已创建')
+      message.success(uiText('reviewTemplates:duplicated'))
       setDuplicateTarget(undefined)
       templates.reload()
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '另存失败')
+      message.error(displayRequestError(error, 'reviewTemplates:duplicateFailed'))
     } finally {
       setDuplicating(false)
     }
@@ -292,18 +287,18 @@ export function ReviewTemplatesPage() {
 
   const editorFooter = (
     <Space>
-      <Button onClick={() => setDraft(undefined)}>取消</Button>
-      <Button onClick={previewDraft}>预览指针</Button>
-      <Button type="primary" loading={saving} onClick={save}>保存为新版本</Button>
+      <Button onClick={() => setDraft(undefined)}>{t('reviewTemplates:cancel')}</Button>
+      <Button onClick={previewDraft}>{t('reviewTemplates:previewPointer')}</Button>
+      <Button type="primary" loading={saving} onClick={save}>{t('reviewTemplates:saveVersion')}</Button>
     </Space>
   )
 
   return (
     <div>
       <PageHeading
-        eyebrow="审查配置"
-        title="审查模板"
-        action={<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建模板</Button>}
+        eyebrow={t('reviewTemplates:headingEyebrow')}
+        title={t('reviewTemplates:headingTitle')}
+        action={<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>{t('reviewTemplates:newTemplate')}</Button>}
       />
       <section className="surface-panel table-panel">
         {templates.loading ? <LoadingState /> : templates.error ? <ErrorState error={templates.error} onRetry={templates.reload} /> : (
@@ -316,28 +311,28 @@ export function ReviewTemplatesPage() {
             dataSource={templates.data?.items ?? []}
             columns={[
               {
-                title: '名称', width: 260,
+                title: t('reviewTemplates:name'), width: 260,
                 render: (_, row) => <div><strong>{row.name}</strong><small className="table-secondary mono">{row.template_id}</small></div>,
               },
-              { title: '来源', width: 90, render: (_, row) => <Tag color={row.source === 'builtin' ? 'blue' : undefined}>{templateSourceLabel(row.source)}</Tag> },
-              { title: '状态', width: 90, render: (_, row) => <Tag color={row.status === 'published' ? 'success' : 'warning'}>{row.status === 'published' ? '已发布' : '已归档'}</Tag> },
-              { title: '当前版本', width: 90, render: (_, row) => `v${row.current_revision}` },
-              { title: '更新时间', width: 150, render: (_, row) => <span className="muted-copy">{formatTime(row.updated_at)}</span> },
+              { title: t('reviewTemplates:source'), width: 90, render: (_, row) => <Tag color={row.source === 'builtin' ? 'blue' : undefined}>{row.source === 'builtin' ? t('reviewTemplates:builtin') : t('reviewTemplates:tenant')}</Tag> },
+              { title: t('reviewTemplates:status'), width: 90, render: (_, row) => <Tag color={row.status === 'published' ? 'success' : 'warning'}>{row.status === 'published' ? t('reviewTemplates:published') : t('reviewTemplates:archivedStatus')}</Tag> },
+              { title: t('reviewTemplates:currentVersion'), width: 90, render: (_, row) => `v${row.current_revision}` },
+              { title: t('reviewTemplates:updatedAt'), width: 150, render: (_, row) => <span className="muted-copy">{formatDateTime(row.updated_at, locale)}</span> },
               {
-                title: '本组织挂载', width: 150,
+                title: t('reviewTemplates:mounted'), width: 150,
                 render: (_, row) => row.status === 'archived' && row.mounted_repository_count > 0
-                  ? <Tag color="warning">仍有 {row.mounted_repository_count} 个仓库挂载</Tag>
-                  : `${row.mounted_repository_count} 个仓库`,
+                  ? <Tag color="warning">{t('reviewTemplates:mountedActive', { count: row.mounted_repository_count })}</Tag>
+                  : t('reviewTemplates:mountedCount', { count: row.mounted_repository_count }),
               },
               {
-                title: '操作', width: 250, fixed: 'right',
+                title: t('reviewTemplates:actions'), width: 250, fixed: 'right',
                 render: (_, row) => <Space wrap size={4}>
-                  {row.source === 'tenant' && row.status === 'published' ? <Button size="small" onClick={() => void openEdit(row)}>编辑</Button> : null}
-                  <Button size="small" onClick={() => void openPreview(row.template_id, row.name)}>预览</Button>
-                  {row.source === 'tenant' && row.status === 'published' ? <Button size="small" onClick={() => void openArchive(row)}>归档</Button> : null}
-                  {row.source === 'tenant' && row.status === 'archived' ? <Button size="small" onClick={() => restore(row)}>恢复</Button> : null}
-                  {row.status === 'archived' ? <Button size="small" onClick={() => void openArchive(row)}>查看挂载</Button> : null}
-                  <Button size="small" onClick={() => openDuplicate(row)}>另存</Button>
+                  {row.source === 'tenant' && row.status === 'published' ? <Button size="small" onClick={() => void openEdit(row)}>{t('reviewTemplates:edit')}</Button> : null}
+                  <Button size="small" onClick={() => void openPreview(row.template_id, row.name)}>{t('reviewTemplates:preview')}</Button>
+                  {row.source === 'tenant' && row.status === 'published' ? <Button size="small" onClick={() => void openArchive(row)}>{t('reviewTemplates:archive')}</Button> : null}
+                  {row.source === 'tenant' && row.status === 'archived' ? <Button size="small" onClick={() => restore(row)}>{t('reviewTemplates:restore')}</Button> : null}
+                  {row.status === 'archived' ? <Button size="small" onClick={() => void openArchive(row)}>{t('reviewTemplates:viewMounts')}</Button> : null}
+                  <Button size="small" onClick={() => openDuplicate(row)}>{t('reviewTemplates:saveAs')}</Button>
                 </Space>,
               },
             ]}
@@ -346,7 +341,7 @@ export function ReviewTemplatesPage() {
       </section>
 
       <Modal
-        title={draft?.templateID ? `编辑模板 · ${draft.name || '未命名'}` : '新建模板'}
+        title={draft?.templateID ? t('reviewTemplates:editTitle', { name: draft.name || t('reviewTemplates:untitled') }) : t('reviewTemplates:createTitle')}
         open={draft !== undefined}
         onCancel={() => setDraft(undefined)}
         footer={editorFooter}
@@ -355,14 +350,14 @@ export function ReviewTemplatesPage() {
       >
         {draft ? <div>
           <Form layout="vertical" className="review-template-meta">
-            <Form.Item label="模板名称" htmlFor="review-template-name" required><Input id="review-template-name" value={draft.name} maxLength={256} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></Form.Item>
-            <Form.Item label="说明" htmlFor="review-template-description"><Input id="review-template-description" value={draft.description} maxLength={2000} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></Form.Item>
+            <Form.Item label={t('reviewTemplates:nameLabel')} htmlFor="review-template-name" required><Input id="review-template-name" value={draft.name} maxLength={256} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></Form.Item>
+            <Form.Item label={t('reviewTemplates:descriptionLabel')} htmlFor="review-template-description"><Input id="review-template-description" value={draft.description} maxLength={2000} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></Form.Item>
           </Form>
           <div className="review-template-editor">
             <aside className="review-template-files">
-              <div className="review-template-files-title">文件</div>
-              <Button size="small" onClick={() => folderInputRef.current?.click()}>导入文件夹</Button>
-              <Button size="small" onClick={() => archiveInputRef.current?.click()}>导入压缩包</Button>
+              <div className="review-template-files-title">{t('reviewTemplates:files')}</div>
+              <Button size="small" onClick={() => folderInputRef.current?.click()}>{t('reviewTemplates:importFolder')}</Button>
+              <Button size="small" onClick={() => archiveInputRef.current?.click()}>{t('reviewTemplates:importArchive')}</Button>
               <input
                 ref={(node) => {
                   folderInputRef.current = node
@@ -374,7 +369,7 @@ export function ReviewTemplatesPage() {
                 type="file"
                 multiple
                 hidden
-                aria-label="导入模板文件夹"
+                aria-label={t('reviewTemplates:importFolderAria')}
                 onChange={(event) => void importFolder(event)}
               />
               <input
@@ -382,10 +377,16 @@ export function ReviewTemplatesPage() {
                 type="file"
                 hidden
                 accept=".zip,application/zip"
-                aria-label="导入压缩包"
+                aria-label={t('reviewTemplates:importArchiveAria')}
                 onChange={(event) => void importArchive(event)}
               />
-              {importSummary ? <div className="muted-copy">已导入 {importSummary.imported} 个文件{importSummary.skipped.length > 0 ? `，跳过 ${importSummary.skipped.length} 个：${importSummary.skipped.slice(0, 3).join('、')}${importSummary.skipped.length > 3 ? ' 等' : ''}` : ''}</div> : null}
+              {importSummary ? <div className="muted-copy">
+                {t('reviewTemplates:imported', { count: importSummary.imported })}
+                {importSummary.skipped.length > 0 ? t('reviewTemplates:skipped', {
+                  count: importSummary.skipped.length,
+                  paths: `${importSummary.skipped.slice(0, 3).join(t('reviewTemplates:skippedSeparator'))}${importSummary.skipped.length > 3 ? t('reviewTemplates:skippedMore') : ''}`,
+                }) : ''}
+              </div> : null}
               {draft.files.map((file, index) => (
                 <button
                   key={`${file.path}-${index}`}
@@ -393,35 +394,35 @@ export function ReviewTemplatesPage() {
                   className={`review-template-file${index === activeFile ? ' is-active' : ''}`}
                   onClick={() => setActiveFile(index)}
                 >
-                  {file.path || '（未命名文件）'}
+                  {file.path || t('reviewTemplates:unnamedFile')}
                 </button>
               ))}
               <div className="review-template-add-file">
                 <Input size="small" value={newFilePath} onChange={(event) => setNewFilePath(event.target.value)} placeholder="reference/new.md" />
-                <Button size="small" onClick={addFile}>添加</Button>
+                <Button size="small" onClick={addFile}>{t('reviewTemplates:add')}</Button>
               </div>
             </aside>
             <div className="review-template-code">
               <Input
-                addonBefore="路径"
-                aria-label="文件路径"
+                addonBefore={t('reviewTemplates:path')}
+                aria-label={t('reviewTemplates:filePathAria')}
                 value={currentFile?.path ?? ''}
                 onChange={(event) => updateFile(activeFile, { path: event.target.value })}
                 className="mono"
               />
               <Input.TextArea
                 className="review-template-textarea"
-                aria-label="模板正文"
+                aria-label={t('reviewTemplates:contentAria')}
                 value={currentFile?.content ?? ''}
                 onChange={(event) => updateFile(activeFile, { content: event.target.value })}
                 autoSize={{ minRows: 16, maxRows: 24 }}
               />
               <div className={`review-template-counter${totalCount > 100000 ? ' is-warn' : ''}`}>
-                <span>当前文件 {codePointCount(currentFile?.content ?? '')} 字符 · 合计 {totalCount} 字符</span>
-                <span>{totalCount > 200000 ? '已超过 200,000 上限' : '提醒线 100,000 · 上限 200,000'}</span>
+                <span>{t('reviewTemplates:counter', { current: codePointCount(currentFile?.content ?? ''), total: totalCount })}</span>
+                <span>{totalCount > 200000 ? t('reviewTemplates:overLimit') : t('reviewTemplates:limitHint')}</span>
               </div>
               <Space>
-                <Button size="small" danger disabled={draft.files.length <= 1 || currentFile?.path === 'SKILL.md'} onClick={removeFile}>删除当前文件</Button>
+                <Button size="small" danger disabled={draft.files.length <= 1 || currentFile?.path === 'SKILL.md'} onClick={removeFile}>{t('reviewTemplates:removeFile')}</Button>
               </Space>
             </div>
           </div>
@@ -429,18 +430,18 @@ export function ReviewTemplatesPage() {
       </Modal>
 
       <Modal
-        title={`归档模板 · ${archiveTarget?.name ?? ''}`}
+        title={t('reviewTemplates:archiveTitle', { name: archiveTarget?.name ?? '' })}
         open={archiveTarget !== undefined}
         onCancel={() => setArchiveTarget(undefined)}
         footer={<Space>
-          <Button onClick={() => setArchiveTarget(undefined)}>关闭</Button>
-          {archiveTarget?.status === 'published' ? <Button danger loading={archiving} onClick={confirmArchive}>确认归档</Button> : null}
+          <Button onClick={() => setArchiveTarget(undefined)}>{t('reviewTemplates:close')}</Button>
+          {archiveTarget?.status === 'published' ? <Button danger loading={archiving} onClick={confirmArchive}>{t('reviewTemplates:confirmArchive')}</Button> : null}
         </Space>}
         width={720}
       >
-        <p>归档后可随时恢复。归档不会解除已有挂载；这些仓库在新的 Reviewer Run 中会回退到通用审查，并在 Run 上记录原因。</p>
+        <p>{t('reviewTemplates:archiveBody')}</p>
         {archiveTarget && archiveTarget.mounted_repository_count > 0 ? (
-          <p><Tag color="warning">当前有 {archiveTarget.mounted_repository_count} 个仓库挂载此模板</Tag></p>
+          <p><Tag color="warning">{t('reviewTemplates:archiveMounted', { count: archiveTarget.mounted_repository_count })}</Tag></p>
         ) : null}
         {archiveLoading ? <LoadingState /> : (
           <Table<ReviewTemplateMountedRepository>
@@ -448,29 +449,29 @@ export function ReviewTemplatesPage() {
             size="small"
             pagination={false}
             dataSource={archiveRows ?? []}
-            locale={{ emptyText: '没有仓库挂载此模板' }}
+            locale={{ emptyText: t('reviewTemplates:noMounts') }}
             columns={[
-              { title: '仓库', dataIndex: 'display_name' },
-              { title: '路径', dataIndex: 'path_with_namespace', render: (value: string) => <span className="mono">{value}</span> },
+              { title: t('reviewTemplates:repository'), dataIndex: 'display_name' },
+              { title: t('reviewTemplates:path'), dataIndex: 'path_with_namespace', render: (value: string) => <span className="mono">{value}</span> },
             ]}
           />
         )}
-        <p className="form-note">归档确认列的是打开弹窗时的挂载情况；其他管理员此后的并发编辑不在此承诺内。归档本身不会批量解绑。</p>
+        <p className="form-note">{t('reviewTemplates:archiveNote')}</p>
       </Modal>
 
       <Modal
-        title={`预览 · ${previewTitle}`}
+        title={t('reviewTemplates:previewTitle', { name: previewTitle })}
         open={preview !== undefined}
         onCancel={() => setPreview(undefined)}
-        footer={<Button type="primary" onClick={() => setPreview(undefined)}>关闭</Button>}
+        footer={<Button type="primary" onClick={() => setPreview(undefined)}>{t('reviewTemplates:close')}</Button>}
         width={760}
         zIndex={1200}
       >
         {preview ? <div>
           <pre className="review-template-preview">{preview.pointer}</pre>
           <div className="review-template-usage">
-            <span>内容用量 {preview.code_points} 字符{preview.code_points_warn ? '（超过提醒线）' : ''}</span>
-            <span>文件 {preview.files.length} 个</span>
+            <span>{t('reviewTemplates:usage', { count: preview.code_points })}{preview.code_points_warn ? t('reviewTemplates:usageWarn') : ''}</span>
+            <span>{t('reviewTemplates:fileCount', { count: preview.files.length })}</span>
           </div>
           <ul className="review-template-preview-files">
             {preview.files.map((file) => <li key={file.path}><span className="mono">{file.path}</span><span>{file.bytes} bytes</span></li>)}
@@ -479,12 +480,12 @@ export function ReviewTemplatesPage() {
       </Modal>
 
       <Modal
-        title="另存为租户副本"
+        title={t('reviewTemplates:duplicateTitle')}
         open={duplicateTarget !== undefined}
         onCancel={() => setDuplicateTarget(undefined)}
         onOk={confirmDuplicate}
-        okText="创建副本"
-        cancelText="取消"
+        okText={t('reviewTemplates:duplicateOk')}
+        cancelText={t('reviewTemplates:cancel')}
         confirmLoading={duplicating}
         width={520}
       >

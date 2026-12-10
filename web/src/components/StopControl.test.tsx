@@ -70,7 +70,7 @@ describe('StopControl', () => {
     vi.spyOn(adminApi, 'stopTarget').mockRejectedValue(new Error('stop rejected'))
     render(control())
     fireEvent.click(screen.getByRole('button', { name: /停\s*止/ }))
-    expect(await screen.findByText('stop rejected')).toBeInTheDocument()
+    expect(await screen.findByText('停止请求失败')).toBeInTheDocument()
     expect(screen.queryByText('已中断，执行停止待确认')).not.toBeInTheDocument()
   })
 

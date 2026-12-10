@@ -310,7 +310,7 @@ func newAdminQueryHandlerTestRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
 
 	router := gin.New()
 	handler := NewAdminQueryHandler(admin.NewQueryService(db))
-	handler.RegisterRoutes(router.Group("/api/admin"))
+	handler.RegisterRoutes(router.Group("/api/admin", BrowserLocale()))
 	return router, db
 }
 
@@ -384,9 +384,102 @@ func performAdminQueryRequest(router http.Handler, path string) *httptest.Respon
 	return recorder
 }
 
+func TestAdminQueryLocalizationPreservesCodeAndFields(t *testing.T) {
+	router, _ := newAdminQueryHandlerTestRouter(t)
+	cases := []struct {
+		header string
+		want   string
+	}{
+		{header: "", want: "page 必须是正整数"},
+		{header: "en", want: "page must be a positive integer."},
+	}
+	for _, testCase := range cases {
+		request := httptest.NewRequest(http.MethodGet, "/api/admin/tasks?page=abc", nil)
+		if testCase.header != "" {
+			request.Header.Set("Accept-Language", testCase.header)
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d body=%s", recorder.Code, recorder.Body.String())
+		}
+		var payload struct {
+			Error struct {
+				Code      string `json:"code"`
+				Message   string `json:"message"`
+				RequestID string `json:"request_id"`
+				Details   any    `json:"details"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if payload.Error.Code != "invalid_query" {
+			t.Fatalf("code = %q", payload.Error.Code)
+		}
+		if payload.Error.Message != testCase.want {
+			t.Fatalf("message = %q, want %q", payload.Error.Message, testCase.want)
+		}
+		if payload.Error.RequestID != "" || payload.Error.Details != nil {
+			t.Fatalf("error shape changed: %#v", payload.Error)
+		}
+	}
+}
+
 func decodeAdminQueryJSON(t *testing.T, recorder *httptest.ResponseRecorder, target any) {
 	t.Helper()
 	if err := json.Unmarshal(recorder.Body.Bytes(), target); err != nil {
 		t.Fatalf("decode response %q: %v", recorder.Body.String(), err)
+	}
+}
+
+func TestAdminQueryTimelineFollowsRequestLocale(t *testing.T) {
+	router, db := newAdminQueryHandlerTestRouter(t)
+	seedAdminQueryTask(t, db)
+	seedAdminQueryEntities(t, db)
+
+	itemsFor := func(acceptLanguage string) []map[string]any {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, "/api/admin/tasks/task-admin/timeline", nil)
+		if acceptLanguage != "" {
+			request.Header.Set("Accept-Language", acceptLanguage)
+		}
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("timeline status: %d %s", recorder.Code, recorder.Body.String())
+		}
+		var payload struct {
+			Items []map[string]any `json:"items"`
+		}
+		decodeAdminQueryJSON(t, recorder, &payload)
+		return payload.Items
+	}
+	chinese := itemsFor("")
+	english := itemsFor("en")
+	if len(chinese) != len(english) {
+		t.Fatalf("timeline length changed with locale: %d / %d", len(chinese), len(english))
+	}
+	for index := range chinese {
+		if chinese[index]["event_id"] != english[index]["event_id"] || chinese[index]["occurred_at"] != english[index]["occurred_at"] {
+			t.Fatalf("localization changed event identity or order at %d: %#v / %#v", index, chinese[index], english[index])
+		}
+	}
+	titleByID := func(items []map[string]any, eventID string) string {
+		t.Helper()
+		for _, item := range items {
+			if item["event_id"] == eventID {
+				title, _ := item["title"].(string)
+				return title
+			}
+		}
+		t.Fatalf("missing timeline event %q", eventID)
+		return ""
+	}
+	if got := titleByID(chinese, "timeline:task:task-admin:created"); got != "Task 已创建" {
+		t.Fatalf("default timeline title = %q", got)
+	}
+	if got := titleByID(english, "timeline:task:task-admin:created"); got != "Task created" {
+		t.Fatalf("english timeline title = %q", got)
 	}
 }

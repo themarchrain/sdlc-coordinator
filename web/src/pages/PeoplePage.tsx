@@ -2,17 +2,23 @@ import { useEffect, useState } from 'react'
 import { Button, Input, message, Popconfirm, Space, Switch, Table, Tag } from 'antd'
 import { DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../api/client'
 import type { Person } from '../api/types'
 import { ErrorState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
+import { uiText, useAppLocale } from '../i18n'
+import { formatDateTime } from '../i18n/format'
+import { displayRequestError } from '../i18n/requestError'
 import { PersonEditor } from './people/PersonEditor'
 import { BatchIdentityLookupModal } from './people/BatchIdentityLookupModal'
 
 export function PeoplePage() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { t } = useTranslation()
+  const { locale } = useAppLocale()
   const [items, setItems] = useState<Person[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>()
@@ -42,10 +48,10 @@ export function PeoplePage() {
   const remove = async (person: Person) => {
     try {
       await adminApi.deletePerson(person.person_id)
-      message.success('人员已删除')
+      message.success(uiText('configuration:people.deleted'))
       await load(query, page)
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '删除失败')
+      message.error(displayRequestError(reason, 'configuration:people.deleteFailed'))
     }
   }
 
@@ -59,29 +65,29 @@ export function PeoplePage() {
           identity_id, provider, base_url, external_user_id, username,
         })),
       })
-      message.success(enabled ? '人员已启用' : '人员已禁用')
+      message.success(uiText(enabled ? 'configuration:people.enabled' : 'configuration:people.disabled'))
       await load(query, page)
     } catch (reason) {
-      message.error(reason instanceof Error ? reason.message : '状态更新失败')
+      message.error(displayRequestError(reason, 'configuration:people.statusFailed'))
     }
   }
 
   const returnTo = (location.state as { returnTo?: string } | null)?.returnTo
   return <div className="people-page">
-    <PageHeading eyebrow="团队资产" title="人员资产" />
+    <PageHeading eyebrow={t('configuration:people.headingEyebrow')} title={t('configuration:people.headingTitle')} />
     <section className="surface-panel people-panel">
       <div className="people-toolbar">
-        <Space.Compact><Input value={query} allowClear placeholder="搜索姓名、邮箱或用户名" onChange={(event) => setQuery(event.target.value)} onPressEnter={() => void load(query, 1)} /><Button icon={<SearchOutlined />} onClick={() => void load(query, 1)}>查询</Button></Space.Compact>
-        <Space>{returnTo ? <Button onClick={() => navigate(returnTo)}>返回配置</Button> : null}<Button icon={<SyncOutlined />} onClick={() => setBatchLookupOpen(true)}>统一查询用户 ID</Button><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>新增人员</Button></Space>
+        <Space.Compact><Input value={query} allowClear placeholder={t('configuration:people.searchPlaceholder')} onChange={(event) => setQuery(event.target.value)} onPressEnter={() => void load(query, 1)} /><Button icon={<SearchOutlined />} onClick={() => void load(query, 1)}>{t('configuration:people.search')}</Button></Space.Compact>
+        <Space>{returnTo ? <Button onClick={() => navigate(returnTo)}>{t('configuration:people.backToConfig')}</Button> : null}<Button icon={<SyncOutlined />} onClick={() => setBatchLookupOpen(true)}>{t('configuration:people.batchLookup')}</Button><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>{t('configuration:people.create')}</Button></Space>
       </div>
       {error ? <ErrorState error={error} /> : <Table<Person>
         size="small" loading={loading} rowKey="person_id" dataSource={items} pagination={{ current: page, pageSize: 20, total, showSizeChanger: false, onChange: (nextPage) => void load(query, nextPage) }}
         columns={[
-          { title: '人员', render: (_, person) => <div><strong>{person.display_name}</strong><small className="table-secondary">{person.email}</small></div> },
-          { title: 'CodeHost 身份', render: (_, person) => <div className="people-identities">{person.identities.length === 0 ? '—' : person.identities.map((identity) => <div key={identity.identity_id || `${identity.provider}:${identity.base_url}:${identity.username}`}><Tag>{{ gitlab: 'GitLab', gitea: 'Gitea', github: 'GitHub' }[identity.provider] || identity.provider}</Tag>{identity.username && identity.external_user_id ? <span>{identity.username} / ID {identity.external_user_id}</span> : <Tag className="people-draft-tag">待补全</Tag>}<small>{identity.base_url}</small></div>)}</div> },
-          { title: '状态', width: 100, render: (_, person) => <Switch checked={person.enabled} checkedChildren="启用" unCheckedChildren="禁用" aria-label={`${person.enabled ? '停用' : '启用'}${person.display_name}`} onChange={(enabled) => void updateEnabled(person, enabled)} /> },
-          { title: '更新时间', width: 180, dataIndex: 'updated_at', render: (value: string) => value ? new Date(value).toLocaleString() : '—' },
-          { title: '操作', width: 150, render: (_, person) => <Space><Button type="text" icon={<EditOutlined />} onClick={() => setEditing(person)}>编辑</Button><Popconfirm title="删除该人员？" description="历史运行快照不会改变。" okText="删除" cancelText="取消" onConfirm={() => remove(person)}><Button type="text" danger icon={<DeleteOutlined />}>删除</Button></Popconfirm></Space> },
+          { title: t('configuration:people.name'), render: (_, person) => <div><strong>{person.display_name}</strong><small className="table-secondary">{person.email}</small></div> },
+          { title: t('configuration:people.identity'), render: (_, person) => <div className="people-identities">{person.identities.length === 0 ? '—' : person.identities.map((identity) => <div key={identity.identity_id || `${identity.provider}:${identity.base_url}:${identity.username}`}><Tag>{{ gitlab: 'GitLab', gitea: 'Gitea', github: 'GitHub' }[identity.provider] || identity.provider}</Tag>{identity.username && identity.external_user_id ? <span>{identity.username} / ID {identity.external_user_id}</span> : <Tag className="people-draft-tag">{t('configuration:people.pending')}</Tag>}<small>{identity.base_url}</small></div>)}</div> },
+          { title: t('configuration:people.status'), width: 100, render: (_, person) => <Switch checked={person.enabled} checkedChildren={t('configuration:people.enable')} unCheckedChildren={t('configuration:people.disable')} aria-label={t('configuration:people.toggleAria', { action: person.enabled ? t('configuration:people.disableAction') : t('configuration:people.enable'), name: person.display_name })} onChange={(enabled) => void updateEnabled(person, enabled)} /> },
+          { title: t('configuration:people.updatedAt'), width: 180, dataIndex: 'updated_at', render: (value: string) => value ? formatDateTime(value, locale) : '—' },
+          { title: t('configuration:people.actions'), width: 150, render: (_, person) => <Space><Button type="text" icon={<EditOutlined />} onClick={() => setEditing(person)}>{t('configuration:people.edit')}</Button><Popconfirm title={t('configuration:people.deleteConfirm')} description={t('configuration:people.deleteDescription')} okText={t('configuration:people.delete')} cancelText={t('configuration:people.cancel')} onConfirm={() => remove(person)}><Button type="text" danger icon={<DeleteOutlined />}>{t('configuration:people.delete')}</Button></Popconfirm></Space> },
         ]}
       />}
     </section>

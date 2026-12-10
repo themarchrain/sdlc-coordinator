@@ -1,5 +1,6 @@
 import { Select } from 'antd'
 import { useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../api/client'
 import { patchSearchParams } from '../app/searchParams'
@@ -7,15 +8,16 @@ import { useRemote } from '../hooks/useRemote'
 import { StatusTag } from './StatusTag'
 
 export function RepositorySwitcher() {
+  const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const selected = searchParams.get('repository_id') ?? ''
   const repositories = useRemote(() => adminApi.listRepositories(), [])
 
   return (
     <div className="repository-switcher">
-      <span>仓库：</span>
+      <span>{t('common:repository')}{t('common:labelSeparator')}</span>
       <Select
-        aria-label="仓库"
+        aria-label={t('common:repository')}
         value={selected}
         popupMatchSelectWidth={false}
         style={{ minWidth: 188 }}
@@ -26,7 +28,7 @@ export function RepositorySwitcher() {
           }))
         }}
         options={[
-          { value: '', label: '全部仓库' },
+          { value: '', label: t('common:allRepositories') },
           ...(repositories.data?.items ?? []).map((repo) => ({
             value: repo.repository_id,
             label: (

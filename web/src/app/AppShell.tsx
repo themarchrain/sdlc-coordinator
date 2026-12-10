@@ -18,6 +18,7 @@ import {
   TeamOutlined,
 } from '@ant-design/icons'
 import { NavLink, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { AppearanceDrawerButton } from '../components/AppearanceDrawer'
 import { PageHeadingHostContext } from '../components/PageHeading'
 import { RepositorySwitcher } from '../components/RepositorySwitcher'
@@ -26,34 +27,34 @@ import { useReviewTemplatesEnabled } from './configurationStatus'
 import { useWorkspaceSession } from './workspaceSession'
 
 const workspaces = [
-  { to: '/', label: '运行总览', icon: <AppstoreOutlined />, end: true },
-  { to: '/requirements', label: '需求管理', icon: <BulbOutlined /> },
-  { to: '/repositories', label: '仓库管理', icon: <FolderOutlined /> },
-  { to: '/tasks', label: '任务查询', icon: <ProfileOutlined /> },
-  { to: '/explorer', label: '数据查询', icon: <DatabaseOutlined /> },
+  { to: '/', labelKey: 'shell:nav.overview', icon: <AppstoreOutlined />, end: true },
+  { to: '/requirements', labelKey: 'shell:nav.requirements', icon: <BulbOutlined /> },
+  { to: '/repositories', labelKey: 'shell:nav.repositories', icon: <FolderOutlined /> },
+  { to: '/tasks', labelKey: 'shell:nav.tasks', icon: <ProfileOutlined /> },
+  { to: '/explorer', labelKey: 'shell:nav.explorer', icon: <DatabaseOutlined /> },
 ]
 
 const adminWorkspaces = [
-  { to: '/people', label: '人员资产', icon: <TeamOutlined /> },
-  { to: '/settings', label: '系统配置', icon: <SettingOutlined /> },
-  { to: '/operations', label: '安全操作', icon: <ControlOutlined /> },
-  { to: '/connectors', label: '连接器实例', icon: <ApiOutlined /> },
+  { to: '/people', labelKey: 'shell:nav.people', icon: <TeamOutlined /> },
+  { to: '/settings', labelKey: 'shell:nav.settings', icon: <SettingOutlined /> },
+  { to: '/operations', labelKey: 'shell:nav.operations', icon: <ControlOutlined /> },
+  { to: '/connectors', labelKey: 'shell:nav.connectors', icon: <ApiOutlined /> },
 ]
 
 const agentWorkspaces = [
-  { to: '/agents', label: 'Agent 运行', icon: <RobotOutlined /> },
+  { to: '/agents', labelKey: 'shell:nav.agents', icon: <RobotOutlined /> },
 ]
 
 // 超管是独立身份、不属于任何组织：工作区只留系统总览，业务视图整体退出；
 // 管理组换成系统配置 + 超管子应用两个入口。
 const superAdminWorkspaces = [
-  { to: '/', label: '系统总览', icon: <AppstoreOutlined />, end: true },
+  { to: '/', labelKey: 'shell:nav.systemOverview', icon: <AppstoreOutlined />, end: true },
 ]
 
 const superAdminAdminWorkspaces = [
-  { to: '/settings', label: '系统配置', icon: <SettingOutlined /> },
-  { to: '/super-admin/tenants', label: '组织管理', icon: <BankOutlined /> },
-  { to: '/super-admin/audit-log', label: '审计日志', icon: <AuditOutlined /> },
+  { to: '/settings', labelKey: 'shell:nav.settings', icon: <SettingOutlined /> },
+  { to: '/super-admin/tenants', labelKey: 'shell:nav.orgManagement', icon: <BankOutlined /> },
+  { to: '/super-admin/audit-log', labelKey: 'shell:nav.auditLog', icon: <AuditOutlined /> },
 ]
 
 function withRepository(path: string, repositoryID: string | null) {
@@ -67,6 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchParams] = useSearchParams()
   const repositoryID = searchParams.get('repository_id')
   const { role, superAdmin } = useWorkspaceSession()
+  const { t } = useTranslation()
   const reviewTemplatesEnabled = useReviewTemplatesEnabled()
   const member = role === 'member' && !superAdmin
   // 超管无租户身份：菜单整体收敛为系统级三件事（系统总览 / 系统配置 /
@@ -77,10 +79,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const visibleAdminWorkspaces = adminWorkspaces.filter((item) => item.to !== '/settings' || superAdmin)
   const workspaceItems = member
     ? [
-        { to: '/', label: '工作台', icon: <AppstoreOutlined />, end: true },
-        { to: '/requirements', label: '需求管理', icon: <BulbOutlined /> },
-        { to: '/tasks', label: '任务查询', icon: <ProfileOutlined /> },
-        { to: '/explorer', label: '数据查询', icon: <DatabaseOutlined /> },
+        { to: '/', labelKey: 'shell:nav.workbench', icon: <AppstoreOutlined />, end: true },
+        { to: '/requirements', labelKey: 'shell:nav.requirements', icon: <BulbOutlined /> },
+        { to: '/tasks', labelKey: 'shell:nav.tasks', icon: <ProfileOutlined /> },
+        { to: '/explorer', labelKey: 'shell:nav.explorer', icon: <DatabaseOutlined /> },
       ]
     : superAdminSolo
       ? superAdminWorkspaces
@@ -91,9 +93,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       ? superAdminAdminWorkspaces
       : [
           ...visibleAdminWorkspaces.slice(0, 1),
-          ...(role === 'tenant_admin' && reviewTemplatesEnabled ? [{ to: '/review-templates', label: '审查模板', icon: <ReadOutlined /> }] : []),
+          ...(role === 'tenant_admin' && reviewTemplatesEnabled ? [{ to: '/review-templates', labelKey: 'shell:nav.reviewTemplates', icon: <ReadOutlined /> }] : []),
           ...visibleAdminWorkspaces.slice(1),
-          ...(role === 'tenant_admin' ? [{ to: '/org', label: '组织管理', icon: <BankOutlined /> }] : []),
+          ...(role === 'tenant_admin' ? [{ to: '/org', labelKey: 'shell:nav.orgManagement', icon: <BankOutlined /> }] : []),
         ]
   const agentItems = superAdminSolo ? [] : agentWorkspaces
 
@@ -105,29 +107,29 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div><strong>Coordinator</strong><span>Control room</span></div>
         </header>
 
-        <nav className="workspace-nav" aria-label="管理台工作区">
-          <div className="nav-caption">工作区</div>
+        <nav className="workspace-nav" aria-label={t('shell:nav.navAria')}>
+          <div className="nav-caption">{t('shell:nav.workspaceGroup')}</div>
           {workspaceItems.map((item) => (
-            <NavLink key={item.to} to={withRepository(item.to, repositoryID)} end={'end' in item ? item.end : false} title={item.label}>
-              {item.icon}<span className="nav-label">{item.label}</span>
+            <NavLink key={item.to} to={withRepository(item.to, repositoryID)} end={'end' in item ? item.end : false} title={t(item.labelKey)}>
+              {item.icon}<span className="nav-label">{t(item.labelKey)}</span>
             </NavLink>
           ))}
           {agentItems.length > 0 ? (
             <>
-              <div className="nav-group-title">Agent 观测</div>
+              <div className="nav-group-title">{t('shell:nav.agentGroup')}</div>
               {agentItems.map((item) => (
-                <NavLink key={item.to} to={withRepository(item.to, repositoryID)} title={item.label}>
-                  {item.icon}<span className="nav-label">{item.label}</span>
+                <NavLink key={item.to} to={withRepository(item.to, repositoryID)} title={t(item.labelKey)}>
+                  {item.icon}<span className="nav-label">{t(item.labelKey)}</span>
                 </NavLink>
               ))}
             </>
           ) : null}
           {adminItems.length > 0 ? (
             <>
-              <div className="nav-group-title">管理与配置</div>
+              <div className="nav-group-title">{t('shell:nav.adminGroup')}</div>
               {adminItems.map((item) => (
-                <NavLink key={item.to} to={withRepository(item.to, repositoryID)} title={item.label}>
-                  {item.icon}<span className="nav-label">{item.label}</span>
+                <NavLink key={item.to} to={withRepository(item.to, repositoryID)} title={t(item.labelKey)}>
+                  {item.icon}<span className="nav-label">{t(item.labelKey)}</span>
                 </NavLink>
               ))}
             </>
@@ -140,7 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           className="collapse-toggle"
-          aria-label={collapsed ? '展开侧边栏' : '折叠侧边栏'}
+          aria-label={collapsed ? t('shell:collapse.expand') : t('shell:collapse.collapse')}
           onClick={() => setCollapsed((value) => !value)}
         >
           {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}

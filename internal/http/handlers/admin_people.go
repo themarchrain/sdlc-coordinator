@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/people"
 	"sdlc-coordinator/internal/store"
 
@@ -83,7 +84,7 @@ func (handler *AdminPeopleHandler) LookupIdentitiesBatch(c *gin.Context) {
 		return
 	}
 	if handler.batch == nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "gitlab_lookup_unavailable", "GitLab 身份查询暂不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "gitlab_lookup_unavailable", i18n.KeyPeopleGitLabLookupUnavailable)
 		return
 	}
 	result, err := handler.batchFor(c).Lookup(c.Request.Context(), people.BatchLookupRequest{
@@ -169,7 +170,7 @@ func (handler *AdminPeopleHandler) LookupIdentity(c *gin.Context) {
 		return
 	}
 	if handler.lookup == nil {
-		writeAdminError(c, http.StatusServiceUnavailable, "gitlab_lookup_unavailable", "GitLab 身份查询暂不可用")
+		writeLocalizedError(c, http.StatusServiceUnavailable, "gitlab_lookup_unavailable", i18n.KeyPeopleGitLabLookupUnavailable)
 		return
 	}
 	result, err := handler.lookup.Lookup(c.Request.Context(), people.LookupRequest{
@@ -215,33 +216,33 @@ func personResponse(person people.Person) gin.H {
 func writeAdminPeopleError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, people.ErrNotFound):
-		writeAdminError(c, http.StatusNotFound, "not_found", "人员不存在")
+		writeLocalizedError(c, http.StatusNotFound, "not_found", i18n.KeyPeopleNotFound)
 	case errors.Is(err, people.ErrIncompleteEnabledPerson):
-		writeAdminError(c, http.StatusBadRequest, "incomplete_codehost_identity", "启用人员前请补全 CodeHost 用户名和用户 ID")
+		writeLocalizedError(c, http.StatusBadRequest, "incomplete_codehost_identity", i18n.KeyPeopleIncompleteIdentity)
 	case errors.Is(err, people.ErrInvalidPerson), errors.Is(err, people.ErrInvalidGitLabLookup), errors.Is(err, people.ErrInvalidBatchLookup):
-		writeAdminError(c, http.StatusBadRequest, "invalid_person", "人员信息或查询参数不合法")
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_person", i18n.KeyPeopleInvalid)
 	case errors.Is(err, people.ErrPersonEmailConflict):
-		writeAdminError(c, http.StatusConflict, "person_email_conflict", "邮箱已被其他有效人员使用")
+		writeLocalizedError(c, http.StatusConflict, "person_email_conflict", i18n.KeyPeopleEmailConflict)
 	case errors.Is(err, people.ErrCodeHostIdentityConflict):
-		writeAdminError(c, http.StatusConflict, "codehost_identity_conflict", "CodeHost 身份已被其他有效人员使用")
+		writeLocalizedError(c, http.StatusConflict, "codehost_identity_conflict", i18n.KeyPeopleCodeHostIdentityConflict)
 	case errors.Is(err, people.ErrGitLabAuthFailed):
-		writeAdminError(c, http.StatusUnauthorized, "gitlab_auth_failed", "GitLab Token 无效或无查询权限")
+		writeLocalizedError(c, http.StatusUnauthorized, "gitlab_auth_failed", i18n.KeyPeopleGitLabTokenInvalid)
 	case errors.Is(err, people.ErrGiteaAuthFailed), errors.Is(err, people.ErrGitHubAuthFailed):
-		writeAdminError(c, http.StatusUnauthorized, "codehost_auth_failed", "平台 Token 无效或无查询权限")
+		writeLocalizedError(c, http.StatusUnauthorized, "codehost_auth_failed", i18n.KeyPeoplePlatformTokenInvalid)
 	case errors.Is(err, people.ErrGitLabUnavailable):
-		writeAdminError(c, http.StatusGatewayTimeout, "gitlab_unavailable", "GitLab 当前不可达或请求超时")
+		writeLocalizedError(c, http.StatusGatewayTimeout, "gitlab_unavailable", i18n.KeyPeopleGitLabUnavailable)
 	case errors.Is(err, people.ErrGiteaUnavailable):
-		writeAdminError(c, http.StatusGatewayTimeout, "gitea_unavailable", "Gitea 当前不可达或请求超时")
+		writeLocalizedError(c, http.StatusGatewayTimeout, "gitea_unavailable", i18n.KeyPeopleGiteaUnavailable)
 	case errors.Is(err, people.ErrGitHubUnavailable):
-		writeAdminError(c, http.StatusGatewayTimeout, "github_unavailable", "GitHub 当前不可达或请求超时")
+		writeLocalizedError(c, http.StatusGatewayTimeout, "github_unavailable", i18n.KeyPeopleGitHubUnavailable)
 	case errors.Is(err, people.ErrGitLabLookupFailed):
-		writeAdminError(c, http.StatusBadGateway, "gitlab_lookup_failed", "GitLab 用户查询失败")
+		writeLocalizedError(c, http.StatusBadGateway, "gitlab_lookup_failed", i18n.KeyPeopleGitLabLookupFailed)
 	default:
 		// 按驱动错误码判定唯一冲突（MySQL 1062/SQLite 2067），不依赖错误文本。
 		if store.IsDuplicateKey(err) {
-			writeAdminError(c, http.StatusConflict, "codehost_identity_conflict", "CodeHost 身份已被其他有效人员使用")
+			writeLocalizedError(c, http.StatusConflict, "codehost_identity_conflict", i18n.KeyPeopleCodeHostIdentityConflict)
 			return
 		}
-		writeAdminError(c, http.StatusInternalServerError, "internal_error", "人员资产操作失败")
+		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyPeopleOperationFailed)
 	}
 }

@@ -1,10 +1,12 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { ConfigProvider, message } from 'antd'
+import enUS from 'antd/locale/en_US'
 import zhCN from 'antd/locale/zh_CN'
 import { BrowserRouter } from 'react-router-dom'
 
 import { App } from './app/App'
+import { initWebI18n, useAppLocale } from './i18n'
 import { ThemeProvider } from './theme/ThemeProvider'
 import { useTheme } from './theme/useTheme'
 import './styles/index.css'
@@ -16,17 +18,23 @@ message.config({ maxCount: 3 })
 
 function ThemedRoot() {
   const { theme } = useTheme()
+  const { locale } = useAppLocale()
   return (
-    <ConfigProvider locale={zhCN} theme={theme.antd}>
+    <ConfigProvider locale={locale === 'zh-CN' ? zhCN : enUS} theme={theme.antd}>
       <BrowserRouter basename="/admin"><App /></BrowserRouter>
     </ConfigProvider>
   )
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ThemeProvider>
-      <ThemedRoot />
-    </ThemeProvider>
-  </React.StrictMode>,
-)
+async function bootstrap() {
+  await initWebI18n()
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <ThemeProvider>
+        <ThemedRoot />
+      </ThemeProvider>
+    </React.StrictMode>,
+  )
+}
+
+void bootstrap()

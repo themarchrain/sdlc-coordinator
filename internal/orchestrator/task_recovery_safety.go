@@ -9,6 +9,7 @@ import (
 
 	"sdlc-coordinator/internal/adapters/codehost"
 	"sdlc-coordinator/internal/failure"
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/store/repository"
 )
@@ -69,6 +70,7 @@ func (r *RecoverySafetyReader) Read(ctx context.Context, taskID string) (Recover
 	}
 	readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	locale := i18n.FromContext(ctx)
 	snapshot, err := r.Store.LoadRecoverySnapshot(readCtx, taskID)
 	if err != nil {
 		return RecoveryFacts{}, err
@@ -95,7 +97,7 @@ func (r *RecoverySafetyReader) Read(ctx context.Context, taskID string) (Recover
 		CheckedAt:           now,
 	}
 	if snapshot.Task != nil {
-		objectValid, objectReason, contextValid, contextReason, expectedHead := validateRecoveryTaskObject(snapshot.Task)
+		objectValid, objectReason, contextValid, contextReason, expectedHead := validateRecoveryTaskObject(snapshot.Task, locale)
 		facts.TaskObjectValid = &objectValid
 		facts.TaskObjectReason = objectReason
 		facts.ContextValid = &contextValid
@@ -106,7 +108,7 @@ func (r *RecoverySafetyReader) Read(ctx context.Context, taskID string) (Recover
 		facts.DispatchProvenNotSent = facts.DispatchProvenNotSentRuns[sourceRunID(facts)]
 		if snapshot.Task.RepositoryID != nil && strings.TrimSpace(*snapshot.Task.RepositoryID) != "" {
 			if r.RepositoryLookup == nil {
-				facts.RepositoryLookupError = "repository lookup is unavailable"
+				facts.RepositoryLookupError = i18n.Text(locale, i18n.KeyRecoveryReaderRepositoryLookupUnavailable)
 			} else {
 				lookupCtx, lookupCancel := context.WithTimeout(ctx, 5*time.Second)
 				repo, lookupErr := r.RepositoryLookup.Get(lookupCtx, *snapshot.Task.RepositoryID)
@@ -118,7 +120,7 @@ func (r *RecoverySafetyReader) Read(ctx context.Context, taskID string) (Recover
 				}
 			}
 		} else {
-			facts.RepositoryLookupError = "任务未绑定注册仓库"
+			facts.RepositoryLookupError = i18n.Text(locale, i18n.KeyRecoveryReaderTaskNotBound)
 		}
 		role := strings.TrimSpace(snapshot.Task.Role)
 		facts.HeadCheckRequired = (role == "ReviewerWorker" || role == "TesterWorker") && facts.ExpectedHeadSHA != ""
@@ -159,7 +161,7 @@ func (r *RecoverySafetyReader) readObjectState(ctx context.Context, task *model.
 	facts.CurrentObjectState = string(object.State)
 	if facts.ObjectStateCheckRequired && !confirmableObjectState(facts.CurrentObjectState) {
 		facts.ObjectStateUnavailable = true
-		facts.ObjectStateError = "任务目标状态缺失或无法识别"
+		facts.ObjectStateError = i18n.Text(i18n.FromContext(ctx), i18n.KeyRecoveryReaderObjectStateMissing)
 	}
 }
 
@@ -205,16 +207,16 @@ func recoveryFailureInfo(snapshot *repository.RecoverySnapshot) *failure.Info {
 	return nil
 }
 
-func validateRecoveryTaskObject(task *model.Task) (objectValid bool, objectReason string, contextValid bool, contextReason string, expectedHead string) {
+func validateRecoveryTaskObject(task *model.Task, locale i18n.Locale) (objectValid bool, objectReason string, contextValid bool, contextReason string, expectedHead string) {
 	if task == nil {
-		return false, "任务不存在", false, "任务上下文不存在", ""
+		return false, i18n.Text(locale, i18n.KeyRecoveryReaderTaskMissing), false, i18n.Text(locale, i18n.KeyRecoveryReaderContextMissing), ""
 	}
 	contextValid = true
 	context := map[string]any{}
 	if strings.TrimSpace(task.ContextJSON) != "" {
 		if err := json.Unmarshal([]byte(task.ContextJSON), &context); err != nil {
 			contextValid = false
-			contextReason = "任务上下文不是合法 JSON"
+			contextReason = i18n.Text(locale, i18n.KeyRecoveryReaderContextInvalidJSON)
 		}
 	}
 	objectValid = true
@@ -223,21 +225,21 @@ func validateRecoveryTaskObject(task *model.Task) (objectValid bool, objectReaso
 		mergeRequest, ok := context["merge_request"].(map[string]any)
 		if !ok {
 			objectValid = false
-			objectReason = "任务上下文缺少 merge_request"
+			objectReason = i18n.Text(locale, i18n.KeyRecoveryReaderMergeRequestMissing)
 			break
 		}
 		iid, iidOK := numericValue(mergeRequest["iid"])
 		head, headOK := mergeRequest["head_sha"].(string)
 		if !iidOK || iid <= 0 || !headOK || strings.TrimSpace(head) == "" {
 			objectValid = false
-			objectReason = "任务上下文的 PR/MR iid 或 head_sha 无效"
+			objectReason = i18n.Text(locale, i18n.KeyRecoveryReaderObjectIdentityInvalid)
 			break
 		}
 		expectedHead = strings.TrimSpace(head)
 	case "DeveloperWorker":
 		if strings.TrimSpace(task.TargetRepo) == "" && strings.TrimSpace(task.SourceRepo) == "" {
 			objectValid = false
-			objectReason = "任务缺少目标仓库"
+			objectReason = i18n.Text(locale, i18n.KeyRecoveryReaderTargetRepoMissing)
 		}
 	}
 	return objectValid, objectReason, contextValid, contextReason, expectedHead

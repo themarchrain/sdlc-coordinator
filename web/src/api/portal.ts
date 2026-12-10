@@ -2,6 +2,8 @@
 // HttpOnly cookie（credentials: same-origin），与存量 adminApi（单管理员
 // 会话）互不干涉。
 
+import { getLocaleSnapshot, uiText, type AppLocale } from '../i18n'
+
 export interface PortalUser {
   id: number
   username: string
@@ -97,6 +99,8 @@ export class PortalApiError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
+    public readonly locale?: AppLocale,
+    public readonly localeRevision?: number,
   ) {
     super(message)
     this.name = 'PortalApiError'
@@ -108,16 +112,19 @@ interface PortalErrorEnvelope {
 }
 
 async function portalRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const locale = getLocaleSnapshot()
+  const headers = new Headers(body === undefined ? undefined : { 'Content-Type': 'application/json' })
+  headers.set('Accept-Language', locale.locale)
   const init: RequestInit = {
     method,
     credentials: 'same-origin',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   }
   const response = await fetch(path, init)
   if (!response.ok) {
     let code = 'portal_error'
-    let message = '请求失败，请稍后重试'
+    let message = uiText('common:portalRequestFailed')
     try {
       const envelope = (await response.json()) as PortalErrorEnvelope
       if (envelope.error?.code) code = envelope.error.code
@@ -125,7 +132,7 @@ async function portalRequest<T>(method: string, path: string, body?: unknown): P
     } catch {
       // 非 JSON 错误体：保留默认文案
     }
-    throw new PortalApiError(response.status, code, message)
+    throw new PortalApiError(response.status, code, message, locale.locale, locale.revision)
   }
   return (await response.json()) as T
 }

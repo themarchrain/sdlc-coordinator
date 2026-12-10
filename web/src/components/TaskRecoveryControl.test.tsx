@@ -6,6 +6,7 @@ import { AdminApiError, adminApi } from '../api/client'
 import type { PortalSessionPayload } from '../api/portal'
 import type { RecoveryAssessment } from '../api/types'
 import { WorkspaceSessionProvider, type WorkspaceSessionValue } from '../app/workspaceSession'
+import { setLocale } from '../i18n'
 import { TaskRecoveryControl } from './TaskRecoveryControl'
 
 afterEach(() => vi.restoreAllMocks())
@@ -115,6 +116,26 @@ describe('TaskRecoveryControl', () => {
     expect(recover).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '风险恢复' }))
     expect(screen.getByLabelText('我已了解并确认风险')).not.toBeChecked()
+  })
+
+  it('keeps the recovery draft when a locale reload returns the same block revision', async () => {
+    const risk = { ...transient, requires_risk_confirmation: true }
+    const recover = vi.spyOn(adminApi, 'recoverTask')
+    const reload = deferred<RecoveryAssessment>()
+    vi.spyOn(adminApi, 'taskRecovery').mockResolvedValueOnce(risk).mockReturnValueOnce(reload.promise)
+    renderControl(risk)
+
+    fireEvent.click(await screen.findByRole('button', { name: '风险恢复' }))
+    fireEvent.click(screen.getByLabelText('我已了解并确认风险'))
+    fireEvent.change(screen.getByLabelText('恢复说明'), { target: { value: 'retain this recovery draft' } })
+
+    await act(async () => { await setLocale('en') })
+    expect(screen.getByDisplayValue('retain this recovery draft')).toBeInTheDocument()
+    await act(async () => reload.resolve(risk))
+
+    expect(screen.getByDisplayValue('retain this recovery draft')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Confirm recovery' })).toBeInTheDocument()
+    expect(recover).not.toHaveBeenCalled()
   })
 
   it('clears the risk confirmation when the block revision changes', async () => {

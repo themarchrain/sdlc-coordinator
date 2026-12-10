@@ -44,7 +44,7 @@ func newPortalWorld(t *testing.T) *portalWorld {
 	handler := NewControlPlaneHandler(service)
 
 	router := gin.New()
-	portal := router.Group("/api/portal")
+	portal := router.Group("/api/portal", BrowserLocale())
 	handler.RegisterAuthRoutes(portal)
 	handler.RegisterTenantRoutes(portal.Group("/tenant"))
 
@@ -442,4 +442,48 @@ func TestPortalSessionCookieSecureFlag(t *testing.T) {
 		handler.SetCookieSecure(false)
 		assertSecure(t, handler, false)
 	})
+}
+
+func TestPortalErrorMessageUsesRouteSpecificKey(t *testing.T) {
+	world := newPortalWorld(t)
+	cases := []struct {
+		path    string
+		chinese string
+		english string
+	}{
+		{path: "/api/portal/auth/login", chinese: "请输入账号和密码", english: "Enter your username and password."},
+		{path: "/api/portal/auth/register", chinese: "请填写用户名、密码和邀请码", english: "Enter your username, password, and invitation code."},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.path, func(t *testing.T) {
+			variants := []struct {
+				header string
+				want   string
+			}{{"", testCase.chinese}, {"en", testCase.english}}
+			for _, variant := range variants {
+				request := httptest.NewRequest(http.MethodPost, testCase.path, bytes.NewReader([]byte("{")))
+				request.Header.Set("Content-Type", "application/json")
+				if variant.header != "" {
+					request.Header.Set("Accept-Language", variant.header)
+				}
+				recorder := httptest.NewRecorder()
+				world.router.ServeHTTP(recorder, request)
+				if recorder.Code != http.StatusBadRequest {
+					t.Fatalf("status = %d body=%s", recorder.Code, recorder.Body.String())
+				}
+				var payload struct {
+					Error struct {
+						Code    string `json:"code"`
+						Message string `json:"message"`
+					} `json:"error"`
+				}
+				if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+					t.Fatalf("decode: %v", err)
+				}
+				if payload.Error.Code != "invalid_request" || payload.Error.Message != variant.want {
+					t.Fatalf("error = %#v, want invalid_request %q", payload.Error, variant.want)
+				}
+			}
+		})
+	}
 }

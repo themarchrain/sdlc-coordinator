@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"sdlc-coordinator/internal/configuration"
+	"sdlc-coordinator/internal/i18n"
 
 	"github.com/gin-gonic/gin"
 )
@@ -14,11 +15,8 @@ func ConfigurationGate(startupMode configuration.Mode) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{
-			"code":       "configuration_required",
-			"message":    "Coordinator 尚未完成运行配置，当前入口不会推进状态机",
-			"request_id": "",
-			"details":    gin.H{"mode": startupMode},
-		}})
+		writeLocalizedErrorDetails(c, http.StatusServiceUnavailable, "configuration_required",
+			gin.H{"mode": startupMode}, i18n.KeyConfigurationGateNotReady)
+		c.Abort()
 	}
 }

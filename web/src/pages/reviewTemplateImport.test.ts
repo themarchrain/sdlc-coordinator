@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 
+import { setLocale } from '../i18n'
 import { findTemplateRoot, readTemplateArchive, readTemplateFolder } from './reviewTemplateImport'
 
 function archiveBytes(entries: Record<string, Uint8Array>): Uint8Array {
@@ -286,6 +287,14 @@ describe('readTemplateFolder', () => {
     await expect(readTemplateFolder([
       folderFile('pkg/references/a.md', '# a\n'),
     ], relativePath)).rejects.toThrow('SKILL.md')
+  })
+
+  it('prompts in English when the template is missing SKILL.md', async () => {
+    await setLocale('en')
+    const skill = new File([new Uint8Array([0xff, 0xfe])], 'SKILL.md', { type: 'text/markdown' })
+    Object.defineProperty(skill, 'webkitRelativePath', { value: 'pkg/SKILL.md' })
+
+    await expect(readTemplateFolder([skill], relativePath)).rejects.toThrow('The template is missing SKILL.md.')
   })
 
   it('rejects a folder with more than 64 files', async () => {
