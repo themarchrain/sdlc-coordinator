@@ -144,7 +144,7 @@ export function OrgConfigurationPage() {
 
   if (loading) return <LoadingState />
   if (error) return <ErrorState error={error} />
-  if (!view) return <ErrorState error={new Error(t('configuration:org.save.incomplete'))} />
+  if (!view) return <ErrorState error={undefined} fallbackKey="configuration:org.save.incomplete" />
 
   return <div className="org-configuration-page">
     <PageHeading

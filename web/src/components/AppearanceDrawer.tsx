@@ -34,7 +34,7 @@ export function AppearanceDrawerButton() {
         destroyOnClose
         extra={
           <div className="appearance-drawer__locale">
-            <span className="appearance-drawer__locale-label">{t('common:language')}</span>
+            <span className="appearance-drawer__locale-label" aria-hidden="true">{t('common:language')}</span>
             <LocaleSwitch className="locale-switch" />
           </div>
         }

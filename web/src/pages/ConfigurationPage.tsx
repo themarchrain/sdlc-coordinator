@@ -197,7 +197,7 @@ export function ConfigurationPage() {
 
   if (loading) return <LoadingState />
   if (error) return <ErrorState error={error} />
-  if (!status || !view) return <ErrorState error={new Error(t('configuration:save.incomplete'))} />
+  if (!status || !view) return <ErrorState error={undefined} fallbackKey="configuration:save.incomplete" />
 
   const stepItems = stepTitles.map((key) => ({ title: t(`configuration:steps.${key}`) }))
 

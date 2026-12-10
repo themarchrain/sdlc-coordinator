@@ -25,6 +25,7 @@ describe('AppearanceDrawerButton', { timeout: 20_000 }, () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByText('偏好设置')).toBeInTheDocument()
     expect(screen.getByText('语言')).toBeInTheDocument()
+    expect(screen.getByText('语言')).toHaveAttribute('aria-hidden', 'true')
     expect(document.querySelector('.ant-drawer-header .ant-select')).toBeTruthy()
     expect(screen.getByRole('region', { name: '外观主题' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /外观主题：默认/ })).toBeInTheDocument()

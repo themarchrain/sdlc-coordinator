@@ -2,8 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
+import i18next from 'i18next'
 import { describe, expect, it } from 'vitest'
 
+import taskStateMachine from '../content/task-state-machine.json'
 import enCommon from './locales/en/common.json'
 import enConfiguration from './locales/en/configuration.json'
 import enIntegrations from './locales/en/integrations.json'
@@ -180,5 +182,20 @@ describe('translation catalog', () => {
       }
     }
     expect(missing).toEqual([])
+  })
+
+  it('resolves plural entries only for numeric counts', () => {
+    expect(i18next.t('observability:agent.summary.cachedTokens', { count: 2 })).toBe('2 个缓存 Token')
+    expect(i18next.t('observability:agent.summary.cachedTokens', { count: 1234 })).toBe('1,234 个缓存 Token')
+    expect(i18next.t('observability:agent.summary.cachedTokens', { count: '2' })).not.toContain('缓存 Token')
+  })
+
+  it('has a task state label for every graph node', () => {
+    for (const language of ['zh-CN', 'en'] as const) {
+      const entries = flatten(catalogs.tasks[language])
+      for (const node of taskStateMachine.nodes) {
+        expect(entries.get(`stateMachine.nodes.${node.id}`), `${language}:${node.id}`).toBeTruthy()
+      }
+    }
   })
 })

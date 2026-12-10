@@ -8,9 +8,9 @@ export function LoadingState({ rows = 4 }: { rows?: number }) {
   return <div className="state-box" aria-label={t('common:loading')}><Skeleton active paragraph={{ rows }} /></div>
 }
 
-export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+export function ErrorState({ error, onRetry, fallbackKey }: { error: unknown; onRetry?: () => void; fallbackKey?: string }) {
   const { t } = useTranslation()
-  return <Alert type="error" showIcon message={t('common:dataLoadFailed')} description={displayRequestError(error)} action={onRetry ? <Button size="small" onClick={onRetry}>{t('common:reload')}</Button> : undefined} />
+  return <Alert type="error" showIcon message={t('common:dataLoadFailed')} description={displayRequestError(error, fallbackKey)} action={onRetry ? <Button size="small" onClick={onRetry}>{t('common:reload')}</Button> : undefined} />
 }
 
 export function EmptyState({ description }: { description?: string }) {
