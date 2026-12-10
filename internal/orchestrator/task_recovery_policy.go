@@ -400,10 +400,12 @@ func evaluateObjectAndRepository(facts RecoveryFacts, locale i18n.Locale, add fu
 	}
 	if facts.RepositoryLookupError != "" && facts.Repository == nil {
 		code := RecoverySafetyRepositoryLookupFailed
+		summary := i18n.Text(locale, i18n.KeyRecoveryReasonRepositoryLookupFailed)
 		if facts.Task != nil && (facts.Task.RepositoryID == nil || strings.TrimSpace(*facts.Task.RepositoryID) == "") {
 			code = RecoverySafetyRepositoryNotBound
+			summary = i18n.Text(locale, i18n.KeyRecoveryReasonRepositoryNotBound)
 		}
-		add(code, facts.RepositoryLookupError, i18n.Text(locale, i18n.KeyRecoveryReasonRepositoryLookupRemediation))
+		add(code, summary, i18n.Text(locale, i18n.KeyRecoveryReasonRepositoryLookupRemediation))
 		return
 	}
 	if facts.Repository == nil {
@@ -428,7 +430,7 @@ func evaluateConflicts(facts RecoveryFacts, locale i18n.Locale, add func(string,
 	}
 	if facts.ObjectStateCheckRequired {
 		if facts.ObjectStateUnavailable {
-			add(RecoverySafetyObjectStateUnavailable, firstNonEmpty(facts.ObjectStateError, i18n.Text(locale, i18n.KeyRecoveryReasonObjectStateUnavailable)), i18n.Text(locale, i18n.KeyRecoveryReasonHeadRetryRemediation))
+			add(RecoverySafetyObjectStateUnavailable, i18n.Text(locale, i18n.KeyRecoveryReasonObjectStateUnavailable), i18n.Text(locale, i18n.KeyRecoveryReasonHeadRetryRemediation))
 		} else if facts.CurrentObjectState != string(codehost.MergeRequestStateOpen) {
 			add(RecoverySafetyObjectNotOpen, i18n.Text(locale, i18n.KeyRecoveryReasonObjectNotOpen), i18n.Text(locale, i18n.KeyRecoveryReasonObjectNotOpenRemediation))
 		}

@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"sdlc-coordinator/internal/failure"
@@ -102,6 +103,53 @@ func TestRecoveryLocaleDoesNotUseBlockerCodeAsKey(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRecoverySummaryDoesNotExposeUpstreamDiagnostics(t *testing.T) {
+	assertSummary := func(t *testing.T, facts RecoveryFacts, code, zh, en string) {
+		t.Helper()
+		chinese := evaluateTaskRecovery(facts, i18n.ZhCN)
+		english := evaluateTaskRecovery(facts, i18n.EN)
+		if chinese.ReasonCode != code || english.ReasonCode != code {
+			t.Fatalf("reason code = %q / %q, want %q", chinese.ReasonCode, english.ReasonCode, code)
+		}
+		if chinese.ReasonSummary != zh || english.ReasonSummary != en {
+			t.Fatalf("reason summary = %q / %q, want %q / %q", chinese.ReasonSummary, english.ReasonSummary, zh, en)
+		}
+		if strings.Contains(chinese.ReasonSummary, "synthetic failure") || strings.Contains(english.ReasonSummary, "synthetic failure") {
+			t.Fatalf("reason summary leaked the upstream diagnostic: %q / %q", chinese.ReasonSummary, english.ReasonSummary)
+		}
+	}
+
+	t.Run("repository lookup failure", func(t *testing.T) {
+		facts := eligibleRecoveryFacts()
+		repositoryID := "repo-1"
+		facts.Task.RepositoryID = &repositoryID
+		facts.Repository = nil
+		facts.RepositoryLookupError = "repository lookup synthetic failure"
+		assertSummary(t, facts, RecoverySafetyRepositoryLookupFailed,
+			"仓库查询失败，无法确认任务前置条件",
+			"Repository lookup failed, so the task prerequisites cannot be confirmed.")
+	})
+
+	t.Run("repository not bound", func(t *testing.T) {
+		facts := eligibleRecoveryFacts()
+		facts.Repository = nil
+		facts.RepositoryLookupError = "repository lookup synthetic failure"
+		assertSummary(t, facts, RecoverySafetyRepositoryNotBound,
+			"任务缺少注册仓库绑定",
+			"The task is not bound to a registered repository.")
+	})
+
+	t.Run("object state unavailable", func(t *testing.T) {
+		facts := eligibleRecoveryFacts()
+		facts.ObjectStateCheckRequired = true
+		facts.ObjectStateUnavailable = true
+		facts.ObjectStateError = "object read synthetic failure"
+		assertSummary(t, facts, RecoverySafetyObjectStateUnavailable,
+			"无法读取任务目标的开放状态",
+			"Unable to read whether the task target is open.")
+	})
 }
 
 func TestRecoveryCommandAssessmentKeepsDefaultLanguage(t *testing.T) {

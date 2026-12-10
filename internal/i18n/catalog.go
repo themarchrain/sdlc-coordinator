@@ -308,6 +308,7 @@ const (
 	KeyRecoveryReasonRepositoryNotBoundRemediation   Key = "recovery.reason.repositoryNotBoundRemediation"
 	KeyRecoveryReasonRepositoryDisabled              Key = "recovery.reason.repositoryDisabled"
 	KeyRecoveryReasonRepositoryDisabledRemediation   Key = "recovery.reason.repositoryDisabledRemediation"
+	KeyRecoveryReasonRepositoryLookupFailed          Key = "recovery.reason.repositoryLookupFailed"
 	KeyRecoveryReasonRepositoryLookupRemediation     Key = "recovery.reason.repositoryLookupRemediation"
 	KeyRecoveryReasonHeadUnavailable                 Key = "recovery.reason.headUnavailable"
 	KeyRecoveryReasonHeadEmpty                       Key = "recovery.reason.headEmpty"
@@ -642,6 +643,7 @@ var catalog = map[Key]catalogEntry{
 	KeyRecoveryReasonRepositoryNotBoundRemediation:   {zh: "请先绑定可用的注册仓库", en: "Bind an available registered repository first."},
 	KeyRecoveryReasonRepositoryDisabled:              {zh: "任务绑定的仓库未启用", en: "The registered repository bound to the task is not enabled."},
 	KeyRecoveryReasonRepositoryDisabledRemediation:   {zh: "请先启用仓库后重新评估", en: "Enable the repository, then re-evaluate."},
+	KeyRecoveryReasonRepositoryLookupFailed:          {zh: "仓库查询失败，无法确认任务前置条件", en: "Repository lookup failed, so the task prerequisites cannot be confirmed."},
 	KeyRecoveryReasonRepositoryLookupRemediation:     {zh: "请先完成仓库绑定并确认仓库启用", en: "Complete the repository binding and confirm that the repository is enabled."},
 	KeyRecoveryReasonHeadUnavailable:                 {zh: "无法读取当前 PR/MR head，不能确认任务是否已过时", en: "Unable to read the current PR/MR head, so it cannot be confirmed whether the task is stale."},
 	KeyRecoveryReasonHeadEmpty:                       {zh: "当前 PR/MR head 为空，不能确认任务是否已过时", en: "The current PR/MR head is empty, so it cannot be confirmed whether the task is stale."},
