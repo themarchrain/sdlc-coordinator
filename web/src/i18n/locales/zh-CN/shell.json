@@ -24,6 +24,9 @@
     "expand": "展开侧边栏",
     "collapse": "折叠侧边栏"
   },
+  "resize": {
+    "aria": "调整侧边栏宽度"
+  },
   "account": {
     "fallback": "账号",
     "roleMember": "成员",

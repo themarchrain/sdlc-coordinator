@@ -231,8 +231,8 @@ describe('AppShell', () => {
     fireEvent.click(toggle)
     expect(container.querySelector('.control-room')).toHaveClass('control-room--collapsed')
     expect(window.getComputedStyle(toggle).marginTop).toBe('auto')
-    expect(screen.getByTitle('运行总览')).toHaveAttribute('href', '/')
-	    expect(container.querySelectorAll('.workspace-nav [role="img"]')).toHaveLength(10)
+	    expect(screen.getByTitle('运行总览')).toHaveAttribute('href', '/')
+	    expect(container.querySelectorAll('.workspace-nav a [role="img"]')).toHaveLength(10)
 	    expect(container.querySelectorAll('.workspace-nav .nav-label')).toHaveLength(10)
 
     fireEvent.click(screen.getByRole('button', { name: '展开侧边栏' }))
@@ -300,6 +300,152 @@ describe('AppShell', () => {
     const nav = container.querySelector('.workspace-nav') as HTMLElement | null
     expect(nav).not.toBeNull()
     expect(window.getComputedStyle(nav as HTMLElement).alignContent).toBe('start')
+  })
+
+  it('collapses and expands the workspace group from its header', () => {
+    mockRepositories()
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    const header = screen.getByRole('button', { name: '工作区' })
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: /运行总览/ })).toBeInTheDocument()
+
+    fireEvent.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: /运行总览/ })).not.toBeInTheDocument()
+
+    fireEvent.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: /运行总览/ })).toBeInTheDocument()
+  })
+
+  it('keeps each navigation group independently collapsible', () => {
+    mockRepositories()
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agent 观测' }))
+    expect(screen.queryByRole('link', { name: /Agent 运行/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /运行总览/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '管理与配置' }))
+    expect(screen.queryByRole('link', { name: /人员资产/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /运行总览/ })).toBeInTheDocument()
+  })
+
+  it('shows every navigation link in the collapsed rail even when a group is closed', () => {
+    mockRepositories()
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '工作区' }))
+    expect(screen.queryByRole('link', { name: /运行总览/ })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '折叠侧边栏' }))
+    expect(screen.getByTitle('运行总览')).toHaveAttribute('href', '/')
+  })
+
+  it('resizes the sidebar horizontally within its limits', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    const room = container.querySelector('.control-room') as HTMLElement
+    const handle = screen.getByRole('separator', { name: '调整侧边栏宽度' })
+    expect(handle).toHaveAttribute('aria-valuemin', '236')
+    expect(handle).toHaveAttribute('aria-valuemax', '420')
+    expect(handle).toHaveAttribute('aria-valuenow', '236')
+
+    fireEvent.mouseDown(handle, { clientX: 236 })
+    fireEvent.mouseMove(window, { clientX: 320 })
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('320px')
+    expect(handle).toHaveAttribute('aria-valuenow', '320')
+    fireEvent.mouseUp(window)
+
+    fireEvent.mouseDown(handle, { clientX: 320 })
+    fireEvent.mouseMove(window, { clientX: 900 })
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('420px')
+    fireEvent.mouseUp(window)
+  })
+
+  it('clamps the sidebar width to the minimum while dragging', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    const room = container.querySelector('.control-room') as HTMLElement
+    const handle = screen.getByRole('separator', { name: '调整侧边栏宽度' })
+
+    fireEvent.mouseDown(handle, { clientX: 300 })
+    fireEvent.mouseMove(window, { clientX: 10 })
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('236px')
+    fireEvent.mouseUp(window)
+  })
+
+  it('restores the last dragged width after collapsing and expanding', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    const room = container.querySelector('.control-room') as HTMLElement
+    const handle = screen.getByRole('separator', { name: '调整侧边栏宽度' })
+    fireEvent.mouseDown(handle, { clientX: 236 })
+    fireEvent.mouseMove(window, { clientX: 320 })
+    fireEvent.mouseUp(window)
+
+    fireEvent.click(screen.getByRole('button', { name: '折叠侧边栏' }))
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('')
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '展开侧边栏' }))
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('320px')
+  })
+
+  it('aligns the page heading and canvas with the sidebar edge', async () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <AppShell><PageHeading eyebrow="协调任务状态" title="任务轨迹" /></AppShell>
+      </MemoryRouter>,
+    )
+
+    const eyebrow = await screen.findByText('协调任务状态')
+    const contextBar = container.querySelector('.context-bar') as HTMLElement
+    const canvas = container.querySelector('.workspace-canvas') as HTMLElement
+    expect(window.getComputedStyle(contextBar).paddingLeft).toBe('16px')
+    expect(window.getComputedStyle(canvas).paddingLeft).toBe('16px')
+    expect(window.getComputedStyle(eyebrow).gridColumnStart).toBe('1')
   })
 
   it('opens the appearance drawer from the context bar for members too', async () => {

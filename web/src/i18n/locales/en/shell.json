@@ -24,6 +24,9 @@
     "expand": "Expand sidebar",
     "collapse": "Collapse sidebar"
   },
+  "resize": {
+    "aria": "Resize sidebar"
+  },
   "account": {
     "fallback": "Account",
     "roleMember": "Member",
