@@ -125,7 +125,7 @@ describe('AuditLogPage', () => {
 describe('SuperAdminApp inside the admin shell', () => {
   it('renders tenant pages within AppShell with menu entries from the sidebar', async () => {
     // 独立壳已移除：超管子应用页面渲染在 /admin 主壳内，菜单入口来自
-    // AppShell 侧边栏（组织管理/审计日志），外观主题入口同源顶栏。
+    // AppShell 侧边栏（组织管理/审计日志），偏好设置入口同源顶栏。
     vi.spyOn(portalApi, 'session').mockResolvedValue({
       user: { id: 9, username: 'root', role: 'super_admin', must_change_password: false },
       scope: { kind: 'super_admin', role: 'super_admin' },
@@ -147,7 +147,7 @@ describe('SuperAdminApp inside the admin shell', () => {
     expect(tenantsLink).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: /审计日志/ })).toHaveAttribute('href', '/super-admin/audit-log')
     expect(screen.getByText('Coordinator')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '外观主题' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '偏好设置' })).toBeInTheDocument()
   })
 
   it('normalizes the bare /super-admin entry onto the tenants list inside the shell', async () => {

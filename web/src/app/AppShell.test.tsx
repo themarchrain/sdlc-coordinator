@@ -313,7 +313,7 @@ describe('AppShell', () => {
       </MemoryRouter>,
     )
 
-    const trigger = screen.getByRole('button', { name: '外观主题' })
+    const trigger = screen.getByRole('button', { name: '偏好设置' })
     expect(container.querySelector('.context-bar')).toContainElement(trigger)
     fireEvent.click(trigger)
 
@@ -333,7 +333,7 @@ describe('AppShell', () => {
     )
 
     expect(screen.getByText(/Acme 组织/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '外观主题' }))
+    fireEvent.click(screen.getByRole('button', { name: '偏好设置' }))
     expect(await screen.findByText(/外观主题：默认/)).toBeInTheDocument()
 
     await act(async () => {
