@@ -661,7 +661,7 @@ var catalog = map[Key]catalogEntry{
 	KeyRecoveryReasonUnknown:                         {zh: "无法判定失败原因，恢复后可能立即再次阻塞，也可能产生额外模型调用费用", en: "The failure cause cannot be determined; after recovery the task may block again immediately and may incur additional model call costs."},
 
 	KeyRecoveryReaderTaskNotBound:                {zh: "任务未绑定注册仓库", en: "The task is not bound to a registered repository."},
-	KeyRecoveryReaderRepositoryLookupUnavailable: {zh: "repository lookup is unavailable", en: "Repository lookup is unavailable."},
+	KeyRecoveryReaderRepositoryLookupUnavailable: {zh: "仓库查询不可用", en: "Repository lookup is unavailable."},
 	KeyRecoveryReaderObjectStateMissing:          {zh: "任务目标状态缺失或无法识别", en: "The task object state is missing or unrecognized."},
 	KeyRecoveryReaderTaskMissing:                 {zh: "任务不存在", en: "The task does not exist."},
 	KeyRecoveryReaderContextMissing:              {zh: "任务上下文不存在", en: "The task context does not exist."},

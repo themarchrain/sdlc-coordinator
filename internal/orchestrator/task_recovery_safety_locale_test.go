@@ -120,7 +120,7 @@ func TestRecoverySafetyReaderLocalizesOwnedReasons(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read default facts: %v", err)
 		}
-		if defaultFacts.RepositoryLookupError != "repository lookup is unavailable" {
+		if defaultFacts.RepositoryLookupError != "仓库查询不可用" {
 			t.Fatalf("default finder diagnostic changed: %q", defaultFacts.RepositoryLookupError)
 		}
 		englishFacts, err := missingLookup.Read(i18n.WithLocale(context.Background(), i18n.EN), task.TaskID)
