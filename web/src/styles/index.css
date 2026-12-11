@@ -266,12 +266,11 @@ a:hover { color: var(--link-hover); }
   transition: background .16s ease, color .16s ease;
 }
 .nav-group-toggle::before { display: none; }
-.nav-group-toggle:hover { color: var(--ink); background: var(--overlay-soft); }
-.nav-group-toggle .nav-group-toggle__chevron { font-size: 11px; opacity: .55; transition: transform .16s ease; }
+.workspace-nav .nav-group-toggle:hover { color: var(--ink); background: var(--overlay-soft); }
 .nav-group-toggle[aria-expanded="false"] .nav-group-toggle__chevron { transform: rotate(-90deg); }
 .nav-group-links { display: grid; gap: 5px; }
 .nav-group-links[data-open="false"] { display: none; }
-.workspace-nav { display: grid; align-content: start; gap: 10px; flex: 1 1 auto; min-height: 0; margin-left: -4px; padding-left: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
+.workspace-nav { display: grid; align-content: start; gap: 10px; flex: 1 1 auto; min-height: 0; margin-left: -4px; padding-left: 4px; padding-block: 6px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
 .workspace-nav::-webkit-scrollbar { width: 6px; }
 .workspace-nav::-webkit-scrollbar-thumb { border-radius: 6px; background: var(--hairline-strong); }
 .workspace-nav::-webkit-scrollbar-track { background: transparent; }
@@ -282,6 +281,7 @@ a:hover { color: var(--link-hover); }
 .workspace-nav a[aria-current="page"]::before { height: 24px; }
 .workspace-nav .anticon { color: var(--mute); font-size: 16px; }
 .workspace-nav a[aria-current="page"] .anticon { color: var(--primary); }
+.workspace-nav .nav-group-toggle .nav-group-toggle__chevron { color: inherit; font-size: 11px; opacity: .55; transition: transform .16s ease; }
 /* 侧栏账号区：折叠按钮上方，导航 flex 撑开后贴底；折叠按钮的
    margin-top: auto 保持不变（测试钉住该计算值）。 */
 .sidebar-account { flex: 0 0 auto; border-top: 1px solid var(--overlay-line); padding: 12px 0; }

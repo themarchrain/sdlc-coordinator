@@ -9,6 +9,7 @@ import { ConfigurationStatusProvider } from './configurationStatus'
 import { PageHeading } from '../components/PageHeading'
 import { WorkspaceSessionProvider, type WorkspaceSessionValue } from './workspaceSession'
 import '../styles/index.css'
+import '../themes/css/apple.css'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -474,6 +475,18 @@ describe('AppShell', () => {
     expect(room.style.getPropertyValue('--sidebar-w')).toBe('300px')
   })
 
+  it('keeps the group chevron on the compact type scale', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <AppShell><div>内容</div></AppShell>
+      </MemoryRouter>,
+    )
+
+    const chevron = container.querySelector('.nav-group-toggle__chevron') as HTMLElement
+    expect(window.getComputedStyle(chevron).fontSize).toBe('11px')
+  })
+
   it('restores the last dragged width after collapsing and expanding', () => {
     mockRepositories()
     const { container } = render(
@@ -512,6 +525,24 @@ describe('AppShell', () => {
     expect(window.getComputedStyle(contextBar).paddingLeft).toBe('16px')
     expect(window.getComputedStyle(canvas).paddingLeft).toBe('16px')
     expect(window.getComputedStyle(eyebrow).gridColumnStart).toBe('1')
+  })
+
+  it('keeps the heading inset in themes that override the context bar', async () => {
+    mockRepositories()
+    document.documentElement.dataset.theme = 'apple'
+    try {
+      const { container } = render(
+        <MemoryRouter>
+          <AppShell><PageHeading eyebrow="协调任务状态" title="任务轨迹" /></AppShell>
+        </MemoryRouter>,
+      )
+
+      await screen.findByText('协调任务状态')
+      const contextBar = container.querySelector('.context-bar') as HTMLElement
+      expect(window.getComputedStyle(contextBar).paddingLeft).toBe('16px')
+    } finally {
+      delete document.documentElement.dataset.theme
+    }
   })
 
   it('opens the appearance drawer from the context bar for members too', async () => {
