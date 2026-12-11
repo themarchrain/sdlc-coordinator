@@ -325,7 +325,7 @@ func (p *Processor) ProcessWebhook(ctx context.Context, normalizer Normalizer, r
 		}
 		createdTask, err = handler.ApplyMergeRequestLifecycle(ctx, request)
 		if err != nil {
-			if errors.Is(err, model.ErrMergeRequestNotManaged) || errors.Is(err, repository.ErrNotFound) || errors.Is(err, repository.ErrTaskNotClaimable) {
+			if errors.Is(err, model.ErrMergeRequestNotManaged) || errors.Is(err, repository.ErrNotFound) || errors.Is(err, repository.ErrTaskNotClaimable) || errors.Is(err, repository.ErrTaskInterrupted) {
 				return p.ignoreInboundEvent(ctx, inbound, err.Error(), duplicate)
 			}
 			return nil, p.failInboundEvent(ctx, inbound, err)
