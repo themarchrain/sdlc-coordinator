@@ -26,6 +26,7 @@ export const nintendo2001Theme: ThemeDefinition = {
   label: 'Nintendo 2001',
   family: 'retro',
   isDark: false,
+  sidebarDark: true,
   chromeColor: '#7a8aba',
   swatches: nintendo2001Swatches,
   antd: nintendo2001ThemeConfig,

@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { useState } from 'react'
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ApiOutlined,
   AppstoreOutlined,
@@ -8,6 +8,7 @@ import {
   BulbOutlined,
   ControlOutlined,
   DatabaseOutlined,
+  DownOutlined,
   FolderOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
@@ -20,11 +21,17 @@ import {
 import { NavLink, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AppearanceDrawerButton } from '../components/AppearanceDrawer'
+import { BrandIcon } from '../components/BrandIcon'
 import { PageHeadingHostContext } from '../components/PageHeading'
 import { RepositorySwitcher } from '../components/RepositorySwitcher'
 import { SidebarAccountMenu } from './SidebarAccountMenu'
 import { useReviewTemplatesEnabled } from './configurationStatus'
 import { useWorkspaceSession } from './workspaceSession'
+
+const SIDEBAR_MIN_WIDTH = 232
+const SIDEBAR_MAX_WIDTH = 420
+const SIDEBAR_STEP = 16
+const DEFAULT_SIDEBAR_WIDTH = 236
 
 const workspaces = [
   { to: '/', labelKey: 'shell:nav.overview', icon: <AppstoreOutlined />, end: true },
@@ -57,13 +64,77 @@ const superAdminAdminWorkspaces = [
   { to: '/super-admin/audit-log', labelKey: 'shell:nav.auditLog', icon: <AuditOutlined /> },
 ]
 
+type NavEntry = { to: string; labelKey: string; icon: ReactNode; end?: boolean }
+type NavGroupKey = 'workspace' | 'agents' | 'admin'
+
 function withRepository(path: string, repositoryID: string | null) {
   if (!repositoryID) return path
   return `${path}?repository_id=${encodeURIComponent(repositoryID)}`
 }
 
+function clampSidebarWidth(width: number) {
+  return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width))
+}
+
+function readSidebarWidth(element: HTMLElement | null, fallback: number) {
+  if (!element) return fallback
+  const value = Number.parseFloat(getComputedStyle(element).getPropertyValue('--sidebar-w'))
+  return Number.isFinite(value) ? value : fallback
+}
+
+function NavigationGroup({
+  id,
+  label,
+  variant,
+  items,
+  open,
+  onToggle,
+  repositoryID,
+}: {
+  id: string
+  label: string
+  variant: 'caption' | 'title'
+  items: NavEntry[]
+  open: boolean
+  onToggle: () => void
+  repositoryID: string | null
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="nav-group">
+      <button
+        type="button"
+        className={`nav-group-toggle ${variant === 'caption' ? 'nav-caption' : 'nav-group-title'}`}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={onToggle}
+      >
+        <span>{label}</span>
+        <DownOutlined className="nav-group-toggle__chevron" aria-hidden="true" />
+      </button>
+      <div className="nav-group-links" id={id} data-open={open}>
+        {items.map((item) => (
+          <NavLink key={item.to} to={withRepository(item.to, repositoryID)} end={item.end ?? false} title={t(item.labelKey)}>
+            {item.icon}<span className="nav-label">{t(item.labelKey)}</span>
+          </NavLink>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false)
+  const [closedGroups, setClosedGroups] = useState<Record<NavGroupKey, boolean>>({
+    workspace: false,
+    agents: false,
+    admin: false,
+  })
+  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH)
+  const [sidebarResized, setSidebarResized] = useState(false)
+  const [resizing, setResizing] = useState(false)
+  const stopResizeRef = useRef<(() => void) | null>(null)
+  const roomRef = useRef<HTMLDivElement | null>(null)
   const [pageHeadingHost, setPageHeadingHost] = useState<HTMLDivElement | null>(null)
   const [searchParams] = useSearchParams()
   const repositoryID = searchParams.get('repository_id')
@@ -77,7 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const superAdminSolo = role === 'super_admin'
   // 支持访问中的超管（superAdmin 标记仍在）可继续直达系统配置排障。
   const visibleAdminWorkspaces = adminWorkspaces.filter((item) => item.to !== '/settings' || superAdmin)
-  const workspaceItems = member
+  const workspaceItems: NavEntry[] = member
     ? [
         { to: '/', labelKey: 'shell:nav.workbench', icon: <AppstoreOutlined />, end: true },
         { to: '/requirements', labelKey: 'shell:nav.requirements', icon: <BulbOutlined /> },
@@ -87,7 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     : superAdminSolo
       ? superAdminWorkspaces
       : workspaces
-  const adminItems = member
+  const adminItems: NavEntry[] = member
     ? []
     : superAdminSolo
       ? superAdminAdminWorkspaces
@@ -97,44 +168,126 @@ export function AppShell({ children }: { children: ReactNode }) {
           ...visibleAdminWorkspaces.slice(1),
           ...(role === 'tenant_admin' ? [{ to: '/org', labelKey: 'shell:nav.orgManagement', icon: <BankOutlined /> }] : []),
         ]
-  const agentItems = superAdminSolo ? [] : agentWorkspaces
+  const agentItems: NavEntry[] = superAdminSolo ? [] : agentWorkspaces
+
+  useEffect(() => () => stopResizeRef.current?.(), [])
+
+  const groupOpen = (key: NavGroupKey) => collapsed || !closedGroups[key]
+  const toggleGroup = (key: NavGroupKey) => setClosedGroups((groups) => ({ ...groups, [key]: !groups[key] }))
+
+  const applySidebarWidth = (width: number) => {
+    setSidebarResized(true)
+    setSidebarWidth(clampSidebarWidth(width))
+  }
+
+  const beginResize = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    stopResizeRef.current?.()
+    const startX = event.clientX
+    const startWidth = readSidebarWidth(roomRef.current, sidebarWidth)
+    setResizing(true)
+    const handleMove = (moveEvent: MouseEvent) => {
+      if (moveEvent.buttons === 0) {
+        stop()
+        return
+      }
+      applySidebarWidth(startWidth + moveEvent.clientX - startX)
+    }
+    const stop = () => {
+      setResizing(false)
+      window.removeEventListener('mousemove', handleMove)
+      window.removeEventListener('mouseup', stop)
+      window.removeEventListener('blur', stop)
+      stopResizeRef.current = null
+    }
+    stopResizeRef.current = stop
+    window.addEventListener('mousemove', handleMove)
+    window.addEventListener('mouseup', stop)
+    window.addEventListener('blur', stop)
+  }
+
+  const resizeWithKeyboard = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    let width: number | undefined
+    switch (event.key) {
+      case 'ArrowLeft':
+        width = sidebarWidth - SIDEBAR_STEP
+        break
+      case 'ArrowRight':
+        width = sidebarWidth + SIDEBAR_STEP
+        break
+      case 'Home':
+        width = SIDEBAR_MIN_WIDTH
+        break
+      case 'End':
+        width = SIDEBAR_MAX_WIDTH
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    applySidebarWidth(width)
+  }
+
+  const shellStyle = collapsed || !sidebarResized ? undefined : ({ '--sidebar-w': `${sidebarWidth}px` } as CSSProperties)
 
   return (
-    <div className={`control-room${collapsed ? ' control-room--collapsed' : ''}`}>
+    <div ref={roomRef} className={`control-room${collapsed ? ' control-room--collapsed' : ''}${resizing ? ' control-room--resizing' : ''}`} style={shellStyle}>
       <aside className="control-sidebar">
         <header className="brand-block">
-          <div className="brand-mark" aria-hidden="true"><span /><span /><span /></div>
+          <BrandIcon />
           <div><strong>Coordinator</strong><span>Control room</span></div>
         </header>
 
         <nav className="workspace-nav" aria-label={t('shell:nav.navAria')}>
-          <div className="nav-caption">{t('shell:nav.workspaceGroup')}</div>
-          {workspaceItems.map((item) => (
-            <NavLink key={item.to} to={withRepository(item.to, repositoryID)} end={'end' in item ? item.end : false} title={t(item.labelKey)}>
-              {item.icon}<span className="nav-label">{t(item.labelKey)}</span>
-            </NavLink>
-          ))}
+          <NavigationGroup
+            id="nav-group-workspace"
+            label={t('shell:nav.workspaceGroup')}
+            variant="caption"
+            items={workspaceItems}
+            open={groupOpen('workspace')}
+            onToggle={() => toggleGroup('workspace')}
+            repositoryID={repositoryID}
+          />
           {agentItems.length > 0 ? (
-            <>
-              <div className="nav-group-title">{t('shell:nav.agentGroup')}</div>
-              {agentItems.map((item) => (
-                <NavLink key={item.to} to={withRepository(item.to, repositoryID)} title={t(item.labelKey)}>
-                  {item.icon}<span className="nav-label">{t(item.labelKey)}</span>
-                </NavLink>
-              ))}
-            </>
+            <NavigationGroup
+              id="nav-group-agents"
+              label={t('shell:nav.agentGroup')}
+              variant="title"
+              items={agentItems}
+              open={groupOpen('agents')}
+              onToggle={() => toggleGroup('agents')}
+              repositoryID={repositoryID}
+            />
           ) : null}
           {adminItems.length > 0 ? (
-            <>
-              <div className="nav-group-title">{t('shell:nav.adminGroup')}</div>
-              {adminItems.map((item) => (
-                <NavLink key={item.to} to={withRepository(item.to, repositoryID)} title={t(item.labelKey)}>
-                  {item.icon}<span className="nav-label">{t(item.labelKey)}</span>
-                </NavLink>
-              ))}
-            </>
+            <NavigationGroup
+              id="nav-group-admin"
+              label={t('shell:nav.adminGroup')}
+              variant="title"
+              items={adminItems}
+              open={groupOpen('admin')}
+              onToggle={() => toggleGroup('admin')}
+              repositoryID={repositoryID}
+            />
           ) : null}
         </nav>
+
+        {collapsed ? null : (
+          <div
+            className="sidebar-resize-handle"
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label={t('shell:resize.aria')}
+            aria-valuemin={SIDEBAR_MIN_WIDTH}
+            aria-valuemax={SIDEBAR_MAX_WIDTH}
+            aria-valuenow={sidebarWidth}
+            aria-valuetext={`${sidebarWidth}px`}
+            onMouseDown={beginResize}
+            onKeyDown={resizeWithKeyboard}
+          />
+        )}
 
         {/* 账号菜单：所有进入外壳的身份共用；置于折叠按钮上方，窄屏随栅格上移到品牌行。 */}
         <SidebarAccountMenu collapsed={collapsed} />

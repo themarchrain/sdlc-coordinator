@@ -21,6 +21,7 @@ export const appleTheme: ThemeDefinition = {
   label: 'Apple',
   family: 'minimal',
   isDark: false,
+  sidebarDark: true,
   chromeColor: '#f5f5f7',
   swatches: appleSwatches,
   antd: appleAntdTheme,

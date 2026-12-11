@@ -257,7 +257,7 @@
 [data-theme="apple"] .brand-mark::after { display: none; }
 
 /* ── context bar：珍珠灰毛玻璃 sub-nav ── */
-[data-theme="apple"] .context-bar { min-height: 52px; padding: 8px 30px; backdrop-filter: var(--backdrop-chrome); -webkit-backdrop-filter: var(--backdrop-chrome); }
+[data-theme="apple"] .context-bar { min-height: 52px; padding: 8px 16px; backdrop-filter: var(--backdrop-chrome); -webkit-backdrop-filter: var(--backdrop-chrome); }
 [data-theme="apple"] .repository-switcher .ant-select-selector { border-radius: 9999px !important; }
 
 /* ── 页头 eyebrow / 面板 kicker：apple 用 48% 灰而非主色 ── */

@@ -27,6 +27,7 @@ export const nvidiaTheme: ThemeDefinition = {
   label: 'NVIDIA',
   family: 'brand',
   isDark: false,
+  sidebarDark: true,
   chromeColor: '#ffffff',
   swatches: nvidiaSwatches,
   antd: nvidiaAntdTheme,
