@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -615,6 +616,45 @@ func TestProcessorRoutesMergeRequestLifecycle(t *testing.T) {
 	}
 }
 
+func TestProcessorIgnoresLifecycleForInterruptedTask(t *testing.T) {
+	db, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	if err := store.Migrate(db, &model.InboundEvent{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	processor := NewProcessor(repository.NewInboundEventRepository(db), &interruptedLifecycleReworkHandler{})
+	raw := []byte(strings.Replace(strings.Replace(githubPROpenedPayload, `"action": "opened"`, `"action": "closed"`, 1), `"merged": false`, `"merged": true`, 1))
+	metadata := WebhookMetadata{EventType: "pull_request", DeliveryID: "delivery-interrupted"}
+	ctx := context.Background()
+
+	result, err := processor.ProcessWebhook(ctx, GitHubNormalizer{}, raw, metadata)
+	if err != nil {
+		stored, loadErr := repository.NewInboundEventRepository(db).GetByDedupeKey(ctx, "github:webhook:delivery:delivery-interrupted")
+		if loadErr == nil {
+			t.Fatalf("process interrupted lifecycle: %v (stored inbound status %s)", err, stored.Status)
+		}
+		t.Fatalf("process interrupted lifecycle: %v", err)
+	}
+	if !result.Ignored || result.IgnoreReason != "finalize merge request rework: task interrupted" {
+		t.Fatalf("expected ignored interrupted lifecycle, got %#v", result)
+	}
+	if result.Task != nil {
+		t.Fatalf("expected no task for ignored lifecycle, got %#v", result.Task)
+	}
+	if result.Event == nil || result.Event.Status != model.InboundEventStatusIgnored {
+		t.Fatalf("expected ignored inbound event, got %#v", result.Event)
+	}
+	stored, err := repository.NewInboundEventRepository(db).GetByDedupeKey(ctx, "github:webhook:delivery:delivery-interrupted")
+	if err != nil {
+		t.Fatalf("load inbound event: %v", err)
+	}
+	if stored.Status != model.InboundEventStatusIgnored || stored.ErrorMessage != "finalize merge request rework: task interrupted" {
+		t.Fatalf("expected stored ignored event, got %#v", stored)
+	}
+}
+
 type capturingMergeRequestReworkHandler struct {
 	reworkRequest    model.MergeRequestReworkRequest
 	lifecycleRequest model.MergeRequestLifecycleRequest
@@ -642,6 +682,16 @@ func (h *rejectingMergeRequestReworkHandler) CreateTask(_ context.Context, task 
 
 func (h *rejectingMergeRequestReworkHandler) StartOrResumeMergeRequestRework(_ context.Context, _ model.MergeRequestReworkRequest) (*model.Task, error) {
 	return nil, model.ErrMergeRequestReworkRequesterUnauthorized
+}
+
+// interruptedLifecycleReworkHandler reports the wrapped rejection the store
+// returns when a lifecycle event reaches a task the user already stopped.
+type interruptedLifecycleReworkHandler struct {
+	rejectingMergeRequestReworkHandler
+}
+
+func (h *interruptedLifecycleReworkHandler) ApplyMergeRequestLifecycle(_ context.Context, _ model.MergeRequestLifecycleRequest) (*model.Task, error) {
+	return nil, fmt.Errorf("finalize merge request rework: %w", repository.ErrTaskInterrupted)
 }
 
 func (h *capturingMergeRequestReworkHandler) ApplyMergeRequestLifecycle(_ context.Context, request model.MergeRequestLifecycleRequest) (*model.Task, error) {
