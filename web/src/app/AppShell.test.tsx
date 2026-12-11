@@ -373,18 +373,18 @@ describe('AppShell', () => {
 
     const room = container.querySelector('.control-room') as HTMLElement
     const handle = screen.getByRole('separator', { name: '调整侧边栏宽度' })
-    expect(handle).toHaveAttribute('aria-valuemin', '236')
+    expect(handle).toHaveAttribute('aria-valuemin', '232')
     expect(handle).toHaveAttribute('aria-valuemax', '420')
     expect(handle).toHaveAttribute('aria-valuenow', '236')
 
     fireEvent.mouseDown(handle, { clientX: 236 })
-    fireEvent.mouseMove(window, { clientX: 320 })
+    fireEvent.mouseMove(window, { clientX: 320, buttons: 1 })
     expect(room.style.getPropertyValue('--sidebar-w')).toBe('320px')
     expect(handle).toHaveAttribute('aria-valuenow', '320')
     fireEvent.mouseUp(window)
 
     fireEvent.mouseDown(handle, { clientX: 320 })
-    fireEvent.mouseMove(window, { clientX: 900 })
+    fireEvent.mouseMove(window, { clientX: 900, buttons: 1 })
     expect(room.style.getPropertyValue('--sidebar-w')).toBe('420px')
     fireEvent.mouseUp(window)
   })
@@ -403,9 +403,75 @@ describe('AppShell', () => {
     const handle = screen.getByRole('separator', { name: '调整侧边栏宽度' })
 
     fireEvent.mouseDown(handle, { clientX: 300 })
-    fireEvent.mouseMove(window, { clientX: 10 })
-    expect(room.style.getPropertyValue('--sidebar-w')).toBe('236px')
+    fireEvent.mouseMove(window, { clientX: 10, buttons: 1 })
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('232px')
     fireEvent.mouseUp(window)
+  })
+
+  it('leaves the stylesheet sidebar width in charge before the first drag', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    const room = container.querySelector('.control-room') as HTMLElement
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('')
+  })
+
+  it('resizes the sidebar from the keyboard', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    const room = container.querySelector('.control-room') as HTMLElement
+    const handle = screen.getByRole('separator', { name: '调整侧边栏宽度' })
+    expect(handle).toHaveAttribute('tabindex', '0')
+
+    handle.focus()
+    expect(handle).toHaveFocus()
+
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('252px')
+    expect(handle).toHaveAttribute('aria-valuenow', '252')
+
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('236px')
+
+    fireEvent.keyDown(handle, { key: 'End' })
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('420px')
+
+    fireEvent.keyDown(handle, { key: 'Home' })
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('232px')
+  })
+
+  it('stops resizing when the pointer returns without a pressed button', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    const room = container.querySelector('.control-room') as HTMLElement
+    const handle = screen.getByRole('separator', { name: '调整侧边栏宽度' })
+
+    fireEvent.mouseDown(handle, { clientX: 236 })
+    fireEvent.mouseMove(window, { clientX: 300, buttons: 1 })
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('300px')
+
+    fireEvent.mouseMove(window, { clientX: 360, buttons: 0 })
+    expect(room.style.getPropertyValue('--sidebar-w')).toBe('300px')
   })
 
   it('restores the last dragged width after collapsing and expanding', () => {
@@ -421,7 +487,7 @@ describe('AppShell', () => {
     const room = container.querySelector('.control-room') as HTMLElement
     const handle = screen.getByRole('separator', { name: '调整侧边栏宽度' })
     fireEvent.mouseDown(handle, { clientX: 236 })
-    fireEvent.mouseMove(window, { clientX: 320 })
+    fireEvent.mouseMove(window, { clientX: 320, buttons: 1 })
     fireEvent.mouseUp(window)
 
     fireEvent.click(screen.getByRole('button', { name: '折叠侧边栏' }))
