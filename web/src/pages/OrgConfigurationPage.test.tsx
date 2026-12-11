@@ -159,11 +159,14 @@ describe('OrgConfigurationPage', () => {
 
     render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
     await screen.findByText('保存启用')
+    // 新行为：未改动不保存。先制造一次有效改动，再验证原有保存路径。
+    fireEvent.click(screen.getByRole('switch', { name: '自动合并' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(adminApi.validateTenantConfiguration).toHaveBeenCalledTimes(1)
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
       expected_revision: 3,
       config: expect.objectContaining({
@@ -212,6 +215,7 @@ describe('OrgConfigurationPage', () => {
 
     render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
     await screen.findByText('保存启用')
+    fireEvent.click(screen.getByRole('switch', { name: '自动合并' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
@@ -234,6 +238,7 @@ describe('OrgConfigurationPage', () => {
 
     render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
     await screen.findByText('保存启用')
+    fireEvent.click(screen.getByRole('switch', { name: '自动合并' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
@@ -297,6 +302,7 @@ describe('OrgConfigurationPage', () => {
 
     render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
     await screen.findByText('保存启用')
+    fireEvent.click(screen.getByRole('switch', { name: '自动合并' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
@@ -448,6 +454,7 @@ describe('OrgConfigurationPage', () => {
     expect(selection).toHaveTextContent('Claude Code')
     expect(selection.querySelector('.agent-icon--claude')).toBeInTheDocument()
 
+    fireEvent.click(screen.getByRole('switch', { name: '自动合并' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
@@ -465,6 +472,9 @@ describe('OrgConfigurationPage', () => {
 
     render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
     await screen.findByText('保存启用')
+
+    // 仅改回原值不算变更，这里额外切换自动合并，确保按钮走真实保存路径。
+    fireEvent.click(screen.getByRole('switch', { name: '自动合并' }))
 
     const cliSelect = screen.getByRole('combobox', { name: '执行 CLI' }).closest('.ant-select') as HTMLElement
     expect(within(cliSelect).getByText('跟随系统默认')).toBeInTheDocument()
@@ -491,6 +501,91 @@ describe('OrgConfigurationPage', () => {
     }))
   })
 
+  it('skips validation and save when the form matches the loaded configuration', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    const validate = vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
+
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    const saveButton = screen.getByRole('button', { name: /保存并生效/ })
+    fireEvent.click(saveButton)
+
+    expect(await screen.findByText('没有需要保存的改动')).toBeInTheDocument()
+    expect(validate).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+    expect(screen.queryByText('组织配置已保存并生效')).not.toBeInTheDocument()
+    expect(saveButton).toBeEnabled()
+  })
+
+  it('treats an edit that is reverted to the loaded value as unchanged', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    const validate = vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
+
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+
+    const baseURL = screen.getByDisplayValue('https://github.com')
+    fireEvent.change(baseURL, { target: { value: 'https://gitlab.example.com' } })
+    fireEvent.change(baseURL, { target: { value: 'https://github.com' } })
+
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
+
+    expect(await screen.findByText('没有需要保存的改动')).toBeInTheDocument()
+    expect(validate).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('saves a newly entered secret through the normal validate and save path', async () => {
+    const telegramView: TenantConfigurationView = {
+      ...view,
+      config: { ...view.config, im: { ...view.config.im, provider: 'telegram', telegram: {} } },
+    }
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(telegramView)
+    const validate = vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...telegramView, revision: 4 })
+
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.change(screen.getByPlaceholderText('输入新值'), { target: { value: 'new-token' } })
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(validate).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ secrets: { telegram_bot_token: 'new-token' } }))
+    expect(await screen.findByText('组织配置已保存并生效')).toBeInTheDocument()
+  })
+
+  it('saves a clear flag on a configured secret through the normal validate and save path', async () => {
+    const configured: TenantConfigurationView = {
+      ...view,
+      config: { ...view.config, im: { ...view.config.im, provider: 'telegram', telegram: {} } },
+      secrets: { telegram_bot_token_configured: true, feishu_secret_configured: false },
+    }
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(configured)
+    const validate = vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...configured, revision: 4 })
+
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(await screen.findByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(validate).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ secrets: { clear_telegram_bot_token: true } }))
+    expect(await screen.findByText('组织配置已保存并生效')).toBeInTheDocument()
+  })
+
   it('drops a cross-language 422 without replaying the save', async () => {
     vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
     vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
@@ -499,6 +594,7 @@ describe('OrgConfigurationPage', () => {
 
     render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
     await screen.findByText('保存启用')
+    fireEvent.click(screen.getByRole('switch', { name: '自动合并' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
@@ -522,6 +618,7 @@ describe('OrgConfigurationPage', () => {
 
     render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
     await screen.findByText('保存启用')
+    fireEvent.click(screen.getByRole('switch', { name: '自动合并' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))

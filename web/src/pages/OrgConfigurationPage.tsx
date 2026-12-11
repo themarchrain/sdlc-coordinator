@@ -100,8 +100,8 @@ export function OrgConfigurationPage() {
   const stepItems = stepTitles.map((key) => ({ title: t(`configuration:org.steps.${key}`) }))
 
   const save = async () => {
+    if (!view) return
     const issuedLocale = getLocaleSnapshot().locale
-    setSaving(true)
     setFieldErrors({})
     try {
       const values = await form.validateFields()
@@ -113,6 +113,14 @@ export function OrgConfigurationPage() {
         message.error(uiText('configuration:org.save.clearConflict'))
         return
       }
+      // 表单与加载视图等价时直接跳过：不校验、不写入、不递增 revision，
+      // 也避免成功提示掩盖一次无实际效果的操作。此处早于 setSaving，
+      // 因此按钮不会闪现加载态。
+      if (!hasConfigurationChanges(values, view, people)) {
+        message.info(uiText('configuration:org.save.unchanged'))
+        return
+      }
+      setSaving(true)
       const request = toUpdateRequest(values, people, view, view?.revision ?? 0)
       const validation: ConfigurationValidationResult = await adminApi.validateTenantConfiguration(request)
       if (!validation.valid) {
@@ -314,6 +322,40 @@ function toUpdateRequest(values: OrgConfigFormValues, people: Person[], view: Te
     secrets: values.secrets || {},
     expected_revision: expectedRevision,
   }
+}
+
+// hasConfigurationChanges 用与 save 完全相同的规范化路径比较表单与加载视图：
+// toFormValues + toUpdateRequest 负责超时换算、mention_map 回填、空数组归一与
+// 人员 ID 解析，因此编辑后改回原值也会被判为未变更。密钥只在输入非空值，
+// 或对已配置密钥勾选「明确清除」时才算改动。
+function hasConfigurationChanges(values: OrgConfigFormValues, view: TenantConfigurationView, people: Person[]): boolean {
+  const loaded = toUpdateRequest(toFormValues(view, people), people, view, view.revision)
+  const incoming = toUpdateRequest(values, people, view, view.revision)
+  return !sameValue(incoming.config, loaded.config) || hasSecretChanges(values.secrets, view.secrets)
+}
+
+function hasSecretChanges(secrets: OrgConfigSecrets | undefined, status: TenantConfigurationView['secrets']): boolean {
+  if (!secrets) return false
+  if ((secrets.telegram_bot_token || '').trim() !== '') return true
+  if ((secrets.feishu_secret || '').trim() !== '') return true
+  return Boolean(secrets.clear_telegram_bot_token && status.telegram_bot_token_configured)
+    || Boolean(secrets.clear_feishu_secret && status.feishu_secret_configured)
+}
+
+// sameValue 做结构比较并忽略对象键顺序；缺失键与 undefined 等价。
+function sameValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
+    return left.every((item, index) => sameValue(item, right[index]))
+  }
+  if (left && right && typeof left === 'object' && typeof right === 'object') {
+    const leftRecord = left as Record<string, unknown>
+    const rightRecord = right as Record<string, unknown>
+    const keys = new Set([...Object.keys(leftRecord), ...Object.keys(rightRecord)])
+    return [...keys].every((key) => sameValue(leftRecord[key], rightRecord[key]))
+  }
+  return false
 }
 
 // durationMinutes 把时长字符串换算为分钟；空值或非常规形态回 0（表单空态）。
