@@ -3,6 +3,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
+import { WorkspaceSessionProvider } from '../app/workspaceSession'
 import { DataExplorerPage } from './DataExplorerPage'
 
 afterEach(() => vi.restoreAllMocks())
@@ -180,6 +181,50 @@ describe('DataExplorerPage', () => {
     expect(await screen.findByText('effect-1')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'effect-1' })).not.toBeInTheDocument()
   })
+
+  it('shows a working requeue action for a fresh failed effect', async () => {
+    mockEffectDetail({ effect_id: 'effect-f1', task_id: 'task-1', kind: 'send_im_message', status: 'failed', error_message: 'IM timeout', created_at: new Date(Date.now() - 60 * 60 * 1000).toISOString() })
+    const retryEffect = vi.spyOn(adminApi, 'retryEffect').mockResolvedValue({ effect_id: 'effect-f1', status: 'pending' })
+
+    renderExplorerAsTenantAdmin('/explorer?entity=effects&effect_id=effect-f1')
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByText(/超过 24 小时/)).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: '重新入队' }))
+    expect(await screen.findByText('Effect 已恢复为 pending')).toBeInTheDocument()
+    expect(retryEffect).toHaveBeenCalledWith('effect-f1')
+  })
+
+  it('warns that an expired failed effect will be skipped on the next tick', async () => {
+    mockEffectDetail({ effect_id: 'effect-f1', task_id: 'task-1', kind: 'send_im_message', status: 'failed', error_message: 'IM timeout', created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() })
+
+    renderExplorerAsTenantAdmin('/explorer?entity=effects&effect_id=effect-f1')
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/超过 24 小时/)).toBeInTheDocument()
+  })
+
+  it('keeps requeue disabled for a delivery-unverified effect', async () => {
+    mockEffectDetail({ effect_id: 'effect-u1', task_id: 'task-1', kind: 'send_im_message', status: 'delivery_unverified', error_message: 'receipt exceeds limit', created_at: new Date(Date.now() - 60 * 60 * 1000).toISOString() })
+    const retryEffect = vi.spyOn(adminApi, 'retryEffect').mockResolvedValue({ effect_id: 'effect-u1', status: 'pending' })
+
+    renderExplorerAsTenantAdmin('/explorer?entity=effects&effect_id=effect-u1')
+
+    const dialog = await screen.findByRole('dialog')
+    const button = within(dialog).getByRole('button', { name: '重新入队' })
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    expect(retryEffect).not.toHaveBeenCalled()
+  })
+
+  it('hides requeue from ordinary members', async () => {
+    mockEffectDetail({ effect_id: 'effect-f1', task_id: 'task-1', kind: 'send_im_message', status: 'failed', error_message: 'IM timeout', created_at: new Date(Date.now() - 60 * 60 * 1000).toISOString() })
+
+    renderExplorer('/explorer?entity=effects&effect_id=effect-f1')
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByRole('button', { name: '重新入队' })).not.toBeInTheDocument()
+  })
 })
 
 function LocationProbe() {
@@ -189,4 +234,17 @@ function LocationProbe() {
 
 function renderExplorer(path = '/explorer') {
   return render(<MemoryRouter initialEntries={[path]}><DataExplorerPage /><LocationProbe /></MemoryRouter>)
+}
+
+function renderExplorerAsTenantAdmin(path: string) {
+  return render(
+    <WorkspaceSessionProvider value={{ session: null, role: 'tenant_admin', superAdmin: false }}>
+      <MemoryRouter initialEntries={[path]}><DataExplorerPage /><LocationProbe /></MemoryRouter>
+    </WorkspaceSessionProvider>,
+  )
+}
+
+function mockEffectDetail(detail: Record<string, unknown>) {
+  vi.spyOn(adminApi, 'listEntities').mockResolvedValue({ items: [detail], page: 1, page_size: 20, total: 1 })
+  vi.spyOn(adminApi, 'getEntity').mockResolvedValue(detail)
 }

@@ -41,6 +41,7 @@
   "notRecorded": "未记录",
   "requeue": "重新入队",
   "requeueHint": "消息可能已送达，重新入队会重复发送；仅 failed 状态可重新入队",
+  "requeueExpiredHint": "这条记录创建已超过 24 小时，重新入队后下一次 Tick 将直接跳过，不会发送",
   "confirmTitle": "确认执行 Scheduler Tick",
   "confirmOk": "确认执行",
   "confirmBody": "Coordinator 将按当前表单限制扫描内部状态并执行可推进动作。该操作不会绕过状态机。",

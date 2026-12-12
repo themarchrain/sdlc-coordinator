@@ -8,6 +8,7 @@ import { adminApi } from '../api/client'
 import type { EntityKey, StopStatus } from '../api/types'
 import { useWorkspaceSession } from '../app/workspaceSession'
 import { StopControl } from '../components/StopControl'
+import { EffectRetryControl } from '../components/EffectRetryControl'
 import { patchSearchParams, repositoryFilter } from '../app/searchParams'
 import { EntityDetail } from '../components/StructuredDetail'
 import { ErrorState, LoadingState } from '../components/PageState'
@@ -256,6 +257,7 @@ function EntityDrawer({ config, title, id, onClose }: { config: EntityConfig; ti
       <div className="drawer-stack">
         {config.key === 'runs' ? <StopControl target="run" id={id!} canStop={detail.can_stop === true} initialStop={detail.stop as StopStatus | null | undefined} onChanged={request.reload} /> : null}
         {config.key === 'runs' ? <RunSummary detail={detail} /> : null}
+        {config.key === 'effects' ? <EffectRetryControl effectId={id!} status={String(detail.status ?? '')} createdAt={detail.created_at} onChanged={request.reload} /> : null}
         <EntityDetail entity={config.key} detail={detail} />
       </div>
     ) : null}
