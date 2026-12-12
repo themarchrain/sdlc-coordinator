@@ -375,7 +375,7 @@ a:hover { color: var(--link-hover); }
 .duration-values { margin-top: 11px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .duration-values span { padding: 7px 8px; color: var(--ink-chip); background: var(--surface-inset); font: 10px/1.35 var(--font-mono); text-align: center; }
 
-.operations-grid { display: grid; grid-template-columns: minmax(480px, 1fr) minmax(420px, 1fr); gap: 18px; align-items: start; }
+.operations-grid { display: grid; grid-template-columns: minmax(480px, 960px); gap: 18px; align-items: start; }
 .operation-console .ant-alert { margin-bottom: 18px; }
 .tick-form-actions { margin-top: 4px; }
 .tick-form .form-note { margin: 12px 0 0; }

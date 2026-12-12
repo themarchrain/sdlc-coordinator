@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Form, InputNumber, message, Modal, Space, Table } from 'antd'
-import { EditOutlined, PlayCircleOutlined, RedoOutlined } from '@ant-design/icons'
+import { Alert, Button, Form, InputNumber, message, Modal, Space } from 'antd'
+import { EditOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../api/client'
 import type { TickRequest, TickResult } from '../api/types'
 import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
-import { StatusTag } from '../components/StatusTag'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
 
@@ -41,19 +40,9 @@ export function OperationsPage() {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<TickResult>()
-  const [effects, setEffects] = useState<Array<Record<string, unknown>>>([])
-  const [effectsError, setEffectsError] = useState<unknown>()
-
-  const loadEffects = () => Promise.all([
-    adminApi.listEntities('effects', { page: 1, page_size: 20, status: 'failed' }),
-    // 投递未核验:消息可能已送达,只展示供检查,不提供重入队。
-    adminApi.listEntities('effects', { page: 1, page_size: 20, status: 'delivery_unverified' }),
-  ])
-    .then(([failed, unverified]) => setEffects([...failed.items, ...unverified.items]))
-    .catch(setEffectsError)
 
   useEffect(() => {
-    Promise.all([adminApi.tickDefaults().then((value) => form.setFieldsValue(value)).catch(setDefaultsError), loadEffects()])
+    adminApi.tickDefaults().then((value) => form.setFieldsValue(value)).catch(setDefaultsError)
       .finally(() => setLoading(false))
   }, [form])
 
@@ -65,21 +54,10 @@ export function OperationsPage() {
       const tickResult = await adminApi.tick(value)
       setResult(tickResult)
       message.success(uiText('operations:tickDone'))
-      loadEffects()
     } catch (error) {
       message.error(displayRequestError(error, 'operations:tickFailed'))
     } finally {
       setRunning(false)
-    }
-  }
-
-  const retry = async (effectID: string) => {
-    try {
-      await adminApi.retryEffect(effectID)
-      message.success(uiText('operations:effectRestored'))
-      await loadEffects()
-    } catch (error) {
-      message.error(displayRequestError(error, 'operations:effectRetryFailed'))
     }
   }
 
@@ -125,28 +103,6 @@ export function OperationsPage() {
           <p className="form-note">{t('operations:tickNote')}</p>
         </Form>
         {result ? <div className="tick-result"><div className="section-label">{t('operations:tickResult')}</div><div className="metric-matrix">{resultGroups.map((group) => <div key={group.key}><span>{t(group.labelKey)}</span><strong>{t('operations:metric', { count: (result[group.key] ?? []).length, noun: group.noun })}</strong></div>)}</div></div> : null}
-      </section>
-
-      <section className="surface-panel">
-        <div className="panel-heading"><div><h2>{t('operations:effectsTitle')}</h2></div><Button icon={<RedoOutlined />} onClick={loadEffects}>{t('operations:refresh')}</Button></div>
-        {effectsError ? <ErrorState error={effectsError} onRetry={loadEffects} /> : <Table
-          size="small" rowKey={(row) => String(row.effect_id)} pagination={false} dataSource={effects}
-          tableLayout="fixed"
-          scroll={{ x: 660 }}
-          locale={{ emptyText: t('operations:emptyEffects') }}
-          columns={[
-            { title: 'Effect', dataIndex: 'effect_id', width: 190, render: (value) => <span className="mono table-cell-wrap">{String(value)}</span> },
-            { title: t('operations:type'), dataIndex: 'kind', width: 100 },
-            { title: t('operations:status'), dataIndex: 'status', width: 110, render: (value) => <StatusTag status={String(value)} /> },
-            { title: t('operations:reason'), dataIndex: 'error_message', width: 170, render: (value) => <span className="error-copy table-cell-wrap">{String(value || t('operations:notRecorded'))}</span> },
-            { title: t('operations:actions'), width: 90, render: (_, row) => {
-              const retryable = String(row.status) === 'failed'
-              return <Button size="small" disabled={!retryable}
-                title={retryable ? undefined : t('operations:requeueHint')}
-                onClick={() => retry(String(row.effect_id))}>{t('operations:requeue')}</Button>
-            } },
-          ]}
-        />}
       </section>
     </div>}
     <Modal title={t('operations:confirmTitle')} open={confirmOpen} onCancel={() => setConfirmOpen(false)} onOk={runTick} okText={t('operations:confirmOk')} cancelText={t('operations:cancel')}>
