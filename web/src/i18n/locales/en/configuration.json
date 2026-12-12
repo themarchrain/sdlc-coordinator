@@ -235,7 +235,8 @@
       "validationFailed": "Some fields still failed validation",
       "saved": "Organization settings saved and applied.",
       "failed": "Failed to save organization settings.",
-      "incomplete": "Organization settings are incomplete"
+      "incomplete": "Organization settings are incomplete",
+      "unchanged": "No changes to save."
     },
     "codehost": {
       "provider": "Code host",

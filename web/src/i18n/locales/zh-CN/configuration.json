@@ -235,7 +235,8 @@
       "validationFailed": "配置仍有未通过的字段",
       "saved": "组织配置已保存并生效",
       "failed": "保存组织配置失败",
-      "incomplete": "组织配置状态不完整"
+      "incomplete": "组织配置状态不完整",
+      "unchanged": "没有需要保存的改动"
     },
     "codehost": {
       "provider": "代码托管平台",
