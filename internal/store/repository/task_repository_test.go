@@ -159,6 +159,140 @@ func TestTaskRepositoryResumeHumanRequiredIsAtomic(t *testing.T) {
 	}
 }
 
+func TestTaskRepositoryClaimOnlyFromClaimableStatuses(t *testing.T) {
+	db, err := store.Open("file:" + model.NewID("claim") + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	if err := store.Migrate(db, &model.Task{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	repo := NewTaskRepository(db)
+	ctx := context.Background()
+	leaseUntil := time.Now().Add(time.Hour)
+	cases := []struct {
+		status    model.TaskStatus
+		claimable bool
+	}{
+		{model.TaskStatusPending, true},
+		{model.TaskStatusRetryPending, true},
+		{model.TaskStatusClaimed, false},
+		{model.TaskStatusRunning, false},
+		{model.TaskStatusFinalizing, false},
+		{model.TaskStatusSucceeded, false},
+		{model.TaskStatusWaitingUpstream, false},
+		{model.TaskStatusWaitingMerge, false},
+		{model.TaskStatusBlocked, false},
+		{model.TaskStatusHumanRequired, false},
+		{model.TaskStatusInterrupted, false},
+	}
+	for _, tc := range cases {
+		originalRunID := "run-original-" + string(tc.status)
+		task := &model.Task{
+			TaskID:       "task-claim-" + string(tc.status),
+			DedupeKey:    "claim:" + string(tc.status),
+			Type:         "develop_from_issue",
+			Role:         "DeveloperWorker",
+			Status:       tc.status,
+			CurrentRunID: &originalRunID,
+		}
+		if err := repo.Create(ctx, task); err != nil {
+			t.Fatalf("create task in status %s: %v", tc.status, err)
+		}
+
+		err := repo.Claim(ctx, task.TaskID, "run-claimant", leaseUntil)
+		stored, loadErr := repo.GetByTaskID(ctx, task.TaskID)
+		if loadErr != nil {
+			t.Fatalf("load task in status %s: %v", tc.status, loadErr)
+		}
+		if tc.claimable {
+			if err != nil {
+				t.Fatalf("claim from %s must succeed: %v", tc.status, err)
+			}
+			if stored.Status != model.TaskStatusClaimed || stored.CurrentRunID == nil || *stored.CurrentRunID != "run-claimant" {
+				t.Fatalf("claim from %s must record the claimant run: %#v", tc.status, stored)
+			}
+			continue
+		}
+		if !errors.Is(err, ErrTaskNotClaimable) {
+			t.Fatalf("claim from %s must be rejected with ErrTaskNotClaimable, got %v", tc.status, err)
+		}
+		if stored.Status != tc.status || stored.CurrentRunID == nil || *stored.CurrentRunID != originalRunID {
+			t.Fatalf("rejected claim from %s must leave the task unchanged: %#v", tc.status, stored)
+		}
+	}
+}
+
+func TestTaskRepositoryClaimIsAtomic(t *testing.T) {
+	db, err := store.Open("file:" + model.NewID("claim") + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	if err := store.Migrate(db, &model.Task{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	repo := NewTaskRepository(db)
+	ctx := context.Background()
+	task := &model.Task{
+		TaskID:    "task-claim-atomic",
+		DedupeKey: "claim:atomic",
+		Type:      "develop_from_issue",
+		Role:      "DeveloperWorker",
+		Status:    model.TaskStatusPending,
+	}
+	if err := repo.Create(ctx, task); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+
+	leaseUntil := time.Now().Add(time.Hour)
+	type claimResult struct {
+		runID string
+		err   error
+	}
+	start := make(chan struct{})
+	results := make(chan claimResult, 2)
+	var wg sync.WaitGroup
+	for _, runID := range []string{"run-claim-a", "run-claim-b"} {
+		wg.Add(1)
+		go func(runID string) {
+			defer wg.Done()
+			<-start
+			results <- claimResult{runID: runID, err: repo.Claim(ctx, task.TaskID, runID, leaseUntil)}
+		}(runID)
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+
+	succeeded := 0
+	rejected := 0
+	winner := ""
+	for result := range results {
+		switch {
+		case result.err == nil:
+			succeeded++
+			winner = result.runID
+		case errors.Is(result.err, ErrTaskNotClaimable):
+			rejected++
+		default:
+			t.Fatalf("unexpected claim error: %v", result.err)
+		}
+	}
+	if succeeded != 1 || rejected != 1 {
+		t.Fatalf("expected one successful and one rejected claim, got %d/%d", succeeded, rejected)
+	}
+
+	stored, err := repo.GetByTaskID(ctx, task.TaskID)
+	if err != nil {
+		t.Fatalf("load claimed task: %v", err)
+	}
+	if stored.Status != model.TaskStatusClaimed || stored.CurrentRunID == nil || *stored.CurrentRunID != winner {
+		t.Fatalf("stored task must belong to the winning claim %q: %#v", winner, stored)
+	}
+}
+
 func TestTaskRepositoryResumeReworkIsAtomic(t *testing.T) {
 	db, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
 	if err != nil {
