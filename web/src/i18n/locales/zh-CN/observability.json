@@ -384,6 +384,7 @@
     "cancelled": "已取消",
     "ignored": "已忽略",
     "skipped": "已跳过",
+    "delivery_unverified": "投递未核验",
     "interrupted": "已中断",
     "develop_from_issue": "Issue 开发",
     "review_mr": "MR 审查",

@@ -14,6 +14,17 @@ describe('DataExplorerPage', () => {
     fireEvent.mouseDown(screen.getAllByRole('combobox')[1])
     expect(await screen.findByTitle('已中断')).toBeInTheDocument()
   })
+  it('offers the delivery-unverified effect status filter', async () => {
+    vi.spyOn(adminApi, 'listEntities').mockResolvedValue({ items: [], page: 1, page_size: 20, total: 0 })
+    renderExplorer('/explorer?entity=effects')
+    fireEvent.mouseDown(screen.getAllByRole('combobox')[1])
+    expect(await screen.findByTitle('投递未核验')).toBeInTheDocument()
+  })
+  it('passes delivery_unverified from the URL into the effects list request', async () => {
+    const listEntities = vi.spyOn(adminApi, 'listEntities').mockResolvedValue({ items: [], page: 1, page_size: 20, total: 0 })
+    renderExplorer('/explorer?entity=effects&status=delivery_unverified')
+    await waitFor(() => expect(listEntities).toHaveBeenCalledWith('effects', expect.objectContaining({ status: 'delivery_unverified' })))
+  })
   it('restores the entity and opens a run detail from a deep link', async () => {
     vi.spyOn(adminApi, 'listEntities').mockResolvedValue({ items: [], page: 1, page_size: 20, total: 0 })
     vi.spyOn(adminApi, 'getEntity').mockResolvedValue({

@@ -41,7 +41,7 @@ const workerRoles = ['DeveloperWorker', 'TesterWorker', 'ReviewerWorker']
 const runStatuses = ['pending', 'running', 'finalizing', 'succeeded', 'failed', 'blocked', 'interrupted']
 const dependencyStatuses = ['pending', 'ready', 'blocked', 'resolved']
 const writebackStatuses = ['pending', 'running', 'succeeded', 'failed', 'unknown']
-const effectStatuses = ['pending', 'running', 'succeeded', 'failed', 'skipped']
+const effectStatuses = ['pending', 'running', 'succeeded', 'failed', 'skipped', 'delivery_unverified']
 const inboundEventStatuses = ['received', 'normalized', 'ignored', 'task_created', 'failed']
 const resultSubmissionStatuses = ['processing', 'succeeded', 'failed', 'unknown']
 
