@@ -386,6 +386,32 @@ func TestAutoMergeGateFallsBackWhenLiveHeadMoved(t *testing.T) {
 	}
 }
 
+func TestAutoMergeGateFallsBackWhenTesterHeadBindingDiffers(t *testing.T) {
+	ctx := context.Background()
+	client := &fakeGateClient{liveHeadSHA: gateHeadSHA}
+	orch, tasks, artifacts, audits := newGateOrch(t, client)
+	verifier := gateFixture(t, ctx, tasks, artifacts)
+	gateArtifact(t, artifacts, verifier.TaskID, "run-"+verifier.TaskID, "verification_head_sha", "stale-head")
+
+	decisions, err := orch.RunAutoMergeGate(ctx, 5)
+	if err != nil {
+		t.Fatalf("gate: %v", err)
+	}
+	if len(decisions) != 1 || decisions[0].Decision != MergeGateDecisionFallback {
+		t.Fatalf("stale tester head binding must fall back, got %#v", decisions)
+	}
+	if client.mergeCalls != 0 {
+		t.Fatalf("stale tester head binding must not merge")
+	}
+	audit, err := audits.GetByTaskID(ctx, "task-gate-verify")
+	if err != nil {
+		t.Fatalf("stale tester head binding fallback must be audited: %v", err)
+	}
+	if audit.Decision != MergeGateDecisionFallback || !strings.Contains(audit.ReasonsJSON, "tester head binding") {
+		t.Fatalf("audit must record the tester head binding mismatch: %#v", audit)
+	}
+}
+
 func TestAutoMergeGateSkipsTransientPlatformReadFailure(t *testing.T) {
 	ctx := context.Background()
 	client := &fakeGateClient{readErr: errors.New("network unreachable")}
