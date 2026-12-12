@@ -225,6 +225,19 @@ describe('DataExplorerPage', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByRole('button', { name: '重新入队' })).not.toBeInTheDocument()
   })
+
+  it('restores the requeue button when the retry request fails', async () => {
+    mockEffectDetail({ effect_id: 'effect-f1', task_id: 'task-1', kind: 'send_im_message', status: 'failed', error_message: 'IM timeout', created_at: new Date(Date.now() - 60 * 60 * 1000).toISOString() })
+    vi.spyOn(adminApi, 'retryEffect').mockRejectedValue(new Error('network down'))
+
+    renderExplorerAsTenantAdmin('/explorer?entity=effects&effect_id=effect-f1')
+
+    const dialog = await screen.findByRole('dialog')
+    const button = within(dialog).getByRole('button', { name: '重新入队' })
+    fireEvent.click(button)
+    expect(await screen.findByText('Effect 重试失败')).toBeInTheDocument()
+    await waitFor(() => expect(button).not.toBeDisabled())
+  })
 })
 
 function LocationProbe() {
