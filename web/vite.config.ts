@@ -1,6 +1,21 @@
+import { execFileSync } from 'node:child_process'
 import { defineConfig } from 'vitest/config'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+
+function readBuildCommit(): string | null {
+  try {
+    return execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim() || null
+  } catch {
+    const sha = process.env.GITHUB_SHA ?? process.env.CI_COMMIT_SHA
+    return sha ? sha.slice(0, 8) : null
+  }
+}
+
+const build = { commit: readBuildCommit(), time: new Date().toISOString() }
 
 function adminBaseRedirect(): Plugin {
   return {
@@ -25,6 +40,7 @@ function adminBaseRedirect(): Plugin {
 
 export default defineConfig({
   base: '/admin/',
+  define: { __BUILD__: JSON.stringify(build) },
   plugins: [react(), adminBaseRedirect()],
   server: {
     proxy: {
