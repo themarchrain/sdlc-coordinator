@@ -258,3 +258,13 @@
 /* ── brand-mark：绿方章内三根暖黑条收小圆角（fast flag 意象；框/点光影由令牌承担） ── */
 [data-theme="wise"] .brand-mark span { background: #0e0f0c; border-radius: 2px 4px 2px 1px; box-shadow: none; }
 [data-theme="wise"] .brand-mark::after { box-shadow: none; }
+
+[data-theme="wise"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="wise"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="wise"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="wise"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

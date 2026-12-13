@@ -283,8 +283,6 @@
   color: var(--ink);
 }
 [data-theme="airtable"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
-[data-theme="airtable"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected-active,
-[data-theme="airtable"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
-[data-theme="airtable"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected-active {
+[data-theme="airtable"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
   background-color: color-mix(in srgb, var(--ink) 8%, transparent);
 }

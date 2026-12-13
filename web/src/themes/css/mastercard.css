@@ -334,8 +334,6 @@
   color: var(--ink);
 }
 [data-theme="mastercard"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
-[data-theme="mastercard"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected-active,
-[data-theme="mastercard"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
-[data-theme="mastercard"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected-active {
+[data-theme="mastercard"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
   background-color: color-mix(in srgb, var(--ink) 8%, transparent);
 }

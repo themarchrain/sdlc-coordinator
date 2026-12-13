@@ -252,3 +252,13 @@
 [data-theme="mongodb"] .login-page__card .ant-input,
 [data-theme="mongodb"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; border-radius: 8px; }
 [data-theme="mongodb"] .login-page__preview-row strong { border-radius: 9999px; }
+
+[data-theme="mongodb"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="mongodb"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="mongodb"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="mongodb"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

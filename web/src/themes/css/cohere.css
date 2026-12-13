@@ -271,8 +271,6 @@
   color: var(--ink);
 }
 [data-theme="cohere"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
-[data-theme="cohere"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected-active,
-[data-theme="cohere"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
-[data-theme="cohere"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected-active {
+[data-theme="cohere"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
   background-color: color-mix(in srgb, var(--ink) 8%, transparent);
 }

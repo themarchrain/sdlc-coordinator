@@ -288,8 +288,6 @@
   color: var(--ink);
 }
 [data-theme="figma"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
-[data-theme="figma"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected-active,
-[data-theme="figma"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
-[data-theme="figma"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected-active {
+[data-theme="figma"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
   background-color: color-mix(in srgb, var(--ink) 8%, transparent);
 }

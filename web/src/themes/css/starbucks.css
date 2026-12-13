@@ -297,3 +297,13 @@
 
 /* ── 登录预览 chip/em = 200★ Cost Pill 全药丸（金描仪式位） ── */
 [data-theme="starbucks"] .login-page__preview-row em { border-radius: 9999px; }
+
+[data-theme="starbucks"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="starbucks"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="starbucks"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="starbucks"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}
