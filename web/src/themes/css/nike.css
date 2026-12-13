@@ -315,3 +315,13 @@
 [data-theme="nike"] .login-page__card .ant-input,
 [data-theme="nike"] .login-page__card .ant-input-affix-wrapper { min-height: 40px; }
 [data-theme="nike"] .login-page__card .ant-btn-primary { height: 48px; font-weight: 500; }
+
+[data-theme="nike"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="nike"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="nike"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="nike"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

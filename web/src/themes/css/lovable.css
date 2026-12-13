@@ -301,3 +301,13 @@
 
 /* ── 登录 signal：炭墨暗钮药丸（内阴影由令牌承担），三柱 Off-White 圆头 ── */
 [data-theme="lovable"] .login-page__signal span { border-radius: 9999px; }
+
+[data-theme="lovable"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="lovable"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="lovable"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="lovable"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

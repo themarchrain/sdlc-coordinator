@@ -256,3 +256,13 @@
 
 /* ── 登录 signal：透明面白条（同 brand-mark 反白语汇，去边框填充） ── */
 [data-theme="clay"] .login-page__signal { border: none; }
+
+[data-theme="clay"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="clay"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="clay"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="clay"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

@@ -327,3 +327,13 @@
 [data-theme="mastercard"] .login-page__signal span:nth-child(1) { height: 4px; }
 [data-theme="mastercard"] .login-page__signal span:nth-child(2) { height: 6px; }
 [data-theme="mastercard"] .login-page__signal span:nth-child(3) { height: 5px; }
+
+[data-theme="mastercard"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="mastercard"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="mastercard"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="mastercard"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

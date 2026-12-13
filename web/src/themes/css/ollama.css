@@ -343,3 +343,13 @@
   [data-theme="ollama"] .brand-mark { width: 28px; height: 28px; padding: 6px 5px 5px; gap: 2px; }
   [data-theme="ollama"] .brand-mark span { width: 4px; }
 }
+
+[data-theme="ollama"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="ollama"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="ollama"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="ollama"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

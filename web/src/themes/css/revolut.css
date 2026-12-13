@@ -272,3 +272,13 @@
 
 /* ── 登录预览进度条：药丸圆角（规格「All buttons are pill-shaped」的条形对应） ── */
 [data-theme="revolut"] .login-page__preview-row strong { border-radius: 9999px; }
+
+[data-theme="revolut"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="revolut"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="revolut"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="revolut"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

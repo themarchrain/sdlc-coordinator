@@ -278,3 +278,13 @@
 [data-theme="cal"] .login-page__card .ant-input,
 [data-theme="cal"] .login-page__card .ant-input-affix-wrapper { min-height: 40px; }
 [data-theme="cal"] .login-page__card .ant-btn-primary { height: 40px; }
+
+[data-theme="cal"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="cal"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="cal"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="cal"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

@@ -377,3 +377,13 @@
 [data-theme="vercel"] .login-page__card .ant-form-item-label > label { font-weight: 500; }
 /* 登录 CTA 黑 pill：marketing 语境 100px 圆角（app chrome 仍是 6px 方角） */
 [data-theme="vercel"] .login-page__card .ant-btn-primary { border-radius: 100px; font-weight: 500; }
+
+[data-theme="vercel"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="vercel"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="vercel"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="vercel"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

@@ -295,3 +295,13 @@
 [data-theme="together"] .login-page__showcase-copy > span,
 [data-theme="together"] .login-page__card-heading > span { font-weight: 500; letter-spacing: .06em; text-transform: uppercase; }
 [data-theme="together"] .login-page__preview-row strong { border-radius: 2px; }
+
+[data-theme="together"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="together"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="together"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="together"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

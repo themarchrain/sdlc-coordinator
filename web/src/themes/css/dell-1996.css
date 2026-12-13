@@ -276,3 +276,13 @@
 [data-theme="dell-1996"] .login-page__brand strong { font-family: Helvetica, Arial, "Microsoft YaHei", sans-serif; font-weight: 700; }
 [data-theme="dell-1996"] .login-page__brand span { letter-spacing: 0; }
 [data-theme="dell-1996"] .login-page__preview-row strong { border-radius: 0; } /* 进度条方角 */
+
+[data-theme="dell-1996"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="dell-1996"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="dell-1996"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="dell-1996"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

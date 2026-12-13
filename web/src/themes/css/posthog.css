@@ -299,3 +299,13 @@
 [data-theme="posthog"] .login-page__card .ant-input,
 [data-theme="posthog"] .login-page__card .ant-input-affix-wrapper { min-height: 36px; }
 [data-theme="posthog"] .login-page__card .ant-btn-primary { height: 40px; border-radius: 9999px; }
+
+[data-theme="posthog"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="posthog"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="posthog"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="posthog"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

@@ -292,3 +292,13 @@
 [data-theme="nvidia"] ::-webkit-scrollbar-thumb { border-radius: 0; background: #cccccc; }
 [data-theme="nvidia"] ::-webkit-scrollbar-thumb:hover { background: #898989; }
 [data-theme="nvidia"] ::-webkit-scrollbar-track { background: transparent; }
+
+[data-theme="nvidia"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="nvidia"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="nvidia"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="nvidia"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

@@ -256,3 +256,13 @@
 [data-theme="zapier"] .login-page__card .ant-input,
 [data-theme="zapier"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; }
 [data-theme="zapier"] .login-page__card .ant-btn-primary { height: 44px; }
+
+[data-theme="zapier"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="zapier"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="zapier"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="zapier"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

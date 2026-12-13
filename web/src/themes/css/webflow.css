@@ -272,3 +272,13 @@
 [data-theme="webflow"] .login-page__signal span { border-radius: 2px; }
 [data-theme="webflow"] .login-page__signal span:nth-child(2) { background: #ed52cb; }
 [data-theme="webflow"] .login-page__signal span:nth-child(3) { background: #3b89ff; }
+
+[data-theme="webflow"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="webflow"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="webflow"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="webflow"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}
