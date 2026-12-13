@@ -244,7 +244,7 @@
 [data-theme="wise"] .explorer-tab.is-active { color: var(--ink); border-bottom-color: var(--primary); }
 [data-theme="wise"] .run-summary__duration,
 [data-theme="wise"] .theme-card__current { color: #163300; }
-[data-theme="wise"] .appearance-chip:hover { color: #163300; }
+[data-theme="wise"] .appearance-chip:not(.appearance-chip--on):hover { color: #163300; }
 
 /* ── display 900 法则：Wise Sans 的品牌重量 → Inter 800 近似，只给品牌时刻
       （规格「weight 900 for hero, weight 600 for everything else」） ── */

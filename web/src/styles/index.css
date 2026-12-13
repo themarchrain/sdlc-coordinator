@@ -775,7 +775,7 @@ a:hover { color: var(--link-hover); }
 .appearance-chip { padding: 4px 13px; cursor: pointer; color: var(--body); background: var(--canvas-card); border: 1px solid var(--hairline-card); border-radius: var(--radius-pill); font-size: 12px; line-height: 1.6; transition: color .14s ease, border-color .14s ease; }
 .appearance-chip b { font-weight: 650; }
 .appearance-chip:hover { color: var(--primary); border-color: var(--primary); }
-.appearance-chip--on, .appearance-chip--on:hover { color: var(--on-primary); background: var(--ink); border-color: var(--ink); }
+.appearance-chip--on, .appearance-chip--on:hover { color: var(--canvas-card); background: var(--ink); border-color: var(--ink); }
 .theme-family { margin-bottom: 18px; }
 .theme-family:last-child { margin-bottom: 0; }
 .theme-family__head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
