@@ -287,3 +287,15 @@
 /* ── 登录 showcase = 渐变球瓦：#fafafa 底上漂四颗柔和氛围球
       （mint/peach/lavender/sky，radial 薄染；规格：纯氛围，不承载内容） ── */
 [data-theme="elevenlabs"] .login-page__showcase::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(440px 340px at 10% 90%, var(--orb-mint), transparent 70%), radial-gradient(380px 320px at 88% 12%, var(--orb-lavender), transparent 70%), radial-gradient(320px 280px at 78% 88%, var(--orb-peach), transparent 70%), radial-gradient(240px 220px at 22% 14%, var(--orb-sky), transparent 70%); opacity: .55; }
+
+[data-theme="elevenlabs"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="elevenlabs"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="elevenlabs"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="elevenlabs"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected-active,
+[data-theme="elevenlabs"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="elevenlabs"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected-active {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

@@ -272,3 +272,15 @@
 [data-theme="uber"] .login-page__card .ant-input,
 [data-theme="uber"] .login-page__card .ant-input-affix-wrapper { background: #efefef; }
 [data-theme="uber"] .login-page__card .ant-btn-primary { min-height: 44px; border-radius: 999px; }
+
+[data-theme="uber"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="uber"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="uber"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="uber"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected-active,
+[data-theme="uber"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="uber"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected-active {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

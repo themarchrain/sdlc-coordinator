@@ -265,3 +265,15 @@
 /* ── 登录卡 micro 标签：同 caption-uppercase 法则 ── */
 [data-theme="expo"] .login-page__showcase-copy > span,
 [data-theme="expo"] .login-page__card-heading > span { font: 600 11px/1.4 var(--font-sans); letter-spacing: .08em; text-transform: uppercase; }
+
+[data-theme="expo"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="expo"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="expo"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="expo"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected-active,
+[data-theme="expo"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="expo"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected-active {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

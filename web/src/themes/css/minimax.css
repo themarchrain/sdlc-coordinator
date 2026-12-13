@@ -290,3 +290,15 @@
 [data-theme="minimax"] .automation-metric-grid .ratio-card:nth-child(2)::before { background: var(--mm-blue); }
 [data-theme="minimax"] .automation-metric-grid .ratio-card:nth-child(3)::before { background: var(--mm-coral); }
 [data-theme="minimax"] .automation-metric-grid .ratio-card:nth-child(4)::before { background: var(--mm-purple); }
+
+[data-theme="minimax"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="minimax"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="minimax"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="minimax"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected-active,
+[data-theme="minimax"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="minimax"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected-active {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}

@@ -276,3 +276,15 @@
 [data-theme="airtable"] .login-page__card .ant-input,
 [data-theme="airtable"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; border-radius: 6px; }
 [data-theme="airtable"] .login-page__card .ant-btn-primary { height: 44px; border-radius: 12px; }
+
+[data-theme="airtable"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
+[data-theme="airtable"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+[data-theme="airtable"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="airtable"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected-active,
+[data-theme="airtable"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected:hover,
+[data-theme="airtable"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected-active {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}
