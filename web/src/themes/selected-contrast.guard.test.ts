@@ -2,6 +2,7 @@
 import { theme } from 'antd'
 import { describe, expect, it } from 'vitest'
 
+import indexCss from '../styles/index.css?raw'
 import { THEME_LIST } from './registry'
 
 const cssFiles = import.meta.glob<string>('./css/*.css', { query: '?raw', import: 'default', eager: true })
@@ -65,6 +66,41 @@ function ruleBodiesFor(css: string, selectorFragment: string): string[] {
 
 function declaresProperty(bodies: string[], property: string): boolean {
   return bodies.some((body) => new RegExp(`(?:^|;)\\s*${property}\\s*:`, 'm').test(body))
+}
+
+type CssRule = { selectors: string[]; declarations: Record<string, string> }
+
+function cssRules(css: string): CssRule[] {
+  const rules: CssRule[] = []
+  const rule = /([^{}]+)\{([^{}]*)\}/g
+  let match: RegExpExecArray | null
+  while ((match = rule.exec(css)) !== null) {
+    const declarations: Record<string, string> = {}
+    for (const part of match[2].split(';')) {
+      const index = part.indexOf(':')
+      if (index === -1) continue
+      declarations[part.slice(0, index).trim()] = part.slice(index + 1).trim()
+    }
+    rules.push({
+      selectors: match[1].split(',').map((selector) => selector.trim()).filter(Boolean),
+      declarations,
+    })
+  }
+  return rules
+}
+
+function resolveCssValue(value: string | undefined, variables: Record<string, string | undefined>): string | undefined {
+  if (value === undefined) return undefined
+  const variable = /^var\((--[a-z0-9-]+)\)$/i.exec(value.trim())
+  return variable ? variables[variable[1]] : value.trim()
+}
+
+function isHexColor(value: string | undefined): value is string {
+  return value !== undefined && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value)
+}
+
+function isCssColor(value: string | undefined): value is string {
+  return value !== undefined && (isHexColor(value) || /^rgba?\(/i.test(value))
 }
 
 describe('selected-item contrast guard', () => {
@@ -141,6 +177,66 @@ describe('selected-item contrast guard', () => {
     const failures = Object.entries(cssFiles)
       .filter(([, css]) => css.includes('ant-dropdown-menu-item-selected-active'))
       .map(([path]) => `${path}: dead selector ant-dropdown-menu-item-selected-active`)
+    expect(failures).toEqual([])
+  })
+})
+
+const appearanceChipRule = cssRules(indexCss).find((rule) =>
+  rule.selectors.some((selector) => selector.includes('.appearance-chip--on') && !selector.includes(':hover')),
+)
+const appearanceChipBase = appearanceChipRule?.declarations ?? {}
+
+function appearanceChipDeclarations(css: string, state: 'rest' | 'hover'): Record<string, string> {
+  const declarations = { ...appearanceChipBase }
+  for (const rule of cssRules(css)) {
+    const applies = rule.selectors.some((selector) => {
+      if (!selector.includes('.appearance-chip')) return false
+      if (state === 'rest') return selector.includes('.appearance-chip--on') && !selector.includes(':hover')
+      if (selector.includes(':not(.appearance-chip--on)')) return false
+      return selector.includes(':hover')
+    })
+    if (!applies) continue
+    if (rule.declarations.color) declarations.color = rule.declarations.color
+    if (rule.declarations.background) declarations.background = rule.declarations.background
+  }
+  return declarations
+}
+
+describe('appearance filter chip contrast guard', () => {
+  it('keeps the selected filter chip readable at rest and on hover', () => {
+    const failures: string[] = []
+    if (!appearanceChipBase.background || !appearanceChipBase.color) {
+      failures.push('base stylesheet: .appearance-chip--on rule is missing background or color')
+    }
+    for (const themeDef of THEME_LIST) {
+      const css = cssFiles[`./css/${themeDef.id}.css`]
+      if (!css) {
+        failures.push(`${themeDef.id}: missing theme css`)
+        continue
+      }
+      const variables = {
+        '--ink': cssVariable(css, '--ink'),
+        '--canvas-card': cssVariable(css, '--canvas-card'),
+        '--primary': cssVariable(css, '--primary'),
+        '--on-primary': cssVariable(css, '--on-primary'),
+      }
+      for (const state of ['rest', 'hover'] as const) {
+        const declarations = appearanceChipDeclarations(css, state)
+        const rawFill = resolveCssValue(declarations.background, variables)
+        const rawText = resolveCssValue(declarations.color, variables)
+        const surface = variables['--canvas-card']
+        if (!isCssColor(rawFill) || !isCssColor(rawText) || !isHexColor(surface)) {
+          failures.push(`${themeDef.id}: ${state} chip fill ${rawFill ?? 'missing'} or text ${rawText ?? 'missing'} is not a css color`)
+          continue
+        }
+        const fill = compositeOver(rawFill, surface)
+        const text = compositeOver(rawText, fill)
+        const ratio = contrastRatio(fill, text)
+        if (ratio < 4.5) {
+          failures.push(`${themeDef.id}: ${state} chip text ${rawText} on ${rawFill} contrast ${ratio.toFixed(2)} (< 4.5)`)
+        }
+      }
+    }
     expect(failures).toEqual([])
   })
 })
