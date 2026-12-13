@@ -389,6 +389,7 @@
     "cancelled": "Cancelled",
     "ignored": "Ignored",
     "skipped": "Skipped",
+    "delivery_unverified": "Delivery unverified",
     "interrupted": "Interrupted",
     "develop_from_issue": "Issue development",
     "review_mr": "MR review",
