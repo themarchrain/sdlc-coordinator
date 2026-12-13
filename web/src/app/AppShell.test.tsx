@@ -240,6 +240,19 @@ describe('AppShell', () => {
     expect(container.querySelector('.control-room')).not.toHaveClass('control-room--collapsed')
   })
 
+  it('keeps the build stamp out of the workspace canvas', () => {
+    mockRepositories()
+    render(
+      <MemoryRouter>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    expect(screen.queryByText(/^BUILD /)).not.toBeInTheDocument()
+  })
+
   it('keeps repository_id on workspace links so switching pages does not clear the selection', async () => {
     mockRepositories()
     render(

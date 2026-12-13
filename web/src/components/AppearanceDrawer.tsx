@@ -4,6 +4,7 @@ import { Button, Drawer } from 'antd'
 import { useTranslation } from 'react-i18next'
 
 import { AppearancePanel } from './AppearancePanel'
+import { BuildStamp } from './BuildStamp'
 import { LocaleSwitch } from './LocaleSwitch'
 
 /**
@@ -40,6 +41,7 @@ export function AppearanceDrawerButton() {
         }
       >
         <AppearancePanel />
+        <BuildStamp />
       </Drawer>
     </>
   )
