@@ -70,7 +70,7 @@ func writeAgentDir(root string, provider runner.ProviderConfig, channel *runner.
 		"apiKey":  "$" + apiKeyEnv,
 		"models": []map[string]any{{
 			"id": model, "name": model, "reasoning": true,
-			"contextWindow": 128000, "maxTokens": 16384,
+			"contextWindow": 512000, "maxTokens": 16384,
 			"cost": map[string]any{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
 		}},
 	}
