@@ -61,7 +61,7 @@ func TestWriteAgentDirWritesModelsJSON(t *testing.T) {
 	if entry["id"] != "deepseek-v4-flash" || entry["name"] != "deepseek-v4-flash" {
 		t.Fatalf("unexpected model identity: %#v", entry)
 	}
-	if entry["reasoning"] != true || entry["contextWindow"] != float64(128000) || entry["maxTokens"] != float64(16384) {
+	if entry["reasoning"] != true || entry["contextWindow"] != float64(512000) || entry["maxTokens"] != float64(16384) {
 		t.Fatalf("unexpected model capabilities: %#v", entry)
 	}
 	cost := entry["cost"].(map[string]any)
