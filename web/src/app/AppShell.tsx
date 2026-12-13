@@ -22,6 +22,7 @@ import { NavLink, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AppearanceDrawerButton } from '../components/AppearanceDrawer'
 import { BrandIcon } from '../components/BrandIcon'
+import { BuildStamp } from '../components/BuildStamp'
 import { PageHeadingHostContext } from '../components/PageHeading'
 import { RepositorySwitcher } from '../components/RepositorySwitcher'
 import { SidebarAccountMenu } from './SidebarAccountMenu'
@@ -310,7 +311,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <RepositorySwitcher />
         </header>
         <PageHeadingHostContext.Provider value={pageHeadingHost}>
-          <main className="workspace-canvas">{children}</main>
+          <main className="workspace-canvas">
+            {children}
+            <BuildStamp />
+          </main>
         </PageHeadingHostContext.Provider>
       </section>
     </div>
