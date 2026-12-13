@@ -31,6 +31,26 @@ describe('AppearanceDrawerButton', { timeout: 20_000 }, () => {
     expect(screen.getByRole('button', { name: /外观主题：默认/ })).toBeInTheDocument()
   })
 
+  it('shows the build stamp at the bottom of the drawer body', () => {
+    render(<ThemeProvider><AppearanceDrawerButton /></ThemeProvider>)
+    fireEvent.click(screen.getByRole('button', { name: '偏好设置' }))
+
+    const body = document.querySelector('.ant-drawer-body') as HTMLElement
+    const stamp = document.querySelector('.build-stamp') as HTMLElement
+    expect(stamp).not.toBeNull()
+    expect(body.lastElementChild).toBe(stamp)
+    expect(stamp).toHaveTextContent(/^BUILD (?:[0-9a-f]{8}|unknown) \(\d{4}-\d{2}-\d{2} \d{2}:\d{2}\)$/)
+    expect(window.getComputedStyle(body).display).toBe('flex')
+    expect(window.getComputedStyle(body).flexDirection).toBe('column')
+    expect(window.getComputedStyle(stamp).marginTop).toBe('auto')
+
+    const link = screen.getByRole('link')
+    expect(link.getAttribute('href')).toMatch(/^https:\/\/github\.com\/themarchrain\/sdlc-coordinator\/commit\/[0-9a-f]{8}$/)
+
+    fireEvent.click(screen.getByRole('button', { name: /外观主题：默认/ }))
+    expect(body.lastElementChild).toBe(stamp)
+  })
+
   it('renders all theme cards grouped by curated family with light/dark chips after expanding', () => {
     render(<ThemeProvider><AppearanceDrawerButton /></ThemeProvider>)
     fireEvent.click(screen.getByRole('button', { name: '偏好设置' }))

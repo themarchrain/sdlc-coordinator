@@ -1,11 +1,12 @@
 export type BuildInfo = { commit: string | null; time: string }
 
+export const REPOSITORY_URL = 'https://github.com/themarchrain/sdlc-coordinator'
+
 function twoDigits(value: number): string {
   return String(value).padStart(2, '0')
 }
 
-export function formatBuildLabel({ commit, time }: BuildInfo): string {
+export function formatBuildTime(time: string): string {
   const date = new Date(time)
-  const stamp = `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())} ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`
-  return `BUILD ${commit ?? 'unknown'} (${stamp})`
+  return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())} ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`
 }

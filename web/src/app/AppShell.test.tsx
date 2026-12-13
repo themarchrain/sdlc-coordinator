@@ -240,9 +240,9 @@ describe('AppShell', () => {
     expect(container.querySelector('.control-room')).not.toHaveClass('control-room--collapsed')
   })
 
-  it('shows the build stamp at the end of the workspace canvas when the sidebar collapses', () => {
+  it('keeps the build stamp out of the workspace canvas', () => {
     mockRepositories()
-    const { container } = render(
+    render(
       <MemoryRouter>
         <WorkspaceSessionProvider value={tenantAdminWorkspace}>
           <AppShell><div>内容</div></AppShell>
@@ -250,17 +250,7 @@ describe('AppShell', () => {
       </MemoryRouter>,
     )
 
-    const canvas = container.querySelector('.workspace-canvas') as HTMLElement
-    const sidebar = container.querySelector('.control-sidebar') as HTMLElement
-    const stamp = screen.getByText(/^BUILD /)
-    expect(canvas).toContainElement(stamp)
-    expect(sidebar).not.toContainElement(stamp)
-    expect(window.getComputedStyle(stamp).position).toBe('static')
-    expect(window.getComputedStyle(stamp).textAlign).toBe('center')
-
-    fireEvent.click(screen.getByRole('button', { name: '折叠侧边栏' }))
-    expect(container.querySelector('.control-room')).toHaveClass('control-room--collapsed')
-    expect(canvas).toContainElement(screen.getByText(/^BUILD /))
+    expect(screen.queryByText(/^BUILD /)).not.toBeInTheDocument()
   })
 
   it('keeps repository_id on workspace links so switching pages does not clear the selection', async () => {

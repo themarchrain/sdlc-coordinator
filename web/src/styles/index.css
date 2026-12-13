@@ -315,7 +315,7 @@ a:hover { color: var(--link-hover); }
 /* 外观主题入口按钮：全局外壳顶栏统一落位在页头动作与仓库切换器之间。 */
 .context-bar .appearance-trigger { grid-column: 3; grid-row: 1; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; color: var(--mute-deep); }
 .workspace-canvas { width: 100%; padding: 18px 16px 48px; }
-.build-stamp { position: static; margin-top: 32px; color: var(--mute); font: 11px/1.4 var(--font-mono); letter-spacing: .08em; text-align: center; }
+.build-stamp { margin-top: auto; padding-top: 32px; color: var(--mute); font: 11px/1.4 var(--font-mono); letter-spacing: .08em; text-align: center; }
 
 .page-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 22px; }
 .page-heading__eyebrow, .panel-kicker, .section-label { color: var(--primary); font: 700 10px/1.2 var(--font-mono); letter-spacing: .08em; }
@@ -784,6 +784,8 @@ a:hover { color: var(--link-hover); }
 .theme-family__desc { margin-left: auto; color: var(--faint-note); font-size: 11px; }
 
 /* 偏好设置抽屉：语言在页头、外观面板占满正文；入口按钮本身随外壳布局。 */
+.appearance-drawer .ant-drawer-body { display: flex; flex-direction: column; }
+.appearance-drawer .ant-drawer-body > * { flex: 0 0 auto; }
 .appearance-drawer .appearance-panel { margin-bottom: 0; }
 .appearance-drawer__locale { display: flex; align-items: center; gap: 8px; }
 .appearance-drawer__locale-label { color: var(--mute); font-size: 12px; }
