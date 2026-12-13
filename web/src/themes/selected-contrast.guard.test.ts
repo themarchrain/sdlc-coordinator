@@ -49,7 +49,7 @@ function mixOver(inkHex: string, cardHex: string, alpha: number): string {
 }
 
 function cssVariable(css: string, name: string): string | undefined {
-  const match = new RegExp(`(?:^|[;{])\\s*${name}\\s*:\\s*([^;]+);`).exec(css)
+  const match = new RegExp(`${name}\\s*:\\s*([^;]+);`).exec(css)
   return match?.[1].trim()
 }
 
@@ -66,8 +66,6 @@ function ruleBodiesFor(css: string, selectorFragment: string): string[] {
 function declaresProperty(bodies: string[], property: string): boolean {
   return bodies.some((body) => new RegExp(`(?:^|;)\\s*${property}\\s*:`, 'm').test(body))
 }
-
-const acceptedBrandTextThemes = new Set(['renault', 'wise', 'mongodb', 'supabase', 'posthog', 'nvidia', 'nintendo-2001', 'starbucks', 'zapier'])
 
 describe('selected-item contrast guard', () => {
   it('keeps every theme selected-option background readable against its option text', () => {
@@ -86,10 +84,9 @@ describe('selected-item contrast guard', () => {
     expect(failures).toEqual([])
   })
 
-  it('requires a css override for dark dropdown selected items whose text renders in the primary color', () => {
+  it('requires a css override for dropdown selected items below 3:1', () => {
     const failures: string[] = []
     for (const themeDef of THEME_LIST) {
-      if (acceptedBrandTextThemes.has(themeDef.id)) continue
       const derived = theme.getDesignToken({ token: themeDef.antd.token ?? {}, algorithm: themeDef.antd.algorithm })
       const elevated = String(themeDef.antd.token?.colorBgElevated ?? derived.colorBgElevated)
       const selectedBg = compositeOver(String(derived.colorPrimaryBg), elevated)
@@ -106,19 +103,44 @@ describe('selected-item contrast guard', () => {
     expect(failures).toEqual([])
   })
 
-  it('keeps the dropdown override pair readable against the theme ink', () => {
+  it('declares the ink pair on every override and keeps it readable on the real menu background', () => {
+    const expectedFill = 'color-mix(in srgb, var(--ink) 8%, transparent)'
     const failures: string[] = []
     for (const themeDef of THEME_LIST) {
       const css = cssFiles[`./css/${themeDef.id}.css`]
-      if (!css || ruleBodiesFor(css, 'ant-dropdown-menu-item-selected').length === 0) continue
-      const card = compositeOver(cssVariable(css, '--canvas-card') ?? '#ffffff', '#ffffff')
-      const ink = compositeOver(cssVariable(css, '--ink') ?? '#000000', card)
-      const selectedBg = mixOver(ink, card, 0.08)
+      if (!css) continue
+      const bodies = ruleBodiesFor(css, 'ant-dropdown-menu-item-selected')
+      if (bodies.length === 0) continue
+      const fillValues = bodies
+        .map((body) => /(?:^|;)\s*background-color\s*:\s*([^;]+);/.exec(body)?.[1].trim())
+        .filter((value): value is string => value !== undefined)
+      const colorValues = bodies
+        .map((body) => /(?:^|;)\s*color\s*:\s*([^;]+);/.exec(body)?.[1].trim())
+        .filter((value): value is string => value !== undefined)
+      if (fillValues.length < 2) {
+        failures.push(`${themeDef.id}: override is missing the hover background rule`)
+        continue
+      }
+      if (fillValues.some((value) => value !== expectedFill) || colorValues.some((value) => value !== 'var(--ink)')) {
+        failures.push(`${themeDef.id}: override declarations do not use ${expectedFill} / var(--ink)`)
+        continue
+      }
+      const derived = theme.getDesignToken({ token: themeDef.antd.token ?? {}, algorithm: themeDef.antd.algorithm })
+      const elevated = compositeOver(String(themeDef.antd.token?.colorBgElevated ?? derived.colorBgElevated), '#ffffff')
+      const ink = compositeOver(cssVariable(css, '--ink') ?? '#000000', elevated)
+      const selectedBg = mixOver(ink, elevated, 0.08)
       const ratio = contrastRatio(selectedBg, ink)
       if (ratio < 3) {
         failures.push(`${themeDef.id}: dropdown override pair ${selectedBg} vs ink ${ink} contrast ${ratio.toFixed(2)} (< 3)`)
       }
     }
+    expect(failures).toEqual([])
+  })
+
+  it('does not target classes that rc-menu never emits', () => {
+    const failures = Object.entries(cssFiles)
+      .filter(([, css]) => css.includes('ant-dropdown-menu-item-selected-active'))
+      .map(([path]) => `${path}: dead selector ant-dropdown-menu-item-selected-active`)
     expect(failures).toEqual([])
   })
 })
