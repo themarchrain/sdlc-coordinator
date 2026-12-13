@@ -1,0 +1,124 @@
+/// <reference types="vite/client" />
+import { theme } from 'antd'
+import { describe, expect, it } from 'vitest'
+
+import { THEME_LIST } from './registry'
+
+const cssFiles = import.meta.glob<string>('./css/*.css', { query: '?raw', import: 'default', eager: true })
+
+/** 相对亮度（WCAG 2.1），输入 #rgb/#rrggbb。 */
+function relativeLuminance(hex: string): number {
+  const raw = hex.replace('#', '')
+  const full = raw.length === 3 ? raw.split('').map((ch) => ch + ch).join('') : raw
+  const channels = [0, 2, 4].map((offset) => parseInt(full.slice(offset, offset + 2), 16) / 255)
+  const [r, g, b] = channels.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a)
+  const lb = relativeLuminance(b)
+  const [hi, lo] = la >= lb ? [la, lb] : [lb, la]
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+/** 把 #rrggbb / #rgb / rgba(r,g,b,a) 颜色按不透明底色合成，返回 #rrggbb。 */
+function compositeOver(fg: string, bgHex: string): string {
+  if (!fg.startsWith('rgba(')) {
+    const raw = fg.replace('#', '')
+    return `#${(raw.length === 3 ? raw.split('').map((ch) => ch + ch).join('') : raw).toLowerCase()}`
+  }
+  const [r, g, b, a] = fg.replace(/^rgba\(|\)$/g, '').split(',').map((part) => Number(part.trim()))
+  const raw = bgHex.replace('#', '')
+  const full = raw.length === 3 ? raw.split('').map((ch) => ch + ch).join('') : raw
+  const blended = [r, g, b].map((fgChannel, index) => {
+    const bgChannel = parseInt(full.slice(index * 2, index * 2 + 2), 16)
+    return Math.round(bgChannel * (1 - a) + fgChannel * a)
+  })
+  return `#${blended.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+}
+
+function mixOver(inkHex: string, cardHex: string, alpha: number): string {
+  const channels = (hex: string) => {
+    const raw = hex.replace('#', '')
+    return [0, 2, 4].map((offset) => parseInt(raw.slice(offset, offset + 2), 16))
+  }
+  const ink = channels(inkHex)
+  const card = channels(cardHex)
+  return `#${ink.map((value, index) => Math.round(card[index] * (1 - alpha) + value * alpha)).map((v) => v.toString(16).padStart(2, '0')).join('')}`
+}
+
+function cssVariable(css: string, name: string): string | undefined {
+  const match = new RegExp(`(?:^|[;{])\\s*${name}\\s*:\\s*([^;]+);`).exec(css)
+  return match?.[1].trim()
+}
+
+function ruleBodiesFor(css: string, selectorFragment: string): string[] {
+  const bodies: string[] = []
+  const rule = /([^{}]+)\{([^{}]*)\}/g
+  let match: RegExpExecArray | null
+  while ((match = rule.exec(css)) !== null) {
+    if (match[1].includes(selectorFragment)) bodies.push(match[2])
+  }
+  return bodies
+}
+
+function declaresProperty(bodies: string[], property: string): boolean {
+  return bodies.some((body) => new RegExp(`(?:^|;)\\s*${property}\\s*:`, 'm').test(body))
+}
+
+const acceptedBrandTextThemes = new Set(['renault', 'wise', 'mongodb', 'supabase', 'posthog', 'nvidia', 'nintendo-2001', 'starbucks', 'zapier'])
+
+describe('selected-item contrast guard', () => {
+  it('keeps every theme selected-option background readable against its option text', () => {
+    const failures: string[] = []
+    for (const themeDef of THEME_LIST) {
+      const override = themeDef.antd.components?.Select?.optionSelectedBg
+      const derived = theme.getDesignToken({ token: themeDef.antd.token ?? {} })
+      const elevated = themeDef.antd.token?.colorBgElevated ?? derived.colorBgElevated
+      const selectedBg = compositeOver(String(override ?? derived.colorPrimaryBg), elevated)
+      const optionText = compositeOver(String(derived.colorText), elevated)
+      const ratio = contrastRatio(selectedBg, optionText)
+      if (ratio < 3) {
+        failures.push(`${themeDef.id}: selected bg ${selectedBg} vs text ${optionText} contrast ${ratio.toFixed(2)} (< 3)`)
+      }
+    }
+    expect(failures).toEqual([])
+  })
+
+  it('requires a css override for dark dropdown selected items whose text renders in the primary color', () => {
+    const failures: string[] = []
+    for (const themeDef of THEME_LIST) {
+      if (acceptedBrandTextThemes.has(themeDef.id)) continue
+      const derived = theme.getDesignToken({ token: themeDef.antd.token ?? {}, algorithm: themeDef.antd.algorithm })
+      const elevated = String(themeDef.antd.token?.colorBgElevated ?? derived.colorBgElevated)
+      const selectedBg = compositeOver(String(derived.colorPrimaryBg), elevated)
+      const itemText = compositeOver(String(derived.colorPrimary), selectedBg)
+      const ratio = contrastRatio(selectedBg, itemText)
+      if (ratio >= 3) continue
+      const css = cssFiles[`./css/${themeDef.id}.css`] ?? ''
+      const bodies = ruleBodiesFor(css, 'ant-dropdown-menu-item-selected')
+      const painted = declaresProperty(bodies, 'background-color') && declaresProperty(bodies, 'color')
+      if (!painted) {
+        failures.push(`${themeDef.id}: dropdown selected bg ${selectedBg} vs text ${itemText} contrast ${ratio.toFixed(2)} but no css override paints the selected item`)
+      }
+    }
+    expect(failures).toEqual([])
+  })
+
+  it('keeps the dropdown override pair readable against the theme ink', () => {
+    const failures: string[] = []
+    for (const themeDef of THEME_LIST) {
+      const css = cssFiles[`./css/${themeDef.id}.css`]
+      if (!css || ruleBodiesFor(css, 'ant-dropdown-menu-item-selected').length === 0) continue
+      const card = compositeOver(cssVariable(css, '--canvas-card') ?? '#ffffff', '#ffffff')
+      const ink = compositeOver(cssVariable(css, '--ink') ?? '#000000', card)
+      const selectedBg = mixOver(ink, card, 0.08)
+      const ratio = contrastRatio(selectedBg, ink)
+      if (ratio < 3) {
+        failures.push(`${themeDef.id}: dropdown override pair ${selectedBg} vs ink ${ink} contrast ${ratio.toFixed(2)} (< 3)`)
+      }
+    }
+    expect(failures).toEqual([])
+  })
+})
