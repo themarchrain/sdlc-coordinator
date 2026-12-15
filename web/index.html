@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#152033" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/brand/coordinator-mark-on-light.svg" />
     <title>Coordinator Control Room</title>
     <script>
       // 首屏防闪烁：React 加载前根据 localStorage 主题设置 data-theme。
@@ -29,6 +29,22 @@
           var meta = document.querySelector('meta[name="theme-color"]')
           if (meta) meta.setAttribute('content', darkBackground)
         }
+      })()
+    </script>
+    <script>
+      // 标签页图标跟随浏览器亮暗色：图标衬底是浏览器标签栏，与页面主题无关。
+      ;(function () {
+        var icon = document.querySelector('link[rel="icon"]')
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)')
+        if (!icon || !dark) return
+        var applyFavicon = function () {
+          var href = icon.getAttribute('href') || ''
+          var file = dark.matches ? 'coordinator-mark-on-dark.svg' : 'coordinator-mark-on-light.svg'
+          icon.setAttribute('href', href.replace(/coordinator-mark-on-(light|dark)\.svg$/, file))
+        }
+        applyFavicon()
+        if (dark.addEventListener) dark.addEventListener('change', applyFavicon)
+        else if (dark.addListener) dark.addListener(applyFavicon)
       })()
     </script>
   </head>
