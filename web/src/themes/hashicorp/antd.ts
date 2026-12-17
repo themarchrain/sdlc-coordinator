@@ -29,7 +29,7 @@ import type { ThemeConfig } from 'antd'
  *   colorPrimary       = --primary        (#ffffff inverse-canvas；白底黑字 CTA)
  *   colorPrimaryHover/Active = 推导微降白阶 (#f0f2f5 / #e0e3e8)
  *   colorInfo          = --info           (#2b89ff accent-blue)
- *   colorInfoBg/colorInfoBorder = --info-soft/--login-notice-border 同源淡染
+ *   colorInfoBg/colorInfoBorder = --info-soft 同源淡染（描边取同源蓝 35%）
  *   colorSuccess       = --success        (#00ca8e)
  *   colorWarning       = --warning        (#ffcf25)
  *   colorError         = --error          (#e62b1e)

@@ -23,4 +23,17 @@ describe('legacy login styles guard', () => {
     const css = fs.readFileSync(path.join(themeCssRoot, 'vercel.css'), 'utf8')
     expect(css).not.toContain('--mesh-gradient')
   })
+
+  it('keeps removed login token names out of theme antd configs', () => {
+    const themeRoot = path.resolve(stylesRoot, '../themes')
+    const files = fs.readdirSync(themeRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => path.join(themeRoot, entry.name, 'antd.ts'))
+      .filter((file) => fs.existsSync(file))
+    const findings = files.flatMap((file) => {
+      const source = fs.readFileSync(file, 'utf8')
+      return /--login-|\blogin-primary-(?:active|hover)\b/.test(source) ? [path.relative(themeRoot, file)] : []
+    })
+    expect(findings).toEqual([])
+  })
 })

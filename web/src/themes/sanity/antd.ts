@@ -25,7 +25,7 @@ import type { ThemeConfig } from 'antd'
  * CSS 变量无法参与计算，因此这里必须写死字面 hex，禁止 var()。
  * 与 themes/css/sanity.css 的同名令牌手工保持同源：
  *   colorPrimary       = --primary        (#ffffff 白药丸 CTA)
- *   colorPrimaryHover/Active = --login-primary-active 族（#ededed/#d9d9d9 白按压加深推导）
+ *   colorPrimaryHover/Active = 白按压加深推导（#ededed/#d9d9d9）
  *   colorInfo          = --info           (#55beff link-blue-soft)
  *   colorSuccess       = --success        (#37cd84)
  *   colorWarning       = --warning        (#e6a23c 推导琥珀)

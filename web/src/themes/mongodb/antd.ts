@@ -26,7 +26,7 @@ import type { ThemeConfig } from 'antd'
  * CSS 变量无法参与计算，因此这里必须写死字面 hex，禁止 var()。
  * 与 themes/css/mongodb.css 的同名令牌手工保持同源：
  *   colorPrimary       = --primary         (#00ED64 brand-green)
- *   colorPrimaryHover  = --login-primary-active (#00B545 primary-deep)
+ *   colorPrimaryHover  = primary-deep 档  (#00B545 推导提亮)
  *   colorPrimaryActive = --primary-active  (#008C34 primary-pressed)
  *   colorInfo          = --info            (#3D4F9F accent-blue)
  *   colorSuccess       = --success         (#00684A brand-green-dark)

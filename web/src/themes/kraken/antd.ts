@@ -24,8 +24,8 @@ import type { ThemeConfig } from 'antd'
  *   colorPrimaryHover       = --link-hover      (#5741d8 Purple Dark)
  *   colorPrimaryActive      = --primary-active  (#5b1ecf Purple Deep)
  *   colorInfo/colorLink     = --info/--link     (#7132f5 紫 = CTA/链接/信息同源)
- *   colorInfoBg/colorInfoBorder = --info-soft/--login-notice-border
- *                                                (Purple Subtle 16% 薄纱，规格字面值)
+ *   colorInfoBg/colorInfoBorder = --info-soft 同源淡染
+ *                                                (Purple Subtle 16% 薄纱；描边同源紫 28%)
  *   colorSuccess            = --success         (#149e61 Green)
  *   colorWarning/colorError = --warning/--error (#9c6a10/#b6443a 推导克制语义)
  *   colorText 四阶          = #101114 / #484b5e / #686b82 / #9497a9
