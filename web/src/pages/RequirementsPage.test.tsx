@@ -101,8 +101,20 @@ describe('RequirementsPage', () => {
     await waitFor(() => expect(mockedApi.triggerRequirementSync).toHaveBeenCalled())
   })
 
+  it('uses shared table surface and toolbar layout', async () => {
+    const { container } = renderPage()
+    await screen.findByText('支付回调幂等')
+    expect(container.querySelector('.surface-panel.table-panel .admin-table')).toBeInTheDocument()
+    expect(container.querySelector('.table-toolbar')).toBeInTheDocument()
+    expect(container.querySelector('.people-toolbar')).toBeNull()
+    expect(container.querySelector('.table-pagination')).toBeInTheDocument()
+    const table = container.querySelector('.admin-table table') as HTMLElement
+    expect(table.style.width).toBe('1320px')
+    expect(table.style.tableLayout).toBe('fixed')
+  })
+
   it('hides write actions for organization members', async () => {
-    render(
+    const { container } = render(
       <MemoryRouter>
         <WorkspaceSessionProvider value={{ session: null, role: 'member', superAdmin: false }}>
           <RequirementsPage />
@@ -113,5 +125,8 @@ describe('RequirementsPage', () => {
     expect(screen.queryByRole('button', { name: /新建需求/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /立即同步/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: '操作' })).not.toBeInTheDocument()
+    expect(container.querySelector('.table-toolbar')).toBeNull()
+    expect(container.querySelector('.people-toolbar')).toBeNull()
+    expect((container.querySelector('.admin-table table') as HTMLElement).style.width).toBe('1080px')
   })
 })

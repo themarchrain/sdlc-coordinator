@@ -28,6 +28,23 @@ describe('PeoplePage', () => {
     expect(screen.getByLabelText('邮箱')).toBeInTheDocument()
   })
 
+  it('uses shared table surface with fixed horizontal layout and pagination styling', async () => {
+    vi.spyOn(adminApi, 'listPeople').mockResolvedValue({
+      items: [{
+        person_id: 'person-1', display_name: 'Alice', email: 'user@example.com', enabled: true, identities: [],
+        created_at: '2026-08-11T01:00:00Z', updated_at: '2026-08-11T01:00:00Z',
+      }],
+      page: 1, page_size: 20, total: 1,
+    })
+    const { container } = render(<MemoryRouter><PeoplePage /></MemoryRouter>)
+    await screen.findByText('Alice')
+    expect(container.querySelector('.surface-panel.table-panel .admin-table')).toBeInTheDocument()
+    expect(container.querySelector('.table-pagination')).toBeInTheDocument()
+    const table = container.querySelector('.admin-table table') as HTMLElement
+    expect(table.style.width).toBe('980px')
+    expect(table.style.tableLayout).toBe('fixed')
+  })
+
   it('does not offer GitLab lookup for a Gitea identity row', async () => {
     vi.spyOn(adminApi, 'listPeople').mockResolvedValue({ items: [], page: 1, page_size: 100, total: 0 })
     render(<MemoryRouter><PeoplePage /></MemoryRouter>)

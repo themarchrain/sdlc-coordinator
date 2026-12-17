@@ -54,6 +54,16 @@ describe('ConnectorsPage', () => {
     expect(metrics).not.toHaveBeenCalled()
   })
 
+  it('uses shared table surface with fixed horizontal layout', async () => {
+    mockList([connector()])
+    const { container } = render(<ConnectorsPage />)
+    await screen.findByText('状态源同步器')
+    expect(container.querySelector('.surface-panel.table-panel .admin-table')).toBeInTheDocument()
+    const table = container.querySelector('.admin-table table') as HTMLElement
+    expect(table.style.width).toBe('1140px')
+    expect(table.style.tableLayout).toBe('fixed')
+  })
+
   it('does not offer unscoped trigger or a business-configuration wizard', async () => {
     mockList([connector()])
     render(<ConnectorsPage />)

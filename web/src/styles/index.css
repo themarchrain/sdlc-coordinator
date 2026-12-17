@@ -535,7 +535,6 @@ a:hover { color: var(--link-hover); }
 .configuration-summary .ant-alert code { color: var(--error-deep); font: 10px/1.4 var(--font-mono); }
 .configuration-actions { padding-top: 18px; display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--hairline-soft); }
 
-.people-panel { padding: 18px; }
 .configuration-legacy-values { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 8px 0 14px; padding: 10px 12px; border: 1px dashed var(--hairline-legacy); border-radius: var(--radius-lg); background: var(--surface-legacy); }
 .connector-configuration-form > .ant-alert { margin-bottom: 14px; }
 .connector-configuration-form > .ant-steps { overflow-x: auto; padding: 2px 2px 16px; border-bottom: 1px solid var(--hairline-soft); }

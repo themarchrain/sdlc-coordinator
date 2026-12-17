@@ -48,14 +48,17 @@ export function ConnectorsPage() {
         {connectors.loading ? <LoadingState /> : connectors.error ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : (
           <Table<Connector>
             rowKey="connector_id"
+            className="admin-table"
+            tableLayout="fixed"
+            scroll={{ x: 1140 }}
             dataSource={connectors.data?.items ?? []}
             pagination={false}
             columns={[
-              { title: t('integrations:connectors.columnConnector'), render: (_, row) => <Button type="link" className="connector-name" onClick={() => setSelected(row)}><ApiOutlined /> {row.display_name}</Button> },
-              { title: t('integrations:connectors.columnKind'), render: (_, row) => <span className="mono">{row.kind}</span> },
-              { title: t('integrations:connectors.columnHealth'), render: (_, row) => <div><StatusTag status={row.last_health_status} /><small className="table-secondary">{row.last_health_message || t('integrations:connectors.notProbed')}</small></div> },
-              { title: t('integrations:connectors.columnCapabilities'), render: (_, row) => <Space size={[4, 4]} wrap>{row.capabilities.length ? row.capabilities.map((item) => <Tag key={item}>{item}</Tag>) : <span className="muted-copy">{t('integrations:connectors.waitingProbe')}</span>}</Space> },
-              { title: t('integrations:connectors.columnStatus'), dataIndex: 'enabled', render: (value) => value ? <Tag color="processing">{t('integrations:connectors.enabled')}</Tag> : <Tag>{t('integrations:connectors.disabled')}</Tag> },
+              { title: t('integrations:connectors.columnConnector'), width: 200, render: (_, row) => <Button type="link" className="connector-name" onClick={() => setSelected(row)}><ApiOutlined /> {row.display_name}</Button> },
+              { title: t('integrations:connectors.columnKind'), width: 150, render: (_, row) => <span className="mono">{row.kind}</span> },
+              { title: t('integrations:connectors.columnHealth'), width: 180, render: (_, row) => <div><StatusTag status={row.last_health_status} /><small className="table-secondary">{row.last_health_message || t('integrations:connectors.notProbed')}</small></div> },
+              { title: t('integrations:connectors.columnCapabilities'), width: 200, render: (_, row) => <Space size={[4, 4]} wrap>{row.capabilities.length ? row.capabilities.map((item) => <Tag key={item}>{item}</Tag>) : <span className="muted-copy">{t('integrations:connectors.waitingProbe')}</span>}</Space> },
+              { title: t('integrations:connectors.columnStatus'), dataIndex: 'enabled', width: 90, render: (value) => value ? <Tag color="processing">{t('integrations:connectors.enabled')}</Tag> : <Tag>{t('integrations:connectors.disabled')}</Tag> },
               { title: t('integrations:connectors.columnActions'), width: 320, render: (_, row) => <Space>
                 <Button icon={<LoginOutlined />} onClick={() => setConfiguring(row)}>{t('integrations:connectors.instanceConfig')}</Button>
                 <Button loading={busyID === row.connector_id} icon={<RadarChartOutlined />} onClick={() => probe(row)}>{t('integrations:connectors.probe')}</Button>

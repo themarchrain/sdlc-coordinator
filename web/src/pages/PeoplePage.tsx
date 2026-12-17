@@ -76,15 +76,22 @@ export function PeoplePage() {
   const returnTo = (location.state as { returnTo?: string } | null)?.returnTo
   return <div className="people-page">
     <PageHeading eyebrow={t('configuration:people.headingEyebrow')} title={t('configuration:people.headingTitle')} />
-    <section className="surface-panel people-panel">
+    <section className="surface-panel table-panel">
       <div className="people-toolbar">
         <Space.Compact><Input value={query} allowClear placeholder={t('configuration:people.searchPlaceholder')} onChange={(event) => setQuery(event.target.value)} onPressEnter={() => void load(query, 1)} /><Button icon={<SearchOutlined />} onClick={() => void load(query, 1)}>{t('configuration:people.search')}</Button></Space.Compact>
         <Space>{returnTo ? <Button onClick={() => navigate(returnTo)}>{t('configuration:people.backToConfig')}</Button> : null}<Button icon={<SyncOutlined />} onClick={() => setBatchLookupOpen(true)}>{t('configuration:people.batchLookup')}</Button><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>{t('configuration:people.create')}</Button></Space>
       </div>
       {error ? <ErrorState error={error} /> : <Table<Person>
-        size="small" loading={loading} rowKey="person_id" dataSource={items} pagination={{ current: page, pageSize: 20, total, showSizeChanger: false, onChange: (nextPage) => void load(query, nextPage) }}
+        size="small"
+        className="admin-table"
+        tableLayout="fixed"
+        scroll={{ x: 980 }}
+        loading={loading}
+        rowKey="person_id"
+        dataSource={items}
+        pagination={{ className: 'table-pagination', current: page, pageSize: 20, total, showSizeChanger: false, onChange: (nextPage) => void load(query, nextPage) }}
         columns={[
-          { title: t('configuration:people.name'), render: (_, person) => <div><strong>{person.display_name}</strong><small className="table-secondary">{person.email}</small></div> },
+          { title: t('configuration:people.name'), width: 240, render: (_, person) => <div><strong>{person.display_name}</strong><small className="table-secondary">{person.email}</small></div> },
           { title: t('configuration:people.identity'), render: (_, person) => <div className="people-identities">{person.identities.length === 0 ? '—' : person.identities.map((identity) => <div key={identity.identity_id || `${identity.provider}:${identity.base_url}:${identity.username}`}><Tag>{{ gitlab: 'GitLab', gitea: 'Gitea', github: 'GitHub' }[identity.provider] || identity.provider}</Tag>{identity.username && identity.external_user_id ? <span>{identity.username} / ID {identity.external_user_id}</span> : <Tag className="people-draft-tag">{t('configuration:people.pending')}</Tag>}<small>{identity.base_url}</small></div>)}</div> },
           { title: t('configuration:people.status'), width: 100, render: (_, person) => <Switch checked={person.enabled} checkedChildren={t('configuration:people.enable')} unCheckedChildren={t('configuration:people.disable')} aria-label={t('configuration:people.toggleAria', { action: person.enabled ? t('configuration:people.disableAction') : t('configuration:people.enable'), name: person.display_name })} onChange={(enabled) => void updateEnabled(person, enabled)} /> },
           { title: t('configuration:people.updatedAt'), width: 180, dataIndex: 'updated_at', render: (value: string) => value ? formatDateTime(value, locale) : '—' },

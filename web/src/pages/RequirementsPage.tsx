@@ -126,25 +126,31 @@ export function RequirementsPage() {
 
   return <div className="requirements-page">
     <PageHeading eyebrow={t('integrations:requirements.headingEyebrow')} title={t('integrations:requirements.headingTitle')} />
-    <section className="surface-panel">
-      <div className="people-toolbar">
-        {canWrite ? (
+    <section className="surface-panel table-panel">
+      {canWrite ? (
+        <div className="table-toolbar table-toolbar--start">
           <Space>
             <Button icon={<SyncOutlined />} onClick={() => void runSync()}>{t('integrations:requirements.syncNow')}</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>{t('integrations:requirements.create')}</Button>
           </Space>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       {error ? <ErrorState error={error} /> : <Table<Requirement>
-        size="small" loading={loading} rowKey="requirement_id" dataSource={items}
-        pagination={{ current: page, pageSize: 20, total, showSizeChanger: false, onChange: (nextPage) => void load(nextPage) }}
+        size="small"
+        className="admin-table"
+        tableLayout="fixed"
+        scroll={{ x: canWrite ? 1320 : 1080 }}
+        loading={loading}
+        rowKey="requirement_id"
+        dataSource={items}
+        pagination={{ className: 'table-pagination', current: page, pageSize: 20, total, showSizeChanger: false, onChange: (nextPage) => void load(nextPage) }}
         columns={[
-          { title: t('integrations:requirements.columnRequirement'), render: (_, requirement) => <div><strong>{requirement.title}</strong><small className="table-secondary">{requirement.description}</small></div> },
+          { title: t('integrations:requirements.columnRequirement'), width: 260, render: (_, requirement) => <div><strong>{requirement.title}</strong><small className="table-secondary">{requirement.description}</small></div> },
           { title: t('integrations:requirements.columnStatus'), width: 100, render: (_, requirement) => <Tag color={statusMeta[requirement.status].color}>{t(statusMeta[requirement.status].labelKey)}</Tag> },
           { title: t('integrations:requirements.columnPriority'), width: 80, render: (_, requirement) => priorityKeys[requirement.priority] ? t(priorityKeys[requirement.priority]) : '—' },
-          { title: t('integrations:requirements.columnRepo'), width: 200, dataIndex: 'repository_id' },
+          { title: t('integrations:requirements.columnRepo'), width: 160, dataIndex: 'repository_id' },
           { title: 'Issue', width: 90, render: (_, requirement) => requirement.issue_url ? <a href={requirement.issue_url} target="_blank" rel="noreferrer">#{requirement.issue_iid}</a> : '—' },
-          { title: t('integrations:requirements.columnError'), render: (_, requirement) => requirement.last_error ? <small className="table-secondary">{requirement.last_error}</small> : '—' },
+          { title: t('integrations:requirements.columnError'), width: 220, render: (_, requirement) => requirement.last_error ? <small className="table-secondary">{requirement.last_error}</small> : '—' },
           { title: t('integrations:requirements.columnCreated'), width: 170, dataIndex: 'created_at', render: (value: string) => value ? formatDateTime(value, locale) : '—' },
           ...(canWrite ? [{ title: t('integrations:requirements.columnActions'), width: 240, render: (_: unknown, requirement: Requirement) => <Space size={0}>
             {editable(requirement) ? <Button type="text" size="small" onClick={() => openEdit(requirement)}>{t('integrations:requirements.edit')}</Button> : null}
