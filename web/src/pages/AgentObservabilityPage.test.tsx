@@ -52,7 +52,23 @@ describe('AgentObservabilityPage', () => {
     expect(screen.getByText('Claude Code')).toBeInTheDocument()
     expect(screen.getByText('Codex')).toBeInTheDocument()
     expect(screen.queryByText('claude-cli')).not.toBeInTheDocument()
-    await waitFor(() => expect(adminApi.listAgentExecutions).toHaveBeenNthCalledWith(1, { page: 1, page_size: 10 }))
+    await waitFor(() => expect(adminApi.listAgentExecutions).toHaveBeenNthCalledWith(1, { page: 1, page_size: 5 }))
+  })
+
+  it('defaults to five rows per page and offers five as a page-size option', async () => {
+    const { container } = render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
+    expect(await screen.findByText('run-claude')).toBeInTheDocument()
+    const options = container.querySelector('.ant-pagination-options') as HTMLElement
+    expect(options.querySelector('.ant-select-selection-item')).toHaveTextContent(/^5 /)
+
+    fireEvent.mouseDown(options.querySelector('.ant-select-selector')!)
+    const ten = await waitFor(() => {
+      const option = [...document.querySelectorAll('.ant-select-item-option')].find((item) => /^10 /.test(item.textContent ?? ''))
+      if (!option) throw new Error('10 option not rendered')
+      return option as HTMLElement
+    })
+    fireEvent.click(ten)
+    await waitFor(() => expect(adminApi.listAgentExecutions).toHaveBeenLastCalledWith({ page: 1, page_size: 10 }))
   })
 
   it('uses a focusable row trigger that ignores text selection and opens from the keyboard', async () => {

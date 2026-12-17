@@ -28,7 +28,7 @@ const filterKeys = ['provider', 'status', 'role', 'task_id', 'run_id'] as const
 export function AgentObservabilityPage() {
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(5)
   const [searchParams, setSearchParams] = useSearchParams()
   const [form] = Form.useForm()
   const filters = useMemo(() => Object.fromEntries(filterKeys.flatMap((key) => {
@@ -83,7 +83,7 @@ export function AgentObservabilityPage() {
           if (window.getSelection()?.toString()) return
           setSearchParams(patchSearchParams(searchParams, { execution_id: row.execution_id }))
         } })}
-        pagination={{ current: page, pageSize, total: executions.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPage(1); setPageSize(size) } }}
+        pagination={{ current: page, pageSize, total: executions.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [5, 10, 20, 50], showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPage(1); setPageSize(size) } }}
         scroll={{ x: 1332 }}
         columns={[
           { title: t('observability:agent.columns.execution'), dataIndex: 'execution_id', width: 260, render: (value) => value ? <RowTrigger label={String(value)} onClick={() => setSearchParams(patchSearchParams(searchParams, { execution_id: String(value) }))} /> : '—' },
