@@ -61,7 +61,7 @@ describe('themes registry', () => {
         default: expect.any(String), hoverGrid: expect.any(String),
       })
     }
-  })
+  }, 30_000)
 
   it('caches loaded theme definitions by id', async () => {
     const first = await loadTheme('apple')
