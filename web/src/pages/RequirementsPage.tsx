@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Form, Input, Modal, Popconfirm, Select, Space, Table } from 'antd'
 import { CheckOutlined, PlusOutlined, StopOutlined, SyncOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
@@ -28,6 +28,8 @@ const priorityKeys: Record<string, string> = {
   low: 'integrations:requirements.priorityLow',
 }
 
+type RequirementAction = 'retry' | 'complete' | 'cancel'
+
 export function RequirementsPage() {
   const { t } = useTranslation()
   const { locale } = useAppLocale()
@@ -40,6 +42,12 @@ export function RequirementsPage() {
   const [total, setTotal] = useState(0)
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<Requirement | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [acting, setActing] = useState<{ id: string; action: RequirementAction }>()
+  const savingRef = useRef(false)
+  const syncingRef = useRef(false)
+  const actingRef = useRef(false)
   const [form] = Form.useForm()
 
   const load = async (nextPage = page) => {
@@ -84,6 +92,9 @@ export function RequirementsPage() {
   }
 
   const submit = async () => {
+    if (savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
     try {
       const values = await form.validateFields()
       if (editing) {
@@ -96,22 +107,35 @@ export function RequirementsPage() {
       setEditorOpen(false)
       await load(page)
     } catch (reason) {
-      if (reason && typeof reason === 'object' && 'errorFields' in reason) return
-      feedback.message.error(displayRequestError(reason, 'integrations:requirements.failed'))
+      if (!(reason && typeof reason === 'object' && 'errorFields' in reason)) {
+        feedback.message.error(displayRequestError(reason, 'integrations:requirements.failed'))
+      }
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
-  const act = async (action: () => Promise<unknown>, successKey: string) => {
+  const act = async (requirementID: string, actionKind: RequirementAction, action: () => Promise<unknown>, successKey: string) => {
+    if (actingRef.current) return
+    actingRef.current = true
+    setActing({ id: requirementID, action: actionKind })
     try {
       await action()
       feedback.message.success(uiText(successKey))
       await load(page)
     } catch (reason) {
       feedback.message.error(displayRequestError(reason, 'integrations:requirements.failed'))
+    } finally {
+      actingRef.current = false
+      setActing(undefined)
     }
   }
 
   const runSync = async () => {
+    if (syncingRef.current) return
+    syncingRef.current = true
+    setSyncing(true)
     try {
       const { result } = await adminApi.triggerRequirementSync()
       feedback.message.success(uiText('integrations:requirements.syncDone', {
@@ -120,6 +144,9 @@ export function RequirementsPage() {
       await load(page)
     } catch (reason) {
       feedback.message.error(displayRequestError(reason, 'integrations:requirements.syncFailed'))
+    } finally {
+      syncingRef.current = false
+      setSyncing(false)
     }
   }
 
@@ -131,7 +158,7 @@ export function RequirementsPage() {
       {canWrite ? (
         <div className="table-toolbar table-toolbar--start">
           <Space>
-            <Button icon={<SyncOutlined />} onClick={() => void runSync()}>{t('integrations:requirements.syncNow')}</Button>
+            <Button icon={<SyncOutlined />} loading={syncing} onClick={() => void runSync()}>{t('integrations:requirements.syncNow')}</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>{t('integrations:requirements.create')}</Button>
           </Space>
         </div>
@@ -153,12 +180,20 @@ export function RequirementsPage() {
           { title: 'Issue', width: 90, render: (_, requirement) => requirement.issue_url ? <a href={requirement.issue_url} target="_blank" rel="noreferrer">#{requirement.issue_iid}</a> : '—' },
           { title: t('integrations:requirements.columnError'), width: 220, render: (_, requirement) => requirement.last_error ? <small className="table-secondary">{requirement.last_error}</small> : '—' },
           { title: t('integrations:requirements.columnCreated'), width: 170, dataIndex: 'created_at', render: (value: string) => value ? formatDateTime(value, locale) : '—' },
-          ...(canWrite ? [{ title: t('integrations:requirements.columnActions'), width: 240, render: (_: unknown, requirement: Requirement) => <Space size={0}>
-            {editable(requirement) ? <Button type="text" size="small" onClick={() => openEdit(requirement)}>{t('integrations:requirements.edit')}</Button> : null}
-            {requirement.status === 'failed' ? <Button type="text" size="small" onClick={() => void act(() => adminApi.publishRequirement(requirement.requirement_id), 'integrations:requirements.requeued')}>{t('integrations:requirements.retryPublish')}</Button> : null}
-            {requirement.status === 'published' ? <Popconfirm title={t('integrations:requirements.completeConfirm')} okText={t('integrations:requirements.completeOk')} cancelText={t('integrations:requirements.cancel')} onConfirm={() => void act(() => adminApi.completeRequirement(requirement.requirement_id), 'integrations:requirements.markedDone')}><Button type="text" size="small" icon={<CheckOutlined />}>{t('integrations:requirements.complete')}</Button></Popconfirm> : null}
-            {editable(requirement) ? <Popconfirm title={t('integrations:requirements.cancelConfirm')} okText={t('integrations:requirements.cancelOk')} cancelText={t('integrations:requirements.back')} onConfirm={() => void act(() => adminApi.cancelRequirement(requirement.requirement_id), 'integrations:requirements.cancelled')}><Button type="text" size="small" danger icon={<StopOutlined />}>{t('integrations:requirements.cancel')}</Button></Popconfirm> : null}
-          </Space> }] : []),
+          ...(canWrite ? [{
+            title: t('integrations:requirements.columnActions'),
+            width: 240,
+            render: (_: unknown, requirement: Requirement) => {
+              const busy = acting?.id === requirement.requirement_id
+              const busyAction = busy ? acting.action : undefined
+              return <Space size={0}>
+                {editable(requirement) ? <Button type="text" size="small" disabled={Boolean(acting)} onClick={() => openEdit(requirement)}>{t('integrations:requirements.edit')}</Button> : null}
+                {requirement.status === 'failed' ? <Button type="text" size="small" disabled={Boolean(acting)} loading={busyAction === 'retry'} onClick={() => void act(requirement.requirement_id, 'retry', () => adminApi.publishRequirement(requirement.requirement_id), 'integrations:requirements.requeued')}>{t('integrations:requirements.retryPublish')}</Button> : null}
+                {requirement.status === 'published' ? <Popconfirm title={t('integrations:requirements.completeConfirm')} okText={t('integrations:requirements.completeOk')} cancelText={t('integrations:requirements.cancel')} onConfirm={() => void act(requirement.requirement_id, 'complete', () => adminApi.completeRequirement(requirement.requirement_id), 'integrations:requirements.markedDone')}><Button type="text" size="small" disabled={Boolean(acting)} loading={busyAction === 'complete'} icon={<CheckOutlined />}>{t('integrations:requirements.complete')}</Button></Popconfirm> : null}
+                {editable(requirement) ? <Popconfirm title={t('integrations:requirements.cancelConfirm')} okText={t('integrations:requirements.cancelOk')} cancelText={t('integrations:requirements.back')} onConfirm={() => void act(requirement.requirement_id, 'cancel', () => adminApi.cancelRequirement(requirement.requirement_id), 'integrations:requirements.cancelled')}><Button type="text" size="small" disabled={Boolean(acting)} loading={busyAction === 'cancel'} danger icon={<StopOutlined />}>{t('integrations:requirements.cancel')}</Button></Popconfirm> : null}
+              </Space>
+            },
+          }] : []),
         ]}
       />}
     </section>
@@ -166,6 +201,8 @@ export function RequirementsPage() {
       open={editorOpen}
       title={editing ? t('integrations:requirements.editTitle') : t('integrations:requirements.createTitle')}
       okText={t('integrations:requirements.save')}
+      confirmLoading={saving}
+      okButtonProps={{ disabled: saving }}
       cancelText={t('integrations:requirements.cancel')}
       onOk={() => void submit()}
       onCancel={() => setEditorOpen(false)}

@@ -122,6 +122,50 @@ describe('ConnectorsPage', () => {
     expect(screen.queryByLabelText('GitLab Token')).not.toBeInTheDocument()
   })
 
+  it('reports delete failures and clears the row loading state', async () => {
+    mockList([connector()])
+    let failDelete: ((reason?: unknown) => void) | undefined
+    const remove = vi.spyOn(adminApi, 'deleteConnector').mockImplementation(() => new Promise((_, reject) => { failDelete = reject }))
+    render(<ConnectorsPage />)
+    await screen.findByText('状态源同步器')
+    const deleteButton = screen.getByRole('button', { name: '删除 状态源同步器' })
+
+    fireEvent.click(deleteButton)
+    fireEvent.click(await screen.findByRole('button', { name: /^删\s*除$/ }))
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+    expect(deleteButton).toHaveClass('ant-btn-loading')
+    await act(async () => { failDelete?.(new Error('delete exploded')) })
+    await waitFor(() => expect(deleteButton).not.toHaveClass('ant-btn-loading'))
+    expect(await screen.findByText('删除连接器失败')).toBeInTheDocument()
+    expect(screen.getByText('状态源同步器')).toBeInTheDocument()
+  })
+
+  it('clears the delayed connector reload timer on unmount', async () => {
+    mockList([connector({ last_health_status: 'degraded', last_health_message: 'configuration required' })])
+    vi.spyOn(adminApi, 'connectorConfiguration').mockResolvedValue({
+      mode: 'setup_pending', version: 0, restart_required: false,
+      settings: { endpoint: 'https://sync.example.test', limit: 3 },
+      secret_fields: ['api_key'],
+    })
+    const update = vi.spyOn(adminApi, 'updateConnectorConfiguration').mockResolvedValue({
+      mode: 'ready', version: 1, restart_required: true, settings: { endpoint: 'https://sync.example.test', limit: 5 }, secret_fields: ['api_key'],
+    })
+    const setTimeoutSpy = vi.spyOn(window, 'setTimeout')
+    const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout')
+    const { unmount } = render(<ConnectorsPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /实例配置/ }))
+    const editor = await screen.findByLabelText('连接器设置 JSON')
+    fireEvent.change(editor, { target: { value: JSON.stringify({ endpoint: 'https://sync.example.test', limit: 5 }) } })
+    fireEvent.click(screen.getByRole('button', { name: /保存/ }))
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    await waitFor(() => expect(setTimeoutSpy.mock.calls.some(([, delay]) => delay === 1200)).toBe(true))
+    const timerIndex = setTimeoutSpy.mock.calls.findIndex(([, delay]) => delay === 1200)
+    const timerID = setTimeoutSpy.mock.results[timerIndex].value
+    unmount()
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(timerID)
+  })
+
   it('saves opaque instance settings through the JSON editor', async () => {
     mockList([connector({ last_health_status: 'degraded', last_health_message: 'configuration required' })])
     vi.spyOn(adminApi, 'connectorConfiguration').mockResolvedValue({

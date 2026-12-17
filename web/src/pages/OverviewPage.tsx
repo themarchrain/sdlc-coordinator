@@ -1,5 +1,5 @@
 import { ClockCircleOutlined } from '@ant-design/icons'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Alert, Button, Modal, Segmented, Select, Table, Tooltip } from 'antd'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -28,10 +28,20 @@ export function OverviewPage() {
   const connectors = useRemote(() => adminApi.listConnectors({ page: 1, page_size: 20 }), [])
   const metrics = useRemote(() => adminApi.metrics({ window: metricsWindow, type: taskType, ...repositoryFilter(searchParams) }), [metricsWindow, taskType, repositoryID])
   const [detailError, setDetailError] = useState<string>()
+  const refreshLock = useRef(false)
+  const refreshing = overview.loading || connectors.loading || metrics.loading
+  const refreshAll = () => {
+    if (refreshLock.current || refreshing) return
+    refreshLock.current = true
+    overview.reload()
+    connectors.reload()
+    metrics.reload()
+    queueMicrotask(() => { refreshLock.current = false })
+  }
 
   return (
     <div>
-      <PageHeading eyebrow={t('observability:overview.eyebrow')} title={t('observability:overview.title')} action={<Button onClick={() => { overview.reload(); connectors.reload(); metrics.reload() }}>{t('observability:overview.refresh')}</Button>} />
+      <PageHeading eyebrow={t('observability:overview.eyebrow')} title={t('observability:overview.title')} action={<Button loading={refreshing} disabled={refreshing} onClick={refreshAll}>{t('observability:overview.refresh')}</Button>} />
       {overview.data ? (
         <>
           {overview.error ? <Alert className="overview-refresh-alert" type="warning" showIcon message={t('observability:overview.snapshotRefreshFailed')} /> : null}

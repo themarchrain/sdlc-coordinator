@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Descriptions, Drawer, Form, Input, Modal, Popconfirm, Space, Switch, Table, Tag } from 'antd'
 import { ApiOutlined, DeleteOutlined, EditOutlined, LoginOutlined, PlusOutlined, RadarChartOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +20,22 @@ export function ConnectorsPage() {
   const [editing, setEditing] = useState<Connector | 'new'>()
   const [selected, setSelected] = useState<Connector>()
   const [busyID, setBusyID] = useState<string>()
+  const [removingID, setRemovingID] = useState<string>()
   const [configuring, setConfiguring] = useState<Connector>()
+  const removingRef = useRef<string>()
+  const reloadTimer = useRef<number | undefined>(undefined)
+
+  useEffect(() => () => {
+    if (reloadTimer.current !== undefined) window.clearTimeout(reloadTimer.current)
+  }, [])
+
+  const scheduleReload = () => {
+    if (reloadTimer.current !== undefined) window.clearTimeout(reloadTimer.current)
+    reloadTimer.current = window.setTimeout(() => {
+      reloadTimer.current = undefined
+      connectors.reload()
+    }, 1200)
+  }
 
   const probe = async (connector: Connector) => {
     setBusyID(connector.connector_id)
@@ -36,9 +51,19 @@ export function ConnectorsPage() {
   }
 
   const remove = async (connector: Connector) => {
-    await adminApi.deleteConnector(connector.connector_id)
-    feedback.message.success(uiText('integrations:connectors.removed'))
-    connectors.reload()
+    if (removingRef.current) return
+    removingRef.current = connector.connector_id
+    setRemovingID(connector.connector_id)
+    try {
+      await adminApi.deleteConnector(connector.connector_id)
+      feedback.message.success(uiText('integrations:connectors.removed'))
+      connectors.reload()
+    } catch (error) {
+      feedback.message.error(displayRequestError(error, 'integrations:connectors.deleteFailed'))
+    } finally {
+      removingRef.current = undefined
+      setRemovingID(undefined)
+    }
   }
 
   return (
@@ -65,7 +90,7 @@ export function ConnectorsPage() {
                 <Button loading={busyID === row.connector_id} icon={<RadarChartOutlined />} onClick={() => probe(row)}>{t('integrations:connectors.probe')}</Button>
                 <Button aria-label={t('integrations:connectors.editAria', { name: row.display_name })} icon={<EditOutlined />} onClick={() => setEditing(row)} />
                 <Popconfirm title={t('integrations:connectors.deleteConfirm')} description={t('integrations:connectors.deleteDescription')} onConfirm={() => remove(row)} okText={t('integrations:connectors.delete')} cancelText={t('integrations:connectors.cancel')}>
-                  <Button danger aria-label={t('integrations:connectors.deleteAria', { name: row.display_name })} icon={<DeleteOutlined />} />
+                  <Button danger loading={removingID === row.connector_id} aria-label={t('integrations:connectors.deleteAria', { name: row.display_name })} icon={<DeleteOutlined />} />
                 </Popconfirm>
               </Space> },
             ]}
@@ -73,7 +98,7 @@ export function ConnectorsPage() {
         )}
       </section>
       {editing ? <ConnectorForm connector={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); connectors.reload() }} /> : null}
-      <ConnectorConfigurationModal connector={configuring} onClose={() => setConfiguring(undefined)} onSaved={() => { setConfiguring(undefined); window.setTimeout(connectors.reload, 1200) }} />
+      <ConnectorConfigurationModal connector={configuring} onClose={() => setConfiguring(undefined)} onSaved={() => { setConfiguring(undefined); scheduleReload() }} />
       <ConnectorDrawer connector={selected} onClose={() => setSelected(undefined)} />
     </div>
   )

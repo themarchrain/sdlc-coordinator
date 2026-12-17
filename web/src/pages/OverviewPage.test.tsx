@@ -163,6 +163,33 @@ describe('OverviewPage', () => {
     expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
   })
 
+  it('disables refresh while reloading and sends one reload per panel on rapid clicks', async () => {
+    let overviewCalls = 0
+    const overviewSpy = vi.spyOn(adminApi, 'overview').mockImplementation(() => {
+      overviewCalls += 1
+      return overviewCalls === 1 ? Promise.resolve(overviewPayload) : new Promise(() => {})
+    })
+    const connectorsSpy = vi.spyOn(adminApi, 'listConnectors').mockResolvedValue(connectorsPayload)
+    const metricsSpy = vi.spyOn(adminApi, 'metrics').mockResolvedValue(metricsPayload)
+
+    render(<MemoryRouter><OverviewPage /></MemoryRouter>)
+    await screen.findByText('已创建 MR')
+    const refresh = await waitFor(() => {
+      const button = screen.getByRole('button', { name: '刷新快照' })
+      expect(button).toBeEnabled()
+      return button
+    })
+
+    fireEvent.click(refresh)
+    fireEvent.click(refresh)
+    await waitFor(() => expect(overviewSpy).toHaveBeenCalledTimes(2))
+    expect(connectorsSpy).toHaveBeenCalledTimes(2)
+    expect(metricsSpy).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(refresh).toBeDisabled())
+    expect(refresh).toHaveClass('ant-btn-loading')
+    expect(screen.getByText('已创建 MR')).toBeInTheDocument()
+  })
+
   it('keeps connector rows visible while the connector panel reloads', async () => {
     let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listConnectors>>) => void) | undefined
     const listConnectors = vi.spyOn(adminApi, 'listConnectors')
@@ -173,8 +200,13 @@ describe('OverviewPage', () => {
 
     render(<MemoryRouter><OverviewPage /></MemoryRouter>)
     expect(await screen.findByText('状态源同步器')).toBeInTheDocument()
+    const refresh = await waitFor(() => {
+      const button = screen.getByRole('button', { name: '刷新快照' })
+      expect(button).toBeEnabled()
+      return button
+    })
 
-    fireEvent.click(screen.getByRole('button', { name: '刷新快照' }))
+    fireEvent.click(refresh)
     await waitFor(() => expect(listConnectors).toHaveBeenCalledTimes(2))
     expect(screen.getByText('状态源同步器')).toBeInTheDocument()
     expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()

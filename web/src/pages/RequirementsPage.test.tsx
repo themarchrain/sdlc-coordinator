@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -92,6 +92,25 @@ describe('RequirementsPage', () => {
     await waitFor(() => expect(mockedApi.createRequirement).toHaveBeenCalled())
   })
 
+  it('prevents duplicate requirement saves and keeps the modal busy', async () => {
+    let resolveCreate: ((value: Requirement) => void) | undefined
+    mockedApi.createRequirement.mockImplementation(() => new Promise((resolve) => { resolveCreate = resolve }))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /新建需求/ }))
+    fireEvent.change(await screen.findByPlaceholderText('需求标题'), { target: { value: '新需求' } })
+    fireEvent.mouseDown(screen.getAllByRole('combobox')[0])
+    const option = await screen.findByText('Demo', { selector: '.ant-select-item-option-content' })
+    fireEvent.click(option.closest('.ant-select-item')!)
+    const save = screen.getByRole('button', { name: /保\s*存/ })
+    fireEvent.click(save)
+    fireEvent.click(save)
+    await waitFor(() => expect(mockedApi.createRequirement).toHaveBeenCalledTimes(1))
+    expect(save).toHaveClass('ant-btn-loading')
+    expect(save).toBeDisabled()
+    await act(async () => { resolveCreate?.(requirement) })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
   it('triggers manual sync', async () => {
     mockedApi.triggerRequirementSync.mockResolvedValue({
       result: { created: 1, recovered: 0, failed: 0, skipped: 0, mirrored: 0, mirror_errors: 0 },
@@ -99,6 +118,33 @@ describe('RequirementsPage', () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: /立即同步/ }))
     await waitFor(() => expect(mockedApi.triggerRequirementSync).toHaveBeenCalled())
+  })
+
+  it('prevents duplicate manual sync requests while loading', async () => {
+    let resolveSync: ((value: { result: { created: number; recovered: number; failed: number; skipped: number; mirrored: number; mirror_errors: number } }) => void) | undefined
+    mockedApi.triggerRequirementSync.mockImplementation(() => new Promise((resolve) => { resolveSync = resolve }))
+    renderPage()
+    const sync = await screen.findByRole('button', { name: /立即同步/ })
+    fireEvent.click(sync)
+    fireEvent.click(sync)
+    await waitFor(() => expect(mockedApi.triggerRequirementSync).toHaveBeenCalledTimes(1))
+    expect(sync).toHaveClass('ant-btn-loading')
+    await act(async () => { resolveSync?.({ result: { created: 1, recovered: 0, failed: 0, skipped: 0, mirrored: 0, mirror_errors: 0 } }) })
+    await waitFor(() => expect(sync).not.toHaveClass('ant-btn-loading'))
+  })
+
+  it('prevents duplicate row actions while one is in flight', async () => {
+    mockedApi.listRequirements.mockResolvedValue({ items: [{ ...requirement, status: 'failed' }], page: 1, page_size: 20, total: 1 })
+    let resolvePublish: ((value: Requirement) => void) | undefined
+    const publish = vi.spyOn(adminApi, 'publishRequirement').mockImplementation(() => new Promise((resolve) => { resolvePublish = resolve }))
+    renderPage()
+    const retry = await screen.findByRole('button', { name: /重试发布/ })
+    fireEvent.click(retry)
+    fireEvent.click(retry)
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(1))
+    expect(retry).toHaveClass('ant-btn-loading')
+    await act(async () => { resolvePublish?.(requirement) })
+    await waitFor(() => expect(retry).not.toHaveClass('ant-btn-loading'))
   })
 
   it('uses shared table surface and toolbar layout', async () => {

@@ -178,7 +178,8 @@
     "manageStatus": "管理状态",
     "kind": "类型",
     "url": "服务地址",
-    "healthMessage": "最近健康摘要"
+    "healthMessage": "最近健康摘要",
+    "deleteFailed": "删除连接器失败"
   },
   "connectorConfig": {
     "loadFailed": "读取连接器配置失败",
