@@ -153,7 +153,7 @@ export function TenantsPage() {
         okText={t('superadmin:tenants.enter')}
         cancelText={t('superadmin:tenants.cancel')}
       >
-        <p className="mb-2 text-sm text-[var(--colorTextSecondary,#666)]">
+        <p className="mb-2 text-sm text-muted">
           {t('superadmin:tenants.supportBody')}
         </p>
         <Form form={supportForm} layout="vertical" onFinish={(values) => void enterSupport(values)}>

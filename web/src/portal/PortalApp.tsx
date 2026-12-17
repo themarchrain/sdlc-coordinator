@@ -53,7 +53,7 @@ function PortalSessionGate() {
   return (
     <>
       {session.support?.active && (
-        <div className="bg-[var(--colorWarningBg,#fffbe6)] px-4 py-2 text-center text-sm">
+        <div className="bg-[var(--warning-soft)] px-4 py-2 text-center text-sm">
           {t('portal:supportBanner', { reason: session.support.reason })}
         </div>
       )}

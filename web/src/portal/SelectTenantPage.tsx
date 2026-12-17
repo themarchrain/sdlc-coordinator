@@ -51,9 +51,9 @@ export function SelectTenantPage() {
   }
   const tenants = session?.tenants ?? []
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--colorBgLayout,#f5f5f5)] px-4">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-4">
       <Card className="w-full max-w-lg" title={t('portal:selectTenant.title')} data-testid="select-tenant-card">
-        <p className="mb-4 text-sm text-[var(--colorTextSecondary,#666)]">{t('portal:selectTenant.subtitle')}</p>
+        <p className="mb-4 text-sm text-muted">{t('portal:selectTenant.subtitle')}</p>
         <div className="flex flex-col gap-2">
           {tenants.map((option) => (
             <Button
@@ -70,7 +70,7 @@ export function SelectTenantPage() {
             </Button>
           ))}
           {tenants.length === 0 && (
-            <p className="text-sm text-[var(--colorTextSecondary,#666)]">{t('portal:selectTenant.empty')}</p>
+            <p className="text-sm text-muted">{t('portal:selectTenant.empty')}</p>
           )}
         </div>
         <div className="mt-4">

@@ -36,12 +36,12 @@ export function PortalRegisterPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--colorBgLayout,#f5f5f5)] px-4">
-      <section className="w-full max-w-md rounded-lg bg-[var(--colorBgContainer,#fff)] p-8 shadow-sm">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-4">
+      <section className="w-full max-w-md rounded-lg bg-card p-8 shadow-sm">
         <div className="mb-6">
-          <span className="text-xs tracking-widest text-[var(--colorTextTertiary,#999)]">{t('portal:register.eyebrow')}</span>
+          <span className="text-xs tracking-widest text-faint">{t('portal:register.eyebrow')}</span>
           <h1 className="mt-1 text-2xl font-semibold">{t('portal:register.title')}</h1>
-          <p className="mt-1 text-sm text-[var(--colorTextSecondary,#666)]">{t('portal:register.subtitle')}</p>
+          <p className="mt-1 text-sm text-muted">{t('portal:register.subtitle')}</p>
         </div>
         <Form<RegisterValues> layout="vertical" requiredMark={false} onFinish={(values) => void submit(values)}>
           <Form.Item

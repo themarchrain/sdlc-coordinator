@@ -44,11 +44,11 @@ export function SuperAdminOverviewPage() {
           <section className="surface-panel">
             <div className="grid grid-cols-2 gap-6">
               <div>
-                <div className="text-sm text-[var(--colorTextSecondary,#666)]">{t('superadmin:overview.tenantTotal')}</div>
+                <div className="text-sm text-muted">{t('superadmin:overview.tenantTotal')}</div>
                 <div className="mt-1 text-3xl font-semibold">{tenants?.length ?? 0}</div>
               </div>
               <div>
-                <div className="text-sm text-[var(--colorTextSecondary,#666)]">{t('superadmin:overview.memberTotal')}</div>
+                <div className="text-sm text-muted">{t('superadmin:overview.memberTotal')}</div>
                 <div className="mt-1 text-3xl font-semibold">{memberTotal}</div>
               </div>
             </div>

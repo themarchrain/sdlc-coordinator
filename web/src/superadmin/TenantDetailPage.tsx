@@ -114,7 +114,7 @@ export function TenantDetailPage() {
             />
             <Button type="primary" loading={provisioning} onClick={() => void provision()}>{t('superadmin:detail.provision')}</Button>
           </Space>
-          <p className="mt-2 text-sm text-[var(--colorTextSecondary,#666)]">
+          <p className="mt-2 text-sm text-muted">
             {t('superadmin:detail.provisionHint')}
           </p>
         </Card>
@@ -189,7 +189,7 @@ export function TenantDetailPage() {
       </Col>
       <Col span={24}>
         <Card title={t('superadmin:detail.runners')} extra={<Button onClick={() => void saveRunners()}>{t('superadmin:detail.save')}</Button>}>
-          <p className="mb-2 text-sm text-[var(--colorTextSecondary,#666)]">{t('superadmin:detail.runnerHint')}</p>
+          <p className="mb-2 text-sm text-muted">{t('superadmin:detail.runnerHint')}</p>
           <Input.TextArea rows={4} value={runnerDraft} onChange={(event) => setRunnerDraft(event.target.value)} />
         </Card>
       </Col>

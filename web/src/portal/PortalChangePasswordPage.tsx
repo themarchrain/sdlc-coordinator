@@ -35,9 +35,9 @@ export function PortalChangePasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--colorBgLayout,#f5f5f5)] px-4">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-4">
       <Card className="w-full max-w-md" title={t('portal:changePassword.title')}>
-        <p className="mb-4 text-sm text-[var(--colorTextSecondary,#666)]">
+        <p className="mb-4 text-sm text-muted">
           {t('portal:changePassword.subtitle')}
         </p>
         <Form<ChangePasswordValues> layout="vertical" requiredMark={false} onFinish={(values) => void submit(values)}>
