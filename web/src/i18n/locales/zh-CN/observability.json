@@ -13,6 +13,7 @@
     "title": "运行总览",
     "refresh": "刷新快照",
     "snapshotRefreshFailed": "快照刷新失败，当前显示的是上次获取的数据",
+    "connectorRefreshFailed": "连接器刷新失败，当前显示的是上次获取的数据",
     "recentFailures": "最近失败",
     "viewHumanTasks": "查看待人工任务",
     "emptyFailures": "最近没有失败记录",

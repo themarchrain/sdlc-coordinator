@@ -42,4 +42,48 @@ describe('useRemote', () => {
     await act(async () => { second.resolve('second') })
     await waitFor(() => expect(result.current.data).toBe('second'))
   })
+
+  it('hides previous query data when the query key changes', async () => {
+    const second = deferred<string>()
+    const loader = vi.fn().mockResolvedValueOnce('first').mockReturnValueOnce(second.promise)
+    const { result, rerender } = renderHook(
+      ({ queryKey }) => useRemote(loader, [queryKey], true, { queryKey }),
+      { initialProps: { queryKey: 'runs' } },
+    )
+    await waitFor(() => expect(result.current.data).toBe('first'))
+
+    rerender({ queryKey: 'effects' })
+
+    expect(result.current.data).toBeUndefined()
+    expect(result.current.loading).toBe(true)
+    await act(async () => { second.resolve('next') })
+    await waitFor(() => expect(result.current.data).toBe('next'))
+  })
+
+  it('keeps previous data and exposes the error when a same-query reload fails', async () => {
+    const loader = vi.fn().mockResolvedValueOnce('value').mockRejectedValueOnce(new Error('reload failed'))
+    const { result } = renderHook(() => useRemote(loader, [], true, { queryKey: 'runs' }))
+    await waitFor(() => expect(result.current.data).toBe('value'))
+
+    act(() => result.current.reload())
+
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.data).toBe('value')
+    expect(result.current.error).toBeInstanceOf(Error)
+  })
+
+  it('drops old data when a different query fails', async () => {
+    const loader = vi.fn().mockResolvedValueOnce('first').mockRejectedValueOnce(new Error('query failed'))
+    const { result, rerender } = renderHook(
+      ({ queryKey }) => useRemote(loader, [queryKey], true, { queryKey }),
+      { initialProps: { queryKey: 'runs' } },
+    )
+    await waitFor(() => expect(result.current.data).toBe('first'))
+
+    rerender({ queryKey: 'effects' })
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error))
+    expect(result.current.data).toBeUndefined()
+    expect(result.current.loading).toBe(false)
+  })
 })

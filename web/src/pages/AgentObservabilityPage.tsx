@@ -37,7 +37,8 @@ export function AgentObservabilityPage() {
   })) as Query, [searchParams])
   const selectedID = searchParams.get('execution_id') || searchParams.get('run_id') || undefined
   const summary = useRemote(() => adminApi.agentExecutionSummary(filters), [JSON.stringify(filters)])
-  const executions = useRemote(() => adminApi.listAgentExecutions({ ...filters, page, page_size: pageSize }), [JSON.stringify(filters), page, pageSize])
+  const queryKey = JSON.stringify([filters, page, pageSize])
+  const executions = useRemote(() => adminApi.listAgentExecutions({ ...filters, page, page_size: pageSize }), [queryKey], true, { queryKey })
 
   useEffect(() => {
     form.setFieldsValue(Object.fromEntries(filterKeys.map((key) => [key, filters[key]])))
@@ -70,7 +71,10 @@ export function AgentObservabilityPage() {
     </section>
 
     <section className="surface-panel table-panel">
-      {executions.loading && !executions.data ? <LoadingState /> : executions.error && !executions.data ? <ErrorState error={executions.error} onRetry={executions.reload} /> : <Table<AgentExecution>
+      {executions.loading && !executions.data ? <LoadingState /> : executions.error && !executions.data ? <ErrorState error={executions.error} onRetry={executions.reload} /> : (
+        <>
+          {executions.error ? <div className="mb-3"><ErrorState error={executions.error} onRetry={executions.reload} /></div> : null}
+          <Table<AgentExecution>
         className="admin-table admin-table--row-click"
         rowKey="execution_id"
         loading={executions.loading}
@@ -91,7 +95,9 @@ export function AgentObservabilityPage() {
           { title: t('observability:agent.columns.duration'), dataIndex: 'duration_seconds', width: 100, render: formatDuration },
           { title: t('observability:agent.columns.startedAt'), dataIndex: 'started_at', width: 180, render: (value) => formatTime(value) },
         ]}
-      />}
+          />
+        </>
+      )}
     </section>
     <AgentExecutionDrawer executionID={selectedID} onClose={() => setSearchParams(patchSearchParams(searchParams, { execution_id: undefined, run_id: undefined }))} />
   </div>

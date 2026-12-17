@@ -85,14 +85,17 @@ export function OverviewPage() {
             <section className="surface-panel connector-watch">
               <div className="panel-heading panel-heading--compact"><div><h2>{t('observability:overview.connectors')}</h2></div><Link to="/connectors">{t('observability:overview.manageConnectors')}</Link></div>
               {connectors.loading && !connectors.data ? <LoadingState rows={2} /> : connectors.error && !connectors.data ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : (
-                <div className="connector-watch__list" aria-busy={connectors.loading}>
-                  {connectors.data?.items.length ? connectors.data.items.map((connector) => (
-                    <article key={connector.connector_id} className="connector-watch__item">
-                      <div><strong>{connector.display_name}</strong><span>{connector.target_project_path || t('observability:overview.unassignedRepo')}</span></div>
-                      <div className="connector-watch__health"><StatusTag status={connector.last_health_status} /><small>{connector.last_health_message || t('observability:overview.notProbed')}</small></div>
-                    </article>
-                  )) : <p className="muted-copy">{t('observability:overview.noConnectors')}</p>}
-                </div>
+                <>
+                  {connectors.error ? <Alert className="overview-refresh-alert" type="warning" showIcon message={t('observability:overview.connectorRefreshFailed')} action={<Button size="small" onClick={connectors.reload}>{t('common:reload')}</Button>} /> : null}
+                  <div className="connector-watch__list" aria-busy={connectors.loading}>
+                    {connectors.data?.items.length ? connectors.data.items.map((connector) => (
+                      <article key={connector.connector_id} className="connector-watch__item">
+                        <div><strong>{connector.display_name}</strong><span>{connector.target_project_path || t('observability:overview.unassignedRepo')}</span></div>
+                        <div className="connector-watch__health"><StatusTag status={connector.last_health_status} /><small>{connector.last_health_message || t('observability:overview.notProbed')}</small></div>
+                      </article>
+                    )) : <p className="muted-copy">{t('observability:overview.noConnectors')}</p>}
+                  </div>
+                </>
               )}
             </section>
           </div>

@@ -221,6 +221,35 @@ describe('OverviewPage', () => {
     expect(screen.queryByText('状态源同步器')).not.toBeInTheDocument()
   })
 
+  it('keeps connector rows and shows a warning with retry when the connector refresh fails', async () => {
+    const listConnectors = vi.spyOn(adminApi, 'listConnectors')
+      .mockResolvedValueOnce(connectorsPayload)
+      .mockRejectedValueOnce(new Error('连接器刷新失败'))
+      .mockResolvedValueOnce({
+        ...connectorsPayload,
+        items: [{ ...connectorsPayload.items[0], connector_id: 'connector-3', display_name: '重试同步器' }],
+      })
+    vi.spyOn(adminApi, 'overview').mockResolvedValue(overviewPayload)
+    vi.spyOn(adminApi, 'metrics').mockResolvedValue(metricsPayload)
+
+    render(<MemoryRouter><OverviewPage /></MemoryRouter>)
+    expect(await screen.findByText('状态源同步器')).toBeInTheDocument()
+    const refresh = await waitFor(() => {
+      const button = screen.getByRole('button', { name: '刷新快照' })
+      expect(button).toBeEnabled()
+      return button
+    })
+
+    fireEvent.click(refresh)
+    await waitFor(() => expect(listConnectors).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('连接器刷新失败，当前显示的是上次获取的数据')).toBeInTheDocument()
+    expect(screen.getByText('状态源同步器')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    await waitFor(() => expect(listConnectors).toHaveBeenCalledTimes(3))
+    expect(await screen.findByText('重试同步器')).toBeInTheDocument()
+  })
+
   it('keeps the previous snapshot and shows a warning when a window switch reload fails', async () => {
     let calls = 0
     vi.spyOn(adminApi, 'overview').mockImplementation(() => {

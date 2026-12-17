@@ -74,32 +74,51 @@ describe('DataExplorerPage', () => {
     expect(getEntity).toHaveBeenCalledWith('runs', 'run-1')
   })
 
-  it('keeps the table mounted with old rows while pagination loads', async () => {
-    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listEntities>>) => void) | undefined
+  it('clears old rows while switching entities and shows the error when the new query fails', async () => {
+    let rejectSecond: ((reason: Error) => void) | undefined
     const listEntities = vi.spyOn(adminApi, 'listEntities')
       .mockResolvedValueOnce({
         items: [{ run_id: 'run-1', task_id: 'task-1', status: 'failed', worker_role: 'DeveloperWorker', external_system: 'agent-runner', created_at: '2026-08-08T08:00:00Z' }],
-        page: 1, page_size: 10, total: 21,
+        page: 1, page_size: 10, total: 1,
       })
-      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectSecond = reject }))
 
-    const { container } = renderExplorer()
+    renderExplorer()
     expect(await screen.findByText('task-1')).toBeInTheDocument()
-    fireEvent.click(screen.getByTitle('2'))
-    await waitFor(() => expect(listEntities).toHaveBeenCalledTimes(2))
-    expect(screen.getByText('task-1')).toBeInTheDocument()
-    expect(container.querySelector('.state-box')).toBeNull()
-    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /更多记录/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '通知与副作用' }))
+    await waitFor(() => expect(listEntities).toHaveBeenLastCalledWith('effects', expect.anything()))
+    expect(screen.queryByText('task-1')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('正在加载')).toBeInTheDocument()
 
     await act(async () => {
-      resolveSecond?.({
-        items: [{ run_id: 'run-2', task_id: 'task-2', status: 'failed', worker_role: 'DeveloperWorker', external_system: 'agent-runner', created_at: '2026-08-08T08:00:00Z' }],
-        page: 2, page_size: 10, total: 21,
-      })
+      rejectSecond?.(new Error('实体查询失败'))
     })
-    expect(await screen.findByText('task-2')).toBeInTheDocument()
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
     expect(screen.queryByText('task-1')).not.toBeInTheDocument()
-    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeNull()
+  })
+
+  it('clears old rows while filters change and shows the error when the new query fails', async () => {
+    let rejectSecond: ((reason: Error) => void) | undefined
+    const listEntities = vi.spyOn(adminApi, 'listEntities')
+      .mockResolvedValueOnce({
+        items: [{ run_id: 'run-1', task_id: 'task-1', status: 'failed', worker_role: 'DeveloperWorker', external_system: 'agent-runner', created_at: '2026-08-08T08:00:00Z' }],
+        page: 1, page_size: 10, total: 1,
+      })
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectSecond = reject }))
+
+    renderExplorer('/explorer?entity=runs&status=failed')
+    expect(await screen.findByText('task-1')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /清\s*空/ }))
+    await waitFor(() => expect(listEntities).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText('task-1')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('正在加载')).toBeInTheDocument()
+
+    await act(async () => {
+      rejectSecond?.(new Error('筛选查询失败'))
+    })
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    expect(screen.queryByText('task-1')).not.toBeInTheDocument()
   })
 
   it('renders localized entity guidance and structured run detail on demand', async () => {

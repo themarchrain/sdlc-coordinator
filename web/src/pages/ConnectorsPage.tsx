@@ -71,7 +71,9 @@ export function ConnectorsPage() {
       <PageHeading eyebrow={t('integrations:connectors.headingEyebrow')} title={t('integrations:connectors.headingTitle')} action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>{t('integrations:connectors.register')}</Button>} />
       <section className="surface-panel table-panel">
         {connectors.loading && !connectors.data ? <LoadingState /> : connectors.error && !connectors.data ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : (
-          <Table<Connector>
+          <>
+            {connectors.error ? <div className="mb-3"><ErrorState error={connectors.error} onRetry={connectors.reload} /></div> : null}
+            <Table<Connector>
             rowKey="connector_id"
             className="admin-table"
             tableLayout="fixed"
@@ -94,7 +96,8 @@ export function ConnectorsPage() {
                 </Popconfirm>
               </Space> },
             ]}
-          />
+            />
+          </>
         )}
       </section>
       {editing ? <ConnectorForm connector={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); connectors.reload() }} /> : null}

@@ -71,7 +71,7 @@ describe('AgentObservabilityPage', () => {
     expect(adminApi.getAgentExecution).toHaveBeenCalledWith('run-claude')
   })
 
-  it('keeps the table mounted with old rows while pagination loads', async () => {
+  it('clears old rows while a new page loads', async () => {
     let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listAgentExecutions>>) => void) | undefined
     const list = vi.mocked(adminApi.listAgentExecutions)
     list.mockReset()
@@ -82,13 +82,12 @@ describe('AgentObservabilityPage', () => {
       page: 1, page_size: 10, total: 21,
     }).mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
 
-    const { container } = render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
+    render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
     expect(await screen.findByText('run-claude')).toBeInTheDocument()
     fireEvent.click(screen.getByTitle('2'))
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
-    expect(screen.getByText('run-claude')).toBeInTheDocument()
-    expect(container.querySelector('.state-box')).toBeNull()
-    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
+    expect(screen.queryByText('run-claude')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('正在加载')).toBeInTheDocument()
 
     await act(async () => {
       resolveSecond?.({
@@ -100,7 +99,25 @@ describe('AgentObservabilityPage', () => {
     })
     expect(await screen.findByText('run-next')).toBeInTheDocument()
     expect(screen.queryByText('run-claude')).not.toBeInTheDocument()
-    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeNull()
+  })
+
+  it('keeps old rows and shows a reload error when refreshing fails', async () => {
+    const list = vi.mocked(adminApi.listAgentExecutions)
+    list.mockReset()
+    list.mockResolvedValueOnce({
+      items: [
+        { execution_id: 'run-claude', run_id: 'run-claude', task_id: 'task-claude', task_type: 'review_mr', role: 'ReviewerWorker', repository: 'group/repo', provider: 'claude-cli', status: 'succeeded', model: 'claude-alpha', effort: 'high', request_hash: 'hash', duration_seconds: 30, created_at: '2026-08-19T09:00:00Z' },
+      ],
+      page: 1, page_size: 10, total: 1,
+    }).mockRejectedValueOnce(new Error('刷新失败'))
+
+    render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
+    expect(await screen.findByText('run-claude')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '刷新快照' }))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    expect(screen.getByText('run-claude')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeInTheDocument()
   })
 
   it('filters by provider and renders unknown event types in the detail drawer', async () => {

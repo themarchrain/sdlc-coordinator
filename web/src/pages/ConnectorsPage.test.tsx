@@ -76,6 +76,21 @@ describe('ConnectorsPage', () => {
     expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeNull()
   })
 
+  it('keeps old rows and shows a reload error when probing reload fails', async () => {
+    const list = vi.spyOn(adminApi, 'listConnectors')
+      .mockResolvedValueOnce({ items: [connector()], page: 1, page_size: 20, total: 1 })
+      .mockRejectedValueOnce(new Error('列表刷新失败'))
+    vi.spyOn(adminApi, 'probeConnector').mockResolvedValue({ health: { status: 'healthy' } })
+
+    render(<ConnectorsPage />)
+    expect(await screen.findByText('状态源同步器')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /探测/ }))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    expect(screen.getByText('状态源同步器')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeInTheDocument()
+  })
+
   it('uses shared table surface with fixed horizontal layout', async () => {
     mockList([connector()])
     const { container } = render(<ConnectorsPage />)

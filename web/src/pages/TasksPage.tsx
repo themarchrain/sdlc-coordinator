@@ -39,7 +39,8 @@ export function TasksPage() {
   })), [searchParams])
   const selectedID = searchParams.get('task_id') || undefined
   const repositoryID = searchParams.get('repository_id') || undefined
-  const tasks = useRemote(() => adminApi.listTasks({ page, page_size: pageSize, ...filters, ...repositoryFilter(searchParams) }), [page, pageSize, JSON.stringify(filters), repositoryID])
+  const queryKey = JSON.stringify([page, pageSize, filters, repositoryID])
+  const tasks = useRemote(() => adminApi.listTasks({ page, page_size: pageSize, ...filters, ...repositoryFilter(searchParams) }), [queryKey], true, { queryKey })
 
   useEffect(() => {
     form.setFieldsValue(Object.fromEntries(taskFilterKeys.map((key) => [key, filters[key]])))
@@ -76,7 +77,9 @@ export function TasksPage() {
 
       <section className="surface-panel table-panel">
         {tasks.loading && !tasks.data ? <LoadingState /> : tasks.error && !tasks.data ? <ErrorState error={tasks.error} onRetry={tasks.reload} /> : (
-          <Table<TaskSummary>
+          <>
+            {tasks.error ? <div className="mb-3"><ErrorState error={tasks.error} onRetry={tasks.reload} /></div> : null}
+            <Table<TaskSummary>
             className="admin-table admin-table--row-click admin-table--wide"
             rowKey="task_id"
             size="middle"
@@ -104,7 +107,8 @@ export function TasksPage() {
               { title: t('tasks:page.columns.error'), dataIndex: 'last_error', width: 270, ellipsis: true, render: (value) => <span className={value ? 'error-copy' : 'muted-copy'}>{String(value || '—')}</span> },
               { title: t('tasks:page.columns.updatedAt'), dataIndex: 'updated_at', width: 180, render: (value) => formatDateTime(value, locale) },
             ]}
-          />
+            />
+          </>
         )}
       </section>
       <TaskDrawer taskID={selectedID} onClose={() => setSearchParams(patchSearchParams(searchParams, { task_id: undefined }))} onRecovered={tasks.reload} />

@@ -142,7 +142,8 @@ export function DataExplorerPage() {
   })), [config, searchParams])
   const selectedID = searchParams.get(config.id) || undefined
   const repositoryID = searchParams.get('repository_id') || undefined
-  const data = useRemote(() => adminApi.listEntities(entity, { page, page_size: pageSize, ...filters, ...repositoryFilter(searchParams) }), [entity, page, pageSize, JSON.stringify(filters), repositoryID])
+  const queryKey = JSON.stringify([entity, filters, page, pageSize, repositoryID])
+  const data = useRemote(() => adminApi.listEntities(entity, { page, page_size: pageSize, ...filters, ...repositoryFilter(searchParams) }), [queryKey], true, { queryKey })
 
   useEffect(() => {
     form.resetFields()
@@ -215,7 +216,9 @@ export function DataExplorerPage() {
       </section>
       <section className="surface-panel table-panel">
         {data.loading && !data.data ? <LoadingState /> : data.error && !data.data ? <ErrorState error={data.error} onRetry={data.reload} /> : (
-          <Table
+          <>
+            {data.error ? <div className="mb-3"><ErrorState error={data.error} onRetry={data.reload} /></div> : null}
+            <Table
             className="admin-table admin-table--row-click admin-table--wide"
             rowKey={(row) => String(row[config.id])}
             size="middle"
@@ -245,7 +248,8 @@ export function DataExplorerPage() {
                   render: (value: unknown) => key === 'status' ? <StatusTag status={String(value)} /> : key.endsWith('_at') ? formatTime(value, locale) : <span className={key.endsWith('_id') ? 'mono' : ''}>{String(value ?? '—')}</span>,
                 })),
               ]}
-          />
+            />
+          </>
         )}
       </section>
       <EntityDrawer config={config} title={t(config.titleKey)} id={selectedID} onClose={() => setSearchParams(patchSearchParams(searchParams, { [config.id]: undefined }))} />
