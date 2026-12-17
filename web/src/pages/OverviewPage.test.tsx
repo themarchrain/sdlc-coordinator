@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -117,16 +117,27 @@ describe('OverviewPage', () => {
     expect(adminApi.metrics).toHaveBeenCalledWith({ window: '30d', type: '', repository_id: 'repo_a' })
   })
 
-  it('reloads the business summary when the statistics window changes', async () => {
+  it('updates business and automation windows independently', async () => {
     mockOverview()
-    render(<MemoryRouter><OverviewPage /></MemoryRouter>)
+    const { container } = render(<MemoryRouter><OverviewPage /></MemoryRouter>)
 
     await screen.findByText('已创建 MR')
     expect(adminApi.overview).toHaveBeenCalledWith({ window: '30d' })
     expect(adminApi.metrics).toHaveBeenCalledWith({ window: '30d', type: '' })
-    fireEvent.click(screen.getAllByText('最近 7 天')[0])
+    const businessHeading = container.querySelector('.business-outcomes__heading')!
+    const metricsHeading = container.querySelector('.metrics-heading')!
+
+    fireEvent.click(within(businessHeading as HTMLElement).getByText('最近 7 天'))
     await waitFor(() => expect(adminApi.overview).toHaveBeenLastCalledWith({ window: '7d' }))
-    await waitFor(() => expect(adminApi.metrics).toHaveBeenLastCalledWith({ window: '7d', type: '' }))
+    expect(adminApi.metrics).toHaveBeenCalledTimes(1)
+    expect(businessHeading.querySelector('.ant-segmented-item-selected')).toHaveTextContent('最近 7 天')
+    expect(metricsHeading.querySelector('.ant-segmented-item-selected')).toHaveTextContent('最近 30 天')
+
+    fireEvent.click(within(metricsHeading as HTMLElement).getByText('全部'))
+    await waitFor(() => expect(adminApi.metrics).toHaveBeenLastCalledWith({ window: 'all', type: '' }))
+    expect(adminApi.overview).toHaveBeenCalledTimes(2)
+    expect(businessHeading.querySelector('.ant-segmented-item-selected')).toHaveTextContent('最近 7 天')
+    expect(metricsHeading.querySelector('.ant-segmented-item-selected')).toHaveTextContent('全部')
   })
 
   it('keeps the previous snapshot visible while a window switch reloads', async () => {
@@ -167,10 +178,15 @@ describe('OverviewPage', () => {
     const { container } = render(<MemoryRouter><OverviewPage /></MemoryRouter>)
     await screen.findByText('已创建 MR')
 
-    fireEvent.click(screen.getAllByText('最近 7 天')[0])
+    const businessHeading = container.querySelector('.business-outcomes__heading') as HTMLElement
+    const metricsHeading = container.querySelector('.metrics-heading') as HTMLElement
+    fireEvent.click(within(businessHeading).getByText('最近 7 天'))
     await waitFor(() => expect(screen.getByText(/快照刷新失败/)).toBeInTheDocument())
+    expect(screen.queryByText(/指标刷新失败/)).not.toBeInTheDocument()
 
-    expect(screen.getByText(/指标刷新失败/)).toBeInTheDocument()
+    fireEvent.click(within(metricsHeading).getByText('最近 7 天'))
+    await waitFor(() => expect(screen.getByText(/指标刷新失败/)).toBeInTheDocument())
+
     expect(container.querySelector('.business-outcomes__grid')).toBeInTheDocument()
   })
 

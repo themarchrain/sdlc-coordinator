@@ -19,11 +19,12 @@ import { formatDateTime } from '../i18n/format'
 export function OverviewPage() {
   const { t } = useTranslation()
   const { locale } = useAppLocale()
+  const [businessWindow, setBusinessWindow] = useState<'7d' | '30d' | 'all'>('30d')
   const [metricsWindow, setMetricsWindow] = useState<'7d' | '30d' | 'all'>('30d')
   const [taskType, setTaskType] = useState('')
   const [searchParams] = useSearchParams()
   const repositoryID = searchParams.get('repository_id') || undefined
-  const overview = useRemote(() => adminApi.overview({ window: metricsWindow, ...repositoryFilter(searchParams) }), [metricsWindow, repositoryID])
+  const overview = useRemote(() => adminApi.overview({ window: businessWindow, ...repositoryFilter(searchParams) }), [businessWindow, repositoryID])
   const connectors = useRemote(() => adminApi.listConnectors({ page: 1, page_size: 20 }), [])
   const metrics = useRemote(() => adminApi.metrics({ window: metricsWindow, type: taskType, ...repositoryFilter(searchParams) }), [metricsWindow, taskType, repositoryID])
   const [detailError, setDetailError] = useState<string>()
@@ -34,7 +35,7 @@ export function OverviewPage() {
       {overview.data ? (
         <>
           {overview.error ? <Alert className="overview-refresh-alert" type="warning" showIcon message={t('observability:overview.snapshotRefreshFailed')} /> : null}
-          <BusinessOutcomePanel data={overview.data.business_summary} window={metricsWindow} onWindowChange={setMetricsWindow} />
+          <BusinessOutcomePanel data={overview.data.business_summary} window={businessWindow} onWindowChange={setBusinessWindow} />
 
           <AutomationMetricsPanel
             data={metrics.data}
