@@ -18,4 +18,9 @@ describe('legacy login styles guard', () => {
     })
     expect(findings).toEqual([])
   })
+
+  it('keeps the removed vercel mesh gradient token out of theme stylesheets', () => {
+    const css = fs.readFileSync(path.join(themeCssRoot, 'vercel.css'), 'utf8')
+    expect(css).not.toContain('--mesh-gradient')
+  })
 })
