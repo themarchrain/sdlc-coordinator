@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Input, message, Modal, Space, Spin, Tag } from 'antd'
+import { Alert, Button, Input, Modal, Space, Spin, Tag } from 'antd'
 import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../api/client'

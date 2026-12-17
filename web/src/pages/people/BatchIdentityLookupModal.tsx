@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Checkbox, Form, Input, message, Modal, Select, Table, Tag } from 'antd'
+import { Alert, Button, Checkbox, Form, Input, Modal, Select, Table, Tag } from 'antd'
 import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../../api/client'

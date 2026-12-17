@@ -1,5 +1,5 @@
 import { LockOutlined } from '@ant-design/icons'
-import { Alert, Button, Form, Input, message } from 'antd'
+import { Alert, Button, Form, Input } from 'antd'
 import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
