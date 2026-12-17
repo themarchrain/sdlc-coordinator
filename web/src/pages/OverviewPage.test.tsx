@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -216,16 +217,19 @@ describe('OverviewPage', () => {
     expect(container.querySelector('.business-outcomes__grid')).toBeInTheDocument()
   })
 
-  it('shows the full error in a modal when the reason cell is clicked', async () => {
+  it('opens the full error from the keyboard-accessible reason button', async () => {
     mockOverview()
+    const user = userEvent.setup()
 
     render(<MemoryRouter><OverviewPage /></MemoryRouter>)
-    const reason = await screen.findByText('模型调用失败')
+    const reason = await screen.findByRole('button', { name: '模型调用失败' })
 
-    expect(reason.className).toContain('error-clamp')
+    expect(reason).toHaveClass('error-copy', 'error-clamp')
     expect(screen.queryByText('完整错误原因')).not.toBeInTheDocument()
 
-    fireEvent.click(reason)
+    reason.focus()
+    expect(reason).toHaveFocus()
+    await user.keyboard('{Enter}')
     expect(screen.getByText('完整错误原因')).toBeInTheDocument()
     expect(document.querySelector('.error-detail')?.textContent).toBe('模型调用失败')
   })

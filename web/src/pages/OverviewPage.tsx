@@ -65,7 +65,7 @@ export function OverviewPage() {
                   { title: t('observability:overview.columns.status'), dataIndex: 'status', width: 150, render: (value) => <StatusTag status={String(value)} /> },
                   { title: t('observability:overview.columns.reason'), dataIndex: 'error', width: 330, render: (value) => {
                     const text = String(value || t('observability:overview.noError'))
-                    return <span className="error-copy error-clamp" title={t('observability:overview.clickForFullError')} onClick={() => setDetailError(text)}>{text}</span>
+                    return <button type="button" className="error-copy error-clamp" title={t('observability:overview.clickForFullError')} onClick={() => setDetailError(text)}>{text}</button>
                   } },
                   { title: t('observability:overview.columns.time'), dataIndex: 'occurred_at', width: 180, render: (value) => <time className="mono table-time">{formatDateTime(value, locale)}</time> },
                 ]}

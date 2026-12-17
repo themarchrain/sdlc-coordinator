@@ -9,6 +9,7 @@ import { useWorkspaceSession } from '../app/workspaceSession'
 import { patchSearchParams, repositoryFilter } from '../app/searchParams'
 import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
+import { RowTrigger } from '../components/RowTrigger'
 import { StatusTag } from '../components/StatusTag'
 import { StopControl } from '../components/StopControl'
 import { TaskRecoveryControl } from '../components/TaskRecoveryControl'
@@ -83,10 +84,13 @@ export function TasksPage() {
             scroll={{ x: 1620 }}
             loading={tasks.loading}
             dataSource={tasks.data?.items ?? []}
-            onRow={(row) => ({ onClick: () => setSearchParams(patchSearchParams(searchParams, { task_id: String(row.task_id) })) })}
+            onRow={(row) => ({ onClick: () => {
+              if (window.getSelection()?.toString()) return
+              setSearchParams(patchSearchParams(searchParams, { task_id: String(row.task_id) }))
+            } })}
             pagination={{ className: 'table-pagination', current: page, pageSize, total: tasks.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 15, 20, 50], showLessItems: true, showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPageSize(size); setPage(1) } }}
             columns={[
-              { title: 'Task', dataIndex: 'task_id', width: 270, render: (value) => <span className="mono table-cell-wrap">{String(value || '—')}</span> },
+              { title: 'Task', dataIndex: 'task_id', width: 270, render: (value, row) => value ? <RowTrigger label={String(value)} onClick={() => setSearchParams(patchSearchParams(searchParams, { task_id: String(row.task_id) }))} /> : '—' },
               { title: t('tasks:page.columns.status'), dataIndex: 'status', width: 140, render: (value) => <StatusTag status={String(value)} /> },
               { title: t('tasks:page.columns.roleType'), width: 210, render: (_, row) => <div><strong>{row.role}</strong><small className="table-secondary">{row.type}</small></div> },
               { title: t('tasks:page.columns.repo'), width: 280, render: (_, row) => {

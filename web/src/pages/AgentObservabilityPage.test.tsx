@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -43,6 +44,31 @@ describe('AgentObservabilityPage', () => {
     expect(screen.getByText('Codex')).toBeInTheDocument()
     expect(screen.queryByText('claude-cli')).not.toBeInTheDocument()
     await waitFor(() => expect(adminApi.listAgentExecutions).toHaveBeenNthCalledWith(1, { page: 1, page_size: 10 }))
+  })
+
+  it('uses a focusable row trigger that ignores text selection and opens from the keyboard', async () => {
+    vi.spyOn(adminApi, 'getAgentExecution').mockResolvedValue({
+      execution_id: 'run-claude', run_id: 'run-claude', task_id: 'task-claude', task_type: 'review_mr', role: 'ReviewerWorker',
+      repository: 'group/repo', provider: 'claude-cli', status: 'succeeded', model: 'claude-alpha', effort: 'high',
+      request_hash: 'hash', duration_seconds: 30, created_at: '2026-08-19T09:00:00Z', events: [],
+    })
+    const user = userEvent.setup()
+    render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
+
+    const trigger = await screen.findByRole('button', { name: 'run-claude' })
+    expect(trigger).toHaveClass('row-trigger')
+    const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'run-claude' } as unknown as Selection)
+    fireEvent.click(trigger)
+    fireEvent.click(trigger.closest('tr')!.cells[2])
+    expect(adminApi.getAgentExecution).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    selection.mockRestore()
+    trigger.focus()
+    expect(trigger).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(adminApi.getAgentExecution).toHaveBeenCalledWith('run-claude')
   })
 
   it('keeps the table mounted with old rows while pagination loads', async () => {

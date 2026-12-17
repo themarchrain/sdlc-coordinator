@@ -12,6 +12,7 @@ import type { AgentExecution, AgentExecutionDetail, AgentExecutionEvent, Query }
 import { patchSearchParams } from '../app/searchParams'
 import { PageHeading } from '../components/PageHeading'
 import { ErrorState, LoadingState } from '../components/PageState'
+import { RowTrigger } from '../components/RowTrigger'
 import { StatusTag } from '../components/StatusTag'
 import type { EventTypeSlots } from '../themes/types'
 import { useTheme } from '../theme/useTheme'
@@ -74,11 +75,14 @@ export function AgentObservabilityPage() {
         rowKey="execution_id"
         loading={executions.loading}
         dataSource={executions.data?.items ?? []}
-        onRow={(row) => ({ onClick: () => setSearchParams(patchSearchParams(searchParams, { execution_id: row.execution_id })) })}
+        onRow={(row) => ({ onClick: () => {
+          if (window.getSelection()?.toString()) return
+          setSearchParams(patchSearchParams(searchParams, { execution_id: row.execution_id }))
+        } })}
         pagination={{ current: page, pageSize, total: executions.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPage(1); setPageSize(size) } }}
         scroll={{ x: 1332 }}
         columns={[
-          { title: t('observability:agent.columns.execution'), dataIndex: 'execution_id', width: 260, render: (value) => <span className="mono table-cell-wrap">{value}</span> },
+          { title: t('observability:agent.columns.execution'), dataIndex: 'execution_id', width: 260, render: (value) => value ? <RowTrigger label={String(value)} onClick={() => setSearchParams(patchSearchParams(searchParams, { execution_id: String(value) }))} /> : '—' },
           { title: t('observability:agent.columns.status'), dataIndex: 'status', width: 120, render: (value) => <StatusTag status={value} /> },
           { title: t('observability:agent.columns.provider'), dataIndex: 'provider', width: 152, render: (value) => <span className="mono"><span className="agent-provider-label"><AgentIcon provider={value} />{agentProviderLabel(value) || '—'}</span></span> },
           { title: t('observability:agent.columns.role'), width: 190, render: (_, row) => <div><strong>{row.role}</strong><small className="table-secondary">{taskTypeLabel(row.task_type)}</small></div> },

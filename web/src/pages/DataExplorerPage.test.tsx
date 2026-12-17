@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -46,6 +47,31 @@ describe('DataExplorerPage', () => {
 
     await screen.findByText('当前没有匹配的执行记录，试试清空筛选后重试。')
     expect(listEntities).toHaveBeenCalledWith('runs', expect.objectContaining({ repository_id: 'repo_a', page: 1 }))
+  })
+
+  it('uses a focusable row trigger that ignores text selection and opens from the keyboard', async () => {
+    vi.spyOn(adminApi, 'listEntities').mockResolvedValue({
+      items: [{ run_id: 'run-1', task_id: 'task-1', status: 'failed', worker_role: 'DeveloperWorker', external_system: 'agent-runner', created_at: '2026-08-08T08:00:00Z' }],
+      page: 1, page_size: 10, total: 1,
+    })
+    const getEntity = vi.spyOn(adminApi, 'getEntity').mockResolvedValue({ run_id: 'run-1', task_id: 'task-1' })
+    const user = userEvent.setup()
+    renderExplorer()
+
+    const trigger = await screen.findByRole('button', { name: 'task-1' })
+    expect(trigger).toHaveClass('row-trigger')
+    const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'task-1' } as unknown as Selection)
+    fireEvent.click(trigger)
+    fireEvent.click(trigger.closest('tr')!.cells[0])
+    expect(getEntity).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    selection.mockRestore()
+    trigger.focus()
+    expect(trigger).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(getEntity).toHaveBeenCalledWith('runs', 'run-1')
   })
 
   it('keeps the table mounted with old rows while pagination loads', async () => {
@@ -207,7 +233,8 @@ describe('DataExplorerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /更多记录/ }))
     fireEvent.click(await screen.findByRole('menuitem', { name: '通知与副作用' }))
     expect(await screen.findByText('effect-1')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'effect-1' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'effect-1' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'task-1' })).not.toBeInTheDocument()
   })
 
   it('shows a working requeue action for a fresh failed effect', async () => {

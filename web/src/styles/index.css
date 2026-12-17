@@ -420,6 +420,7 @@ a:hover { color: var(--link-hover); }
 .muted-copy { color: var(--faint-ghost); }
 .error-copy { color: var(--error); }
 .error-clamp { display: -webkit-box; max-width: 100%; overflow: hidden; cursor: pointer; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; word-break: break-word; }
+button.error-clamp { padding: 0; border: 0; background: none; font: inherit; text-align: left; }
 .error-detail { max-height: 420px; margin: 0; padding: 14px 16px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--canvas-soft); border: 1px solid var(--hairline-card); border-radius: var(--radius-md); color: var(--ink-heading); font-size: 12px; line-height: 1.6; }
 .table-secondary { display: block; margin-top: 4px; color: var(--faint-alt); font-size: 11px; }
 .table-repo span { display: block; margin-top: 3px; color: var(--faint-meta); }
@@ -438,6 +439,8 @@ a:hover { color: var(--link-hover); }
 .admin-table .ant-table-content::-webkit-scrollbar { height: 8px; }
 .admin-table .ant-table-content::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background: var(--hairline-strong); background-clip: padding-box; }
 .table-cell-wrap { display: block; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.row-trigger { display: inline-block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--link); text-align: left; white-space: normal; cursor: pointer; }
+.row-trigger:hover { color: var(--link-hover); text-decoration: underline; }
 .table-time { white-space: nowrap; }
 
 

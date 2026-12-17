@@ -13,6 +13,7 @@ import { patchSearchParams, repositoryFilter } from '../app/searchParams'
 import { EntityDetail } from '../components/StructuredDetail'
 import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
+import { RowTrigger } from '../components/RowTrigger'
 import { StatusTag } from '../components/StatusTag'
 import { TermHint } from '../components/TermHint'
 import { termHint, type TermID } from '../content/term-hints'
@@ -222,20 +223,23 @@ export function DataExplorerPage() {
             scroll={{ x: Math.max(1180, 260 + config.columns.length * 200) }}
             loading={data.loading}
             dataSource={data.data?.items ?? []}
-            onRow={(row) => ({ onClick: () => openDetail(String(row[config.id])) })}
+            onRow={(row) => ({ onClick: () => {
+              if (window.getSelection()?.toString()) return
+              openDetail(String(row[config.id]))
+            } })}
             locale={config.key === 'runs' ? { emptyText: t('observability:explorer.emptyRuns') } : undefined}
             pagination={{ className: 'table-pagination', current: page, pageSize, total: data.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 15, 20, 50], showLessItems: true, showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPageSize(size); setPage(1) } }}
             columns={entity === 'runs'
               ? [
                 { title: <span className="explorer-column-head">{t('observability:explorer.columns.role')}{termHint('role') ? <TermHint title={t('observability:explorer.columns.role')} content={termHint('role')} /> : null}</span>, dataIndex: 'worker_role', width: 160, render: (value: unknown) => <span className="mono">{String(value || '—')}</span> },
                 { title: t('observability:explorer.columns.status'), dataIndex: 'status', width: 120, render: (value: unknown) => <StatusTag status={String(value)} /> },
-                { title: t('observability:explorer.columns.task'), dataIndex: 'task_id', width: 240, ellipsis: true, render: (value: unknown) => value ? <span className="mono">{String(value)}</span> : <span className="dim">—</span> },
+                { title: t('observability:explorer.columns.task'), dataIndex: 'task_id', width: 240, ellipsis: true, render: (value: unknown, row) => value ? <RowTrigger label={String(value)} onClick={() => openDetail(String(row[config.id]))} /> : <span className="dim">—</span> },
                 { title: t('observability:explorer.columns.session'), dataIndex: 'external_id', width: 220, ellipsis: true, render: (value: unknown, row) => sessionLink(value, row) },
                 { title: t('observability:explorer.columns.startedAt'), dataIndex: 'started_at', width: 180, render: (value: unknown) => formatTime(value, locale) },
                 { title: t('observability:explorer.columns.duration'), key: 'duration', width: 110, render: (_: unknown, row) => formatDuration(row.started_at, row.completed_at) },
               ]
               : [
-                { title: columnLabel(config.id), dataIndex: config.id, width: 260, render: (value: unknown) => value ? <span className="mono">{String(value)}</span> : <span className="dim">—</span> },
+                { title: columnLabel(config.id), dataIndex: config.id, width: 260, render: (value: unknown, row) => value ? <RowTrigger label={String(value)} onClick={() => openDetail(String(row[config.id]))} /> : <span className="dim">—</span> },
                 ...config.columns.map((key) => ({
                   title: columnLabel(key), dataIndex: key, width: key.endsWith('_at') ? 190 : 200, ellipsis: true,
                   render: (value: unknown) => key === 'status' ? <StatusTag status={String(value)} /> : key.endsWith('_at') ? formatTime(value, locale) : <span className={key.endsWith('_id') ? 'mono' : ''}>{String(value ?? '—')}</span>,

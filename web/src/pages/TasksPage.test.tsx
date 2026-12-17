@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useSearchParams } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -25,6 +26,36 @@ describe('TasksPage', () => {
     expect(await screen.findByText('需要人工')).toBeInTheDocument()
     expect(screen.queryByText('从内部 Task 定位当前 Run、错误原因和完整生命周期；列表不会加载大字段。')).not.toBeInTheDocument()
     expect(listTasks).toHaveBeenCalledWith(expect.objectContaining({ status: 'human_required' }))
+  })
+
+  it('uses a focusable row trigger that ignores text selection and opens from the keyboard', async () => {
+    vi.spyOn(adminApi, 'listTasks').mockResolvedValue({
+      items: [{
+        task_id: 'task-1', type: 'develop_from_issue', role: 'DeveloperWorker', status: 'running',
+        source_repo: 'group/repo', target_repo: 'group/repo', created_at: '2026-08-08T08:00:00Z', updated_at: '2026-08-08T08:10:00Z',
+      }],
+      page: 1, page_size: 10, total: 1,
+    })
+    vi.spyOn(adminApi, 'getTask').mockResolvedValue({ task_id: 'task-1', status: 'running', role: 'DeveloperWorker', type: 'develop_from_issue' })
+    vi.spyOn(adminApi, 'taskTimeline').mockResolvedValue({ items: [] })
+    const user = userEvent.setup()
+
+    renderTasks()
+    const trigger = await screen.findByRole('button', { name: 'task-1' })
+    expect(trigger).toHaveClass('row-trigger')
+
+    const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'task-1' } as unknown as Selection)
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByText('group/repo'))
+    expect(adminApi.getTask).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    selection.mockRestore()
+    trigger.focus()
+    expect(trigger).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(adminApi.getTask).toHaveBeenCalledWith('task-1')
   })
 
   it('opens a task drawer directly from task_id without losing list filters', async () => {
@@ -79,7 +110,7 @@ describe('TasksPage', () => {
 
     const { container } = renderTasks()
     expect(await screen.findByText('task-1')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /task-1/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'task-1' })).toHaveClass('row-trigger')
     fireEvent.click(screen.getByText('group/repo'))
 
     expect(await screen.findByText('修复登录')).toBeInTheDocument()
