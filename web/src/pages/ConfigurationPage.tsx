@@ -7,7 +7,6 @@ import {
   Form,
   Input,
   InputNumber,
-  message,
   Modal,
   Select,
   Steps,
@@ -45,6 +44,7 @@ import { getLocaleSnapshot, uiText, useAppLocale } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { displayRequestError } from '../i18n/requestError'
 import { ConfigurationSwitchesPanel } from './ConfigurationSwitchesPanel'
+import { feedback } from '../ui/feedback'
 
 type ConfigurationFormValues = Omit<EditableRuntimeConfiguration, 'agent_runner'> & {
   agent_runner: Omit<EditableRuntimeConfiguration['agent_runner'], 'task_timeout'> & {
@@ -121,7 +121,7 @@ export function ConfigurationPage() {
         if (nextStatus.mode === 'ready') {
           window.clearInterval(timer)
           setRestarting(false)
-          message.success(uiText('configuration:save.resumed'))
+          feedback.message.success(uiText('configuration:save.resumed'))
           // 向导（/setup）的落地由边界接管（送首页）：navigate 走
           // transition，会输给边界的紧急重定向。/settings 重新保存时
           // 边界的 ready 重定向不触发，沿用既有落地首页。
@@ -150,7 +150,7 @@ export function ConfigurationPage() {
       if (!validation.valid) {
         if (getLocaleSnapshot().locale !== issuedLocale) return
         setFieldErrors(validation.field_errors)
-        message.error(uiText('configuration:save.validationFailed'))
+        feedback.message.error(uiText('configuration:save.validationFailed'))
         return
       }
       const updated = await adminApi.updateConfiguration(request)
@@ -159,27 +159,27 @@ export function ConfigurationPage() {
       setView(updated.configuration)
       await adminApi.restartConfiguration()
       setRestarting(true)
-      message.success(uiText('configuration:save.saved'))
+      feedback.message.success(uiText('configuration:save.saved'))
     } catch (reason) {
       if (reason instanceof AdminApiError && reason.code === 'active_runs_conflict') {
         // 409 在途冲突：列出受影响 run，保留表单内容，不自动刷新或重试。
         const details = (reason.details ?? {}) as { runs?: ActiveRunConflict[] }
         setConflictRuns(details.runs ?? [])
-        message.error(uiText('configuration:save.activeRunsConflict'))
+        feedback.message.error(uiText('configuration:save.activeRunsConflict'))
         return
       }
       if (reason instanceof AdminApiError && reason.code === 'revision_conflict') {
-        message.error(uiText('configuration:save.revisionConflict'))
+        feedback.message.error(uiText('configuration:save.revisionConflict'))
         return
       }
       if (reason instanceof AdminApiError && reason.code === 'validation_failed') {
         if (getLocaleSnapshot().locale === issuedLocale) {
           setFieldErrors(asFieldErrors(reason.details))
         }
-        message.error(uiText('configuration:save.validationFailed'))
+        feedback.message.error(uiText('configuration:save.validationFailed'))
         return
       }
-      message.error(displayRequestError(reason, 'configuration:save.failed'))
+      feedback.message.error(displayRequestError(reason, 'configuration:save.failed'))
     } finally {
       setSaving(false)
     }
@@ -192,7 +192,7 @@ export function ConfigurationPage() {
     setView(result.configuration)
     await adminApi.restartConfiguration()
     setRestarting(true)
-    message.success(uiText('configuration:save.restored'))
+    feedback.message.success(uiText('configuration:save.restored'))
   }
 
   if (loading) return <LoadingState />
@@ -207,9 +207,9 @@ export function ConfigurationPage() {
       const result = await adminApi.updateReviewTemplatesSwitch(enabled)
       setReviewTemplatesEnabled(result.review_templates_enabled)
       sync({ ...status, review_templates_enabled: result.review_templates_enabled })
-      message.success(uiText(result.review_templates_enabled ? 'configuration:switches.reviewTemplatesEnabled' : 'configuration:switches.reviewTemplatesDisabled'))
+      feedback.message.success(uiText(result.review_templates_enabled ? 'configuration:switches.reviewTemplatesEnabled' : 'configuration:switches.reviewTemplatesDisabled'))
     } catch (reason) {
-      message.error(displayRequestError(reason, 'configuration:switches.switchSaveFailed'))
+      feedback.message.error(displayRequestError(reason, 'configuration:switches.switchSaveFailed'))
     } finally {
       setSwitchingReviewTemplates(false)
     }
@@ -363,16 +363,16 @@ function ConfigurationHistoryPanel({ current, onRestored }: { current: Configura
       await onRestored(result)
     } catch (reason) {
       if (reason instanceof AdminApiError && reason.code === 'revision_conflict') {
-        message.error(uiText('configuration:history.revisionConflict'))
+        feedback.message.error(uiText('configuration:history.revisionConflict'))
       } else if (reason instanceof AdminApiError && reason.code === 'validation_failed') {
         if (getLocaleSnapshot().locale === issuedLocale) {
           setRestoreFieldErrors(asFieldErrors(reason.details))
         }
       } else if (reason instanceof AdminApiError && reason.code === 'revision_schema_expired') {
-        message.error(uiText('configuration:history.schemaExpired'))
+        feedback.message.error(uiText('configuration:history.schemaExpired'))
         closeDialog()
       } else {
-        message.error(displayRequestError(reason, 'configuration:history.restoreFailed'))
+        feedback.message.error(displayRequestError(reason, 'configuration:history.restoreFailed'))
       }
     } finally {
       setRestoring(false)

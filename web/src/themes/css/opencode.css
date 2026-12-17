@@ -160,48 +160,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #9a9898;      /* 当前导航指示 = 2px ash 下划线（button-tab-active） */
-
-  /* ── 登录页（奶油白卡 + surface-dark TUI showcase：hero mockup 唯一暗面时刻） ── */
-  --login-bg: #fdfcfc;
-  --login-shell-border: rgba(15, 0, 0, 0.12); /* 1px 暖发丝线 */
-  --login-shell-shadow: none;      /* 零阴影 */
-  --login-showcase-bg: #201d1d;    /* showcase = hero TUI mockup 暗面 */
-  --login-showcase-ink: #fdfcfc;
-  --login-grid-line: rgba(253, 252, 252, .05); /* 稀疏终端网格 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #fdfcfc;
-  --login-brand-mute: #9a9898;     /* ash = TUI 次级注记 */
-  --login-signal-bg: #302c2c;      /* signal = tui-prompt-row elevated 面 */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #fdfcfc;     /* signal 三条 = 奶油像素条 */
-  --login-kicker: #9a9898;         /* kicker = ash 小签（等宽自然字距） */
-  --login-heading: #fdfcfc;
-  --login-copy: rgba(253, 252, 252, .74); /* 暗面副文 = 奶油衰减 */
-  --login-preview-bg: #302c2c;     /* 预览卡 = TUI 内嵌 prompt 面 */
-  --login-preview-border: rgba(253, 252, 252, .14);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(253, 252, 252, .1);
-  --login-preview-dot: #007aff;    /* 数据点 = TUI 高亮蓝 */
-  --login-preview-dot-soft: #9a9898;
-  --login-preview-label: #9a9898;
-  --login-preview-row-line: rgba(253, 252, 252, .08);
-  --login-preview-row-ink: rgba(253, 252, 252, .85);
-  --login-preview-chip-ink: #fdfcfc;
-  --login-preview-chip-bg: rgba(253, 252, 252, .12);
-  --login-preview-bar: rgba(253, 252, 252, .3);
-  --login-foot: #646262;
-  --login-card-kicker: #646262;
-  --login-card-heading: #201d1d;
-  --login-card-copy: #646262;
-  --login-notice-border: rgba(0, 122, 255, .3); /* 公告条 = 信息蓝染（accent 的信息用法） */
-  --login-notice-bg: rgba(0, 122, 255, .07);
-  --login-notice-ink: #424245;
-  --login-label: #424245;
-  --login-input-border: rgba(15, 0, 0, 0.12); /* 输入 = soft 面 + 暖发丝线 */
-  --login-input-border-hover: #646262;        /* hover = 强线 */
-  --login-primary: #201d1d;      /* 墨底奶油字 CTA（4px 方角） */
-  --login-primary-active: #0f0000;
 }
 
 /* ============================================================
@@ -247,10 +205,7 @@
 [data-theme="opencode"] .connector-watch__item strong,
 [data-theme="opencode"] .detail-section h3,
 [data-theme="opencode"] .admin-table .ant-table-thead > tr > th,
-[data-theme="opencode"] .audit-json > summary,
-[data-theme="opencode"] .login-page__brand strong,
-[data-theme="opencode"] .login-page__showcase-copy h2,
-[data-theme="opencode"] .login-page__card h1 { font-weight: 700; }
+[data-theme="opencode"] .audit-json > summary { font-weight: 700; }
 
 /* ── eyebrow / kicker：等宽 700 小签，自然字距零变形（规格「zero letter-spacing」）；
       panel-kicker 前缀 ASCII 括号标记 [+]（规格「the brackets are the icons」） ── */
@@ -281,23 +236,6 @@
 [data-theme="opencode"] ::-webkit-scrollbar-thumb:hover { background: #646262; }
 [data-theme="opencode"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="opencode"] * { scrollbar-width: thin; scrollbar-color: #9a9898 transparent; }
-
-/* ── 登录 showcase：TUI mockup —— 标题前缀终端提示符 "$ "，规格 display-xl
-      38px/700/1.5；kicker = 等宽 12px 小签自然字距 ── */
-[data-theme="opencode"] .login-page__showcase-copy h2::before { content: "$ "; color: #9a9898; }
-[data-theme="opencode"] .login-page__showcase-copy h2 { font-size: 38px; font-weight: 700; line-height: 1.5; }
-[data-theme="opencode"] .login-page__showcase-copy > span,
-[data-theme="opencode"] .login-page__card-heading > span { font-family: var(--font-mono); font-weight: 700; font-size: 12px; line-height: 1.5; letter-spacing: 0; }
-
-/* ── 登录 signal：TUI prompt 行 —— elevated 面 4px 直角 + 奶油像素条 ── */
-[data-theme="opencode"] .login-page__signal { border: none; border-radius: 4px; }
-[data-theme="opencode"] .login-page__signal span { border-radius: 0; }
-
-/* ── 登录卡片：输入 40px / 主 CTA 36px 触达高（text-input height 40 / button-md
-      height 36 规格），输入继承上方 soft 面翻面 focus ── */
-[data-theme="opencode"] .login-page__card .ant-input,
-[data-theme="opencode"] .login-page__card .ant-input-affix-wrapper { min-height: 40px; }
-[data-theme="opencode"] .login-page__card .ant-btn-primary { height: 36px; }
 
 [data-theme="opencode"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="opencode"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

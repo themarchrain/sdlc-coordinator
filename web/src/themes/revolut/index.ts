@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { revolutAntdTheme } from './antd'
 import { revolutSlots } from './slots'
-
-/** revolut 主题五色示意条（外观面板展示）：真黑画布 + 白墨 + cobalt + teal。 */
-export const revolutSwatches: ThemeSwatches = {
-  canvas: '#000000',
-  surface: '#16181a',
-  ink: '#ffffff',
-  primary: '#494fdf',
-  accent: '#00a87e',
-}
 
 /**
  * revolut 主题 = Revolut 设计语言（暗色）。
@@ -22,12 +14,7 @@ export const revolutSwatches: ThemeSwatches = {
  * chromeColor = --canvas（#000000 真黑；首屏防白闪映射同值）。
  */
 export const revolutTheme: ThemeDefinition = {
-  id: 'revolut',
-  label: 'Revolut',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#000000',
-  swatches: revolutSwatches,
+  ...meta,
   antd: revolutAntdTheme,
   slots: revolutSlots,
 }

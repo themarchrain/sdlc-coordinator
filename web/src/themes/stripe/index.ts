@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { stripeAntdTheme } from './antd'
 import { stripeSlots } from './slots'
-
-/** stripe 主题五色示意条（外观面板展示）：白画布 + 海军蓝墨 + 靛蓝主色 + ruby 点缀。 */
-export const stripeSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f6f9fc',
-  ink: '#0d253d',
-  primary: '#533afd',
-  accent: '#ea2261',
-}
 
 /**
  * stripe 主题 = Stripe 设计语言（亮色）。
@@ -22,12 +14,7 @@ export const stripeSwatches: ThemeSwatches = {
  * chromeColor 取 --canvas（#ffffff；亮色主题防白闪映射即画布白）。
  */
 export const stripeTheme: ThemeDefinition = {
-  id: 'stripe',
-  label: 'Stripe',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: stripeSwatches,
+  ...meta,
   antd: stripeAntdTheme,
   slots: stripeSlots,
 }

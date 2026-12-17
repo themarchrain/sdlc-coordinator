@@ -9,6 +9,7 @@ import { useWorkspaceSession } from '../app/workspaceSession'
 import { patchSearchParams, repositoryFilter } from '../app/searchParams'
 import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
+import { RowTrigger } from '../components/RowTrigger'
 import { StatusTag } from '../components/StatusTag'
 import { StopControl } from '../components/StopControl'
 import { TaskRecoveryControl } from '../components/TaskRecoveryControl'
@@ -38,7 +39,8 @@ export function TasksPage() {
   })), [searchParams])
   const selectedID = searchParams.get('task_id') || undefined
   const repositoryID = searchParams.get('repository_id') || undefined
-  const tasks = useRemote(() => adminApi.listTasks({ page, page_size: pageSize, ...filters, ...repositoryFilter(searchParams) }), [page, pageSize, JSON.stringify(filters), repositoryID])
+  const query = JSON.stringify([page, pageSize, filters, repositoryID])
+  const tasks = useRemote(() => adminApi.listTasks({ page, page_size: pageSize, ...filters, ...repositoryFilter(searchParams) }), [query], true)
 
   useEffect(() => {
     form.setFieldsValue(Object.fromEntries(taskFilterKeys.map((key) => [key, filters[key]])))
@@ -74,18 +76,24 @@ export function TasksPage() {
       </section>
 
       <section className="surface-panel table-panel">
-        {tasks.loading ? <LoadingState /> : tasks.error ? <ErrorState error={tasks.error} onRetry={tasks.reload} /> : (
-          <Table<TaskSummary>
+        {tasks.error && !tasks.data ? <ErrorState error={tasks.error} onRetry={tasks.reload} /> : (
+          <>
+            {tasks.error ? <div className="mb-3"><ErrorState error={tasks.error} onRetry={tasks.reload} /></div> : null}
+            <Table<TaskSummary>
             className="admin-table admin-table--row-click admin-table--wide"
             rowKey="task_id"
             size="middle"
             tableLayout="fixed"
             scroll={{ x: 1620 }}
+            loading={tasks.loading}
             dataSource={tasks.data?.items ?? []}
-            onRow={(row) => ({ onClick: () => setSearchParams(patchSearchParams(searchParams, { task_id: String(row.task_id) })) })}
+            onRow={(row) => ({ onClick: () => {
+              if (window.getSelection()?.toString()) return
+              setSearchParams(patchSearchParams(searchParams, { task_id: String(row.task_id) }))
+            } })}
             pagination={{ className: 'table-pagination', current: page, pageSize, total: tasks.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 15, 20, 50], showLessItems: true, showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPageSize(size); setPage(1) } }}
             columns={[
-              { title: 'Task', dataIndex: 'task_id', width: 270, render: (value) => <span className="mono table-cell-wrap">{String(value || '—')}</span> },
+              { title: 'Task', dataIndex: 'task_id', width: 270, render: (value, row) => value ? <RowTrigger label={String(value)} onClick={() => setSearchParams(patchSearchParams(searchParams, { task_id: String(row.task_id) }))} /> : '—' },
               { title: t('tasks:page.columns.status'), dataIndex: 'status', width: 140, render: (value) => <StatusTag status={String(value)} /> },
               { title: t('tasks:page.columns.roleType'), width: 210, render: (_, row) => <div><strong>{row.role}</strong><small className="table-secondary">{row.type}</small></div> },
               { title: t('tasks:page.columns.repo'), width: 280, render: (_, row) => {
@@ -99,7 +107,8 @@ export function TasksPage() {
               { title: t('tasks:page.columns.error'), dataIndex: 'last_error', width: 270, ellipsis: true, render: (value) => <span className={value ? 'error-copy' : 'muted-copy'}>{String(value || '—')}</span> },
               { title: t('tasks:page.columns.updatedAt'), dataIndex: 'updated_at', width: 180, render: (value) => formatDateTime(value, locale) },
             ]}
-          />
+            />
+          </>
         )}
       </section>
       <TaskDrawer taskID={selectedID} onClose={() => setSearchParams(patchSearchParams(searchParams, { task_id: undefined }))} onRecovered={tasks.reload} />

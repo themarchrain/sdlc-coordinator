@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { bmwAntdTheme } from './antd'
 import { bmwSlots } from './slots'
-
-/** bmw 主题五色示意条（外观面板展示）：白画布 + BMW blue + 暗军蓝 hero 面。 */
-export const bmwSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#fafafa',
-  ink: '#262626',
-  primary: '#1c69d4',
-  accent: '#1a2129',
-}
 
 /**
  * bmw 主题 = BMW corporate 设计语言（
@@ -22,12 +14,7 @@ export const bmwSwatches: ThemeSwatches = {
  * chromeColor = 规格画布 #ffffff（规格「dominant background color」）。
  */
 export const bmwTheme: ThemeDefinition = {
-  id: 'bmw',
-  label: 'BMW',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: bmwSwatches,
+  ...meta,
   antd: bmwAntdTheme,
   slots: bmwSlots,
 }

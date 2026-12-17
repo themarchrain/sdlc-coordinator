@@ -1,16 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { figmaAntdTheme } from './antd'
 import { figmaSlots } from './slots'
-
-/** figma 主题五色示意条（外观面板展示）。primary 与 ink 同为纯黑——
- *  Figma 的系统主色本就是黑（先例：nike/wired 同构）。 */
-export const figmaSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f7f7f5',
-  ink: '#000000',
-  primary: '#000000',
-  accent: '#ff3d8b',
-}
 
 /**
  * figma 主题 = Figma 营销站设计语言。
@@ -23,12 +14,7 @@ export const figmaSwatches: ThemeSwatches = {
  * chromeColor = 纯白画布 #FFFFFF（规格「editor-clean black-and-white frame」）。
  */
 export const figmaTheme: ThemeDefinition = {
-  id: 'figma',
-  label: 'Figma',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: figmaSwatches,
+  ...meta,
   antd: figmaAntdTheme,
   slots: figmaSlots,
 }

@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { spotifyAntdTheme } from './antd'
 import { spotifySlots } from './slots'
-
-/** spotify 主题五色示意条（外观面板展示）：近黑茧房 + 白字 + 品牌绿一族。 */
-export const spotifySwatches: ThemeSwatches = {
-  canvas: '#121212',
-  surface: '#181818',
-  ink: '#ffffff',
-  primary: '#1db954',
-  accent: '#1ed760',
-}
 
 /**
  * spotify 主题 = Spotify 设计语言（暗色）。
@@ -19,12 +11,7 @@ export const spotifySwatches: ThemeSwatches = {
  * chromeColor 取 --canvas（#121212；首屏防白闪映射同值）。
  */
 export const spotifyTheme: ThemeDefinition = {
-  id: 'spotify',
-  label: 'Spotify',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#121212',
-  swatches: spotifySwatches,
+  ...meta,
   antd: spotifyAntdTheme,
   slots: spotifySlots,
 }

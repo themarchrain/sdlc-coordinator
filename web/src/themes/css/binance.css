@@ -162,48 +162,6 @@
   --brand-dot-border: #0b0e11;
   --brand-dot-glow: none;
   --nav-indicator: #fcd535; /* 当前导航指示 = 黄（主信号） */
-
-  /* ── 登录页（#0b0e11 画布 + #1e2329 展示板 + 黄底黑字药丸 CTA） ── */
-  --login-bg: #0b0e11;
-  --login-shell-border: #2b3139;
-  --login-shell-shadow: none;         /* 扁平：外壳靠色块分层 */
-  --login-showcase-bg: #1e2329;
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #707a8a;
-  --login-signal-bg: #1e2329;        /* signal = brand-mark 同款黄色码条（见片段） */
-  --login-signal-border: #2b3139;
-  --login-signal-shadow: none;
-  --login-signal-bar: #fcd535;
-  --login-kicker: #929aa5;           /* kicker = muted-strong 500（规格 caption 档，无大写语汇） */
-  --login-heading: #ffffff;
-  --login-copy: #929aa5;             /* 副文 = muted-strong（标题白/正文灰的层级差） */
-  --login-preview-bg: #2b3139;       /* 展示板内嵌预览 = 嵌套提升阶（规格 nested cards） */
-  --login-preview-border: transparent; /* 色块分层：内嵌卡不描边 */
-  --login-preview-shadow: none;
-  --login-preview-divider: #2b3139;
-  --login-preview-dot: #0ecb81;      /* 在线状态点 = 涨绿 */
-  --login-preview-dot-soft: #707a8a;
-  --login-preview-label: #929aa5;
-  --login-preview-row-line: #2b3139;
-  --login-preview-row-ink: #eaecef;
-  --login-preview-chip-ink: #0ecb81; /* 在播 chip = 涨绿字绿染（价格上行 chip 语汇） */
-  --login-preview-chip-bg: rgba(14, 203, 129, .12);
-  --login-preview-bar: #fcd535;      /* 进度条 = 黄（4px 圆角见片段） */
-  --login-foot: #707a8a;             /* 页脚链接 = muted（规格 footer 角色色） */
-  --login-card-kicker: #929aa5;
-  --login-card-heading: #ffffff;
-  --login-card-copy: #707a8a;
-  --login-notice-border: rgba(59, 130, 246, .35); /* 公告条 = info 蓝淡染 */
-  --login-notice-bg: rgba(59, 130, 246, .12);
-  --login-notice-ink: #eaecef;
-  --login-label: #eaecef;
-  --login-input-border: #2b3139;     /* 规格 hairline-on-dark 输入边 */
-  --login-input-border-hover: #707a8a;
-  --login-primary: #fcd535;          /* 黄底黑字药丸 CTA（规格 button-primary-pill；黑字走 antd colorTextLightSolid） */
-  --login-primary-active: #f0b90b;
 }
 
 /* ============================================================
@@ -231,8 +189,7 @@
 [data-theme="binance"] .configuration-status-rail > div > strong,
 [data-theme="binance"] .configuration-summary-grid strong,
 [data-theme="binance"] .duration-card strong,
-[data-theme="binance"] .connector-watch__item strong,
-[data-theme="binance"] .login-page__brand strong {
+[data-theme="binance"] .connector-watch__item strong {
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: -.02em;
@@ -273,16 +230,3 @@
 
 /* ── 详情格：卡内嵌面回落 Surface Elevated #2b3139（色块分层） ── */
 [data-theme="binance"] .detail-grid > div { background: var(--surface-inset); }
-
-/* ── 登录主 CTA = button-primary-pill 药丸（规格：药丸是「this is THE action」
-     信号，登录注册正是该场景）；黑字黄底走 antd ── */
-[data-theme="binance"] .login-page .ant-btn-primary { border-radius: 9999px; }
-
-/* ── 登录页：signal = brand-mark 同款黄色码条；预览进度条 4px 圆角 ── */
-[data-theme="binance"] .login-page__signal span { border-radius: 2px; }
-[data-theme="binance"] .login-page__preview-row strong { border-radius: 4px; }
-
-/* ── 登录 showcase / 卡标题 = BinanceNova 700 负字距
-     （规格 hero-display/display-lg 700/-0.5~-1px 的登录档） ── */
-[data-theme="binance"] .login-page__showcase-copy h2,
-[data-theme="binance"] .login-page__card h1 { font-family: var(--font-sans); font-weight: 700; letter-spacing: -.01em; }

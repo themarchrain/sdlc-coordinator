@@ -29,7 +29,7 @@ import type { ThemeConfig } from 'antd'
  * CSS 变量无法参与计算，因此这里必须写死字面 hex，禁止 var()。
  * 与 themes/css/sentry.css 的同名令牌手工保持同源：
  *   colorPrimary       = --primary        (#FFFFFF 暗极性主操作 = button-inverted)
- *   colorPrimaryHover  = --login-primary-hover 档 (#F0F0F0 surface-press-light)
+ *   colorPrimaryHover  = #F0F0F0 surface-press-light 档
  *   colorPrimaryActive = --primary-active (#EFEFEF surface-press-stronger)
  *   colorInfo          = --info           (#6A5FC1 accent-violet)
  *   colorSuccess       = --success        (#C2EF4E accent-lime，正向高亮即成功)

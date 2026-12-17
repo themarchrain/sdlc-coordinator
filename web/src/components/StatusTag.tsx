@@ -7,10 +7,16 @@ const statusColors: Record<string, string> = {
   approved: 'success',
   enabled: 'success',
   ready: 'success',
+  active: 'success',
+  available: 'success',
+  done: 'success',
   running: 'processing',
   claimed: 'processing',
   configuring: 'processing',
+  published: 'processing',
+  tenant_admin: 'processing',
   pending: 'default',
+  member: 'default',
   retry_pending: 'warning',
   delivery_unverified: 'warning',
   paused: 'warning',
@@ -18,6 +24,9 @@ const statusColors: Record<string, string> = {
   waiting_upstream: 'warning',
   human_required: 'warning',
   degraded: 'warning',
+  queued: 'warning',
+  expired: 'warning',
+  exhausted: 'warning',
   unconfigured: 'default',
   disabled: 'default',
   idle: 'default',
@@ -27,10 +36,11 @@ const statusColors: Record<string, string> = {
   stuck: 'error',
   blocked: 'error',
   unavailable: 'error',
+  revoked: 'error',
   unknown: 'default',
 }
 
-export function StatusTag({ status }: { status?: string }) {
+export function StatusTag({ status, label }: { status?: string; label?: string }) {
   const value = status || 'unknown'
-  return <Tag color={statusColors[value] ?? 'default'} className="status-tag">{value}</Tag>
+  return <Tag color={statusColors[value] ?? 'default'} className="status-tag">{label ?? value}</Tag>
 }

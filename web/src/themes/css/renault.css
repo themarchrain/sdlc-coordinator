@@ -166,48 +166,6 @@
   --brand-dot-border: #ffffff;
   --brand-dot-glow: none;
   --nav-indicator: #ffed00; /* 当前导航指示 = 配置圆点语汇的合法黄 */
-
-  /* ── 登录页（白卡 + 黑 hero 叙事面 + 黄菱形 signal / 黄 CTA） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #f2f2f2;
-  --login-shell-shadow: 0 2px 4px rgba(0, 0, 0, .1); /* sticky 微影档 */
-  --login-showcase-bg: #000000; /* showcase = hero-banner 黑叙事面 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .04); /* 无底纹（片段隐藏网格） */
-  --login-grid-mask: none;
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .72);
-  --login-signal-bg: #ffed00;  /* signal = 实心黄菱形（黑面上的 accent 时刻） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #000000; /* 三 span 片段隐藏，值兜底 */
-  --login-kicker: rgba(255, 255, 255, .72); /* on-dark-mute */
-  --login-heading: #ffffff;    /* hero 标题白字（700 @ 0.95 见片段） */
-  --login-copy: rgba(255, 255, 255, .72);
-  --login-preview-bg: #111111; /* surface-deep：暗区内嵌卡（规格字面用法） */
-  --login-preview-border: rgba(255, 255, 255, .16); /* divider-dark */
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .16);
-  --login-preview-dot: #ffed00;      /* 数据点 = 黄（黑面上可见，R5 语汇） */
-  --login-preview-dot-soft: rgba(255, 255, 255, .3);
-  --login-preview-label: rgba(255, 255, 255, .72);
-  --login-preview-row-line: rgba(255, 255, 255, .16);
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #ffed00; /* 状态 chip = 黑底黄字（hero 语汇） */
-  --login-preview-chip-bg: rgba(255, 237, 0, .12);
-  --login-preview-bar: rgba(255, 255, 255, .3);
-  --login-foot: #666666;      /* 页脚在白画布上 = mute */
-  --login-card-kicker: #666666; /* 白卡侧 eyebrow = mute */
-  --login-card-heading: #000000;
-  --login-card-copy: #333333;
-  --login-notice-border: rgba(51, 122, 183, .35); /* info 通知 = 蓝薄纱 + 淡边 */
-  --login-notice-bg: rgba(51, 122, 183, .08);
-  --login-notice-ink: #333333;
-  --login-label: #222222;
-  --login-input-border: #000000; /* text-input：1px 墨底线（方角，形态见片段） */
-  --login-input-border-hover: #000000; /* hover/focus = 底线加粗（片段），色不变 */
-  --login-primary: #ffed00;    /* 主 CTA = Sunlight Yellow（黑字走 colorTextLightSolid） */
-  --login-primary-active: #e6d200;
 }
 
 /* ============================================================
@@ -253,10 +211,7 @@
 [data-theme="renault"] .connector-watch__item strong,
 [data-theme="renault"] .detail-section h3,
 [data-theme="renault"] .admin-table .ant-table-thead > tr > th,
-[data-theme="renault"] .audit-json > summary,
-[data-theme="renault"] .login-page__brand strong,
-[data-theme="renault"] .login-page__showcase-copy h2,
-[data-theme="renault"] .login-page__card h1 { font-weight: 700; }
+[data-theme="renault"] .audit-json > summary { font-weight: 700; }
 
 /* ── eyebrow / kicker = overline：10px/700/1.45、零字距大写（规格 overline 字面值） ── */
 [data-theme="renault"] .page-heading__eyebrow,
@@ -300,28 +255,6 @@
 
 /* ── 表头：白底 + #f2f2f2 发丝线 + 700 标签（方角目录精度） ── */
 [data-theme="renault"] .admin-table .ant-table-thead > tr > th { background: transparent; border-bottom: 1px solid #f2f2f2; letter-spacing: 0; text-transform: none; }
-
-/* ── 登录 showcase：黑 hero 面（无网格底纹）；标题 700 @ 0.95 紧行高（规格 display 铁律） ── */
-[data-theme="renault"] .login-page__showcase::before { display: none; }
-[data-theme="renault"] .login-page__showcase-copy h2 { line-height: .95; }
-[data-theme="renault"] .login-page__showcase-copy > span,
-[data-theme="renault"] .login-page__card-heading > span { font: 700 10px/1.45 var(--font-sans); letter-spacing: 0; text-transform: uppercase; }
-
-/* ── 登录 signal 重绘 = 实心黄菱形（黑 hero 面上的 accent 时刻，同 brand-mark 几何） ── */
-[data-theme="renault"] .login-page__signal { width: 26px; height: 26px; padding: 0; background: #ffed00; border: none; border-radius: 0; box-shadow: none; transform: rotate(45deg); }
-[data-theme="renault"] .login-page__signal span { display: none; }
-
-/* ── 登录卡：text-input 规格 —— 仅 1px 墨色底线、方角、48px 触达高；主 CTA 48px ── */
-[data-theme="renault"] .login-page__card .ant-input,
-[data-theme="renault"] .login-page__card .ant-input-affix-wrapper { min-height: 48px; border: 0; border-bottom: 1px solid #000000; border-radius: 0; }
-[data-theme="renault"] .login-page__card .ant-input:hover,
-[data-theme="renault"] .login-page__card .ant-input-affix-wrapper:hover,
-[data-theme="renault"] .login-page__card .ant-input:focus,
-[data-theme="renault"] .login-page__card .ant-input-affix-wrapper-focused { border-bottom: 2px solid #000000; box-shadow: none; }
-[data-theme="renault"] .login-page__card .ant-btn-primary { height: 48px; }
-
-/* ── 登录预览条：方角（方角几何纪律） ── */
-[data-theme="renault"] .login-page__preview-row strong { border-radius: 0; }
 
 [data-theme="renault"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="renault"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

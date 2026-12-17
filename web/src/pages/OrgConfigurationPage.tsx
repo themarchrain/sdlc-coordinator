@@ -8,7 +8,6 @@ import {
   Form,
   Input,
   InputNumber,
-  message,
   Select,
   Steps,
   Switch,
@@ -42,6 +41,7 @@ import {
   resolveTenantConfigurationPeople,
   type ConfigurationPeopleSelection,
 } from './configurationPeople'
+import { feedback } from '../ui/feedback'
 
 type OrgConfigSecrets = NonNullable<TenantConfigurationUpdateRequest['secrets']>
 type OrgConfigFormValues = TenantConfigurationUpdateRequest['config'] & {
@@ -110,14 +110,14 @@ export function OrgConfigurationPage() {
         (secrets.clear_telegram_bot_token && secrets.telegram_bot_token) ||
         (secrets.clear_feishu_secret && secrets.feishu_secret)
       if (clearWithNewValue) {
-        message.error(uiText('configuration:org.save.clearConflict'))
+        feedback.message.error(uiText('configuration:org.save.clearConflict'))
         return
       }
       // 表单与加载视图等价时直接跳过：不校验、不写入、不递增 revision，
       // 也避免成功提示掩盖一次无实际效果的操作。此处早于 setSaving，
       // 因此按钮不会闪现加载态。
       if (!hasConfigurationChanges(values, view, people)) {
-        message.info(uiText('configuration:org.save.unchanged'))
+        feedback.message.info(uiText('configuration:org.save.unchanged'))
         return
       }
       setSaving(true)
@@ -126,7 +126,7 @@ export function OrgConfigurationPage() {
       if (!validation.valid) {
         if (getLocaleSnapshot().locale !== issuedLocale) return
         setFieldErrors(validation.field_errors)
-        message.error(uiText('configuration:org.save.validationFailed'))
+        feedback.message.error(uiText('configuration:org.save.validationFailed'))
         return
       }
       const updated = await adminApi.updateTenantConfiguration(request)
@@ -135,16 +135,16 @@ export function OrgConfigurationPage() {
       // 下一次保存被深合并保留，导致新密钥被 clear 优先级静默吞掉。
       form.resetFields([['secrets']])
       form.setFieldsValue(toFormValues(updated, people))
-      message.success(uiText('configuration:org.save.saved'))
+      feedback.message.success(uiText('configuration:org.save.saved'))
     } catch (reason) {
       if (reason instanceof AdminApiError && reason.code === 'validation_failed') {
         if (getLocaleSnapshot().locale === issuedLocale) {
           setFieldErrors(fieldErrorsFrom(reason.details))
         }
-        message.error(uiText('configuration:org.save.validationFailed'))
+        feedback.message.error(uiText('configuration:org.save.validationFailed'))
         return
       }
-      message.error(displayRequestError(reason, 'configuration:org.save.failed'))
+      feedback.message.error(displayRequestError(reason, 'configuration:org.save.failed'))
     } finally {
       setSaving(false)
     }

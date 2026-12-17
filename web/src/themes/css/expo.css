@@ -162,48 +162,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #171717;    /* 当前导航指示条 = 墨黑（电压的功能面） */
-
-  /* ── 登录页（白画布 + 天空蓝渐变展示板 = hero 专属 atmospheric wash） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #f0f0f3;
-  --login-shell-shadow: 0 4px 12px rgba(0, 0, 0, .04); /* 单档软影 */
-  --login-showcase-bg: radial-gradient(120% 100% at 50% 0%, #cfe7ff 0%, #a8c8e8 100%); /* Sky Light→Sky Mid 渐变 wash */
-  --login-showcase-ink: #171717; /* 英雄字 = Ink（规格白底天幕配近黑） */
-  --login-grid-line: rgba(255, 255, 255, .5); /* 天幕白网格（蓝图质感） */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #171717;
-  --login-brand-mute: rgba(23, 23, 23, .62); /* Ink 薄纱副标（天幕上可读） */
-  --login-signal-bg: #ffffff;  /* signal = 白瓷片（同 brand-mark 反相） */
-  --login-signal-border: #dcdee0;
-  --login-signal-shadow: 0 4px 12px rgba(0, 0, 0, .04);
-  --login-signal-bar: #171717; /* 三墨柱（wordmark 黑） */
-  --login-kicker: #171717;     /* micro-uppercase 眉题 = Ink 600（caption-uppercase） */
-  --login-heading: #171717;    /* 英雄标题 = Inter 600 负字距（片段排版） */
-  --login-copy: #60646c;       /* 副标 = Body */
-  --login-preview-bg: #ffffff;     /* device-mockup-card 白卡（16px 圆角见片段） */
-  --login-preview-border: #dcdee0;
-  --login-preview-shadow: 0 4px 12px rgba(0, 0, 0, .04);
-  --login-preview-divider: #f0f0f3;
-  --login-preview-dot: #171717;      /* 状态点 = 墨黑（IDE 信号点） */
-  --login-preview-dot-soft: #999999;
-  --login-preview-label: #60646c;
-  --login-preview-row-line: #f0f0f3;
-  --login-preview-row-ink: #171717;
-  --login-preview-chip-ink: #171717; /* chip = badge-pill 语汇 */
-  --login-preview-chip-bg: #f0f0f3;  /* Surface Strong 字面值 */
-  --login-preview-bar: #171717;      /* 进度条 = 墨黑数据墨水 */
-  --login-foot: rgba(23, 23, 23, .66); /* 展示板页脚注（天幕深处可读） */
-  --login-card-kicker: #60646c;  /* 白卡眉题 = Body 中性（蓝不装饰） */
-  --login-card-heading: #171717;
-  --login-card-copy: #60646c;
-  --login-notice-border: rgba(13, 116, 206, .25); /* 通知条 = 链接蓝薄纱 */
-  --login-notice-bg: rgba(13, 116, 206, .06);
-  --login-notice-ink: #60646c;
-  --login-label: #171717;
-  --login-input-border: #dcdee0;      /* Hairline Strong（text-input 字面） */
-  --login-input-border-hover: #171717; /* focus 加粗墨边（text-input 规格） */
-  --login-primary: #000000;           /* 主 CTA = 纯黑药丸（8px 圆角开发者方言） */
-  --login-primary-active: #1a1a1a;    /* 按压 = Black Active */
 }
 
 /* ============================================================
@@ -239,7 +197,6 @@
 [data-theme="expo"] .ratio-card__title,
 [data-theme="expo"] .admin-table .ant-table-thead > tr > th { font-weight: 600; }
 [data-theme="expo"] .brand-block strong { font-weight: 600; }
-[data-theme="expo"] .login-page__brand strong { font-weight: 600; }
 
 /* ── 眉题 / kicker：caption-uppercase（规格 11px/600/0.88px 字距），中性墨 ── */
 [data-theme="expo"] .page-heading__eyebrow,
@@ -253,18 +210,6 @@
 [data-theme="expo"] .brand-mark span { border-radius: 2px 2px 1px 1px; box-shadow: none; }
 [data-theme="expo"] .brand-mark span:nth-child(1) { opacity: 1; }
 [data-theme="expo"] .brand-mark::after { display: none; }
-
-/* ── 登录展示板：display-mega 语汇（Inter 600 + -1px 字距 + 1.15 紧行高） ── */
-[data-theme="expo"] .login-page__showcase-copy h2 { font-size: 32px; font-weight: 600; line-height: 1.15; letter-spacing: -1px; }
-
-/* ── 登录预览卡 = device-mockup-card：rounded.xl 16px（规格字面） ── */
-[data-theme="expo"] .login-page__preview { border-radius: 16px; }
-
-/* ── 登录 signal：brand-mark 反相白瓷片（三墨柱令牌直供，无额外形态） ── */
-
-/* ── 登录卡 micro 标签：同 caption-uppercase 法则 ── */
-[data-theme="expo"] .login-page__showcase-copy > span,
-[data-theme="expo"] .login-page__card-heading > span { font: 600 11px/1.4 var(--font-sans); letter-spacing: .08em; text-transform: uppercase; }
 
 [data-theme="expo"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="expo"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

@@ -159,48 +159,6 @@
   --brand-dot-border: #1d1f25;
   --brand-dot-glow: none;
   --nav-indicator: #181d26;         /* 当前导航指示 = 墨（蓝不进导航） */
-
-  /* ── 登录页（白卡 + surface-dark 深墨 hero 卡：规格「ink 即签名暗面」） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #dddddd;
-  --login-shell-shadow: 0 22px 55px rgba(24, 29, 38, .12); /* 派生：墨系克制投影 */
-  --login-showcase-bg: #181d26;    /* showcase = surface-dark CTA 卡 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .04); /* hero 无底纹（片段隐藏网格） */
-  --login-grid-mask: none;
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .6);
-  --login-signal-bg: transparent;
-  --login-signal-border: rgba(255, 255, 255, .28);
-  --login-signal-shadow: none;
-  --login-signal-bar: #fcab79;     /* signal 三竖条 = peach（片段分色） */
-  --login-kicker: rgba(255, 255, 255, .6);
-  --login-heading: #ffffff;        /* hero 标题白字（40px/400 见片段） */
-  --login-copy: rgba(255, 255, 255, .6);
-  --login-preview-bg: rgba(255, 255, 255, .06);
-  --login-preview-border: rgba(255, 255, 255, .14);
-  --login-preview-shadow: none;    /* 卡扁平（card flat） */
-  --login-preview-divider: rgba(255, 255, 255, .12);
-  --login-preview-dot: #458fff;    /* 数据点 = info-border 亮蓝（暗面上的蓝） */
-  --login-preview-dot-soft: rgba(255, 255, 255, .3);
-  --login-preview-label: rgba(255, 255, 255, .55);
-  --login-preview-row-line: rgba(255, 255, 255, .09);
-  --login-preview-row-ink: rgba(255, 255, 255, .85);
-  --login-preview-chip-ink: #fcab79; /* chip = peach 淡染（demo 卡面色） */
-  --login-preview-chip-bg: rgba(252, 171, 121, .16);
-  --login-preview-bar: #458fff;    /* 进度条 = 亮蓝 */
-  --login-foot: rgba(255, 255, 255, .6);
-  --login-card-kicker: #41454d;    /* 白卡侧 eyebrow = muted */
-  --login-card-heading: #181d26;
-  --login-card-copy: #41454d;
-  --login-notice-border: rgba(69, 143, 255, .4); /* info 通知 = 蓝环 + 蓝纱 */
-  --login-notice-bg: #eaf1fd;
-  --login-notice-ink: #333840;
-  --login-label: #333840;
-  --login-input-border: #dddddd;   /* hairline 输入描边 */
-  --login-input-border-hover: #41454d;
-  --login-primary: #181d26;        /* 主 CTA = 近黑（黑即主色） */
-  --login-primary-active: #0d1218;
 }
 
 /* ============================================================
@@ -238,10 +196,7 @@
 [data-theme="airtable"] .connector-watch__item strong,
 [data-theme="airtable"] .detail-section h3,
 [data-theme="airtable"] .admin-table .ant-table-thead > tr > th,
-[data-theme="airtable"] .audit-json > summary,
-[data-theme="airtable"] .login-page__brand strong,
-[data-theme="airtable"] .login-page__showcase-copy h2,
-[data-theme="airtable"] .login-page__card h1 { font-weight: 500; }
+[data-theme="airtable"] .audit-json > summary { font-weight: 500; }
 
 /* ── eyebrow / kicker：muted + 大写宽字距小签（规格 article-card「uppercase category tag」语汇） ── */
 [data-theme="airtable"] .page-heading__eyebrow,
@@ -259,23 +214,6 @@
 [data-theme="airtable"] ::-webkit-scrollbar-thumb:hover { background: var(--hairline-strong); }
 [data-theme="airtable"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="airtable"] * { scrollbar-width: thin; scrollbar-color: var(--hairline) transparent; }
-
-/* ── 登录 showcase：surface-dark hero 卡 —— 无网格底纹（规格「hero 无氛围装饰」），
-      标题 40px/400/1.2 = 规格 display-lg（40px h1 不加粗） ── */
-[data-theme="airtable"] .login-page__showcase::before { display: none; }
-[data-theme="airtable"] .login-page__showcase-copy h2 { font-size: 40px; font-weight: 400; line-height: 1.2; }
-[data-theme="airtable"] .login-page__showcase-copy > span,
-[data-theme="airtable"] .login-page__card-heading > span { font-weight: 500; letter-spacing: .14em; text-transform: uppercase; }
-
-/* ── 登录 signal：同 brand-mark 的彩虹条纹缩影（peach/yellow/mint 三竖条） ── */
-[data-theme="airtable"] .login-page__signal span:nth-child(1) { background: #fcab79; }
-[data-theme="airtable"] .login-page__signal span:nth-child(2) { background: #f4d35e; }
-[data-theme="airtable"] .login-page__signal span:nth-child(3) { background: #a8d8c4; }
-
-/* ── 登录卡片：输入/主 CTA 44px 触达高（规格 text-input height 44） ── */
-[data-theme="airtable"] .login-page__card .ant-input,
-[data-theme="airtable"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; border-radius: 6px; }
-[data-theme="airtable"] .login-page__card .ant-btn-primary { height: 44px; border-radius: 12px; }
 
 [data-theme="airtable"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="airtable"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

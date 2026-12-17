@@ -1,11 +1,12 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Spin } from 'antd'
 
 import { portalApi, type PortalSessionPayload } from '../api/portal'
-import { AuditLogPage } from './AuditLogPage'
-import { TenantDetailPage } from './TenantDetailPage'
-import { TenantsPage } from './TenantsPage'
+
+const AuditLogPage = lazy(() => import('./AuditLogPage').then((module) => ({ default: module.AuditLogPage })))
+const TenantDetailPage = lazy(() => import('./TenantDetailPage').then((module) => ({ default: module.TenantDetailPage })))
+const TenantsPage = lazy(() => import('./TenantsPage').then((module) => ({ default: module.TenantsPage })))
 
 type GateState =
   | { phase: 'loading' }
@@ -61,17 +62,19 @@ function EntryNormalize() {
 // 不到、主区空白）。
 export function SuperAdminApp() {
   return (
-    <Routes>
-      <Route element={<SuperAdminSessionGate />}>
-        <Route path="tenants" element={<TenantsPage />} />
-        <Route path="tenants/:id" element={<TenantDetailPage />} />
-        <Route path="audit-log" element={<AuditLogPage />} />
-        <Route path="super-admin/tenants" element={<TenantsPage />} />
-        <Route path="super-admin/tenants/:id" element={<TenantDetailPage />} />
-        <Route path="super-admin/audit-log" element={<AuditLogPage />} />
-        <Route index element={<EntryNormalize />} />
-        <Route path="*" element={<EntryNormalize />} />
-      </Route>
-    </Routes>
+    <Suspense fallback={<div className="flex items-center justify-center py-16"><Spin /></div>}>
+      <Routes>
+        <Route element={<SuperAdminSessionGate />}>
+          <Route path="tenants" element={<TenantsPage />} />
+          <Route path="tenants/:id" element={<TenantDetailPage />} />
+          <Route path="audit-log" element={<AuditLogPage />} />
+          <Route path="super-admin/tenants" element={<TenantsPage />} />
+          <Route path="super-admin/tenants/:id" element={<TenantDetailPage />} />
+          <Route path="super-admin/audit-log" element={<AuditLogPage />} />
+          <Route index element={<EntryNormalize />} />
+          <Route path="*" element={<EntryNormalize />} />
+        </Route>
+      </Routes>
+    </Suspense>
   )
 }

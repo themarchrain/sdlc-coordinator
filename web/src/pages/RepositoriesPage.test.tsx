@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -39,8 +39,7 @@ base_url: 'https://gitlab.example.com',
   },
 ]
 
-function renderPage(items = repositories, codehostProvider: 'gitlab' | 'gitea' | 'github' = 'gitea') {
-  vi.spyOn(adminApi, 'listRepositories').mockResolvedValue({ items })
+function mockConfiguration(codehostProvider: 'gitlab' | 'gitea' | 'github' = 'gitea') {
   vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue({
     config: {
       codehost: { provider: codehostProvider, base_url: 'https://gitea.example.com', rework_allowed_user_ids: [] },
@@ -51,6 +50,11 @@ function renderPage(items = repositories, codehostProvider: 'gitlab' | 'gitea' |
     revision: 1,
     configured: true,
   })
+}
+
+function renderPage(items = repositories, codehostProvider: 'gitlab' | 'gitea' | 'github' = 'gitea') {
+  vi.spyOn(adminApi, 'listRepositories').mockResolvedValue({ items })
+  mockConfiguration(codehostProvider)
   return render(<MemoryRouter><RepositoriesPage /></MemoryRouter>)
 }
 
@@ -204,6 +208,54 @@ describe('RepositoriesPage', () => {
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('仓库启用中，提交身份只读；停用后可修改。')).toBeInTheDocument()
+  })
+
+  it('keeps the table mounted with a spinner on first load', async () => {
+    mockConfiguration()
+    vi.spyOn(adminApi, 'listRepositories').mockImplementationOnce(() => new Promise(() => {}))
+    render(<MemoryRouter><RepositoriesPage /></MemoryRouter>)
+    await waitFor(() => expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument())
+    expect(document.querySelector('.state-box')).toBeNull()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+  })
+
+  it('keeps old rows while reloading after enabling a repository', async () => {
+    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listRepositories>>) => void) | undefined
+    mockConfiguration()
+    const list = vi.spyOn(adminApi, 'listRepositories')
+      .mockResolvedValueOnce({ items: [{ ...repositories[1], status: 'disabled' }] })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+    vi.spyOn(adminApi, 'enableRepository').mockResolvedValue(repositories[1])
+    render(<MemoryRouter><RepositoriesPage /></MemoryRouter>)
+
+    const row = await screen.findByText('Legacy').then((node) => node.closest('tr')!)
+    fireEvent.click(within(row).getByRole('switch'))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('Legacy')).toBeInTheDocument()
+    await waitFor(() => expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument())
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+
+    await act(async () => {
+      resolveSecond?.({ items: [{ ...repositories[1], display_name: '启用后的仓库' }] })
+    })
+    expect(await screen.findByText('启用后的仓库')).toBeInTheDocument()
+    expect(screen.queryByText('Legacy')).not.toBeInTheDocument()
+  })
+
+  it('keeps old rows and shows an error when a repository reload fails', async () => {
+    mockConfiguration()
+    const list = vi.spyOn(adminApi, 'listRepositories')
+      .mockResolvedValueOnce({ items: [{ ...repositories[1], status: 'disabled' }] })
+      .mockRejectedValueOnce(new Error('仓库刷新失败'))
+    vi.spyOn(adminApi, 'enableRepository').mockResolvedValue(repositories[1])
+    render(<MemoryRouter><RepositoriesPage /></MemoryRouter>)
+
+    const row = await screen.findByText('Legacy').then((node) => node.closest('tr')!)
+    fireEvent.click(within(row).getByRole('switch'))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    expect(screen.getByText('Legacy')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeInTheDocument()
   })
 
   it('opens the edit dialog with repository basic fields', async () => {

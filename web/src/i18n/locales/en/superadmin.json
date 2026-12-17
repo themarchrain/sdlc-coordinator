@@ -43,6 +43,7 @@
     "loadFailed": "Failed to load organizations."
   },
   "detail": {
+    "title": "Organization details",
     "back": "Back to organizations",
     "provisionTitle": "Provision an organization administrator",
     "usernamePlaceholder": "Username",

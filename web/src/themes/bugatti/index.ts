@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { bugattiAntdTheme } from './antd'
 import { bugattiSlots } from './slots'
-
-/** bugatti 主题五色示意条（外观面板展示）：纯黑画布 + 卡面 + 白墨 + 白主色 + 冰蓝。 */
-export const bugattiSwatches: ThemeSwatches = {
-  canvas: '#000000',
-  surface: '#141414',
-  ink: '#ffffff',
-  primary: '#ffffff',
-  accent: '#c3d9f3',
-}
 
 /**
  * bugatti 主题 = Bugatti 设计语言（暗色）。
@@ -23,12 +15,7 @@ export const bugattiSwatches: ThemeSwatches = {
  * chromeColor 取 --canvas（#000000；首屏防白闪映射同值，纯黑是规格主导背景）。
  */
 export const bugattiTheme: ThemeDefinition = {
-  id: 'bugatti',
-  label: 'Bugatti',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#000000',
-  swatches: bugattiSwatches,
+  ...meta,
   antd: bugattiAntdTheme,
   slots: bugattiSlots,
 }

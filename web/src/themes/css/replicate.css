@@ -161,48 +161,6 @@
   --brand-dot-border: #f9f7f3;
   --brand-dot-glow: 0 0 8px rgba(234, 40, 4, .55);
   --nav-indicator: #202020;    /* 当前导航指示 = 暖墨（button-dark 职能，橙不铺导航） */
-
-  /* ── 登录页（cream 画布 + 白卡 + 橙 hero band showcase：mesh 见片段） ── */
-  --login-bg: #f9f7f3;
-  --login-shell-border: rgba(32, 32, 32, .12);
-  --login-shell-shadow: 0 8px 24px rgba(32, 32, 32, .08); /* 唯一软投影给浮卡 */
-  --login-showcase-bg: #ea2804; /* 规格 hero-warm 橙带 */
-  --login-showcase-ink: #fcfcfc;
-  --login-grid-line: rgba(255, 255, 255, .14); /* 橙带上的暖光格 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #fcfcfc;
-  --login-brand-mute: rgba(252, 252, 252, .72);
-  --login-signal-bg: rgba(255, 255, 255, .12);
-  --login-signal-border: rgba(255, 255, 255, .28);
-  --login-signal-shadow: none;
-  --login-signal-bar: #fcfcfc; /* signal 三圆 = 暖白（同 brand-mark 语汇） */
-  --login-kicker: rgba(252, 252, 252, .8);
-  --login-heading: #fcfcfc;    /* hero 白字（展示字体规格见片段） */
-  --login-copy: rgba(252, 252, 252, .8);
-  --login-preview-bg: rgba(255, 255, 255, .1);
-  --login-preview-border: rgba(255, 255, 255, .26);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .18);
-  --login-preview-dot: #fcfcfc;
-  --login-preview-dot-soft: rgba(255, 255, 255, .4);
-  --login-preview-label: rgba(252, 252, 252, .68);
-  --login-preview-row-line: rgba(255, 255, 255, .16);
-  --login-preview-row-ink: #fcfcfc;
-  --login-preview-chip-ink: #ea2804;  /* chip = 白签橙字（badge-tag 反转印） */
-  --login-preview-chip-bg: rgba(255, 255, 255, .92);
-  --login-preview-bar: rgba(255, 255, 255, .38);
-  --login-foot: #646464;       /* Mute：页脚级 */
-  --login-card-kicker: #575757;
-  --login-card-heading: #202020;
-  --login-card-copy: #575757;
-  --login-notice-border: rgba(59, 130, 246, .35); /* 通知 = 聚焦蓝水彩 */
-  --login-notice-bg: rgba(59, 130, 246, .07);
-  --login-notice-ink: #3a3a3a;
-  --login-label: #3a3a3a;
-  --login-input-border: rgba(32, 32, 32, .15);  /* 规格 text-input hairline 档 */
-  --login-input-border-hover: #202020;          /* 规格 hairline-strong = 聚焦输入 */
-  --login-primary: #ea2804;    /* 主 CTA = 橙戳记药丸 */
-  --login-primary-active: #c01f00;
 }
 
 /* ============================================================
@@ -233,14 +191,10 @@
 /* context-bar 页标题不受 mono kicker 化影响（先例：tesla.css 同名补正） */
 [data-theme="replicate"] .context-heading-slot .page-heading__eyebrow { color: var(--ink); font-family: var(--font-sans); font-size: 15px; font-weight: 600; line-height: 1.2; letter-spacing: 0; text-transform: none; }
 [data-theme="replicate"] .admin-table .ant-table-thead > tr > th { background: transparent; border-bottom: 1px solid var(--hairline); color: var(--mute); font-family: var(--font-mono); font-weight: 500; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
-
-/* ── 展示字体法则：面板标题/登录标题换 rb-freigeist-neue 替身栈 + 负字距
-      （规格「Emphasis comes from family change」） ── */
 [data-theme="replicate"] .panel-heading h2,
 [data-theme="replicate"] .detail-section h3,
 [data-theme="replicate"] .configuration-step-copy h2,
-[data-theme="replicate"] .configuration-summary h2,
-[data-theme="replicate"] .login-page__card h1 { font-family: var(--font-display); letter-spacing: -.3px; }
+[data-theme="replicate"] .configuration-summary h2 { font-family: var(--font-display); letter-spacing: -.3px; }
 
 /* ── 大数值 = 展示字体 + 负字距（stat-display 的杂志排印感） ── */
 [data-theme="replicate"] .business-outcomes__card > strong,
@@ -265,19 +219,3 @@
 
 /* ── 详情格：面板内的嵌套面回落 bone（色彩分层语言） ── */
 [data-theme="replicate"] .detail-grid > div { background: var(--surface-inset); }
-
-/* ── 登录 showcase：规格 hero mesh —— 橙核 → hero-glow → hero-pink 暖光层；
-      标题 40px/700/1.05/-1px = display 系（替身栈 + 紧行高） ── */
-[data-theme="replicate"] .login-page__showcase { background-image: radial-gradient(120% 90% at 85% 10%, rgba(244, 168, 160, .55), transparent 55%), radial-gradient(95% 75% at 12% 100%, rgba(255, 106, 61, .5), transparent 60%); }
-[data-theme="replicate"] .login-page__showcase-copy h2 { font-family: var(--font-display); font-size: 40px; font-weight: 700; line-height: 1.05; letter-spacing: -1px; }
-[data-theme="replicate"] .login-page__showcase-copy > span,
-[data-theme="replicate"] .login-page__card-heading > span { font-family: var(--font-mono); font-weight: 500; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
-
-/* ── 登录 signal：三圆钉白重绘（同 brand-mark 语汇） ── */
-[data-theme="replicate"] .login-page__signal { align-items: center; gap: 4px; border-radius: 9999px; }
-[data-theme="replicate"] .login-page__signal span { width: 6px; height: 6px; border-radius: 9999px; }
-
-/* ── 登录卡片：输入/主 CTA 钉 44px 触达高（规格 height 44px / WCAG AAA） ── */
-[data-theme="replicate"] .login-page__card .ant-input,
-[data-theme="replicate"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; }
-[data-theme="replicate"] .login-page__card .ant-btn-primary { height: 44px; }

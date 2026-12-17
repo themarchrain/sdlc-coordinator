@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { lovableAntdTheme } from './antd'
 import { lovableSlots } from './slots'
-
-/** lovable 主题五色示意条（外观面板展示）。 */
-export const lovableSwatches: ThemeSwatches = {
-  canvas: '#f7f4ed',
-  surface: '#fcfbf8',
-  ink: '#1c1c1c',
-  primary: '#1c1c1c',
-  accent: '#3b82f6',
-}
 
 /**
  * lovable 主题 = Lovable 设计语言。
@@ -23,12 +15,7 @@ export const lovableSwatches: ThemeSwatches = {
  * chromeColor = Cream（「Background: Cream (#f7f4ed)」主导底）。
  */
 export const lovableTheme: ThemeDefinition = {
-  id: 'lovable',
-  label: 'Lovable',
-  family: 'warm',
-  isDark: false,
-  chromeColor: '#f7f4ed',
-  swatches: lovableSwatches,
+  ...meta,
   antd: lovableAntdTheme,
   slots: lovableSlots,
 }

@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { voltagentAntdTheme } from './antd'
 import { voltagentSlots } from './slots'
-
-/** voltagent 主题五色示意条（外观面板展示）：暗底 + 电光绿双阶。 */
-export const voltagentSwatches: ThemeSwatches = {
-  canvas: '#101010',
-  surface: '#1a1a1a',
-  ink: '#ffffff',
-  primary: '#00d992',
-  accent: '#10b981',
-}
 
 /**
  * voltagent 主题 = Voltagent 设计语言（design/voltagent，暗色）。
@@ -18,12 +10,7 @@ export const voltagentSwatches: ThemeSwatches = {
  * index.html 首屏防白闪映射已含同值）。
  */
 export const voltagentTheme: ThemeDefinition = {
-  id: 'voltagent',
-  label: 'Voltagent',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#101010',
-  swatches: voltagentSwatches,
+  ...meta,
   antd: voltagentAntdTheme,
   slots: voltagentSlots,
 }

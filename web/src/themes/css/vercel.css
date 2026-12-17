@@ -154,56 +154,7 @@
   --brand-dot-glow: none;
   --nav-indicator: #171717;
 
-  /* ── 登录页（白面 + mesh hero + 网格叠加，形态见片段） ── */
-  --login-bg: #fafafa;
-  --login-shell-border: #ebebeb;
-  --login-shell-shadow: 0 2px 2px rgba(0, 0, 0, .04), 0 8px 16px -4px rgba(0, 0, 0, .08); /* 源 shadow-2 */
-  --login-showcase-bg: #ffffff;
-  --login-showcase-ink: #171717;
-  --login-grid-line: rgba(23, 23, 23, .05); /* ::after 网格叠加线 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #171717;
-  --login-brand-mute: #8f8f8f;
-  --login-signal-bg: #171717;
-  --login-signal-border: transparent;
-  --login-signal-shadow: 0 1px 1px rgba(0, 0, 0, .04); /* 源 shadow-1 */
-  --login-signal-bar: #ffffff; /* span 由片段隐藏，三角用白 */
-  --login-kicker: #8f8f8f;
-  --login-heading: #171717;
-  --login-copy: #4d4d4d;
-  --login-preview-bg: rgba(255, 255, 255, .82);
-  --login-preview-border: #ebebeb;
-  --login-preview-shadow: 0 1px 1px rgba(0, 0, 0, .04);
-  --login-preview-divider: #ebebeb;
-  --login-preview-dot: #8f8f8f;
-  --login-preview-dot-soft: #ebebeb;
-  --login-preview-label: #8f8f8f;
-  --login-preview-row-line: #f2f2f2;
-  --login-preview-row-ink: #4d4d4d;
-  --login-preview-chip-ink: #4d4d4d;
-  --login-preview-chip-bg: #f2f2f2;
-  --login-preview-bar: #ebebeb;
-  --login-foot: #8f8f8f;
-  --login-card-kicker: #8f8f8f;
-  --login-card-heading: #171717;
-  --login-card-copy: #4d4d4d;
-  --login-notice-border: #91caff; /* 源不覆写 antd info alert，此处为派生值近似 */
-  --login-notice-bg: #e6f4ff;
-  --login-notice-ink: #4d4d4d;
-  --login-label: #4d4d4d;
-  --login-input-border: #ebebeb;
-  --login-input-border-hover: #a1a1a1; /* 源 var(--faint)，全站唯一 faint 消费者 */
-  --login-primary: #171717;   /* 黑色 pill CTA（marketing 语境） */
-  --login-primary-active: #383838;
-
   /* ── Vercel 特有补充令牌（超集之外，下方专属片段消费） ── */
-  /* Hero mesh —— 登录 showcase 唯一装饰性渐变（五层 radial，源自 :root 原样） */
-  --mesh-gradient:
-    radial-gradient(ellipse 85% 65% at 12% 8%, rgba(0, 124, 240, .30), transparent 62%),
-    radial-gradient(ellipse 75% 60% at 88% 12%, rgba(121, 40, 202, .26), transparent 60%),
-    radial-gradient(ellipse 65% 55% at 78% 88%, rgba(255, 0, 128, .20), transparent 58%),
-    radial-gradient(ellipse 70% 60% at 15% 92%, rgba(0, 223, 216, .24), transparent 60%),
-    radial-gradient(ellipse 55% 45% at 52% 48%, rgba(249, 203, 40, .16), transparent 58%);
   /* 渐变三件套（develop/preview/ship）+ 6 个 stop —— 只进 hero 细线与插画，不进 chrome */
   --grad-develop: linear-gradient(90deg, var(--grad-develop-start), var(--grad-develop-end));
   --grad-preview: linear-gradient(90deg, var(--grad-preview-start), var(--grad-preview-end));
@@ -245,9 +196,6 @@
 [data-theme="vercel"] .json-viewer__bar,
 [data-theme="vercel"] .codex-metric > span,
 [data-theme="vercel"] .codex-token-ledger span,
-[data-theme="vercel"] .login-page__showcase-copy > span,
-[data-theme="vercel"] .login-page__card-heading > span,
-[data-theme="vercel"] .login-page__brand span,
 [data-theme="vercel"] .brand-block span {
   font: 500 11px/16px var(--font-mono);
   text-transform: uppercase;
@@ -264,9 +212,6 @@
 [data-theme="vercel"] .brand-block span { margin-top: 3px; }
 [data-theme="vercel"] .codex-metric > span,
 [data-theme="vercel"] .codex-token-ledger span { font-size: 10px; }
-[data-theme="vercel"] .login-page__showcase-copy > span,
-[data-theme="vercel"] .login-page__card-heading > span { font-size: 11px; line-height: 1.4; }
-[data-theme="vercel"] .login-page__brand span { font-size: 10px; line-height: 1.3; }
 /* eyebrow 颜色走 mute 灰而非主色（源 187 行） */
 [data-theme="vercel"] .page-heading__eyebrow,
 [data-theme="vercel"] .panel-kicker,
@@ -307,20 +252,6 @@
   [data-theme="vercel"] .brand-mark::before { border-left-width: 6px; border-right-width: 6px; border-bottom-width: 10px; }
 }
 
-/* ── 登录 signal：同款 ink 方块 + 白三角（span 隐藏重绘） ── */
-[data-theme="vercel"] .login-page__signal {
-  width: 36px; height: 36px; flex: 0 0 auto;
-  display: flex; align-items: center; justify-content: center; gap: 0;
-  border: 0; border-radius: var(--radius-sm);
-  background: var(--ink); box-shadow: var(--login-signal-shadow);
-}
-[data-theme="vercel"] .login-page__signal span { display: none; }
-[data-theme="vercel"] .login-page__signal::before {
-  content: ""; display: block; width: 0; height: 0;
-  border-left: 8px solid transparent; border-right: 8px solid transparent;
-  border-bottom: 13px solid #ffffff;
-}
-
 /* ── Overview hero 细线：app chrome 唯一渐变（2px 多段，源 220 行） ── */
 [data-theme="vercel"] .business-outcomes { position: relative; overflow: hidden; }
 [data-theme="vercel"] .business-outcomes::before {
@@ -328,29 +259,11 @@
   background: linear-gradient(90deg, var(--cyan), var(--grad-develop-start) 30%, var(--violet) 55%, var(--magenta) 75%, var(--grad-ship-end));
 }
 
-/* ── mesh 登录 hero：::before 五层 radial（无 mask），::after 网格叠加（带 mask）。
-   骨架把网格放在 ::before，这里整体重排到源的两层结构 ── */
-[data-theme="vercel"] .login-page__showcase::before {
-  content: ''; position: absolute; inset: 0; opacity: .6;
-  background: var(--mesh-gradient);
-  mask-image: none;
-  -webkit-mask-image: none;
-}
-[data-theme="vercel"] .login-page__showcase::after {
-  content: ''; position: absolute; inset: 0;
-  background-image: linear-gradient(var(--login-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--login-grid-line) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: var(--login-grid-mask);
-  -webkit-mask-image: var(--login-grid-mask);
-}
-
 /* ── Geist Mono 技术标签质感：状态签/表头/快照注记等走 mono ── */
 [data-theme="vercel"] .status-tag { font-family: var(--font-mono); font-size: 11px; }
 [data-theme="vercel"] .admin-table .ant-table-thead > tr > th { font: 500 11px/1.35 var(--font-mono); letter-spacing: .06em; }
 [data-theme="vercel"] .snapshot-note { font: 400 11px/1.4 var(--font-mono); }
 [data-theme="vercel"] .run-summary__duration { font: 500 12px/1.4 var(--font-mono); }
-[data-theme="vercel"] .login-page__preview-header span { font: 400 10px/1.2 var(--font-mono); letter-spacing: .06em; }
-[data-theme="vercel"] .login-page__showcase-foot { font: 400 10px/1.4 var(--font-mono); letter-spacing: .06em; }
 /* 表格横向滚动条 thumb：源 rgba(23,23,23,.22) */
 [data-theme="vercel"] .admin-table .ant-table-content::-webkit-scrollbar-thumb { background: rgba(23, 23, 23, .22); background-clip: padding-box; }
 
@@ -360,8 +273,7 @@
 [data-theme="vercel"] .audit-json > summary { background: #fafafa; } /* 源取 canvas 非 hairline-soft */
 [data-theme="vercel"] .sample-warning { color: #ab570a; } /* 源 warning-deep 文字态 */
 [data-theme="vercel"] .json-viewer,
-[data-theme="vercel"] .people-identity-row,
-[data-theme="vercel"] .login-page__preview { border-radius: 6px; } /* 面板档 12px 的 6px 例外 */
+[data-theme="vercel"] .people-identity-row { border-radius: 6px; } /* 面板档 12px 的 6px 例外 */
 [data-theme="vercel"] .sparkline__tip,
 [data-theme="vercel"] .sparkline--empty { border-radius: 4px; } /* 源字面值 */
 
@@ -370,13 +282,6 @@
 [data-theme="vercel"] .panel-heading h2 { font-size: 16px; font-weight: 600; letter-spacing: -.2px; }
 [data-theme="vercel"] .configuration-step-copy h2,
 [data-theme="vercel"] .configuration-summary h2 { font-size: 20px; font-weight: 600; letter-spacing: -.4px; }
-[data-theme="vercel"] .login-page__brand strong { font-weight: 600; letter-spacing: -.01em; }
-[data-theme="vercel"] .login-page__showcase-copy h2 { font-size: 32px; font-weight: 600; line-height: 40px; letter-spacing: -1.28px; }
-[data-theme="vercel"] .login-page__showcase-copy p { font-size: 14px; }
-[data-theme="vercel"] .login-page__card h1 { font-size: 28px; font-weight: 600; letter-spacing: -.56px; }
-[data-theme="vercel"] .login-page__card .ant-form-item-label > label { font-weight: 500; }
-/* 登录 CTA 黑 pill：marketing 语境 100px 圆角（app chrome 仍是 6px 方角） */
-[data-theme="vercel"] .login-page__card .ant-btn-primary { border-radius: 100px; font-weight: 500; }
 
 [data-theme="vercel"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="vercel"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

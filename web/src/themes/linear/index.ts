@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { linearAntdTheme } from './antd'
 import { linearSlots } from './slots'
-
-/** linear 主题五色示意条（外观面板展示）：近黑画布 + 炭面板 + 浅灰墨 + 薰衣草一族。 */
-export const linearSwatches: ThemeSwatches = {
-  canvas: '#010102',
-  surface: '#0f1011',
-  ink: '#f7f8f8',
-  primary: '#5e6ad2',
-  accent: '#828fff',
-}
 
 /**
  * linear 主题 = Linear 设计语言（暗色）。
@@ -23,12 +15,7 @@ export const linearSwatches: ThemeSwatches = {
  * 规格明令禁 #000000 纯黑画布，蓝调近黑是刻意的）。
  */
 export const linearTheme: ThemeDefinition = {
-  id: 'linear',
-  label: 'Linear',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#010102',
-  swatches: linearSwatches,
+  ...meta,
   antd: linearAntdTheme,
   slots: linearSlots,
 }

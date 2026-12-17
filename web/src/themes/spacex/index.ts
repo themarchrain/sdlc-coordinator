@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { spacexAntdTheme } from './antd'
 import { spacexSlots } from './slots'
-
-/** spacex 主题五色示意条（外观面板展示）：纯黑画布 + 白墨 + 白信号 + 冷灰发丝线。 */
-export const spacexSwatches: ThemeSwatches = {
-  canvas: '#000000',
-  surface: '#0a0a0a',
-  ink: '#ffffff',
-  primary: '#ffffff',
-  accent: '#3a3a3f',
-}
 
 /**
  * spacex 主题 = SpaceX 设计语言（暗色）。
@@ -23,12 +15,7 @@ export const spacexSwatches: ThemeSwatches = {
  * chromeColor = --canvas（#000000；首屏防白闪映射同值）。
  */
 export const spacexTheme: ThemeDefinition = {
-  id: 'spacex',
-  label: 'SpaceX',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#000000',
-  swatches: spacexSwatches,
+  ...meta,
   antd: spacexAntdTheme,
   slots: spacexSlots,
 }

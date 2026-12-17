@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { opencodeAntdTheme } from './antd'
 import { opencodeSlots } from './slots'
-
-/** opencode 主题五色示意条（外观面板展示）。 */
-export const opencodeSwatches: ThemeSwatches = {
-  canvas: '#fdfcfc',
-  surface: '#f1eeee',
-  ink: '#201d1d',
-  primary: '#201d1d',
-  accent: '#007aff',
-}
 
 /**
  * opencode 主题 = OpenCode 设计语言。
@@ -25,12 +17,7 @@ export const opencodeSwatches: ThemeSwatches = {
  * chromeColor = 暖奶油（规格 canvas #fdfcfc）。
  */
 export const opencodeTheme: ThemeDefinition = {
-  id: 'opencode',
-  label: 'OpenCode',
-  family: 'minimal',
-  isDark: false,
-  chromeColor: '#fdfcfc',
-  swatches: opencodeSwatches,
+  ...meta,
   antd: opencodeAntdTheme,
   slots: opencodeSlots,
 }

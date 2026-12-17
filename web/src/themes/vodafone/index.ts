@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { vodafoneAntdTheme } from './antd'
 import { vodafoneSlots } from './slots'
-
-/** vodafone 主题五色示意条（外观面板展示）。 */
-export const vodafoneSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f2f2f2',
-  ink: '#25282b',
-  primary: '#e60000',
-  accent: '#7e7e7e',
-}
 
 /**
  * vodafone 主题 = Vodafone 设计语言。
@@ -22,12 +14,7 @@ export const vodafoneSwatches: ThemeSwatches = {
  * chromeColor = 画布白（规格「canvas #ffffff」）。
  */
 export const vodafoneTheme: ThemeDefinition = {
-  id: 'vodafone',
-  label: 'Vodafone',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: vodafoneSwatches,
+  ...meta,
   antd: vodafoneAntdTheme,
   slots: vodafoneSlots,
 }

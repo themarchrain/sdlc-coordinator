@@ -43,6 +43,7 @@
     "loadFailed": "加载组织列表失败"
   },
   "detail": {
+    "title": "组织详情",
     "back": "返回组织列表",
     "provisionTitle": "开通组织管理员",
     "usernamePlaceholder": "用户名",

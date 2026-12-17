@@ -162,48 +162,6 @@
   --brand-dot-border: #1f1633;
   --brand-dot-glow: 0 0 8px rgba(194, 239, 78, .6);
   --nav-indicator: #c2ef4e;          /* 当前导航指示条 = lime（视口内唯一 lime 元素之一） */
-
-  /* ── 登录页（午夜紫画布 + night 外壳 + 白 CTA + 星点 showcase） ── */
-  --login-bg: #1f1633;
-  --login-shell-border: #362d59;     /* hairline-violet */
-  --login-shell-shadow: none;        /* 无投影语言（规格暗卡禁投影） */
-  --login-showcase-bg: #1f1633;      /* 展示板 = 画布同底 + 星点纹理（片段） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #bdb8c0;
-  --login-signal-bg: #422082;        /* signal = brand-mark 同款 violet-deep 方印 */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #c2ef4e;       /* lime 主条（片段给 2/3 号条上 pink/白） */
-  --login-kicker: #fa7faa;           /* kicker = pink 标点（大写宽字距见片段） */
-  --login-heading: #ffffff;
-  --login-copy: #bdb8c0;
-  --login-preview-bg: #2c2341;       /* 展示板内嵌预览卡 = 提亮紫嵌面 */
-  --login-preview-border: #362d59;
-  --login-preview-shadow: none;
-  --login-preview-divider: #362d59;
-  --login-preview-dot: #c2ef4e;      /* lime 状态点 */
-  --login-preview-dot-soft: #79628c;
-  --login-preview-label: #bdb8c0;
-  --login-preview-row-line: #2c2447;
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #c2ef4e; /* 在播 chip = lime 字 */
-  --login-preview-chip-bg: rgba(194, 239, 78, .14);
-  --login-preview-bar: #fa7faa;      /* 进度条 = pink（规格「chart points」语汇） */
-  --login-foot: #9a93ad;
-  --login-card-kicker: #fa7faa;
-  --login-card-heading: #ffffff;
-  --login-card-copy: #bdb8c0;
-  --login-notice-border: rgba(106, 95, 193, .5); /* 公告条 = violet 淡染 */
-  --login-notice-bg: rgba(106, 95, 193, .16);
-  --login-notice-ink: #d6d2de;
-  --login-label: #ffffff;
-  --login-input-border: #4d4379;     /* 输入环 = 提亮紫发丝线 */
-  --login-input-border-hover: #79628c;
-  --login-primary: #ffffff;          /* 白底墨紫字 CTA（button-inverted） */
-  --login-primary-active: #f0f0f0;   /* hover/按压 = surface-press（规格令牌） */
 }
 
 /* ============================================================
@@ -246,19 +204,10 @@
 [data-theme="sentry"] .value-list__title,
 [data-theme="sentry"] .connector-watch__item strong,
 [data-theme="sentry"] .detail-section h3,
-[data-theme="sentry"] .audit-json > summary,
-[data-theme="sentry"] .login-page__brand strong,
-[data-theme="sentry"] .login-page__showcase-copy h2,
-[data-theme="sentry"] .login-page__card h1 { font-weight: 700; }
-
-/* ── 页头 eyebrow / 面板 kicker / 登录 kicker：Rubik 大写宽字距标签
-      （规格 eyebrow/micro-cap：mono 不属于本品牌字库；10px 位把 0.2px 字距
-      按比例放大到 .12em 保持 console 节奏可感） ── */
+[data-theme="sentry"] .audit-json > summary { font-weight: 700; }
 [data-theme="sentry"] .page-heading__eyebrow,
 [data-theme="sentry"] .panel-kicker,
-[data-theme="sentry"] .section-label,
-[data-theme="sentry"] .login-page__showcase-copy > span,
-[data-theme="sentry"] .login-page__card-heading > span { font-family: var(--font-sans); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+[data-theme="sentry"] .section-label { font-family: var(--font-sans); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
 
 /* ── 表头：大写 console 节奏（micro-cap 语汇） ── */
 [data-theme="sentry"] .admin-table .ant-table-thead > tr > th { text-transform: uppercase; letter-spacing: .08em; }
@@ -269,8 +218,3 @@
 [data-theme="sentry"] .workspace-nav a[aria-current="page"] .anticon { color: #ffffff; }
 
 /* ── 星点纹理 showcase：白点低透明度洒在午夜紫上（规格 Starfield Hero Texture） ── */
-[data-theme="sentry"] .login-page__showcase { background-image: radial-gradient(rgba(255, 255, 255, .16) 1px, transparent 1.5px); background-size: 26px 26px; }
-
-/* ── 登录 signal：brand-mark 同款三色条（lime / pink / 白） ── */
-[data-theme="sentry"] .login-page__signal span:nth-child(2) { background: #fa7faa; }
-[data-theme="sentry"] .login-page__signal span:nth-child(3) { background: #ffffff; }

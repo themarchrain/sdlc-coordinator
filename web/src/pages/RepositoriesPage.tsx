@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Switch, Table, Tag, message } from 'antd'
+import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Switch, Table, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 
 import { adminApi } from '../api/client'
 import type { RegisteredRepository, RepositoryCreateInput, RepositoryPatchInput } from '../api/types'
-import { ErrorState, LoadingState } from '../components/PageState'
+import { ErrorState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { StatusTag } from '../components/StatusTag'
 import { TermHint } from '../components/TermHint'
@@ -13,6 +13,7 @@ import { useReviewTemplatesEnabled } from '../app/configurationStatus'
 import { useRemote } from '../hooks/useRemote'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 export function RepositoriesPage() {
   const { t } = useTranslation()
@@ -27,10 +28,10 @@ export function RepositoriesPage() {
     setBusyID(repo.repository_id)
     try {
       await adminApi.enableRepository(repo.repository_id)
-      message.success(uiText('integrations:repositories.enabled'))
+      feedback.message.success(uiText('integrations:repositories.enabled'))
       repositories.reload()
     } catch (error) {
-      message.error(displayRequestError(error, 'integrations:repositories.enableFailed'))
+      feedback.message.error(displayRequestError(error, 'integrations:repositories.enableFailed'))
     } finally {
       setBusyID(undefined)
     }
@@ -40,31 +41,34 @@ export function RepositoriesPage() {
     setBusyID(repo.repository_id)
     try {
       await adminApi.disableRepository(repo.repository_id)
-      message.success(uiText('integrations:repositories.disabled'))
+      feedback.message.success(uiText('integrations:repositories.disabled'))
       repositories.reload()
     } catch (error) {
-      message.error(displayRequestError(error, 'integrations:repositories.disableFailed'))
+      feedback.message.error(displayRequestError(error, 'integrations:repositories.disableFailed'))
     } finally {
       setBusyID(undefined)
     }
   }
 
   const confirmDisable = (repo: RegisteredRepository) => {
-    Modal.confirm({ title: t('integrations:repositories.disableTitle'), content: t('integrations:repositories.disableBody'), okText: t('integrations:repositories.disableOk'), cancelText: t('integrations:repositories.cancel'), onOk: () => disable(repo) })
+    feedback.modal.confirm({ title: t('integrations:repositories.disableTitle'), content: t('integrations:repositories.disableBody'), okText: t('integrations:repositories.disableOk'), cancelText: t('integrations:repositories.cancel'), onOk: () => disable(repo) })
   }
 
   return (
     <div>
       <PageHeading eyebrow={t('integrations:repositories.headingEyebrow')} title={t('integrations:repositories.headingTitle')} action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>{t('integrations:repositories.create')}</Button>} />
       <section className="surface-panel table-panel">
-        {repositories.loading ? <LoadingState /> : repositories.error ? <ErrorState error={repositories.error} onRetry={repositories.reload} /> : (
-          <Table<RegisteredRepository>
+        {repositories.error && !repositories.data ? <ErrorState error={repositories.error} onRetry={repositories.reload} /> : (
+          <>
+            {repositories.error ? <div className="mb-3"><ErrorState error={repositories.error} onRetry={repositories.reload} /></div> : null}
+            <Table<RegisteredRepository>
             className="admin-table admin-table--wide"
             rowKey="repository_id"
             size="middle"
             tableLayout="fixed"
             scroll={{ x: 1300 }}
             pagination={false}
+            loading={repositories.loading}
             dataSource={repositories.data?.items ?? []}
             columns={[
               { title: t('integrations:repositories.columnRepo'), width: 280, render: (_, row) => <div><strong>{row.display_name}</strong><small className="table-secondary mono">{row.path_with_namespace}</small></div> },
@@ -110,7 +114,8 @@ export function RepositoriesPage() {
               } },
               { title: t('integrations:repositories.columnLastError'), dataIndex: 'last_configuration_error', width: 260, ellipsis: true, render: (value: string) => <span className={value ? 'error-copy' : 'muted-copy'}>{value || '—'}</span> },
             ]}
-          />
+            />
+          </>
         )}
       </section>
       {editing ? <RepositoryForm repository={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); repositories.reload() }} /> : null}
@@ -198,7 +203,7 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
     try {
       if (creating) {
         await adminApi.createRepository(values)
-        message.success(uiText('integrations:repositories.created'))
+        feedback.message.success(uiText('integrations:repositories.created'))
       } else {
         const patch: RepositoryPatchInput = {
           display_name: values.display_name,
@@ -221,11 +226,11 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
           patch.review_template_id = nextMount
         }
         await adminApi.patchRepository(repository.repository_id, patch)
-        message.success(uiText('integrations:repositories.updated'))
+        feedback.message.success(uiText('integrations:repositories.updated'))
       }
       onSaved()
     } catch (error) {
-      message.error(displayRequestError(error, 'integrations:repositories.saveFailed'))
+      feedback.message.error(displayRequestError(error, 'integrations:repositories.saveFailed'))
     } finally {
       setSaving(false)
     }

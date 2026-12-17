@@ -69,6 +69,6 @@ describe('super admin business page gate', () => {
     render(<MemoryRouter initialEntries={['/tasks']}><App /></MemoryRouter>)
 
     expect(await screen.findByRole('link', { name: /任务查询/ })).toHaveAttribute('aria-current', 'page')
-    expect(tasksSpy).toHaveBeenCalled()
+    await waitFor(() => expect(tasksSpy).toHaveBeenCalled())
   })
 })

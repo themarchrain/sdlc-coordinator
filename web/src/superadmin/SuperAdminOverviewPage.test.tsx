@@ -27,7 +27,8 @@ describe('SuperAdminOverviewPage', () => {
     expect(screen.getByText('成员总数')).toBeInTheDocument()
     expect(screen.getByText('8')).toBeInTheDocument()
     expect(screen.getByText('acme')).toBeInTheDocument()
-    expect(screen.getByText('已停用')).toBeInTheDocument()
+    expect(screen.getByText('正常')).toHaveClass('status-tag', 'ant-tag-success')
+    expect(screen.getByText('已停用')).toHaveClass('status-tag', 'ant-tag-default')
   })
 
   it('renders the empty state when no tenants exist', async () => {

@@ -163,48 +163,6 @@
   --brand-dot-glow: 0 0 6px rgba(234, 34, 97, .45);
   --nav-indicator: #533afd;          /* 当前导航指示条 = 品牌靛蓝 */
 
-  /* ── 登录页（白卡 + mesh 渐变展示板 + 靛蓝药丸 CTA） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #e3e8ee;
-  --login-shell-shadow: 0 8px 24px rgba(0, 55, 112, .08), 0 2px 6px rgba(0, 55, 112, .04); /* 规格 Level 2 */
-  --login-showcase-bg: var(--grad-mesh); /* mesh 渐变 = 规格 hero 上三分之一氛围 */
-  --login-showcase-ink: #1c1e54;     /* mesh 上的深海军蓝 display 墨 */
-  --login-grid-line: rgba(28, 30, 84, .06);
-  --login-grid-mask: linear-gradient(140deg, rgba(28, 30, 84, .5), transparent 72%); /* 派生：深端压mesh */
-  --login-brand-ink: #1c1e54;
-  --login-brand-mute: #64748d;
-  --login-signal-bg: #ffffff;
-  --login-signal-border: #a8c3de;
-  --login-signal-shadow: 0 1px 3px rgba(0, 55, 112, .08); /* 规格 Level 1 */
-  --login-signal-bar: #533afd;       /* signal 三条 = 靛蓝小图表 */
-  --login-kicker: #4434d4;           /* kicker = primary-deep（靛蓝强调小签） */
-  --login-heading: #1c1e54;
-  --login-copy: #273951;
-  --login-preview-bg: #ffffff;       /* 展示板内嵌预览卡 = 白色 dashboard mockup */
-  --login-preview-border: #e3e8ee;
-  --login-preview-shadow: 0 8px 24px rgba(0, 55, 112, .08), 0 2px 6px rgba(0, 55, 112, .04);
-  --login-preview-divider: #e3e8ee;
-  --login-preview-dot: #ea2261;      /* ruby 点缀（规格：mockup 内 accent dots） */
-  --login-preview-dot-soft: #b9b9f9;
-  --login-preview-label: #64748d;
-  --login-preview-row-line: #e3e8ee;
-  --login-preview-row-ink: #0d253d;
-  --login-preview-chip-ink: #4434d4; /* pill-tag-soft：淡靛底 + primary-deep 字 */
-  --login-preview-chip-bg: #b9b9f9;
-  --login-preview-bar: #533afd;
-  --login-foot: #64748d;
-  --login-card-kicker: #64748d;
-  --login-card-heading: #0d253d;
-  --login-card-copy: #64748d;
-  --login-notice-border: rgba(83, 58, 253, .25); /* 公告条 = 靛蓝淡染 */
-  --login-notice-bg: rgba(83, 58, 253, .07);
-  --login-notice-ink: #273951;
-  --login-label: #273951;
-  --login-input-border: #a8c3de;     /* hairline-input（规格输入线） */
-  --login-input-border-hover: #533afd; /* 聚焦边换 primary（规格 text-input-focused） */
-  --login-primary: #533afd;          /* 靛蓝药丸 CTA（白字走 antd colorTextLightSolid） */
-  --login-primary-active: #2e2b8c;
-
   /* ── stripe 特有补充令牌（超集之外，下方专属片段消费） ── */
   --grad-mesh: linear-gradient(118deg, #f5e9d4 0%, #b9b9f9 36%, #f96bee 60%, rgba(234, 34, 97, .92) 76%, rgba(83, 58, 253, .95) 100%); /* 签名 mesh（规格停靠点横向洗） */
   --grad-brand-text: linear-gradient(90deg, #533afd, #ea2261 55%, #f96bee); /* 品牌化渐变文字（kicker 用） */
@@ -258,10 +216,7 @@
 [data-theme="stripe"] .connector-watch__item strong,
 [data-theme="stripe"] .detail-section h3,
 [data-theme="stripe"] .run-summary__duration,
-[data-theme="stripe"] .audit-json > summary,
-[data-theme="stripe"] .login-page__brand strong,
-[data-theme="stripe"] .login-page__showcase-copy h2,
-[data-theme="stripe"] .login-page__card h1 { font-weight: 300; letter-spacing: -.02em; }
+[data-theme="stripe"] .audit-json > summary { font-weight: 300; letter-spacing: -.02em; }
 
 /* ── 表头 = caption 角色：400 常规字重（规格 caption 13px/400，无粗表头） ── */
 [data-theme="stripe"] .admin-table .ant-table-thead > tr > th { font-weight: 400; }
@@ -277,11 +232,6 @@
 /* context-bar 页标题不受 kicker 化影响（先例：tesla.css 同名补正） */
 [data-theme="stripe"] .context-heading-slot .page-heading__eyebrow { color: var(--ink); font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.2; letter-spacing: -.01em; text-transform: none; }
 
-/* ── 品牌化渐变：登录展示板/表单卡 kicker 走靛蓝→ruby→magenta 渐变文字
-      （规格「文档强调渐变」落在 hero/showcase 类装饰位） ── */
-[data-theme="stripe"] .login-page__showcase-copy > span,
-[data-theme="stripe"] .login-page__card-heading > span { background: var(--grad-brand-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
-
 /* ── 系统滚动条：细、hairline-input 冷调、圆头 ── */
 [data-theme="stripe"] * { scrollbar-width: thin; scrollbar-color: #a8c3de transparent; }
 [data-theme="stripe"] ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -294,9 +244,4 @@
 
 /* ── brand-mark：mesh 三停靠条收细收敛（2px 圆角，条形更利落） ── */
 [data-theme="stripe"] .brand-mark span { border-radius: 2px; }
-
-/* ── 登录 showcase：display 规格（display-lg 32px/300/1.1/-0.64px→-.02em） ── */
-[data-theme="stripe"] .login-page__showcase-copy h2 { font-size: 32px; line-height: 1.1; }
-/* ── 登录表单卡：display-md 26px/300（规格紧凑卡标题档） ── */
-[data-theme="stripe"] .login-page__card h1 { font-size: 26px; font-weight: 300; letter-spacing: -.01em; }
 

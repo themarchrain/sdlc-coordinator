@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { raycastAntdTheme } from './antd'
 import { raycastSlots } from './slots'
-
-/** raycast 主题五色示意条（外观面板展示）：近黑面阶 + 近白墨 + 白主色 + 签名红。 */
-export const raycastSwatches: ThemeSwatches = {
-  canvas: '#07080a',
-  surface: '#0d0d0d',
-  ink: '#f4f4f6',
-  primary: '#ffffff',
-  accent: '#ff5757',
-}
 
 /**
  * raycast 主题 = Raycast 设计语言（暗色）。
@@ -21,12 +13,7 @@ export const raycastSwatches: ThemeSwatches = {
  * chromeColor 取 --canvas（#07080a；首屏防白闪映射同值）。
  */
 export const raycastTheme: ThemeDefinition = {
-  id: 'raycast',
-  label: 'Raycast',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#07080a',
-  swatches: raycastSwatches,
+  ...meta,
   antd: raycastAntdTheme,
   slots: raycastSlots,
 }

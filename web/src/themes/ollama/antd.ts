@@ -14,7 +14,7 @@ import type { ThemeConfig } from 'antd'
  * CSS 变量无法参与计算，因此这里必须写死字面 hex，禁止 var()。
  * 与 themes/css/ollama.css 的同名令牌手工保持同源：
  *   colorPrimary       = --primary        (#000000)
- *   colorPrimaryHover  = 黑药丸 hover      (#262626，login-primary-active 同源)
+ *   colorPrimaryHover  = 黑药丸 hover      (#262626)
  *   colorPrimaryActive = --primary-active (#090909，源 --ink-deep)
  *   colorSuccess/Warning/Error = --terminal-green/yellow/red (#27c93f/#ffbd2e/#ff5f56)
  *   colorInfo          = --info           (#525252，中性 charcoal)

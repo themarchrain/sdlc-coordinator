@@ -160,48 +160,6 @@
   --brand-dot-glow: none;
   --nav-indicator: #00d992;      /* 当前导航 3px 电光绿左标 */
 
-  /* ── 登录页（暗面 + 绿 code-chip eyebrow + Level 3 重投影外壳） ── */
-  --login-bg: #101010;
-  --login-shell-border: #3d3a39;
-  --login-shell-shadow: var(--shadow-modal); /* 品牌唯一 Level 3 海拔 */
-  --login-showcase-bg: #1a1a1a;        /* showcase 侧 = canvas-soft */
-  --login-showcase-ink: #bdbdbd;
-  --login-grid-line: rgba(255, 255, 255, .05); /* 白 5% 网格（opacity .5 见片段） */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #8b949e;
-  --login-signal-bg: #101010;          /* signal = brand-mark 同款闪电（见片段） */
-  --login-signal-border: #3d3a39;
-  --login-signal-shadow: none;
-  --login-signal-bar: #00d992;         /* 惰性值：仅 nth-2 闪电可见 */
-  --login-kicker: #2fd6a1;             /* 绿 code-chip 时刻 = 源 --primary-soft */
-  --login-heading: #ffffff;
-  --login-copy: #bdbdbd;
-  --login-preview-bg: #101010;         /* code-mockup：canvas 底 + 发丝线 */
-  --login-preview-border: #3d3a39;
-  --login-preview-shadow: none;
-  --login-preview-divider: #3d3a39;
-  --login-preview-dot: #3d3a39;        /* 源圆点 = hairline */
-  --login-preview-dot-soft: rgba(255, 255, 255, .18);
-  --login-preview-label: #8b949e;
-  --login-preview-row-line: #3d3a39;
-  --login-preview-row-ink: #bdbdbd;
-  --login-preview-chip-ink: #2fd6a1;   /* em 状态片 = 绿 ghost 药丸（描边见片段） */
-  --login-preview-chip-bg: rgba(0, 217, 146, .08);
-  --login-preview-bar: #3d3a39;
-  --login-foot: #8b949e;
-  --login-card-kicker: #2fd6a1;        /* 与 showcase kicker 同款绿 code-chip */
-  --login-card-heading: #ffffff;
-  --login-card-copy: #bdbdbd;
-  --login-notice-border: #3d3a39;      /* 源未覆写 antd Alert，取主题面近似 */
-  --login-notice-bg: #1a1a1a;
-  --login-notice-ink: #bdbdbd;
-  --login-label: #bdbdbd;
-  --login-input-border: #3d3a39;       /* 源走 antd colorBorder */
-  --login-input-border-hover: #2fd6a1; /* 源走 antd 派生，按品牌 focus = primary-soft 对齐 */
-  --login-primary: #00d992;            /* CTA 交还 antd primary（绿底黑字） */
-  --login-primary-active: #10b981;
-
   /* ── Voltagent 特有补充令牌（超集之外，下方专属片段消费） ── */
   --primary-soft: #2fd6a1;      /* 品牌绿 ghost / focus 阶 */
   --primary-deep: #10b981;      /* 品牌绿深阶（链接 / 成功） */
@@ -309,17 +267,3 @@
 
 /* ── sparkline：提示气泡补发丝线描边（源 canvas-soft 底 + hairline 边） ── */
 [data-theme="voltagent"] .sparkline__tip { border: 1px solid #3d3a39; }
-
-/* ── 登录页：白 5% 网格 opacity .5；signal = 闪电同款；kicker 绿 code-chip；展示层 weight 400 ── */
-[data-theme="voltagent"] .login-page__showcase::before { opacity: .5; }
-[data-theme="voltagent"] .login-page__signal { align-items: center; }
-[data-theme="voltagent"] .login-page__signal:hover { box-shadow: var(--glow-hover); }
-[data-theme="voltagent"] .login-page__signal span { display: none; }
-[data-theme="voltagent"] .login-page__signal span:nth-child(2) { display: block; width: 17px; height: 21px; border-radius: 0; background: var(--primary); clip-path: polygon(60% 0, 20% 55%, 45% 55%, 40% 100%, 80% 40%, 55% 40%); }
-[data-theme="voltagent"] .login-page__showcase-copy > span,
-[data-theme="voltagent"] .login-page__card-heading > span { font-size: 11px; font-weight: 600; letter-spacing: .18em; }
-[data-theme="voltagent"] .login-page__brand span { letter-spacing: .18em; }
-[data-theme="voltagent"] .login-page__showcase-copy h2 { font-weight: 400; letter-spacing: -.6px; }
-[data-theme="voltagent"] .login-page__card h1 { font-size: 28px; font-weight: 400; letter-spacing: -.6px; }
-[data-theme="voltagent"] .login-page__preview-header span { font: 400 10px/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: .12em; }
-[data-theme="voltagent"] .login-page__preview-row em { padding: 3px 8px; border: 1px solid rgba(0, 217, 146, .25); }

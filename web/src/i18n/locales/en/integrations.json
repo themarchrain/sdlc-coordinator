@@ -178,7 +178,8 @@
     "manageStatus": "Management status",
     "kind": "Kind",
     "url": "Service URL",
-    "healthMessage": "Latest health summary"
+    "healthMessage": "Latest health summary",
+    "deleteFailed": "Failed to delete the connector."
   },
   "connectorConfig": {
     "loadFailed": "Failed to load the connector configuration.",

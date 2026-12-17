@@ -1,5 +1,5 @@
 import { ClockCircleOutlined } from '@ant-design/icons'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Alert, Button, Modal, Segmented, Select, Table, Tooltip } from 'antd'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -19,22 +19,33 @@ import { formatDateTime } from '../i18n/format'
 export function OverviewPage() {
   const { t } = useTranslation()
   const { locale } = useAppLocale()
+  const [businessWindow, setBusinessWindow] = useState<'7d' | '30d' | 'all'>('30d')
   const [metricsWindow, setMetricsWindow] = useState<'7d' | '30d' | 'all'>('30d')
   const [taskType, setTaskType] = useState('')
   const [searchParams] = useSearchParams()
   const repositoryID = searchParams.get('repository_id') || undefined
-  const overview = useRemote(() => adminApi.overview({ window: metricsWindow, ...repositoryFilter(searchParams) }), [metricsWindow, repositoryID])
+  const overview = useRemote(() => adminApi.overview({ window: businessWindow, ...repositoryFilter(searchParams) }), [businessWindow, repositoryID])
   const connectors = useRemote(() => adminApi.listConnectors({ page: 1, page_size: 20 }), [])
   const metrics = useRemote(() => adminApi.metrics({ window: metricsWindow, type: taskType, ...repositoryFilter(searchParams) }), [metricsWindow, taskType, repositoryID])
   const [detailError, setDetailError] = useState<string>()
+  const refreshLock = useRef(false)
+  const refreshing = overview.loading || connectors.loading || metrics.loading
+  const refreshAll = () => {
+    if (refreshLock.current || refreshing) return
+    refreshLock.current = true
+    overview.reload()
+    connectors.reload()
+    metrics.reload()
+    queueMicrotask(() => { refreshLock.current = false })
+  }
 
   return (
     <div>
-      <PageHeading eyebrow={t('observability:overview.eyebrow')} title={t('observability:overview.title')} action={<Button onClick={() => { overview.reload(); connectors.reload(); metrics.reload() }}>{t('observability:overview.refresh')}</Button>} />
+      <PageHeading eyebrow={t('observability:overview.eyebrow')} title={t('observability:overview.title')} action={<Button loading={refreshing} disabled={refreshing} onClick={refreshAll}>{t('observability:overview.refresh')}</Button>} />
       {overview.data ? (
         <>
           {overview.error ? <Alert className="overview-refresh-alert" type="warning" showIcon message={t('observability:overview.snapshotRefreshFailed')} /> : null}
-          <BusinessOutcomePanel data={overview.data.business_summary} window={metricsWindow} onWindowChange={setMetricsWindow} />
+          <BusinessOutcomePanel data={overview.data.business_summary} window={businessWindow} onWindowChange={setBusinessWindow} />
 
           <AutomationMetricsPanel
             data={metrics.data}
@@ -64,7 +75,7 @@ export function OverviewPage() {
                   { title: t('observability:overview.columns.status'), dataIndex: 'status', width: 150, render: (value) => <StatusTag status={String(value)} /> },
                   { title: t('observability:overview.columns.reason'), dataIndex: 'error', width: 330, render: (value) => {
                     const text = String(value || t('observability:overview.noError'))
-                    return <span className="error-copy error-clamp" title={t('observability:overview.clickForFullError')} onClick={() => setDetailError(text)}>{text}</span>
+                    return <button type="button" className="error-copy error-clamp" title={t('observability:overview.clickForFullError')} onClick={() => setDetailError(text)}>{text}</button>
                   } },
                   { title: t('observability:overview.columns.time'), dataIndex: 'occurred_at', width: 180, render: (value) => <time className="mono table-time">{formatDateTime(value, locale)}</time> },
                 ]}
@@ -73,15 +84,18 @@ export function OverviewPage() {
 
             <section className="surface-panel connector-watch">
               <div className="panel-heading panel-heading--compact"><div><h2>{t('observability:overview.connectors')}</h2></div><Link to="/connectors">{t('observability:overview.manageConnectors')}</Link></div>
-              {connectors.loading ? <LoadingState rows={2} /> : connectors.error ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : (
-                <div className="connector-watch__list">
-                  {connectors.data?.items.length ? connectors.data.items.map((connector) => (
-                    <article key={connector.connector_id} className="connector-watch__item">
-                      <div><strong>{connector.display_name}</strong><span>{connector.target_project_path || t('observability:overview.unassignedRepo')}</span></div>
-                      <div className="connector-watch__health"><StatusTag status={connector.last_health_status} /><small>{connector.last_health_message || t('observability:overview.notProbed')}</small></div>
-                    </article>
-                  )) : <p className="muted-copy">{t('observability:overview.noConnectors')}</p>}
-                </div>
+              {connectors.loading && !connectors.data ? <LoadingState rows={2} /> : connectors.error && !connectors.data ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : (
+                <>
+                  {connectors.error ? <Alert className="overview-refresh-alert" type="warning" showIcon message={t('observability:overview.connectorRefreshFailed')} action={<Button size="small" onClick={connectors.reload}>{t('common:reload')}</Button>} /> : null}
+                  <div className="connector-watch__list" aria-busy={connectors.loading}>
+                    {connectors.data?.items.length ? connectors.data.items.map((connector) => (
+                      <article key={connector.connector_id} className="connector-watch__item">
+                        <div><strong>{connector.display_name}</strong><span>{connector.target_project_path || t('observability:overview.unassignedRepo')}</span></div>
+                        <div className="connector-watch__health"><StatusTag status={connector.last_health_status} /><small>{connector.last_health_message || t('observability:overview.notProbed')}</small></div>
+                      </article>
+                    )) : <p className="muted-copy">{t('observability:overview.noConnectors')}</p>}
+                  </div>
+                </>
               )}
             </section>
           </div>

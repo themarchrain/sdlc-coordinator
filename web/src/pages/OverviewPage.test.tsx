@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 
 import { adminApi } from '../api/client'
 import type { AutomationMetrics, Connector, Overview, Page } from '../api/types'
-import { THEMES } from '../themes/registry'
+import { DEFAULT_THEME } from '../themes/registry'
 import { OverviewPage } from './OverviewPage'
 
 afterEach(() => vi.restoreAllMocks())
@@ -101,8 +102,8 @@ describe('OverviewPage', () => {
     const failureRow = container.querySelector('.admin-table--compact .ant-table-tbody > tr')!
     expect(window.getComputedStyle(failureRow).cursor).not.toBe('pointer')
     expect(container.querySelector('.business-outcomes__grid .sparkline polyline')).toBeInTheDocument()
-    expect(container.querySelector('.business-outcomes__grid .sparkline polyline')).toHaveAttribute('stroke', THEMES.default.slots.chart.trends.crStart)
-    expect(container.querySelector('.automation-metric-grid .sparkline polyline')).toHaveAttribute('stroke', THEMES.default.slots.chart.ratios.success)
+    expect(container.querySelector('.business-outcomes__grid .sparkline polyline')).toHaveAttribute('stroke', DEFAULT_THEME.slots.chart.trends.crStart)
+    expect(container.querySelector('.automation-metric-grid .sparkline polyline')).toHaveAttribute('stroke', DEFAULT_THEME.slots.chart.ratios.success)
     expect(container.querySelectorAll('.automation-metric-grid .sparkline polyline')).toHaveLength(4)
     expect(screen.getAllByText('暂无趋势').length).toBeGreaterThan(0)
     expect(screen.getByText('今日新增 1')).toBeInTheDocument()
@@ -117,16 +118,27 @@ describe('OverviewPage', () => {
     expect(adminApi.metrics).toHaveBeenCalledWith({ window: '30d', type: '', repository_id: 'repo_a' })
   })
 
-  it('reloads the business summary when the statistics window changes', async () => {
+  it('updates business and automation windows independently', async () => {
     mockOverview()
-    render(<MemoryRouter><OverviewPage /></MemoryRouter>)
+    const { container } = render(<MemoryRouter><OverviewPage /></MemoryRouter>)
 
     await screen.findByText('已创建 MR')
     expect(adminApi.overview).toHaveBeenCalledWith({ window: '30d' })
     expect(adminApi.metrics).toHaveBeenCalledWith({ window: '30d', type: '' })
-    fireEvent.click(screen.getAllByText('最近 7 天')[0])
+    const businessHeading = container.querySelector('.business-outcomes__heading')!
+    const metricsHeading = container.querySelector('.metrics-heading')!
+
+    fireEvent.click(within(businessHeading as HTMLElement).getByText('最近 7 天'))
     await waitFor(() => expect(adminApi.overview).toHaveBeenLastCalledWith({ window: '7d' }))
-    await waitFor(() => expect(adminApi.metrics).toHaveBeenLastCalledWith({ window: '7d', type: '' }))
+    expect(adminApi.metrics).toHaveBeenCalledTimes(1)
+    expect(businessHeading.querySelector('.ant-segmented-item-selected')).toHaveTextContent('最近 7 天')
+    expect(metricsHeading.querySelector('.ant-segmented-item-selected')).toHaveTextContent('最近 30 天')
+
+    fireEvent.click(within(metricsHeading as HTMLElement).getByText('全部'))
+    await waitFor(() => expect(adminApi.metrics).toHaveBeenLastCalledWith({ window: 'all', type: '' }))
+    expect(adminApi.overview).toHaveBeenCalledTimes(2)
+    expect(businessHeading.querySelector('.ant-segmented-item-selected')).toHaveTextContent('最近 7 天')
+    expect(metricsHeading.querySelector('.ant-segmented-item-selected')).toHaveTextContent('全部')
   })
 
   it('keeps the previous snapshot visible while a window switch reloads', async () => {
@@ -151,6 +163,93 @@ describe('OverviewPage', () => {
     expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
   })
 
+  it('disables refresh while reloading and sends one reload per panel on rapid clicks', async () => {
+    let overviewCalls = 0
+    const overviewSpy = vi.spyOn(adminApi, 'overview').mockImplementation(() => {
+      overviewCalls += 1
+      return overviewCalls === 1 ? Promise.resolve(overviewPayload) : new Promise(() => {})
+    })
+    const connectorsSpy = vi.spyOn(adminApi, 'listConnectors').mockResolvedValue(connectorsPayload)
+    const metricsSpy = vi.spyOn(adminApi, 'metrics').mockResolvedValue(metricsPayload)
+
+    render(<MemoryRouter><OverviewPage /></MemoryRouter>)
+    await screen.findByText('已创建 MR')
+    const refresh = await waitFor(() => {
+      const button = screen.getByRole('button', { name: '刷新快照' })
+      expect(button).toBeEnabled()
+      return button
+    })
+
+    fireEvent.click(refresh)
+    fireEvent.click(refresh)
+    await waitFor(() => expect(overviewSpy).toHaveBeenCalledTimes(2))
+    expect(connectorsSpy).toHaveBeenCalledTimes(2)
+    expect(metricsSpy).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(refresh).toBeDisabled())
+    expect(refresh).toHaveClass('ant-btn-loading')
+    expect(screen.getByText('已创建 MR')).toBeInTheDocument()
+  })
+
+  it('keeps connector rows visible while the connector panel reloads', async () => {
+    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listConnectors>>) => void) | undefined
+    const listConnectors = vi.spyOn(adminApi, 'listConnectors')
+      .mockResolvedValueOnce(connectorsPayload)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+    vi.spyOn(adminApi, 'overview').mockResolvedValue(overviewPayload)
+    vi.spyOn(adminApi, 'metrics').mockResolvedValue(metricsPayload)
+
+    render(<MemoryRouter><OverviewPage /></MemoryRouter>)
+    expect(await screen.findByText('状态源同步器')).toBeInTheDocument()
+    const refresh = await waitFor(() => {
+      const button = screen.getByRole('button', { name: '刷新快照' })
+      expect(button).toBeEnabled()
+      return button
+    })
+
+    fireEvent.click(refresh)
+    await waitFor(() => expect(listConnectors).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('状态源同步器')).toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+
+    await act(async () => {
+      resolveSecond?.({
+        ...connectorsPayload,
+        items: [{ ...connectorsPayload.items[0], connector_id: 'connector-2', display_name: '新同步器' }],
+      })
+    })
+    expect(await screen.findByText('新同步器')).toBeInTheDocument()
+    expect(screen.queryByText('状态源同步器')).not.toBeInTheDocument()
+  })
+
+  it('keeps connector rows and shows a warning with retry when the connector refresh fails', async () => {
+    const listConnectors = vi.spyOn(adminApi, 'listConnectors')
+      .mockResolvedValueOnce(connectorsPayload)
+      .mockRejectedValueOnce(new Error('连接器刷新失败'))
+      .mockResolvedValueOnce({
+        ...connectorsPayload,
+        items: [{ ...connectorsPayload.items[0], connector_id: 'connector-3', display_name: '重试同步器' }],
+      })
+    vi.spyOn(adminApi, 'overview').mockResolvedValue(overviewPayload)
+    vi.spyOn(adminApi, 'metrics').mockResolvedValue(metricsPayload)
+
+    render(<MemoryRouter><OverviewPage /></MemoryRouter>)
+    expect(await screen.findByText('状态源同步器')).toBeInTheDocument()
+    const refresh = await waitFor(() => {
+      const button = screen.getByRole('button', { name: '刷新快照' })
+      expect(button).toBeEnabled()
+      return button
+    })
+
+    fireEvent.click(refresh)
+    await waitFor(() => expect(listConnectors).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('连接器刷新失败，当前显示的是上次获取的数据')).toBeInTheDocument()
+    expect(screen.getByText('状态源同步器')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    await waitFor(() => expect(listConnectors).toHaveBeenCalledTimes(3))
+    expect(await screen.findByText('重试同步器')).toBeInTheDocument()
+  })
+
   it('keeps the previous snapshot and shows a warning when a window switch reload fails', async () => {
     let calls = 0
     vi.spyOn(adminApi, 'overview').mockImplementation(() => {
@@ -167,23 +266,31 @@ describe('OverviewPage', () => {
     const { container } = render(<MemoryRouter><OverviewPage /></MemoryRouter>)
     await screen.findByText('已创建 MR')
 
-    fireEvent.click(screen.getAllByText('最近 7 天')[0])
+    const businessHeading = container.querySelector('.business-outcomes__heading') as HTMLElement
+    const metricsHeading = container.querySelector('.metrics-heading') as HTMLElement
+    fireEvent.click(within(businessHeading).getByText('最近 7 天'))
     await waitFor(() => expect(screen.getByText(/快照刷新失败/)).toBeInTheDocument())
+    expect(screen.queryByText(/指标刷新失败/)).not.toBeInTheDocument()
 
-    expect(screen.getByText(/指标刷新失败/)).toBeInTheDocument()
+    fireEvent.click(within(metricsHeading).getByText('最近 7 天'))
+    await waitFor(() => expect(screen.getByText(/指标刷新失败/)).toBeInTheDocument())
+
     expect(container.querySelector('.business-outcomes__grid')).toBeInTheDocument()
   })
 
-  it('shows the full error in a modal when the reason cell is clicked', async () => {
+  it('opens the full error from the keyboard-accessible reason button', async () => {
     mockOverview()
+    const user = userEvent.setup()
 
     render(<MemoryRouter><OverviewPage /></MemoryRouter>)
-    const reason = await screen.findByText('模型调用失败')
+    const reason = await screen.findByRole('button', { name: '模型调用失败' })
 
-    expect(reason.className).toContain('error-clamp')
+    expect(reason).toHaveClass('error-copy', 'error-clamp')
     expect(screen.queryByText('完整错误原因')).not.toBeInTheDocument()
 
-    fireEvent.click(reason)
+    reason.focus()
+    expect(reason).toHaveFocus()
+    await user.keyboard('{Enter}')
     expect(screen.getByText('完整错误原因')).toBeInTheDocument()
     expect(document.querySelector('.error-detail')?.textContent).toBe('模型调用失败')
   })

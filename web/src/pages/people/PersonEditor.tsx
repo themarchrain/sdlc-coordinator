@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Divider, Form, Input, message, Modal, Radio, Select, Switch } from 'antd'
+import { Button, Divider, Form, Input, Modal, Radio, Select, Switch } from 'antd'
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 
@@ -7,6 +7,7 @@ import { adminApi } from '../../api/client'
 import type { IdentityLookupCandidate, Person, PersonInput } from '../../api/types'
 import { uiText } from '../../i18n'
 import { displayRequestError } from '../../i18n/requestError'
+import { feedback } from '../../ui/feedback'
 
 type IdentityFormValue = PersonInput['identities'][number]
 
@@ -53,9 +54,9 @@ export function PersonEditor({ person, onClose, onSaved }: { person: Person | 'n
       })
       setCandidates(result.candidates)
       setSelectedCandidate(result.exact_match_index ?? undefined)
-      if (result.candidates.length === 0) message.warning(uiText('configuration:personEditor.notFound'))
+      if (result.candidates.length === 0) feedback.message.warning(uiText('configuration:personEditor.notFound'))
     } catch (reason) {
-      message.error(displayRequestError(reason, 'configuration:personEditor.lookupFailed'))
+      feedback.message.error(displayRequestError(reason, 'configuration:personEditor.lookupFailed'))
     } finally {
       setLookupLoading(false)
     }
@@ -71,7 +72,7 @@ export function PersonEditor({ person, onClose, onSaved }: { person: Person | 'n
     }
     form.setFieldValue('identities', identities)
     closeLookup()
-    message.success(uiText('configuration:personEditor.backfilled'))
+    feedback.message.success(uiText('configuration:personEditor.backfilled'))
   }
 
   const validateIdentityCompleteness = (values: PersonInput) => {
@@ -82,7 +83,7 @@ export function PersonEditor({ person, onClose, onSaved }: { person: Person | 'n
       return hasUsername !== hasUserID || (values.enabled && (!hasUsername || !hasUserID)) ? [index] : []
     })
     if (values.enabled && identities.length === 0) {
-      message.error(uiText('configuration:personEditor.needIdentity'))
+      feedback.message.error(uiText('configuration:personEditor.needIdentity'))
       return false
     }
     if (incompleteIndexes.length === 0) return true
@@ -90,7 +91,7 @@ export function PersonEditor({ person, onClose, onSaved }: { person: Person | 'n
       { name: ['identities', index, 'username'], errors: [uiText('configuration:personEditor.needBoth')] },
       { name: ['identities', index, 'external_user_id'], errors: [uiText('configuration:personEditor.needBoth')] },
     ]))
-    message.error(uiText(values.enabled ? 'configuration:personEditor.needBoth' : 'configuration:personEditor.needBothOrNone'))
+    feedback.message.error(uiText(values.enabled ? 'configuration:personEditor.needBoth' : 'configuration:personEditor.needBothOrNone'))
     return false
   }
 
@@ -101,11 +102,11 @@ export function PersonEditor({ person, onClose, onSaved }: { person: Person | 'n
       if (!validateIdentityCompleteness(values)) return
       if (person === 'new') await adminApi.createPerson(values)
       else await adminApi.updatePerson(person.person_id, values)
-      message.success(uiText('configuration:personEditor.saved'))
+      feedback.message.success(uiText('configuration:personEditor.saved'))
       await onSaved()
     } catch (reason) {
       if (reason && typeof reason === 'object' && 'errorFields' in reason) return
-      message.error(displayRequestError(reason, 'configuration:personEditor.saveFailed'))
+      feedback.message.error(displayRequestError(reason, 'configuration:personEditor.saveFailed'))
     } finally {
       setSaving(false)
     }

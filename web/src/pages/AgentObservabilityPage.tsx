@@ -12,6 +12,7 @@ import type { AgentExecution, AgentExecutionDetail, AgentExecutionEvent, Query }
 import { patchSearchParams } from '../app/searchParams'
 import { PageHeading } from '../components/PageHeading'
 import { ErrorState, LoadingState } from '../components/PageState'
+import { RowTrigger } from '../components/RowTrigger'
 import { StatusTag } from '../components/StatusTag'
 import type { EventTypeSlots } from '../themes/types'
 import { useTheme } from '../theme/useTheme'
@@ -27,7 +28,7 @@ const filterKeys = ['provider', 'status', 'role', 'task_id', 'run_id'] as const
 export function AgentObservabilityPage() {
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(5)
   const [searchParams, setSearchParams] = useSearchParams()
   const [form] = Form.useForm()
   const filters = useMemo(() => Object.fromEntries(filterKeys.flatMap((key) => {
@@ -36,7 +37,8 @@ export function AgentObservabilityPage() {
   })) as Query, [searchParams])
   const selectedID = searchParams.get('execution_id') || searchParams.get('run_id') || undefined
   const summary = useRemote(() => adminApi.agentExecutionSummary(filters), [JSON.stringify(filters)])
-  const executions = useRemote(() => adminApi.listAgentExecutions({ ...filters, page, page_size: pageSize }), [JSON.stringify(filters), page, pageSize])
+  const query = JSON.stringify([filters, page, pageSize])
+  const executions = useRemote(() => adminApi.listAgentExecutions({ ...filters, page, page_size: pageSize }), [query], true)
 
   useEffect(() => {
     form.setFieldsValue(Object.fromEntries(filterKeys.map((key) => [key, filters[key]])))
@@ -69,15 +71,22 @@ export function AgentObservabilityPage() {
     </section>
 
     <section className="surface-panel table-panel">
-      {executions.loading ? <LoadingState /> : executions.error ? <ErrorState error={executions.error} onRetry={executions.reload} /> : <Table<AgentExecution>
+      {executions.error && !executions.data ? <ErrorState error={executions.error} onRetry={executions.reload} /> : (
+        <>
+          {executions.error ? <div className="mb-3"><ErrorState error={executions.error} onRetry={executions.reload} /></div> : null}
+          <Table<AgentExecution>
         className="admin-table admin-table--row-click"
         rowKey="execution_id"
+        loading={executions.loading}
         dataSource={executions.data?.items ?? []}
-        onRow={(row) => ({ onClick: () => setSearchParams(patchSearchParams(searchParams, { execution_id: row.execution_id })) })}
-        pagination={{ current: page, pageSize, total: executions.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPage(1); setPageSize(size) } }}
+        onRow={(row) => ({ onClick: () => {
+          if (window.getSelection()?.toString()) return
+          setSearchParams(patchSearchParams(searchParams, { execution_id: row.execution_id }))
+        } })}
+        pagination={{ current: page, pageSize, total: executions.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [5, 10, 20, 50], showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPage(1); setPageSize(size) } }}
         scroll={{ x: 1332 }}
         columns={[
-          { title: t('observability:agent.columns.execution'), dataIndex: 'execution_id', width: 260, render: (value) => <span className="mono table-cell-wrap">{value}</span> },
+          { title: t('observability:agent.columns.execution'), dataIndex: 'execution_id', width: 260, render: (value) => value ? <RowTrigger label={String(value)} onClick={() => setSearchParams(patchSearchParams(searchParams, { execution_id: String(value) }))} /> : '—' },
           { title: t('observability:agent.columns.status'), dataIndex: 'status', width: 120, render: (value) => <StatusTag status={value} /> },
           { title: t('observability:agent.columns.provider'), dataIndex: 'provider', width: 152, render: (value) => <span className="mono"><span className="agent-provider-label"><AgentIcon provider={value} />{agentProviderLabel(value) || '—'}</span></span> },
           { title: t('observability:agent.columns.role'), width: 190, render: (_, row) => <div><strong>{row.role}</strong><small className="table-secondary">{taskTypeLabel(row.task_type)}</small></div> },
@@ -86,7 +95,9 @@ export function AgentObservabilityPage() {
           { title: t('observability:agent.columns.duration'), dataIndex: 'duration_seconds', width: 100, render: formatDuration },
           { title: t('observability:agent.columns.startedAt'), dataIndex: 'started_at', width: 180, render: (value) => formatTime(value) },
         ]}
-      />}
+          />
+        </>
+      )}
     </section>
     <AgentExecutionDrawer executionID={selectedID} onClose={() => setSearchParams(patchSearchParams(searchParams, { execution_id: undefined, run_id: undefined }))} />
   </div>

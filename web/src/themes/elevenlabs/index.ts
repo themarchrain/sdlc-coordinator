@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { elevenlabsAntdTheme } from './antd'
 import { elevenlabsSlots } from './slots'
-
-/** elevenlabs 主题五色示意条（外观面板展示）：暖纸底 + 白卡 + 墨 + 药丸墨 + 薄荷球。 */
-export const elevenlabsSwatches: ThemeSwatches = {
-  canvas: '#f5f5f5',
-  surface: '#ffffff',
-  ink: '#0c0a09',
-  primary: '#292524',
-  accent: '#a7e5d3',
-}
 
 /**
  * elevenlabs 主题 = ElevenLabs 设计语言。
@@ -24,12 +16,7 @@ export const elevenlabsSwatches: ThemeSwatches = {
  * chromeColor = #f5f5f5（--canvas 实际值；规格「dominant background」为离白画布）。
  */
 export const elevenlabsTheme: ThemeDefinition = {
-  id: 'elevenlabs',
-  label: 'ElevenLabs',
-  family: 'warm',
-  isDark: false,
-  chromeColor: '#f5f5f5',
-  swatches: elevenlabsSwatches,
+  ...meta,
   antd: elevenlabsAntdTheme,
   slots: elevenlabsSlots,
 }

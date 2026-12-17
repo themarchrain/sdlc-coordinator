@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { togetherAntdTheme } from './antd'
 import { togetherSlots } from './slots'
-
-/** together 主题五色示意条（外观面板展示）。 */
-export const togetherSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#ebebeb',
-  ink: '#000000',
-  primary: '#000000',
-  accent: '#bdbbff',
-}
 
 /**
  * together 主题 = Together AI 设计语言。
@@ -24,12 +16,7 @@ export const togetherSwatches: ThemeSwatches = {
  * chromeColor = Canvas 白（规格「The default product / pricing / docs background」）。
  */
 export const togetherTheme: ThemeDefinition = {
-  id: 'together',
-  label: 'Together',
-  family: 'minimal',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: togetherSwatches,
+  ...meta,
   antd: togetherAntdTheme,
   slots: togetherSlots,
 }

@@ -181,48 +181,6 @@
   --brand-dot-glow: none;
   --nav-indicator: #3cffd0; /* 当前导航薄荷左标（「active tab borders」） */
 
-  /* ── 登录页（近黑画布 + 白发丝线外壳 + ultraviolet promo 瓦片 showcase） ── */
-  --login-bg: #131313;
-  --login-shell-border: #ffffff;      /* 外壳 = 白描边瓦片 */
-  --login-shell-shadow: 0 0 0 1px rgba(0, 0, 0, .33); /* Level 5 唯一「气氛环」 */
-  --login-showcase-bg: #5200ff;       /* showcase = Verge Ultraviolet 实心 promo 瓦片（"Join the Stream"） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .14); /* 惰性值：网格见片段隐藏（实心色块语言） */
-  --login-grid-mask: none;            /* 零渐变：不使用 mask 渐隐 */
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .72);
-  --login-signal-bg: transparent;     /* signal = 白描边圆钮（同 brand-mark） */
-  --login-signal-border: #ffffff;
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;        /* 基色；三色条见片段 */
-  --login-kicker: #3cffd0;            /* 薄荷 mono kicker 在紫外底上 = hazard tape 时刻 */
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .85);
-  --login-preview-bg: rgba(255, 255, 255, .08);  /* 紫外底上的白纱 mockup 面 */
-  --login-preview-border: rgba(255, 255, 255, .3);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .18);
-  --login-preview-dot: #3cffd0;
-  --login-preview-dot-soft: rgba(255, 255, 255, .4);
-  --login-preview-label: rgba(255, 255, 255, .72);
-  --login-preview-row-line: rgba(255, 255, 255, .16);
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #000000;  /* 薄荷 pill tag 黑字（Pill Tag） */
-  --login-preview-chip-bg: #3cffd0;
-  --login-preview-bar: rgba(255, 255, 255, .38);
-  --login-foot: rgba(255, 255, 255, .72);
-  --login-card-kicker: #3cffd0;   /* 表单侧 eyebrow = 薄荷 mono kicker */
-  --login-card-heading: #ffffff;
-  --login-card-copy: #949494;
-  --login-notice-border: #313131;
-  --login-notice-bg: #2d2d2d;
-  --login-notice-ink: #e9e9e9;
-  --login-label: #e9e9e9;
-  --login-input-border: #ffffff;     /* 输入 = 近黑底 + 白描边（Inputs） */
-  --login-input-border-hover: #3cffd0; /* 输入 focus 边框转薄荷（Inputs） */
-  --login-primary: #3cffd0;          /* 主 CTA = Jelly Mint Pill */
-  --login-primary-active: #309875;
-
   /* ── The Verge 特有补充令牌（超集之外，下方专属片段消费） ── */
   --verge-yellow: #ffe500;        /* 瓦片调色板 yellow（派生定值） */
   --verge-pink: #ff64b8;          /* 瓦片调色板 pink（派生定值） */
@@ -294,26 +252,6 @@
 
 /* ── 顶栏仓库切换器 = 药丸（nav 元素走 pill，表单输入保持 2px typewriter） ── */
 [data-theme="theverge"] .repository-switcher .ant-select-selector { border-radius: 9999px !important; }
-
-/* ── 登录 showcase：ultraviolet 实心 promo 瓦片 —— 无网格无渐隐（solid color block）；
-      hero 标题走 Manuka 近似（Impact 900），行高按替换注记 0.80 → 0.95 ── */
-[data-theme="theverge"] .login-page__showcase::before { display: none; }
-[data-theme="theverge"] .login-page__showcase-copy h2 { font-family: var(--font-hero); font-size: 46px; font-weight: 900; line-height: .95; letter-spacing: .01em; }
-[data-theme="theverge"] .login-page__showcase-copy > span,
-[data-theme="theverge"] .login-page__card-heading > span { font-family: var(--font-mono); font-weight: 600; letter-spacing: .18em; text-transform: uppercase; }
-
-/* ── 登录 signal：同 brand-mark 的三色条（紫外底上紫外条不可辨 → 第三条走 Verge 黄） ── */
-[data-theme="theverge"] .login-page__signal { background: transparent; box-shadow: none; }
-[data-theme="theverge"] .login-page__signal span { border-radius: 9999px; }
-[data-theme="theverge"] .login-page__signal span:nth-child(1) { height: 45%; background: var(--brand-bar-1); }
-[data-theme="theverge"] .login-page__signal span:nth-child(2) { height: 100%; background: var(--brand-bar-2); }
-[data-theme="theverge"] .login-page__signal span:nth-child(3) { height: 70%; background: var(--verge-yellow); }
-
-/* ── 登录卡片：输入对齐 44px 触达高；主 CTA = mono UPPERCASE 药丸
-      （「PolySans Mono 12px / 600 UPPERCASE 1.5px」+ 触达高） ── */
-[data-theme="theverge"] .login-page__card .ant-input,
-[data-theme="theverge"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; }
-[data-theme="theverge"] .login-page__card .ant-btn-primary { height: 44px; font-family: var(--font-mono); font-size: 12px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; }
 
 /* ── 节奏统一：交互色转 180ms ease（按钮 transition） ── */
 [data-theme="theverge"] a { transition: color var(--motion-duration) ease; }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -31,7 +31,8 @@ describe('TenantsPage', () => {
     )
     expect(await screen.findByText('Acme 组织')).toBeInTheDocument()
     expect(screen.getByText('Beta 组织')).toBeInTheDocument()
-    expect(document.body.textContent).toContain('已停用')
+    expect(screen.getByText('正常')).toHaveClass('status-tag', 'ant-tag-success')
+    expect(screen.getByText('已停用')).toHaveClass('status-tag', 'ant-tag-default')
     expect(document.body.textContent).not.toContain('租户')
     expect(document.body.textContent).not.toContain('公司')
     expect(document.body.textContent).not.toContain('企业')
@@ -96,9 +97,151 @@ describe('TenantDetailPage', () => {
     await waitFor(() => expect(provision).toHaveBeenCalledWith(1, 'new-admin'))
     expect(await screen.findByText(/INITIAL-PASS-01/)).toBeInTheDocument()
   })
+
+  it('renders member roles and invite states with shared status tags', async () => {
+    vi.spyOn(portalApi, 'superListTenantMembers').mockResolvedValue({
+      members: [
+        { user_id: 11, username: 'admin', role: 'tenant_admin', created_at: '2026-09-01T00:00:00Z' },
+        { user_id: 12, username: 'member', role: 'member', created_at: '2026-09-02T00:00:00Z' },
+      ],
+    })
+    const future = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    const past = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    vi.spyOn(portalApi, 'superListInviteCodes').mockResolvedValue({
+      invite_codes: [
+        { id: 1, role: 'member', expires_at: future, max_uses: 1, used_count: 0, revoked_at: null, created_by: 9, created_at: '2026-09-01T00:00:00Z' },
+        { id: 2, role: 'member', expires_at: future, max_uses: 1, used_count: 0, revoked_at: '2026-09-03T00:00:00Z', created_by: 9, created_at: '2026-09-01T00:00:00Z' },
+        { id: 3, role: 'member', expires_at: past, max_uses: 1, used_count: 0, revoked_at: null, created_by: 9, created_at: '2026-09-01T00:00:00Z' },
+        { id: 4, role: 'member', expires_at: future, max_uses: 1, used_count: 1, revoked_at: null, created_by: 9, created_at: '2026-09-01T00:00:00Z' },
+      ],
+    })
+    vi.spyOn(portalApi, 'superListRunnerAssignments').mockResolvedValue({ runner_assignments: [] })
+
+    render(
+      <MemoryRouter initialEntries={['/super-admin/tenants/1']}>
+        <Routes>
+          <Route path="/super-admin/tenants/:id" element={<TenantDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('admin')).toBeInTheDocument()
+    expect(screen.getByText('组织管理员')).toHaveClass('status-tag', 'ant-tag-processing')
+    expect(screen.getByText('成员')).toHaveClass('status-tag', 'ant-tag-default')
+    expect(screen.getByText('可用')).toHaveClass('status-tag', 'ant-tag-success')
+    expect(screen.getByText('已吊销')).toHaveClass('status-tag', 'ant-tag-error')
+    expect(screen.getByText('已过期')).toHaveClass('status-tag', 'ant-tag-warning')
+    expect(screen.getByText('已用尽')).toHaveClass('status-tag', 'ant-tag-warning')
+  })
 })
 
 describe('AuditLogPage', () => {
+  it('shows an error state and retries when loading audit entries fails', async () => {
+    const listed = vi.spyOn(portalApi, 'superListAuditLog')
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: 1, actor_user_id: 9, actor_username: 'root', tenant_id: 1,
+            action: 'support_access.entered', detail: 'reason=排障', created_at: '2026-09-04T00:00:00Z',
+          },
+        ],
+        total: 1, page: 1, page_size: 20,
+      })
+    render(
+      <MemoryRouter initialEntries={['/super-admin/audit-log']}>
+        <Routes>
+          <Route path="/super-admin/audit-log" element={<AuditLogPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    expect(await screen.findByText('support_access.entered')).toBeInTheDocument()
+    expect(listed).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores stale audit responses when a newer filter request resolves first', async () => {
+    let resolveFirst: ((value: Awaited<ReturnType<typeof portalApi.superListAuditLog>>) => void) | undefined
+    let resolveSecond: ((value: Awaited<ReturnType<typeof portalApi.superListAuditLog>>) => void) | undefined
+    const listed = vi.spyOn(portalApi, 'superListAuditLog')
+      .mockResolvedValueOnce({
+        items: [{ id: 1, actor_user_id: 9, actor_username: 'root', tenant_id: 1, action: 'support_access.entered', detail: '', created_at: '2026-09-04T00:00:00Z' }],
+        total: 1, page: 1, page_size: 20,
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+    render(
+      <MemoryRouter initialEntries={['/super-admin/audit-log']}>
+        <Routes>
+          <Route path="/super-admin/audit-log" element={<AuditLogPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('support_access.entered')).toBeInTheDocument()
+    const select = screen.getByLabelText('审计动作过滤')
+
+    fireEvent.change(select, { target: { value: 'tenant.created' } })
+    await waitFor(() => expect(listed).toHaveBeenCalledTimes(2))
+    fireEvent.change(select, { target: { value: 'password.reset' } })
+    await waitFor(() => expect(listed).toHaveBeenCalledTimes(3))
+
+    await act(async () => {
+      resolveSecond?.({ items: [{ id: 3, actor_user_id: 9, actor_username: 'root', tenant_id: 1, action: 'password.reset', detail: '', created_at: '2026-09-04T00:00:00Z' }], total: 1, page: 1, page_size: 20 })
+    })
+    expect(await screen.findByText('password.reset')).toBeInTheDocument()
+    await act(async () => {
+      resolveFirst?.({ items: [{ id: 2, actor_user_id: 9, actor_username: 'root', tenant_id: 1, action: 'tenant.created', detail: '', created_at: '2026-09-04T00:00:00Z' }], total: 1, page: 1, page_size: 20 })
+    })
+    expect(screen.getByText('password.reset')).toBeInTheDocument()
+    expect(screen.queryByText('tenant.created')).not.toBeInTheDocument()
+  })
+
+  it('debounces tenant id input and only queries once digits settle', async () => {
+    const listed = vi.spyOn(portalApi, 'superListAuditLog').mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20 })
+    render(
+      <MemoryRouter initialEntries={['/super-admin/audit-log']}>
+        <Routes>
+          <Route path="/super-admin/audit-log" element={<AuditLogPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(listed).toHaveBeenCalledTimes(1))
+    const input = screen.getByPlaceholderText('按组织 ID 过滤')
+
+    fireEvent.change(input, { target: { value: '1a' } })
+    fireEvent.change(input, { target: { value: '12b' } })
+    fireEvent.change(input, { target: { value: '123c' } })
+    expect(input).toHaveValue('123')
+    expect(listed).toHaveBeenCalledTimes(1)
+
+    await waitFor(() => expect(listed).toHaveBeenCalledTimes(2), { timeout: 1000 })
+    expect(listed).toHaveBeenLastCalledWith(expect.objectContaining({ tenantId: 123, page: 1 }))
+  })
+
+  it('queries on Enter before the tenant input debounce elapses', async () => {
+    const listed = vi.spyOn(portalApi, 'superListAuditLog').mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20 })
+    render(
+      <MemoryRouter initialEntries={['/super-admin/audit-log']}>
+        <Routes>
+          <Route path="/super-admin/audit-log" element={<AuditLogPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(listed).toHaveBeenCalledTimes(1))
+    vi.useFakeTimers()
+    try {
+      const input = screen.getByPlaceholderText('按组织 ID 过滤')
+      fireEvent.change(input, { target: { value: '88' } })
+      fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+      await act(async () => { await Promise.resolve() })
+      expect(listed).toHaveBeenLastCalledWith(expect.objectContaining({ tenantId: 88, page: 1 }))
+      expect(listed).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('loads audit entries with filters', async () => {
     const listed = vi.spyOn(portalApi, 'superListAuditLog').mockResolvedValue({
       items: [
@@ -148,6 +291,70 @@ describe('SuperAdminApp inside the admin shell', () => {
     expect(screen.getByRole('link', { name: /审计日志/ })).toHaveAttribute('href', '/super-admin/audit-log')
     expect(screen.getByText('Coordinator')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '偏好设置' })).toBeInTheDocument()
+    const contextBar = container.querySelector('.context-bar')!
+    expect(within(contextBar as HTMLElement).getByText('组织管理')).toBeInTheDocument()
+    const canvas = container.querySelector('.workspace-canvas')!
+    expect(canvas.querySelector('.page-heading')).toBeNull()
+    expect(canvas.querySelector('.ant-card')).toBeNull()
+    expect(canvas.querySelector('.surface-panel.table-panel .admin-table')).toBeInTheDocument()
+  })
+
+  it('shows the audit title in the top bar with the shared table surface', async () => {
+    vi.spyOn(portalApi, 'session').mockResolvedValue({
+      user: { id: 9, username: 'root', role: 'super_admin', must_change_password: false },
+      scope: { kind: 'super_admin', role: 'super_admin' },
+    })
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'listRepositories').mockResolvedValue({ items: [] })
+    vi.spyOn(portalApi, 'superListAuditLog').mockResolvedValue({
+      items: [
+        {
+          id: 1, actor_user_id: 9, actor_username: 'root', tenant_id: 1,
+          action: 'support_access.entered', detail: 'reason=排障', created_at: '2026-09-04T00:00:00Z',
+        },
+      ],
+      total: 1, page: 1, page_size: 20,
+    })
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/super-admin/audit-log']}>
+        <App />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('support_access.entered')).toBeInTheDocument()
+    const contextBar = container.querySelector('.context-bar')!
+    expect(within(contextBar as HTMLElement).getByText('审计日志')).toBeInTheDocument()
+    const canvas = container.querySelector('.workspace-canvas')!
+    expect(canvas.querySelector('.page-heading')).toBeNull()
+    expect(canvas.querySelector('.ant-card')).toBeNull()
+    expect(canvas.querySelector('.surface-panel.table-panel .admin-table')).toBeInTheDocument()
+    expect(canvas.querySelector('.table-pagination')).toBeInTheDocument()
+  })
+
+  it('shows the tenant detail title in the top bar with unified panels', async () => {
+    vi.spyOn(portalApi, 'session').mockResolvedValue({
+      user: { id: 9, username: 'root', role: 'super_admin', must_change_password: false },
+      scope: { kind: 'super_admin', role: 'super_admin' },
+    })
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'listRepositories').mockResolvedValue({ items: [] })
+    vi.spyOn(portalApi, 'superListTenantMembers').mockResolvedValue({ members: [] })
+    vi.spyOn(portalApi, 'superListInviteCodes').mockResolvedValue({ invite_codes: [] })
+    vi.spyOn(portalApi, 'superListRunnerAssignments').mockResolvedValue({ runner_assignments: [] })
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/super-admin/tenants/1']}>
+        <App />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByPlaceholderText('用户名')).toBeInTheDocument()
+    const contextBar = container.querySelector('.context-bar')!
+    expect(within(contextBar as HTMLElement).getByText('组织详情')).toBeInTheDocument()
+    const canvas = container.querySelector('.workspace-canvas')!
+    expect(canvas.querySelector('.page-heading')).toBeNull()
+    expect(canvas.querySelector('.ant-card')).toBeNull()
+    expect(canvas.querySelectorAll('.surface-panel').length).toBeGreaterThanOrEqual(4)
+    expect(canvas.querySelector('.surface-panel.table-panel .admin-table')).toBeInTheDocument()
   })
 
   it('normalizes the bare /super-admin entry onto the tenants list inside the shell', async () => {

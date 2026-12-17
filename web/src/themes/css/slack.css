@@ -167,51 +167,6 @@
   --brand-dot-border: #4a154b;
   --brand-dot-glow: none;
   --nav-indicator: #4a154b;         /* 当前导航指示 = aubergine */
-
-  /* ── 登录页（cream hero 画布 + pastel-mesh showcase + 白卡表单） ── */
-  --login-bg: #f4ede4;              /* cream：hero 段画布（规格 hero canvas） */
-  --login-shell-border: #e6e6e6;
-  --login-shell-shadow: 0 0 32px rgba(0, 0, 0, .1); /* Level 2 mockup 复合影字面值 */
-  --login-showcase-bg: radial-gradient(115% 85% at 12% 8%, #ffe4d1, rgba(255, 228, 209, 0) 58%),
-    radial-gradient(105% 95% at 88% 18%, #e9d8ff, rgba(233, 216, 255, 0) 60%),
-    radial-gradient(130% 105% at 50% 105%, #dceade, rgba(220, 234, 222, 0) 62%),
-    #f4ede4; /* pastel-mesh：peach（#fff0e6-ish 加深的可见档）/ lavender 字面值 / dusty green（推导），cream 底 */
-  --login-showcase-ink: #1d1d1d;    /* mesh 是亮面 → ink 字 */
-  --login-grid-line: rgba(29, 29, 29, .04); /* 渐变即深度（片段隐藏网格底纹） */
-  --login-grid-mask: none;
-  --login-brand-ink: #1d1d1d;
-  --login-brand-mute: #696969;
-  --login-signal-bg: #4a154b;       /* signal = brand-mark 同款 squircle（见片段） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;
-  --login-kicker: #696969;          /* kicker = micro-cap 大写（ink-mute，茄紫不进小字） */
-  --login-heading: #1d1d1d;         /* display-xl 700 + 负字距（见片段） */
-  --login-copy: #696969;            /* ink-mute 辅助级 */
-  --login-preview-bg: #ffffff;      /* 预览卡 = 浮在 mesh 上的产品 UI 白卡 */
-  --login-preview-border: transparent; /* 规格mockup 无边框，渐变承托 */
-  --login-preview-shadow: 0 0 32px rgba(0, 0, 0, .1); /* Level 2 mockup 复合影 */
-  --login-preview-divider: #f0f0f0;
-  --login-preview-dot: #4a154b;     /* 茄紫数据点 */
-  --login-preview-dot-soft: #d9bdde; /* mauve 点 */
-  --login-preview-label: #696969;
-  --login-preview-row-line: #f0f0f0;
-  --login-preview-row-ink: #1d1d1d;
-  --login-preview-chip-ink: #007a5a; /* 增益 chip = success 绿（正向指标） */
-  --login-preview-chip-bg: rgba(0, 122, 90, .1);
-  --login-preview-bar: #d9bdde;     /* mauve 用量条 */
-  --login-foot: #696969;            /* 页脚在 cream 画布上 */
-  --login-card-kicker: #696969;
-  --login-card-heading: #1d1d1d;
-  --login-card-copy: #696969;
-  --login-notice-border: rgba(18, 100, 163, .3); /* info 通知 = 蓝薄纱 + 淡边 */
-  --login-notice-bg: #eaf1f8;
-  --login-notice-ink: #1d1d1d;
-  --login-label: #1d1d1d;
-  --login-input-border: #e6e6e6;    /* text-input 1px hairline 字面值 */
-  --login-input-border-hover: #696969; /* hover = ink-mute 沉一档（推导） */
-  --login-primary: #4a154b;         /* 主 CTA = aubergine 药丸（白字） */
-  --login-primary-active: #611f69;  /* primary-press lift */
 }
 
 /* ============================================================
@@ -262,9 +217,7 @@
 [data-theme="slack"] .duration-section__heading strong,
 [data-theme="slack"] .value-list__title,
 [data-theme="slack"] .connector-watch__item strong,
-[data-theme="slack"] .audit-json > summary,
-[data-theme="slack"] .login-page__brand strong,
-[data-theme="slack"] .login-page__card h1 { font-family: var(--font-display); font-weight: 700; }
+[data-theme="slack"] .audit-json > summary { font-family: var(--font-display); font-weight: 700; }
 
 /* ── eyebrow / kicker = micro-cap：12px/700/+0.96px 大写（规格 字面值） ── */
 [data-theme="slack"] .page-heading__eyebrow,
@@ -285,21 +238,3 @@
   [data-theme="slack"] .brand-mark span { width: 7px; }
   [data-theme="slack"] .brand-mark span:nth-child(2) { width: 10px; }
 }
-
-/* ── 登录 showcase：pastel-mesh 渐变即深度（隐藏网格底纹）；
-      标题 = display-xl 700 @ 1.12 行高 + -0.464px 负字距（字面值） ── */
-[data-theme="slack"] .login-page__showcase::before { display: none; }
-[data-theme="slack"] .login-page__showcase-copy h2 { font-family: var(--font-display); font-weight: 700; line-height: 1.12; letter-spacing: -0.464px; }
-[data-theme="slack"] .login-page__showcase-copy > span,
-[data-theme="slack"] .login-page__card-heading > span { font: 700 12px/1 var(--font-sans); letter-spacing: .96px; text-transform: uppercase; }
-
-/* ── 登录 signal 重绘 = brand-mark 同款茄紫 squircle 迷你版（40px 基线） ── */
-[data-theme="slack"] .login-page__signal { align-items: center; justify-content: center; padding: 0; gap: 2px; border: none; box-shadow: none; }
-[data-theme="slack"] .login-page__signal span { width: 10px; height: 4px; border-radius: 2px; background: #ffffff; }
-[data-theme="slack"] .login-page__signal span:nth-child(1) { transform: rotate(-45deg); }
-[data-theme="slack"] .login-page__signal span:nth-child(2) { width: 14px; transform: rotate(45deg); }
-[data-theme="slack"] .login-page__signal span:nth-child(3) { transform: rotate(-45deg); }
-
-/* ── 登录预览条药丸化（pill 纪律的微延展）；主 CTA 药丸增高 ── */
-[data-theme="slack"] .login-page__preview-row strong { border-radius: 9999px; }
-[data-theme="slack"] .login-page__card .ant-btn-primary { height: 46px; }

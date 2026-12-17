@@ -155,48 +155,6 @@
   --brand-dot-glow: none;
   --nav-indicator: transparent; /* apple 无指示条，见片段 */
 
-  /* ── 登录页（珍珠灰画布 + 白卡 + 深色 tile 展示面） ── */
-  --login-bg: #f5f5f7;
-  --login-shell-border: #e0e0e0;
-  --login-shell-shadow: none;
-  --login-showcase-bg: #272729;
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05); /* apple 无网格，见片段隐藏 */
-  --login-grid-mask: none;
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #cccccc;
-  --login-signal-bg: transparent;
-  --login-signal-border: rgba(255, 255, 255, .28);
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;
-  --login-kicker: #cccccc;
-  --login-heading: #ffffff;
-  --login-copy: #cccccc;
-  --login-preview-bg: #ffffff;
-  --login-preview-border: #e0e0e0;
-  --login-preview-shadow: none;
-  --login-preview-divider: #f0f0f0;
-  --login-preview-dot: #0066cc;
-  --login-preview-dot-soft: #e0e0e0;
-  --login-preview-label: #7a7a7a;
-  --login-preview-row-line: #f0f0f0;
-  --login-preview-row-ink: #333333;
-  --login-preview-chip-ink: #0066cc;
-  --login-preview-chip-bg: rgba(0, 102, 204, .08);
-  --login-preview-bar: #f0f0f0;
-  --login-foot: #cccccc;
-  --login-card-kicker: #7a7a7a;
-  --login-card-heading: #1d1d1f;
-  --login-card-copy: #7a7a7a;
-  --login-notice-border: rgba(0, 102, 204, .2);
-  --login-notice-bg: rgba(0, 102, 204, .06);
-  --login-notice-ink: #1d1d1f;
-  --login-label: #333333;
-  --login-input-border: #d2d2d7;
-  --login-input-border-hover: #0071e3;
-  --login-primary: #0066cc;
-  --login-primary-active: #0071e3;
-
   /* ── Apple 特有补充令牌（超集之外，下方专属片段消费） ── */
   --color-primary-focus: #0071e3;             /* apple 源 --color-primary-focus */
   --color-primary-on-dark: #2997ff;           /* 黑侧栏当前项图标 */
@@ -273,14 +231,3 @@
 
 /* ── value-list：apple 是全边框小卡而非左色条 ── */
 [data-theme="apple"] .value-list li { border: 1px solid var(--hairline-soft); border-left-width: 1px; border-radius: 5px; }
-
-/* ── 登录 showcase：深色 tile-1 面，无网格底纹；signal 同 brand-mark 玻璃条 ── */
-[data-theme="apple"] .login-page__showcase::before { display: none; }
-[data-theme="apple"] .login-page__signal { width: 30px; height: 30px; gap: 3px; padding: 7px 6px; background: transparent; border: 1px solid rgba(255, 255, 255, .28); border-radius: 8px; box-shadow: none; }
-[data-theme="apple"] .login-page__signal span { width: 4px; border-radius: 2px; background: #ffffff; }
-[data-theme="apple"] .login-page__signal span:nth-child(1) { height: 45%; opacity: .55; }
-[data-theme="apple"] .login-page__signal span:nth-child(2) { height: 100%; }
-[data-theme="apple"] .login-page__signal span:nth-child(3) { height: 70%; opacity: .78; }
-[data-theme="apple"] .login-page__showcase-copy h2 { font-size: 32px; }
-[data-theme="apple"] .login-page__card .ant-input, [data-theme="apple"] .login-page__card .ant-input-affix-wrapper { min-height: 42px; }
-[data-theme="apple"] .login-page__card .ant-btn-primary { height: 44px; font-size: 15px; }

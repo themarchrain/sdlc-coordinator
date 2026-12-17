@@ -164,48 +164,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: transparent;   /* 当前导航 = 黑面药丸（片段），无左指示条 */
-
-  /* ── 登录页（白画布 + lime systems 色块 showcase） ── */
-  --login-bg: #ffffff;           /* 页面地板 = 纯白（色块之间的呼吸位） */
-  --login-shell-border: #e6e6e6;
-  --login-shell-shadow: 0 4px 16px rgba(0, 0, 0, .06); /* 规格 Level 2 字面值 */
-  --login-showcase-bg: #dceeb1;  /* showcase = block-lime（systems/FAQ/contact 面） */
-  --login-showcase-ink: #000000;
-  --login-grid-line: transparent; /* 色块是平面：无网格纹理（片段隐藏 ::before） */
-  --login-grid-mask: none;
-  --login-brand-ink: #000000;
-  --login-brand-mute: rgba(0, 0, 0, .56);
-  --login-signal-bg: #c5b0f4;    /* signal = lilac 便利贴（与 brand-mark 成对） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: 0 3px 10px rgba(0, 0, 0, .1);
-  --login-signal-bar: #000000;
-  --login-kicker: #000000;       /* kicker = figmaMono eyebrow：黑 + 正字距（片段） */
-  --login-heading: #000000;      /* display 340 + 负字距见片段 */
-  --login-copy: #000000;         /* 色块上正文 = ink（规格 color-block text） */
-  --login-preview-bg: rgba(255, 255, 255, .88); /* 白玻璃卡浮于 lime */
-  --login-preview-border: rgba(0, 0, 0, .12);
-  --login-preview-shadow: 0 4px 16px rgba(0, 0, 0, .06); /* 浮起模板瓦片 */
-  --login-preview-divider: rgba(0, 0, 0, .1);
-  --login-preview-dot: #1f1d3d;  /* 数据点 = block-navy */
-  --login-preview-dot-soft: rgba(0, 0, 0, .25);
-  --login-preview-label: rgba(0, 0, 0, .56);
-  --login-preview-row-line: rgba(0, 0, 0, .08);
-  --login-preview-row-ink: #000000;
-  --login-preview-chip-ink: #ffffff; /* chip = 黑面白字（pricing-tab-selected 语汇） */
-  --login-preview-chip-bg: #000000;
-  --login-preview-bar: #000000;  /* 进度条 = 黑 */
-  --login-foot: rgba(0, 0, 0, .56);
-  --login-card-kicker: #000000;
-  --login-card-heading: #000000;
-  --login-card-copy: rgba(0, 0, 0, .75); /* 长文让步半档（可读性，黑系透明度） */
-  --login-notice-border: rgba(197, 176, 244, .55); /* 通知条 = lilac 薄纱 */
-  --login-notice-bg: rgba(197, 176, 244, .18);
-  --login-notice-ink: #000000;
-  --login-label: #000000;
-  --login-input-border: #e6e6e6;
-  --login-input-border-hover: #000000; /* focus 走环：hover 边线提到墨 */
-  --login-primary: #000000;      /* 主 CTA = 黑药丸（50px 圆角见片段） */
-  --login-primary-active: #262626;
 }
 
 /* ============================================================
@@ -243,8 +201,7 @@
 [data-theme="figma"] .duration-card strong,
 [data-theme="figma"] .repo-row strong,
 [data-theme="figma"] .intent-row strong,
-[data-theme="figma"] .brand-block strong,
-[data-theme="figma"] .login-page__brand strong { font-weight: 700; }
+[data-theme="figma"] .brand-block strong { font-weight: 700; }
 
 /* ── eyebrow / kicker：figmaMono 大写正字距（0.54px @18px ≈ .03em，取 .1em 强调） ── */
 [data-theme="figma"] .page-heading__eyebrow,
@@ -265,22 +222,6 @@
 [data-theme="figma"] .brand-mark span { border-radius: 2px; box-shadow: none; }
 [data-theme="figma"] .brand-mark span:nth-child(1) { opacity: 1; }
 [data-theme="figma"] .brand-mark::after { display: none; }
-
-/* ── 登录 showcase = 平面 lime 色块：去网格底纹；display 340 + 负字距
-      （规格 display-lg 64px/340/-0.96px 的管理台等比语汇） ── */
-[data-theme="figma"] .login-page__showcase::before { display: none; }
-[data-theme="figma"] .login-page__showcase-copy h2 { font-weight: 350; letter-spacing: -.02em; }
-[data-theme="figma"] .login-page__card h1 { font-weight: 540; letter-spacing: -.015em; }
-[data-theme="figma"] .login-page__showcase-copy > span,
-[data-theme="figma"] .login-page__card-heading > span { font-weight: 400; letter-spacing: .1em; }
-
-/* ── 登录 signal = lilac 便利贴（+2° 与 brand-mark 成对旋转） ── */
-[data-theme="figma"] .login-page__signal { border: none; transform: rotate(2deg); }
-[data-theme="figma"] .login-page__signal span { border-radius: 2px; }
-
-/* ── 登录预览 chip / 进度条 = 黑面（pricing-tab-selected 语汇，药丸圆角） ── */
-[data-theme="figma"] .login-page__preview-row em,
-[data-theme="figma"] .login-page__preview-row strong { border-radius: 9999px; }
 
 [data-theme="figma"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="figma"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

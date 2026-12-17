@@ -161,48 +161,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #faff69;          /* 当前导航指示条 = 黄（激活态的合法黄色场景） */
-
-  /* ── 登录页（近纯黑画布 + #1a1a1a 展示板 + 黄色统计语汇） ── */
-  --login-bg: #0a0a0a;
-  --login-shell-border: #2a2a2a;     /* 发丝线承担外壳（无投影） */
-  --login-shell-shadow: none;
-  --login-showcase-bg: #121212;      /* 软带底展示板 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .04);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #888888;
-  --login-signal-bg: #1a1a1a;        /* signal = brand-mark 同款均衡器（见片段） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #faff69;
-  --login-kicker: #888888;           /* kicker = muted 大写标签（规格 caption-uppercase，黄色不装饰） */
-  --login-heading: #ffffff;
-  --login-copy: #cccccc;
-  --login-preview-bg: #1a1a1a;       /* 展示板内嵌预览卡 = surface-card */
-  --login-preview-border: #2a2a2a;
-  --login-preview-shadow: none;
-  --login-preview-divider: #2a2a2a;
-  --login-preview-dot: #22c55e;      /* 产品状态点 = emerald「active」指示 */
-  --login-preview-dot-soft: #888888;
-  --login-preview-label: #888888;
-  --login-preview-row-line: #2a2a2a;
-  --login-preview-row-ink: #e6e6e6;
-  --login-preview-chip-ink: #faff69; /* 预览 chip = 黄字黄染（badge-yellow 的暗底轻量版） */
-  --login-preview-chip-bg: rgba(250, 255, 105, .12);
-  --login-preview-bar: #faff69;      /* 进度条 = 黄（数字级可信度信号） */
-  --login-foot: #888888;
-  --login-card-kicker: #888888;
-  --login-card-heading: #ffffff;
-  --login-card-copy: #888888;
-  --login-notice-border: rgba(59, 130, 246, .35); /* 公告条 = accent blue 淡染 */
-  --login-notice-bg: rgba(59, 130, 246, .12);
-  --login-notice-ink: #cccccc;
-  --login-label: #ffffff;
-  --login-input-border: #3a3a3a;     /* 输入下缘 = hairline-strong（规格输入强调线档） */
-  --login-input-border-hover: #5a5a5a; /* hover 提亮到细则灰（黄留给聚焦态） */
-  --login-primary: #faff69;          /* 黄色 CTA（黑字走 antd colorTextLightSolid） */
-  --login-primary-active: #e6eb52;   /* 按压加深 */
 }
 
 /* ============================================================
@@ -241,14 +199,9 @@
 [data-theme="clickhouse"] .connector-watch__item strong,
 [data-theme="clickhouse"] .detail-section h3,
 [data-theme="clickhouse"] .admin-table .ant-table-thead > tr > th,
-[data-theme="clickhouse"] .audit-json > summary,
-[data-theme="clickhouse"] .login-page__brand strong,
-[data-theme="clickhouse"] .login-page__showcase-copy h2,
-[data-theme="clickhouse"] .login-page__card h1 { font-weight: 700; }
+[data-theme="clickhouse"] .audit-json > summary { font-weight: 700; }
 
 /* ── display 负字距：大号标题 -1 ~ -2.5px（规格「negative tracking 是必需」） ── */
-[data-theme="clickhouse"] .login-page__showcase-copy h2,
-[data-theme="clickhouse"] .login-page__card h1 { letter-spacing: -.02em; }
 
 /* ── 页头 eyebrow / 面板 kicker：muted 大写宽字距标签（规格 caption-uppercase 语汇） ── */
 [data-theme="clickhouse"] .page-heading__eyebrow,
@@ -275,7 +228,3 @@
 
 /* ── 详情格：面板内的嵌套面回落嵌套卡 #242424（规格 surface-elevated 明度分层） ── */
 [data-theme="clickhouse"] .detail-grid > div { background: var(--surface-inset); }
-
-/* ── 登录页：signal = brand-mark 同款圆形均衡器（底色/圆角走令牌） ── */
-[data-theme="clickhouse"] .login-page__signal { align-items: center; padding: 0; gap: 3px; border: none; }
-[data-theme="clickhouse"] .login-page__signal span { width: 4px; border-radius: 2px; }

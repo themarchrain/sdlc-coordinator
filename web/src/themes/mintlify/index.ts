@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { mintlifyAntdTheme } from './antd'
 import { mintlifySlots } from './slots'
-
-/** mintlify 主题五色示意条（外观面板展示）。 */
-export const mintlifySwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f7f7f7',
-  ink: '#0a0a0a',
-  primary: '#0a0a0a',
-  accent: '#00d4a4',
-}
 
 /**
  * mintlify 主题 = Mintlify 设计语言。
@@ -23,12 +15,7 @@ export const mintlifySwatches: ThemeSwatches = {
  * chromeColor = Canvas White（规格「primary page and card background」）。
  */
 export const mintlifyTheme: ThemeDefinition = {
-  id: 'mintlify',
-  label: 'Mintlify',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: mintlifySwatches,
+  ...meta,
   antd: mintlifyAntdTheme,
   slots: mintlifySlots,
 }

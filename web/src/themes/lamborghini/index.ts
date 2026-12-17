@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { lamborghiniAntdTheme } from './antd'
 import { lamborghiniSlots } from './slots'
-
-/** lamborghini 主题五色示意条（外观面板展示）：真黑茧房 + 白字 + 金/青强调。 */
-export const lamborghiniSwatches: ThemeSwatches = {
-  canvas: '#000000',
-  surface: '#202020',
-  ink: '#ffffff',
-  primary: '#ffc000',
-  accent: '#29abe2',
-}
 
 /**
  * lamborghini 主题 = Lamborghini 设计语言（暗色）。
@@ -22,12 +14,7 @@ export const lamborghiniSwatches: ThemeSwatches = {
  * chromeColor = --canvas（#000000；首屏防白闪映射同值，规格「Absolute Black — dominant surface color」）。
  */
 export const lamborghiniTheme: ThemeDefinition = {
-  id: 'lamborghini',
-  label: 'Lamborghini',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#000000',
-  swatches: lamborghiniSwatches,
+  ...meta,
   antd: lamborghiniAntdTheme,
   slots: lamborghiniSlots,
 }

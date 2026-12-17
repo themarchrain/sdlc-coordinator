@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { starbucksAntdTheme } from './antd'
 import { starbucksSlots } from './slots'
-
-/** starbucks 主题五色示意条（外观面板展示）。 */
-export const starbucksSwatches: ThemeSwatches = {
-  canvas: '#f2f0eb',
-  surface: '#ffffff',
-  ink: '#1f1f1e', /* rgba(0,0,0,.87) 规格墨在奶油画布上的合成 hex（swatch 契约禁 rgba，css 令牌层保留原值） */
-  primary: '#00754a',
-  accent: '#cba258',
-}
 
 /**
  * starbucks 主题 = Starbucks 设计语言。
@@ -22,12 +14,7 @@ export const starbucksSwatches: ThemeSwatches = {
  * chromeColor = Neutral Warm（「the warm cream primary page canvas」）。
  */
 export const starbucksTheme: ThemeDefinition = {
-  id: 'starbucks',
-  label: 'Starbucks',
-  family: 'warm',
-  isDark: false,
-  chromeColor: '#f2f0eb',
-  swatches: starbucksSwatches,
+  ...meta,
   antd: starbucksAntdTheme,
   slots: starbucksSlots,
 }

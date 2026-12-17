@@ -1,14 +1,15 @@
 import { Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Spin } from 'antd'
 import { useTranslation } from 'react-i18next'
 
 import { portalApi, type PortalSessionPayload } from '../api/portal'
 import { LocaleSwitch } from '../components/LocaleSwitch'
-import { PortalChangePasswordPage } from './PortalChangePasswordPage'
 import { PortalLoginPage } from './PortalLoginPage'
-import { PortalRegisterPage } from './PortalRegisterPage'
-import { SelectTenantPage } from './SelectTenantPage'
+
+const PortalChangePasswordPage = lazy(() => import('./PortalChangePasswordPage').then((module) => ({ default: module.PortalChangePasswordPage })))
+const PortalRegisterPage = lazy(() => import('./PortalRegisterPage').then((module) => ({ default: module.PortalRegisterPage })))
+const SelectTenantPage = lazy(() => import('./SelectTenantPage').then((module) => ({ default: module.SelectTenantPage })))
 
 type GateState =
   | { phase: 'loading' }
@@ -53,7 +54,7 @@ function PortalSessionGate() {
   return (
     <>
       {session.support?.active && (
-        <div className="bg-[var(--colorWarningBg,#fffbe6)] px-4 py-2 text-center text-sm">
+        <div className="bg-[var(--warning-soft)] px-4 py-2 text-center text-sm">
           {t('portal:supportBanner', { reason: session.support.reason })}
         </div>
       )}
@@ -69,15 +70,17 @@ export function PortalApp() {
       <div className="portal-locale">
         <LocaleSwitch className="locale-switch" />
       </div>
-      <Routes>
-        <Route path="login" element={<PortalLoginPage />} />
-        <Route path="register" element={<PortalRegisterPage />} />
-        <Route element={<PortalSessionGate />}>
-          <Route path="select-tenant" element={<SelectTenantPage />} />
-          <Route path="change-password" element={<PortalChangePasswordPage />} />
-        </Route>
-        <Route path="*" element={<Navigate to="login" replace />} />
-      </Routes>
+      <Suspense fallback={<main className="flex min-h-screen items-center justify-center"><Spin /></main>}>
+        <Routes>
+          <Route path="login" element={<PortalLoginPage />} />
+          <Route path="register" element={<PortalRegisterPage />} />
+          <Route element={<PortalSessionGate />}>
+            <Route path="select-tenant" element={<SelectTenantPage />} />
+            <Route path="change-password" element={<PortalChangePasswordPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="login" replace />} />
+        </Routes>
+      </Suspense>
     </>
   )
 }

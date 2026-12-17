@@ -164,48 +164,6 @@
   --brand-dot-border: #ffffff;
   --brand-dot-glow: none;
   --nav-indicator: #0064e0;          /* 当前导航指示条 = 钴蓝 */
-
-  /* ── 登录页（白卡 + ink-deep promo 深带展示板 + 钴蓝药丸 CTA） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #dee3e9;
-  --login-shell-shadow: 0 1px 4px 0 rgba(20, 22, 26, .3); /* 规格 Level 2 */
-  --login-showcase-bg: #0a1317;      /* showcase = promo-banner 深带（白字大 display） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05); /* 深带网格近隐（规格白 alpha 蒙版族） */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .62);
-  --login-signal-bg: #0a1317;        /* signal = 墨圆徽标（brand-mark 同款） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: 1px 1px 0 0 rgba(0, 0, 0, .2);
-  --login-signal-bar: #ffffff;
-  --login-kicker: #0091ff;           /* 深带 kicker = Soft Cobalt（钴蓝提亮档小签） */
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .72);
-  --login-preview-bg: #ffffff;       /* 深带内嵌预览卡 = 白色 mockup（摄影优先白面） */
-  --login-preview-border: #dee3e9;
-  --login-preview-shadow: 0 1px 4px 0 rgba(20, 22, 26, .3); /* 规格 Level 2 */
-  --login-preview-divider: #dee3e9;
-  --login-preview-dot: #0064e0;      /* 数据点 = 钴蓝 */
-  --login-preview-dot-soft: #0091ff; /* Soft Cobalt */
-  --login-preview-label: #5d6c7b;    /* Steel */
-  --login-preview-row-line: #dee3e9;
-  --login-preview-row-ink: #1c1e21;
-  --login-preview-chip-ink: #0457cb; /* chip = 钴蓝淡染（Deep Cobalt 字） */
-  --login-preview-chip-bg: rgba(0, 100, 224, .1);
-  --login-preview-bar: #0064e0;      /* 预览进度条 = 钴蓝（购买流数据墨） */
-  --login-foot: #5d6c7b;             /* Steel：页脚链接档 */
-  --login-card-kicker: #5d6c7b;
-  --login-card-heading: #0a1317;
-  --login-card-copy: #444950;
-  --login-notice-border: rgba(0, 145, 255, .35); /* 公告条 = Soft Cobalt 薄纱 */
-  --login-notice-bg: rgba(0, 145, 255, .12);
-  --login-notice-ink: #1c1e21;
-  --login-label: #1c1e21;
-  --login-input-border: #ced0d4;     /* Hairline Gray（text-input 1px 边字面值） */
-  --login-input-border-hover: #1876f2; /* 聚焦边 = Facebook Blue（表单激活色字面值） */
-  --login-primary: #0064e0;          /* 钴蓝药丸 CTA（buy-cta 轨） */
-  --login-primary-active: #0457cb;
 }
 
 /* ============================================================
@@ -238,10 +196,7 @@
 [data-theme="meta"] .admin-table .ant-table-thead > tr > th,
 [data-theme="meta"] .audit-json > summary,
 [data-theme="meta"] .ant-modal-title,
-[data-theme="meta"] .ant-drawer-title,
-[data-theme="meta"] .login-page__brand strong,
-[data-theme="meta"] .login-page__showcase-copy h2,
-[data-theme="meta"] .login-page__card h1 { font-feature-settings: "ss01", "ss02"; }
+[data-theme="meta"] .ant-drawer-title { font-feature-settings: "ss01", "ss02"; }
 
 /* ── 负字距收紧：正文/数值 -0.14~-0.16px ≈ -.01em
       （规格「Negative letter-spacing on body roles」） ── */
@@ -267,9 +222,7 @@
 [data-theme="meta"] .connector-configuration-step__heading h3,
 [data-theme="meta"] .configuration-inline-title h3,
 [data-theme="meta"] .admin-table .ant-table-thead > tr > th,
-[data-theme="meta"] .audit-json > summary,
-[data-theme="meta"] .login-page__brand strong,
-[data-theme="meta"] .login-page__card h1 { font-weight: 500; }
+[data-theme="meta"] .audit-json > summary { font-weight: 500; }
 [data-theme="meta"] .configuration-step-copy h2,
 [data-theme="meta"] .configuration-summary h2 { font-weight: 300; } /* 编辑部式 300 次标题 */
 [data-theme="meta"] .business-outcomes__card > strong,
@@ -308,18 +261,3 @@
   [data-theme="meta"] .brand-mark span:nth-child(2) { height: 16px; }
   [data-theme="meta"] .brand-mark span:nth-child(3) { height: 13px; }
 }
-
-/* ── 登录 showcase：display-lg 规格（48px/500/1.17，hero 64px 过大取次档）
-      + 深带 kicker 大写 ── */
-[data-theme="meta"] .login-page__showcase-copy h2 { font-size: 48px; line-height: 1.17; }
-[data-theme="meta"] .login-page__showcase-copy > span,
-[data-theme="meta"] .login-page__card-heading > span { font-family: var(--font-sans); font-weight: 700; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
-
-/* ── 登录 signal = 墨圆徽标同款（居中三白条） ── */
-[data-theme="meta"] .login-page__signal { align-items: center; padding: 0; gap: 3px; }
-[data-theme="meta"] .login-page__signal span { width: 4px; border-radius: 9999px; }
-
-/* ── 登录输入/CTA 对齐 40px 触达高（规格 Touch Targets：药丸 40–44px、输入 44px） ── */
-[data-theme="meta"] .login-page__card .ant-input,
-[data-theme="meta"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; }
-[data-theme="meta"] .login-page__card .ant-btn-primary { height: 44px; }

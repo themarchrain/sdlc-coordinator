@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
 import type { AgentExecutionDetail, AgentExecutionSummary } from '../api/types'
-import { THEMES } from '../themes/registry'
+import { DEFAULT_THEME } from '../themes/registry'
 import { AgentObservabilityPage, eventTypeColor } from './AgentObservabilityPage'
 
 const summary: AgentExecutionSummary = {
@@ -32,6 +33,15 @@ describe('AgentObservabilityPage', () => {
     })
   })
 
+  it('keeps the execution table mounted with a spinner on first load', async () => {
+    vi.mocked(adminApi.listAgentExecutions).mockReset()
+    vi.mocked(adminApi.listAgentExecutions).mockImplementationOnce(() => new Promise(() => {}))
+    const { container } = render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
+    await waitFor(() => expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument())
+    await waitFor(() => expect(container.querySelector('.state-box')).toBeNull())
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+  })
+
   it('renders cross-provider summary with a provider filter defaulting to all', async () => {
     render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
 
@@ -42,7 +52,98 @@ describe('AgentObservabilityPage', () => {
     expect(screen.getByText('Claude Code')).toBeInTheDocument()
     expect(screen.getByText('Codex')).toBeInTheDocument()
     expect(screen.queryByText('claude-cli')).not.toBeInTheDocument()
-    await waitFor(() => expect(adminApi.listAgentExecutions).toHaveBeenNthCalledWith(1, { page: 1, page_size: 10 }))
+    await waitFor(() => expect(adminApi.listAgentExecutions).toHaveBeenNthCalledWith(1, { page: 1, page_size: 5 }))
+  })
+
+  it('defaults to five rows per page and offers five as a page-size option', async () => {
+    const { container } = render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
+    expect(await screen.findByText('run-claude')).toBeInTheDocument()
+    const options = container.querySelector('.ant-pagination-options') as HTMLElement
+    expect(options.querySelector('.ant-select-selection-item')).toHaveTextContent(/^5 /)
+
+    fireEvent.mouseDown(options.querySelector('.ant-select-selector')!)
+    const ten = await waitFor(() => {
+      const option = [...document.querySelectorAll('.ant-select-item-option')].find((item) => /^10 /.test(item.textContent ?? ''))
+      if (!option) throw new Error('10 option not rendered')
+      return option as HTMLElement
+    })
+    fireEvent.click(ten)
+    await waitFor(() => expect(adminApi.listAgentExecutions).toHaveBeenLastCalledWith({ page: 1, page_size: 10 }))
+  })
+
+  it('uses a focusable row trigger that ignores text selection and opens from the keyboard', async () => {
+    vi.spyOn(adminApi, 'getAgentExecution').mockResolvedValue({
+      execution_id: 'run-claude', run_id: 'run-claude', task_id: 'task-claude', task_type: 'review_mr', role: 'ReviewerWorker',
+      repository: 'group/repo', provider: 'claude-cli', status: 'succeeded', model: 'claude-alpha', effort: 'high',
+      request_hash: 'hash', duration_seconds: 30, created_at: '2026-08-19T09:00:00Z', events: [],
+    })
+    const user = userEvent.setup()
+    render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
+
+    const trigger = await screen.findByRole('button', { name: 'run-claude' })
+    expect(trigger).toHaveClass('row-trigger')
+    const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'run-claude' } as unknown as Selection)
+    fireEvent.click(trigger)
+    fireEvent.click(trigger.closest('tr')!.cells[2])
+    expect(adminApi.getAgentExecution).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    selection.mockRestore()
+    trigger.focus()
+    expect(trigger).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(adminApi.getAgentExecution).toHaveBeenCalledWith('run-claude')
+  })
+
+  it('keeps old rows while a new page loads', async () => {
+    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listAgentExecutions>>) => void) | undefined
+    const list = vi.mocked(adminApi.listAgentExecutions)
+    list.mockReset()
+    list.mockResolvedValueOnce({
+      items: [
+        { execution_id: 'run-claude', run_id: 'run-claude', task_id: 'task-claude', task_type: 'review_mr', role: 'ReviewerWorker', repository: 'group/repo', provider: 'claude-cli', status: 'succeeded', model: 'claude-alpha', effort: 'high', request_hash: 'hash', duration_seconds: 30, created_at: '2026-08-19T09:00:00Z' },
+      ],
+      page: 1, page_size: 10, total: 21,
+    }).mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+
+    render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
+    expect(await screen.findByText('run-claude')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('2'))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('run-claude')).toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+    expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
+
+    await act(async () => {
+      resolveSecond?.({
+        items: [
+          { execution_id: 'run-next', run_id: 'run-next', task_id: 'task-next', task_type: 'review_mr', role: 'ReviewerWorker', repository: 'group/repo', provider: 'codex-cli', status: 'succeeded', model: 'gpt-alpha', effort: 'high', request_hash: 'hash', duration_seconds: 31, created_at: '2026-08-19T08:30:00Z' },
+        ],
+        page: 2, page_size: 10, total: 21,
+      })
+    })
+    expect(await screen.findByText('run-next')).toBeInTheDocument()
+    expect(screen.queryByText('run-claude')).not.toBeInTheDocument()
+  })
+
+  it('keeps old rows and shows a reload error when refreshing fails', async () => {
+    const list = vi.mocked(adminApi.listAgentExecutions)
+    list.mockReset()
+    list.mockResolvedValueOnce({
+      items: [
+        { execution_id: 'run-claude', run_id: 'run-claude', task_id: 'task-claude', task_type: 'review_mr', role: 'ReviewerWorker', repository: 'group/repo', provider: 'claude-cli', status: 'succeeded', model: 'claude-alpha', effort: 'high', request_hash: 'hash', duration_seconds: 30, created_at: '2026-08-19T09:00:00Z' },
+      ],
+      page: 1, page_size: 10, total: 1,
+    }).mockRejectedValueOnce(new Error('刷新失败'))
+
+    render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
+    expect(await screen.findByText('run-claude')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '刷新快照' }))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    expect(screen.getByText('run-claude')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeInTheDocument()
   })
 
   it('filters by provider and renders unknown event types in the detail drawer', async () => {
@@ -225,7 +326,7 @@ describe('AgentObservabilityPage', () => {
   })
 
   it('colors error and usage events from every provider and defaults unknown to info', () => {
-    const slots = THEMES.default.slots.eventType
+    const slots = DEFAULT_THEME.slots.eventType
     expect(eventTypeColor('codex_error', slots)).toBe(slots.error)
     expect(eventTypeColor('claude_error', slots)).toBe(slots.error)
     expect(eventTypeColor('codex_usage', slots)).toBe(slots.usage)

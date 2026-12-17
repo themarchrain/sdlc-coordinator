@@ -168,48 +168,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #f37338;         /* 当前导航指示 = Light Signal Orange（attention cue） */
-
-  /* ── 登录页（奶油画布 + Ink footer showroom 展示板 + 信号橙轨道弧线） ── */
-  --login-bg: #f3f0ee;
-  --login-shell-border: #d1cdc7;
-  --login-shell-shadow: 0 24px 48px rgba(0, 0, 0, .08); /* Level 2 呼吸垫 */
-  --login-showcase-bg: #141413;     /* showcase = Ink footer 面（「three surface tones」的暗档） */
-  --login-showcase-ink: #f3f0ee;
-  --login-grid-line: rgba(243, 240, 238, .06); /* 网格让位于轨道弧线（片段重绘 ::before） */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(243, 240, 238, .6);
-  --login-signal-bg: #ffffff;       /* signal = 白圆 satellite（Satellite CTA 面） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: 0 4px 24px rgba(0, 0, 0, .04); /* Level 1 */
-  --login-signal-bar: #cf4500;      /* 三橙点 = 眉题小橙点语汇（「tiny accent dot」） */
-  --login-kicker: #f37338;          /* kicker = Light Signal Orange（暗面上的 attention cue） */
-  --login-heading: #ffffff;         /* hero 标题白（500/-2% 见片段） */
-  --login-copy: rgba(243, 240, 238, .72);
-  --login-preview-bg: rgba(243, 240, 238, .07);  /* Ink 面上的奶油微浮预览卡 */
-  --login-preview-border: rgba(243, 240, 238, .14);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(243, 240, 238, .12);
-  --login-preview-dot: #f37338;     /* 数据点 = Light Signal Orange */
-  --login-preview-dot-soft: rgba(243, 240, 238, .3);
-  --login-preview-label: rgba(243, 240, 238, .55);
-  --login-preview-row-line: rgba(243, 240, 238, .08);
-  --login-preview-row-ink: rgba(243, 240, 238, .85);
-  --login-preview-chip-ink: #141413; /* 白药丸 chip + Ink 文字（Pill Carousel Card「White pill, Ink Black text」字面） */
-  --login-preview-chip-bg: #f3f0ee;
-  --login-preview-bar: #f37338;     /* 进度条 = 信号橙 */
-  --login-foot: rgba(243, 240, 238, .5);
-  --login-card-kicker: #cf4500;     /* 白卡侧 kicker = Signal Orange 小点语汇 */
-  --login-card-heading: #141413;
-  --login-card-copy: #696969;
-  --login-notice-border: rgba(56, 96, 190, .35); /* 公告条 = Link Blue 信息薄纱 */
-  --login-notice-bg: rgba(56, 96, 190, .08);
-  --login-notice-ink: #262627;
-  --login-label: #262627;
-  --login-input-border: rgba(20, 20, 19, .5); /* Ink 50%（搜索框字面） */
-  --login-input-border-hover: #141413;
-  --login-primary: #141413;         /* 主 CTA = Ink Pill */
-  --login-primary-active: #262627;
 }
 
 /* ============================================================
@@ -245,9 +203,7 @@
 [data-theme="mastercard"] .value-list__title,
 [data-theme="mastercard"] .connector-watch__item strong,
 [data-theme="mastercard"] .detail-section h3,
-[data-theme="mastercard"] .audit-json > summary,
-[data-theme="mastercard"] .login-page__brand strong,
-[data-theme="mastercard"] .login-page__card h1 { font-weight: 500; letter-spacing: -.02em; }
+[data-theme="mastercard"] .audit-json > summary { font-weight: 500; letter-spacing: -.02em; }
 
 /* ── 眉题：Slate Gray 700 大写 +4% 字距 + 前置 Signal Orange 小圆点
       （「Eyebrow labels with a tiny accent dot + uppercase bold tracking」
@@ -286,12 +242,8 @@
 /* ── 表头：Slate Gray 700 大写 +4%（「Footer column header 14px 700 +4%
       tracking, uppercase」的列头语汇；≤14px 才允许大写） ── */
 [data-theme="mastercard"] .admin-table .ant-table-thead > tr > th { font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-
-/* ── json 框 / 审计折叠 / 登录预览卡：hero 40 与浮层 24 档圆角
-      （Hero Media Frame「do not round less」；行卡药丸由 --radius-md 承担） ── */
 [data-theme="mastercard"] .json-viewer { border-radius: 40px; }
 [data-theme="mastercard"] .audit-json { border-radius: 20px; }
-[data-theme="mastercard"] .login-page__preview { border-radius: 24px; }
 
 /* ── 系统滚动条：细、Dust Taupe、药丸圆头 ── */
 [data-theme="mastercard"] * { scrollbar-width: thin; scrollbar-color: #d1cdc7 transparent; }
@@ -299,34 +251,6 @@
 [data-theme="mastercard"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="mastercard"] ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 9999px; background: #d1cdc7; background-clip: padding-box; }
 [data-theme="mastercard"] ::-webkit-scrollbar-thumb:hover { background: #696969; background-clip: padding-box; }
-
-/* ── 登录 showcase：Ink 面上的信号橙轨道弧线（Decorative Orbital Lines
-      「thin ~1px Light Signal Orange curved line spanning…implying connection」
-      字面重绘骨架网格 ::before / ::after 为两道大圆弧） ── */
-[data-theme="mastercard"] .login-page__showcase::before {
-  inset: auto; top: -240px; right: -200px; width: 620px; height: 620px;
-  border: 1.5px solid rgba(243, 115, 56, .5); border-radius: 50%;
-  background-image: none; opacity: .6; mask-image: none;
-}
-[data-theme="mastercard"] .login-page__showcase::after {
-  content: ""; position: absolute; left: -160px; bottom: -120px; width: 380px; height: 380px;
-  border: 1.5px solid rgba(243, 115, 56, .35); border-radius: 50%; opacity: .5;
-}
-
-/* ── 登录 showcase 标题：H2 规格 36px/500/-0.72px、行高 1.1（H1 1:1 的紧档） ── */
-[data-theme="mastercard"] .login-page__showcase-copy h2 { font-size: 36px; font-weight: 500; line-height: 1.1; letter-spacing: -.02em; }
-
-/* ── 登录 kicker：暗面板用 Light Signal Orange、白卡侧用 Signal Orange，
-      700 大写 +4%（眉题语汇） ── */
-[data-theme="mastercard"] .login-page__showcase-copy > span { color: var(--login-kicker); font: 700 10px/1.4 var(--font-sans); letter-spacing: .04em; text-transform: uppercase; }
-[data-theme="mastercard"] .login-page__card-heading > span { color: var(--login-card-kicker); font: 700 10px/1.4 var(--font-sans); letter-spacing: .04em; text-transform: uppercase; }
-
-/* ── 登录 signal：白圆 satellite + 三个 Signal Orange 轨道小点（眉题橙点语汇） ── */
-[data-theme="mastercard"] .login-page__signal { align-items: center; padding: 0; gap: 5px; border-radius: 9999px; }
-[data-theme="mastercard"] .login-page__signal span { border-radius: 50%; }
-[data-theme="mastercard"] .login-page__signal span:nth-child(1) { height: 4px; }
-[data-theme="mastercard"] .login-page__signal span:nth-child(2) { height: 6px; }
-[data-theme="mastercard"] .login-page__signal span:nth-child(3) { height: 5px; }
 
 [data-theme="mastercard"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="mastercard"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

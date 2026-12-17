@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { uberAntdTheme } from './antd'
 import { uberSlots } from './slots'
-
-/** uber 主题五色示意条（外观面板展示）：白画布 + soft 灰面 + 纯黑主操作 + 一点链接蓝。 */
-export const uberSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#efefef',
-  ink: '#000000',
-  primary: '#000000',
-  accent: '#0000ee',
-}
 
 /**
  * uber 主题 = Uber 设计语言。
@@ -22,12 +14,7 @@ export const uberSwatches: ThemeSwatches = {
  * chromeColor = 规格画布 #ffffff（规格「dominant background color」）。
  */
 export const uberTheme: ThemeDefinition = {
-  id: 'uber',
-  label: 'Uber',
-  family: 'minimal',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: uberSwatches,
+  ...meta,
   antd: uberAntdTheme,
   slots: uberSlots,
 }

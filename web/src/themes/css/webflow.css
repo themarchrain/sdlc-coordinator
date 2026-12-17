@@ -11,7 +11,7 @@
      Body-Mid #5A5A5A / Mute #898989 / Mute-Soft #ABABAB
    - 发丝线单值 #D8D8D8（输入边/卡 chrome/分隔同值）→ 双阶由 ±推导补齐
    - 圆角：按钮 4px「tight engineered」/ 卡 8px，无药丸（full 只给圆形图标容器）
-   - 海拔 = 五停分层投影（Level 2/4 原文）→ --shadow-panel/--login-shell-shadow
+   - 海拔 = 五停分层投影（Level 2/4 原文）→ --shadow-panel
    派生值（规格未给、按设计语言推导，均在行内注明）：
      墨阶 hover/active #333333/#1F1F1F（近黑无法压深的微亮两档）
      语义绿/黄文字位 #00A31A/#B37500（#00D722/#FFAE13 为整面填充值）
@@ -165,48 +165,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #080808; /* 当前导航指示 = primary 近黑（ex-app-shell-row） */
-
-  /* ── 登录页（白画布 + 近黑 hero 面：规格 hero-band-dark 的 showroom 时刻） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #e6e6e6;
-  --login-shell-shadow: 0 30px 18px rgba(0, 0, 0, .04), 0 13px 13px rgba(0, 0, 0, .08), 0 3px 7px rgba(0, 0, 0, .09); /* Level 2 分层投影（featured 卡提升） */
-  --login-showcase-bg: #080808; /* showcase = Ink Black hero 面（polarity-flipped band） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .04); /* 干净色带，见片段隐藏底纹 */
-  --login-grid-mask: none;
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .6);
-  --login-signal-bg: transparent;
-  --login-signal-border: rgba(255, 255, 255, .28);
-  --login-signal-shadow: none;
-  --login-signal-bar: #7a3dff;  /* signal 三条 = 类别紫/粉/蓝（片段逐条覆写） */
-  --login-kicker: rgba(255, 255, 255, .6);
-  --login-heading: #ffffff;     /* hero 标题白字（40px/600/负字距见片段） */
-  --login-copy: rgba(255, 255, 255, .6);
-  --login-preview-bg: rgba(255, 255, 255, .06);
-  --login-preview-border: rgba(255, 255, 255, .14);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .12);
-  --login-preview-dot: #3b89ff;      /* 数据点 = 类别蓝 */
-  --login-preview-dot-soft: rgba(255, 255, 255, .3);
-  --login-preview-label: rgba(255, 255, 255, .55);
-  --login-preview-row-line: rgba(255, 255, 255, .09);
-  --login-preview-row-ink: rgba(255, 255, 255, .85);
-  --login-preview-chip-ink: #7a3dff; /* 预览 chip = badge-info-soft 语汇（白底彩字反转） */
-  --login-preview-chip-bg: rgba(122, 61, 255, .18);
-  --login-preview-bar: rgba(255, 255, 255, .28);
-  --login-foot: rgba(255, 255, 255, .6);
-  --login-card-kicker: #5a5a5a; /* 白卡侧 eyebrow = Body-Mid */
-  --login-card-heading: #080808;
-  --login-card-copy: #5a5a5a;
-  --login-notice-border: rgba(20, 110, 245, .28); /* info 通知 = badge 蓝薄纱 + 发丝线 */
-  --login-notice-bg: #eef4fe;
-  --login-notice-ink: #363636;
-  --login-label: #363636;
-  --login-input-border: #d8d8d8;   /* 规格 hairline 控件边 */
-  --login-input-border-hover: #898989;
-  --login-primary: #080808;        /* 主 CTA = Ink Black（近黑转换色） */
-  --login-primary-active: #1f1f1f;
 }
 
 /* ============================================================
@@ -231,9 +189,6 @@
 [data-theme="webflow"] .codex-token-ledger strong,
 [data-theme="webflow"] .configuration-status-rail > div > strong,
 [data-theme="webflow"] .configuration-summary-grid strong { font-weight: 500; }
-[data-theme="webflow"] .login-page__brand strong { font-weight: 500; }
-[data-theme="webflow"] .login-page__card h1 { font-weight: 600; letter-spacing: -0.01em; }
-[data-theme="webflow"] .login-page__card .ant-form-item-label > label { font-weight: 500; }
 
 /* ── eyebrow / kicker：sans 500 大写宽字距（规格「uppercase eyebrows mark every section」
       15px/500/1.5px 的桌面小签档） ── */
@@ -259,19 +214,6 @@
 [data-theme="webflow"] ::-webkit-scrollbar-thumb:hover { background: #ababab; }
 [data-theme="webflow"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="webflow"] * { scrollbar-width: thin; scrollbar-color: #d8d8d8 transparent; }
-
-/* ── 登录 showcase：Ink Black 干净色带（无网格底纹）；标题 40px/600/负字距
-      = 规格 display 档缩放 ── */
-[data-theme="webflow"] .login-page__showcase::before { display: none; }
-[data-theme="webflow"] .login-page__showcase-copy h2 { font-size: 40px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
-[data-theme="webflow"] .login-page__showcase-copy > span,
-[data-theme="webflow"] .login-page__card-heading > span { font: 500 10px/1.4 var(--font-sans); letter-spacing: .1em; text-transform: uppercase; }
-
-/* ── 登录 signal：同 brand-mark 的三条类别色（紫/粉/蓝）重绘 ── */
-[data-theme="webflow"] .login-page__signal { background: transparent; box-shadow: none; }
-[data-theme="webflow"] .login-page__signal span { border-radius: 2px; }
-[data-theme="webflow"] .login-page__signal span:nth-child(2) { background: #ed52cb; }
-[data-theme="webflow"] .login-page__signal span:nth-child(3) { background: #3b89ff; }
 
 [data-theme="webflow"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="webflow"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

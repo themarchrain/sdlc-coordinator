@@ -170,48 +170,6 @@
   --brand-dot-border: #f5f5f5;
   --brand-dot-glow: none;
   --nav-indicator: #111111;     /* 当前导航指示条 = 墨（单色动作层） */
-
-  /* ── 登录页（白 hero + 灰 showcase + 产品碎片白卡 + signal 深面 wordmark） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #e5e7eb;
-  --login-shell-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 4px 12px rgba(0, 0, 0, .08); /* hero mockup 卡双档投影 */
-  --login-showcase-bg: #f8f9fa; /* showcase = Surface Soft hero 带（白页上的软分隔） */
-  --login-showcase-ink: #111111;
-  --login-grid-line: rgba(17, 17, 17, .05); /* 日历网格式底纹（产品 UI 语汇） */
-  --login-grid-mask: linear-gradient(140deg, #ffffff, rgba(255, 255, 255, 0) 78%); /* 亮面白蒙版（暗蒙版反转） */
-  --login-brand-ink: #111111;
-  --login-brand-mute: #6b7280;
-  --login-signal-bg: #101010;   /* signal = 深 footer 的 wordmark 时刻（全圆，见片段） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;  /* 三条 = 白（深面白字） */
-  --login-kicker: #6b7280;      /* kicker = 友好 sentence case 小签（无大写，见片段） */
-  --login-heading: #111111;     /* hero 标题（Cal Sans 600 负字距见片段） */
-  --login-copy: #374151;
-  --login-preview-bg: #ffffff;  /* 预览卡 = 产品碎片白卡 */
-  --login-preview-border: #e5e7eb; /* hairline 外线 */
-  --login-preview-shadow: 0 4px 12px rgba(0, 0, 0, .08); /* 提升卡投影 */
-  --login-preview-divider: #f3f4f6;
-  --login-preview-dot: #111111; /* 数据点 = 墨 */
-  --login-preview-dot-soft: #d1d5db;
-  --login-preview-label: #6b7280;
-  --login-preview-row-line: #f3f4f6;
-  --login-preview-row-ink: #111111;
-  --login-preview-chip-ink: #3b82f6; /* chip = 品牌蓝徽章高亮（稀缺时刻） */
-  --login-preview-chip-bg: rgba(59, 130, 246, .12);
-  --login-preview-bar: #111111; /* 预览进度 = 黑 Confirm 条 */
-  --login-foot: #898989;        /* 版权行 = muted-soft */
-  --login-card-kicker: #6b7280;
-  --login-card-heading: #111111;
-  --login-card-copy: #374151;
-  --login-notice-border: rgba(59, 130, 246, .3); /* info 通知 = 蓝薄纱 + 发丝线 */
-  --login-notice-bg: rgba(59, 130, 246, .08);
-  --login-notice-ink: #374151;
-  --login-label: #374151;
-  --login-input-border: #e5e7eb; /* hairline 输入边（focus 转墨，antd colorPrimary 黑） */
-  --login-input-border-hover: #6b7280;
-  --login-primary: #111111;     /* 主 CTA = 黑（40px 触达高见片段） */
-  --login-primary-active: #242424;
 }
 
 /* ============================================================
@@ -231,9 +189,7 @@
 [data-theme="cal"] .configuration-summary h2,
 [data-theme="cal"] .configuration-inline-title h3,
 [data-theme="cal"] .connector-configuration-step__heading h3,
-[data-theme="cal"] .brand-block strong,
-[data-theme="cal"] .login-page__brand strong,
-[data-theme="cal"] .login-page__card h1 { font-family: var(--font-display); font-weight: 600; letter-spacing: -.3px; }
+[data-theme="cal"] .brand-block strong { font-family: var(--font-display); font-weight: 600; letter-spacing: -.3px; }
 
 /* ── 数字：display-sm 语汇（价格/数值 = Cal Sans 600 微收字距；字族由 --font-display 承担） ── */
 [data-theme="cal"] .business-outcomes__card > strong,
@@ -268,16 +224,6 @@
 [data-theme="cal"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="cal"] ::-webkit-scrollbar-thumb { border-radius: 9999px; background: #d1d5db; }
 [data-theme="cal"] ::-webkit-scrollbar-thumb:hover { background: #898989; }
-
-/* ── 登录 showcase：hero 标题 Cal Sans 600 收字距（display-md 语汇）；kicker 保持 sentence case ── */
-[data-theme="cal"] .login-page__showcase-copy h2 { font-family: var(--font-display); font-size: 32px; font-weight: 600; line-height: 1.15; letter-spacing: -.8px; }
-[data-theme="cal"] .login-page__showcase-copy > span,
-[data-theme="cal"] .login-page__card-heading > span { font: 500 10px/1.4 var(--font-sans); letter-spacing: .08em; }
-
-/* ── 登录卡片：输入/CTA 对齐 40px 触达高 ── */
-[data-theme="cal"] .login-page__card .ant-input,
-[data-theme="cal"] .login-page__card .ant-input-affix-wrapper { min-height: 40px; }
-[data-theme="cal"] .login-page__card .ant-btn-primary { height: 40px; }
 
 [data-theme="cal"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="cal"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

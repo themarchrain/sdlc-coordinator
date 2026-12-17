@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { webflowAntdTheme } from './antd'
 import { webflowSlots } from './slots'
-
-/** webflow 主题五色示意条（外观面板展示）。 */
-export const webflowSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f5f5f5',
-  ink: '#080808',
-  primary: '#080808',
-  accent: '#7a3dff',
-}
 
 /**
  * webflow 主题 = Webflow 设计语言。
@@ -22,12 +14,7 @@ export const webflowSwatches: ThemeSwatches = {
  * chromeColor = 白画布（规格「the default page background」）。
  */
 export const webflowTheme: ThemeDefinition = {
-  id: 'webflow',
-  label: 'Webflow',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: webflowSwatches,
+  ...meta,
   antd: webflowAntdTheme,
   slots: webflowSlots,
 }

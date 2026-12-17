@@ -11,8 +11,8 @@
    - 唯一品牌色 = 柠檬绿 CTA 专色 #9fe870，绿面永远压近黑字（--on-primary）；
      签名反转：hover/active 提亮到 #cdffad（「the lighter green」）；
      规格明言品牌绿绝不兼成功色 → success 用 positive #2ead4b 族
-   - 边线语言：输入/三级按钮 = 1px solid ink（Level 1 海拔，--login-input-border
-     / antd colorBorder 承担）；卡间分隔 = sage 系线（规格 rowBorder = canvas-soft）
+   - 边线语言：输入/三级按钮 = 1px solid ink（Level 1 海拔，antd colorBorder 承担）；
+     卡间分隔 = sage 系线（规格 rowBorder = canvas-soft）
    - 圆角即亲和力：24px 签名（rounded.xl）/ 16 lg / 12 md / 8 sm，徽标药丸 9999
    派生值（规格未给、按设计语言推导，均在行内注明）：
      sage 线阶 #d8dcd4（canvas-soft 压深一档）/ 强线 #b9beb4；
@@ -164,48 +164,6 @@
   --brand-dot-border: #9fe870;
   --brand-dot-glow: none;
   --nav-indicator: #9fe870;          /* 当前导航指示条 = 品牌绿（装饰位合法） */
-
-  /* ── 登录页（sage 画布 + 白壳 + ink showcase 的 hero-band-dark 时刻） ── */
-  --login-bg: #e8ebe6;               /* sage hero 画布 */
-  --login-shell-border: #d8dcd4;
-  --login-shell-shadow: 0 24px 48px rgba(14, 15, 12, .1); /* ex-modal-card 软影 */
-  --login-showcase-bg: #0e0f0c;      /* showcase = hero-band-dark 墨面（规格字面） */
-  --login-showcase-ink: #9fe870;     /* 墨底绿标题 = 签名极性反转（hero-band-dark 字面） */
-  --login-grid-line: rgba(159, 232, 112, .08); /* 墨面上绿细网格 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #9fe870;        /* 墨底品牌字 = Wise 绿 */
-  --login-brand-mute: rgba(255, 255, 255, .64);
-  --login-signal-bg: #9fe870;        /* signal = brand-mark 同款绿方章 */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #0e0f0c;       /* 三根暖黑条 */
-  --login-kicker: rgba(255, 255, 255, .64);
-  --login-heading: #9fe870;          /* 墨底绿标题（12.7:1） */
-  --login-copy: rgba(255, 255, 255, .68);
-  --login-preview-bg: #ffffff;       /* showcase 上的白迷你卡（card-content 极性回位） */
-  --login-preview-border: transparent;
-  --login-preview-shadow: 0 12px 28px rgba(0, 0, 0, .35); /* 墨面上需要重投影才可见 */
-  --login-preview-divider: #e8ebe6;
-  --login-preview-dot: #2ead4b;      /* 状态点 = positive（状态语义，非品牌绿） */
-  --login-preview-dot-soft: #c5edab; /* primary-neutral */
-  --login-preview-label: #868685;
-  --login-preview-row-line: #e8ebe6;
-  --login-preview-row-ink: #454745;
-  --login-preview-chip-ink: #054d28; /* badge-positive 字 = positive-deep（规格字面） */
-  --login-preview-chip-bg: #e2f6d5;  /* badge-positive 底 = primary-pale（规格字面） */
-  --login-preview-bar: #9fe870;      /* 进度条 = 品牌绿 */
-  --login-foot: rgba(255, 255, 255, .55); /* showcase 脚注踩墨面，用浅白 */
-  --login-card-kicker: #163300;      /* 白卡侧 eyebrow = ink-deep 品牌墨绿 */
-  --login-card-heading: #0e0f0c;
-  --login-card-copy: #454745;
-  --login-notice-border: rgba(11, 116, 170, .35); /* info 通知 = cyan 纱 */
-  --login-notice-bg: rgba(56, 200, 255, .12);
-  --login-notice-ink: #454745;
-  --login-label: #454745;
-  --login-input-border: #0e0f0c;     /* text-input = 1px solid ink（规格字面，Level 1 海拔） */
-  --login-input-border-hover: #163300;
-  --login-primary: #9fe870;          /* 绿色 CTA 药丸 + 墨字（签名） */
-  --login-primary-active: #cdffad;   /* 规格字面：active 提亮反转 */
 }
 
 /* ============================================================
@@ -248,9 +206,6 @@
 
 /* ── display 900 法则：Wise Sans 的品牌重量 → Inter 800 近似，只给品牌时刻
       （规格「weight 900 for hero, weight 600 for everything else」） ── */
-[data-theme="wise"] .login-page__brand strong,
-[data-theme="wise"] .login-page__showcase-copy h2,
-[data-theme="wise"] .login-page__card h1 { font-weight: 800; letter-spacing: -.02em; }
 
 /* ── 表头 mono-caps：规格 ex-data-table-cell「header uses mono-caps eyebrow typography」 ── */
 [data-theme="wise"] .admin-table .ant-table-thead > tr > th { font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .08em; }

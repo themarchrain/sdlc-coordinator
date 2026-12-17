@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { discordAntdTheme } from './antd'
 import { discordSlots } from './slots'
-
-/** discord 主题五色示意条（外观面板展示）：深靛蓝画布 + 白墨 + Blurple/Magenta 双强调。 */
-export const discordSwatches: ThemeSwatches = {
-  canvas: '#0a0d3a',
-  surface: '#1e2353',
-  ink: '#ffffff',
-  primary: '#5865f2',
-  accent: '#ec48bd',
-}
 
 /**
  * discord 主题 = Discord 设计语言（暗色）。
@@ -20,12 +12,7 @@ export const discordSwatches: ThemeSwatches = {
  * chromeColor 取页面画布深靛蓝（首屏防白闪映射同值）。
  */
 export const discordTheme: ThemeDefinition = {
-  id: 'discord',
-  label: 'Discord',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#0a0d3a',
-  swatches: discordSwatches,
+  ...meta,
   antd: discordAntdTheme,
   slots: discordSlots,
 }

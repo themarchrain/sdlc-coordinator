@@ -154,58 +154,13 @@
   --brand-dot-border: #ffffff;    /* 白环 = logo-pill 白底 */
   --brand-dot-glow: none;         /* 规格无光晕语法 */
   --nav-indicator: #e60012;       /* 规格 ex-app-shell-row：activeIndicator = primary */
-
-  /* ── 登录页（拉丝金属画布 + Systems 电路板 hero + Signal 提交键） ── */
-  --login-bg: #7a8aba;            /* 登录画布 = 主机面板金属（拉丝见片段） */
-  --login-shell-border: #3d4f97;  /* 铬靛板缘 */
-  --login-shell-shadow: 4px 4px 0 rgba(61, 79, 151, .35); /* 硬斜切 */
-  --login-showcase-bg: #206479;   /* Systems hero：电路板青（展示板电路网格见片段） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .16); /* 电路网格线 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #9fbee7;    /* Pale Sky 小字 */
-  --login-signal-bg: #21242e;     /* 品牌芯片 = 碳黑板（点阵见片段） */
-  --login-signal-border: rgba(255, 255, 255, .45);
-  --login-signal-shadow: inset 0 1px 0 rgba(255, 255, 255, .22);
-  --login-signal-bar: #ecab37;    /* Amber 条 */
-  --login-kicker: #9fbee7;
-  --login-heading: #ffffff;       /* 描边大字（描边+硬影见片段） */
-  --login-copy: #d7e4ee;          /* 淡冰蓝正文（推导） */
-  --login-preview-bg: rgba(255, 255, 255, .92);  /* 白玻璃预览卡 */
-  --login-preview-border: rgba(255, 255, 255, .5);
-  --login-preview-shadow: 3px 3px 0 rgba(16, 49, 60, .45); /* 深青硬影 */
-  --login-preview-divider: rgba(32, 100, 121, .25);
-  --login-preview-dot: #f68d1f;   /* Signal 点 */
-  --login-preview-dot-soft: #ecab37;
-  --login-preview-label: #3d4f97;
-  --login-preview-row-line: rgba(32, 100, 121, .2);
-  --login-preview-row-ink: #21242e;
-  --login-preview-chip-ink: #8c5c00;  /* Amber chip（金棕文字） */
-  --login-preview-chip-bg: rgba(236, 171, 55, .35);
-  --login-preview-bar: #9fbee7;
-  --login-foot: #cfe0ec;
-  --login-card-kicker: #8c5c00;   /* 右侧白卡 kicker = 金棕 */
-  --login-card-heading: #21242e;
-  --login-card-copy: #3d4f97;     /* 次级文字 = ink-soft */
-  --login-notice-border: #9fbee7;
-  --login-notice-bg: #eef3fa;
-  --login-notice-ink: #21242e;
-  --login-label: #21242e;         /* 规格 field-label：碳黑粗体 */
-  --login-input-border: #5a5f8c;  /* 规格 text-input：1px hairline 边 */
-  --login-input-border-hover: #3d4f97;
-  --login-primary: #f68d1f;       /* 登录主键 = button-submit（Signal） */
-  --login-primary-active: #e48600;
 }
 
 /* ============================================================
    nintendo-2001 专属片段 —— 骨架令牌表达不了的形态，全部收在
    [data-theme="nintendo-2001"] 作用域内，防止泄漏到其他主题。
    ============================================================ */
-
-/* ── 拉丝佩瑞汪金属：画布与登录页叠细密横向拉丝纹（极淡，不抢面板） ── */
-[data-theme="nintendo-2001"] body,
-[data-theme="nintendo-2001"] .login-page {
+[data-theme="nintendo-2001"] body {
   background-image: repeating-linear-gradient(180deg, rgba(255, 255, 255, .05) 0 1px, rgba(33, 36, 46, .045) 1px 2px, transparent 2px 4px);
 }
 
@@ -291,28 +246,6 @@
 [data-theme="nintendo-2001"] .json-viewer pre {
   background-image: radial-gradient(rgba(255, 255, 255, .06) 1px, transparent 1.6px);
   background-size: 5px 5px;
-}
-
-/* ── 登录展示板：Systems 电路板网格（线网 + 交点焊点）+ 盒装描边大字 ── */
-[data-theme="nintendo-2001"] .login-page__showcase::before {
-  background-image:
-    radial-gradient(circle, rgba(255, 255, 255, .32) 1.2px, transparent 1.8px),
-    linear-gradient(rgba(255, 255, 255, .16) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, .16) 1px, transparent 1px);
-  background-size: 28px 28px, 28px 28px, 28px 28px;
-  opacity: .8;
-}
-[data-theme="nintendo-2001"] .login-page__showcase-copy h2 {
-  font-family: var(--font-display);
-  font-weight: 900;
-  color: #ffffff;
-  -webkit-text-stroke: 2px #12333f; /* 深青描边（盒装封面字语法） */
-  paint-order: stroke fill;
-  text-shadow: 3px 3px 0 rgba(16, 49, 60, .55); /* 硬偏移投影，无模糊 */
-}
-[data-theme="nintendo-2001"] .login-page__signal {
-  background-image: radial-gradient(rgba(255, 255, 255, .1) 1px, transparent 1.5px);
-  background-size: 4px 4px;
 }
 
 [data-theme="nintendo-2001"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,

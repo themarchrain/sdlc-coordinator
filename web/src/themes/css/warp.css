@@ -159,48 +159,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #f7f5f0;          /* 当前导航指示条 = 品牌暖白（ex-app-shell activeIndicator: primary） */
-
-  /* ── 登录页（暖棕画布 + canvas-soft 展示板 + 暖白 CTA + 暖深凹陷终端预览） ── */
-  --login-bg: #2b2622;
-  --login-shell-border: #3f3a36;     /* auth 卡 chrome = 发丝线 */
-  --login-shell-shadow: 0 8px 24px rgba(0, 0, 0, .4); /* 推导：ex-modal「elevated shadow」 */
-  --login-showcase-bg: #383330;      /* 展示板 = 规格 canvas-soft tile */
-  --login-showcase-ink: #f7f5f0;
-  --login-grid-line: rgba(247, 245, 240, .05);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #f7f5f0;
-  --login-brand-mute: #aea69c;
-  --login-signal-bg: #383330;        /* signal = brand-mark 同款终端光标（见片段） */
-  --login-signal-border: #3f3a36;
-  --login-signal-shadow: none;
-  --login-signal-bar: #f7f5f0;
-  --login-kicker: #aea69c;           /* kicker = mute 小标签（mono-caps 见片段） */
-  --login-heading: #f7f5f0;
-  --login-copy: #c9c0ad;
-  --login-preview-bg: #221e1a;       /* 展示板内终端预览 = 暖深凹陷（推导，同 json recess） */
-  --login-preview-border: #3f3a36;
-  --login-preview-shadow: none;
-  --login-preview-divider: #3f3a36;
-  --login-preview-dot: #8fbf7f;      /* 在线绿点 = 推导语义绿（功能性彩色） */
-  --login-preview-dot-soft: #aea69c;
-  --login-preview-label: #aea69c;
-  --login-preview-row-line: #3f3a36;
-  --login-preview-row-ink: #f7f5f0;
-  --login-preview-chip-ink: #f7f5f0; /* 在播 chip = 暖白字 + 暖白染（无彩色纪律） */
-  --login-preview-chip-bg: rgba(247, 245, 240, .1);
-  --login-preview-bar: #f7f5f0;      /* 进度条 = 暖白 */
-  --login-foot: #aea69c;
-  --login-card-kicker: #aea69c;
-  --login-card-heading: #f7f5f0;
-  --login-card-copy: #c9c0ad;
-  --login-notice-border: rgba(148, 167, 189, .35); /* 公告条 = 推导 info 石板蓝淡染 */
-  --login-notice-bg: rgba(148, 167, 189, .1);
-  --login-notice-ink: #c9c0ad;
-  --login-label: #f7f5f0;
-  --login-input-border: #3f3a36;     /* 规格输入 borderColor */
-  --login-input-border-hover: #554e47; /* hover 上浮到强线（推导） */
-  --login-primary: #f7f5f0;          /* 暖白 CTA（暖深字走 antd colorTextLightSolid） */
-  --login-primary-active: #e6e1d8;
 }
 
 /* ============================================================
@@ -241,21 +199,11 @@
 [data-theme="warp"] .connector-watch__item strong,
 [data-theme="warp"] .detail-section h3,
 [data-theme="warp"] .admin-table .ant-table-thead > tr > th,
-[data-theme="warp"] .audit-json > summary,
-[data-theme="warp"] .login-page__brand strong,
-[data-theme="warp"] .login-page__showcase-copy h2,
-[data-theme="warp"] .login-page__card h1 { font-weight: 500; }
+[data-theme="warp"] .audit-json > summary { font-weight: 500; }
 
 /* ── 负字距是品牌声音（display -0.4px @24px ≈ -.017em）：大标题收紧 ── */
-[data-theme="warp"] .login-page__showcase-copy h2,
-[data-theme="warp"] .login-page__card h1 { letter-spacing: -0.017em; }
 
 /* ── Instrument Serif 编辑斜体：规格第三字体只作罕见的 tagline 瞬间（Georgia 回退） ── */
-[data-theme="warp"] .login-page__showcase-copy h2 {
-  font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
-  font-style: italic;
-  font-weight: 400;
-}
 
 /* ── 表头 mono-caps eyebrow：ex-data-table「Header uses mono-caps eyebrow typography」 ── */
 [data-theme="warp"] .admin-table .ant-table-thead > tr > th,
@@ -288,11 +236,3 @@
 
 /* ── 详情格：卡内嵌套面回落暖深凹陷（终端 recess，面阶对比承担海拔） ── */
 [data-theme="warp"] .detail-grid > div { background: var(--canvas); border-color: var(--hairline); }
-
-/* ── 登录页：signal = brand-mark 同款终端光标；预览进度条 2px 紧圆角 ── */
-[data-theme="warp"] .login-page__signal { align-items: flex-end; padding: 0 0 8px; gap: 3px; }
-[data-theme="warp"] .login-page__signal span { width: 5px; border-radius: 1px; }
-[data-theme="warp"] .login-page__signal span:nth-child(1) { height: 16px; }
-[data-theme="warp"] .login-page__signal span:nth-child(2) { height: 9px; }
-[data-theme="warp"] .login-page__signal span:nth-child(3) { height: 5px; }
-[data-theme="warp"] .login-page__preview-row strong { border-radius: 2px; }

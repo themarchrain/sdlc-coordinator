@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useSearchParams } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -11,6 +12,14 @@ import { TasksPage } from './TasksPage'
 afterEach(() => vi.restoreAllMocks())
 
 describe('TasksPage', () => {
+  it('keeps the table mounted with a spinner on first load', async () => {
+    vi.spyOn(adminApi, 'listTasks').mockImplementationOnce(() => new Promise(() => {}))
+    renderTasks()
+    await waitFor(() => expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument())
+    expect(document.querySelector('.state-box')).toBeNull()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+  })
+
   it('supports filtering interrupted tasks from the URL', async () => {
     const listTasks = vi.spyOn(adminApi, 'listTasks').mockResolvedValue({ items: [], page: 1, page_size: 20, total: 0 })
     renderTasks('/tasks?status=interrupted')
@@ -25,6 +34,36 @@ describe('TasksPage', () => {
     expect(await screen.findByText('需要人工')).toBeInTheDocument()
     expect(screen.queryByText('从内部 Task 定位当前 Run、错误原因和完整生命周期；列表不会加载大字段。')).not.toBeInTheDocument()
     expect(listTasks).toHaveBeenCalledWith(expect.objectContaining({ status: 'human_required' }))
+  })
+
+  it('uses a focusable row trigger that ignores text selection and opens from the keyboard', async () => {
+    vi.spyOn(adminApi, 'listTasks').mockResolvedValue({
+      items: [{
+        task_id: 'task-1', type: 'develop_from_issue', role: 'DeveloperWorker', status: 'running',
+        source_repo: 'group/repo', target_repo: 'group/repo', created_at: '2026-08-08T08:00:00Z', updated_at: '2026-08-08T08:10:00Z',
+      }],
+      page: 1, page_size: 10, total: 1,
+    })
+    vi.spyOn(adminApi, 'getTask').mockResolvedValue({ task_id: 'task-1', status: 'running', role: 'DeveloperWorker', type: 'develop_from_issue' })
+    vi.spyOn(adminApi, 'taskTimeline').mockResolvedValue({ items: [] })
+    const user = userEvent.setup()
+
+    renderTasks()
+    const trigger = await screen.findByRole('button', { name: 'task-1' })
+    expect(trigger).toHaveClass('row-trigger')
+
+    const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'task-1' } as unknown as Selection)
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByText('group/repo'))
+    expect(adminApi.getTask).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    selection.mockRestore()
+    trigger.focus()
+    expect(trigger).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(adminApi.getTask).toHaveBeenCalledWith('task-1')
   })
 
   it('opens a task drawer directly from task_id without losing list filters', async () => {
@@ -79,7 +118,7 @@ describe('TasksPage', () => {
 
     const { container } = renderTasks()
     expect(await screen.findByText('task-1')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /task-1/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'task-1' })).toHaveClass('row-trigger')
     fireEvent.click(screen.getByText('group/repo'))
 
     expect(await screen.findByText('修复登录')).toBeInTheDocument()
@@ -155,6 +194,63 @@ describe('TasksPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'select-repo-b' }))
     expect(listTasks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, repository_id: 'repo_b', status: 'running' }))
+  })
+
+  it('keeps old rows while a new page loads', async () => {
+    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listTasks>>) => void) | undefined
+    const listTasks = vi.spyOn(adminApi, 'listTasks')
+      .mockResolvedValueOnce({
+        items: [{
+          task_id: 'task-1', type: 'develop_from_issue', role: 'DeveloperWorker', status: 'running',
+          source_repo: 'group/repo', target_repo: 'group/repo', created_at: '2026-08-08T08:00:00Z', updated_at: '2026-08-08T08:10:00Z',
+        }],
+        page: 1, page_size: 10, total: 21,
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+
+    renderTasks()
+    expect(await screen.findByText('task-1')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('2'))
+    await waitFor(() => expect(listTasks).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('task-1')).toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+    expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
+
+    await act(async () => {
+      resolveSecond?.({
+        items: [{
+          task_id: 'task-2', type: 'develop_from_issue', role: 'DeveloperWorker', status: 'running',
+          source_repo: 'group/repo', target_repo: 'group/repo', created_at: '2026-08-08T08:00:00Z', updated_at: '2026-08-08T08:10:00Z',
+        }],
+        page: 2, page_size: 10, total: 21,
+      })
+    })
+    expect(await screen.findByText('task-2')).toBeInTheDocument()
+    expect(screen.queryByText('task-1')).not.toBeInTheDocument()
+  })
+
+  it('keeps old rows and shows a reload error when a recovery list reload fails', async () => {
+    const listTasks = vi.spyOn(adminApi, 'listTasks')
+      .mockResolvedValueOnce({
+        items: [{
+          task_id: 'task-blocked', type: 'bugfix', role: 'DeveloperWorker', status: 'blocked',
+          source_repo: 'group/repo', target_repo: 'group/repo', created_at: '2026-08-08T08:00:00Z', updated_at: '2026-08-08T08:10:00Z',
+        }],
+        page: 1, page_size: 20, total: 1,
+      })
+      .mockRejectedValueOnce(new Error('列表刷新失败'))
+    vi.spyOn(adminApi, 'getTask').mockResolvedValueOnce({ task_id: 'task-blocked', status: 'blocked', role: 'DeveloperWorker', type: 'bugfix' }).mockResolvedValue({ task_id: 'task-blocked', status: 'pending', role: 'DeveloperWorker', type: 'bugfix' })
+    vi.spyOn(adminApi, 'taskTimeline').mockResolvedValue({ items: [] })
+    vi.spyOn(adminApi, 'taskRecovery').mockResolvedValue({ task_id: 'task-blocked', classification: 'transient', eligible: true, requires_risk_confirmation: false, reason_code: 'eligible', reason_summary: '外部故障已恢复', block_revision: 'revision-1', safety_blockers: [], checked_at: '2026-11-16T10:00:00Z' })
+    vi.spyOn(adminApi, 'recoverTask').mockResolvedValue({ replayed: false, recovery: { recovery_id: 'r1', task_id: 'task-blocked', request_id: 'req', source_generation: 0, target_generation: 1, block_revision: 'revision-1', requested_by: '17', requested_at: '2026-11-10T00:00:00Z', risk_acknowledged: false, classification: 'transient', attempt_count_before: 1, cycle_max_attempts: 3, created_at: '2026-11-10T00:00:00Z' }, task: { task_id: 'task-blocked', status: 'pending' } })
+
+    renderTasksWithSession('/tasks?task_id=task-blocked')
+    await waitFor(() => expect(document.querySelector('.table-panel .admin-table')).toBeInTheDocument())
+    fireEvent.click(await screen.findByRole('button', { name: '恢复任务' }))
+    await waitFor(() => expect(listTasks).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    expect(within(document.querySelector('.table-panel .admin-table') as HTMLElement).getByRole('button', { name: 'task-blocked' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeInTheDocument()
   })
 
   it('reloads the task drawer, timeline and list after a recovery is accepted', async () => {

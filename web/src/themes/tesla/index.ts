@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { teslaAntdTheme } from './antd'
 import { teslaSlots } from './slots'
-
-/** tesla 主题五色示意条（外观面板展示）。 */
-export const teslaSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f4f4f4',
-  ink: '#171a20',
-  primary: '#3e6ae1',
-  accent: '#5c5e62',
-}
 
 /**
  * tesla 主题 = Tesla 设计语言。
@@ -19,12 +11,7 @@ export const teslaSwatches: ThemeSwatches = {
  * chromeColor = Pure White（规格「dominant background color」）。
  */
 export const teslaTheme: ThemeDefinition = {
-  id: 'tesla',
-  label: 'Tesla',
-  family: 'minimal',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: teslaSwatches,
+  ...meta,
   antd: teslaAntdTheme,
   slots: teslaSlots,
 }

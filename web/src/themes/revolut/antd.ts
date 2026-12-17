@@ -11,8 +11,7 @@ import type { ThemeConfig } from 'antd'
  *   「slightly luminous, lifts plan cards off the black canvas」）；
  * - 品牌色 cobalt-violet #494fdf：规格令牌表 primary，只作「deliberate stamp」
  *   （特色卡 / 品牌图形 / 主操作），hover 提亮 #4f55f1、按压回落 #3a40c4；
- * - 白药丸是黑画布上的「loudest action」（规格 hero CTA）——管理台里保留给
- *   登录页 CTA（css 令牌 --login-primary + 专属片段把按钮文字压成黑），
+ * - 白药丸是黑画布上的 loudest action（规格 hero CTA）；
  *   应用内主操作走 cobalt（规格「cobalt for secondary CTAs」的暗面对应物）；
  * - 语义/产品宽色盘（teal/light-blue/warning orange/danger red）按规格只落在
  *   「产品图形内部」——本主题把它们用于图表描线与状态（图形语汇），不做按钮面；

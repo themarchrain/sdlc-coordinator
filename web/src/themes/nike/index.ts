@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { nikeAntdTheme } from './antd'
 import { nikeSlots } from './slots'
-
-/** nike 主题五色示意条（外观面板展示）。 */
-export const nikeSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f5f5f5',
-  ink: '#111111',
-  primary: '#111111',
-  accent: '#d30005',
-}
 
 /**
  * nike 主题 = Nike 设计语言。
@@ -21,12 +13,7 @@ export const nikeSwatches: ThemeSwatches = {
  * chromeColor = Pure White（规格 canvas，页面底色）。
  */
 export const nikeTheme: ThemeDefinition = {
-  id: 'nike',
-  label: 'Nike',
-  family: 'minimal',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: nikeSwatches,
+  ...meta,
   antd: nikeAntdTheme,
   slots: nikeSlots,
 }

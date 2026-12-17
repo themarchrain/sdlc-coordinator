@@ -157,48 +157,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #1db954;          /* 当前导航指示条 = 品牌绿（激活态彩色的合法场景） */
-
-  /* ── 登录页（近黑画布 + #181818 展示板 + 绿色进度条 CTA） ── */
-  --login-bg: #121212;
-  --login-shell-border: #242424;
-  --login-shell-shadow: 0 8px 24px rgba(0, 0, 0, .5); /* 规格 Heavy 对话框阴影 */
-  --login-showcase-bg: #181818;
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #b3b3b3;
-  --login-signal-bg: #1f1f1f;        /* signal = brand-mark 同款均衡器（见片段） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #1ed760;
-  --login-kicker: #b3b3b3;           /* kicker = 银色大写宽字距标签（绿色不装饰） */
-  --login-heading: #ffffff;
-  --login-copy: #b3b3b3;
-  --login-preview-bg: #1f1f1f;       /* 展示板内嵌预览卡 */
-  --login-preview-border: rgba(255, 255, 255, .08);
-  --login-preview-shadow: 0 8px 8px rgba(0, 0, 0, .3);
-  --login-preview-divider: #2a2a2a;
-  --login-preview-dot: #1ed760;      /* 在播绿点 */
-  --login-preview-dot-soft: #b3b3b3;
-  --login-preview-label: #b3b3b3;
-  --login-preview-row-line: #242424;
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #1ed760; /* 在播 chip = 绿字绿染 */
-  --login-preview-chip-bg: rgba(30, 215, 96, .14);
-  --login-preview-bar: #1ed760;      /* 进度条 = 绿色播放进度（药丸圆角见片段） */
-  --login-foot: #b3b3b3;
-  --login-card-kicker: #b3b3b3;
-  --login-card-heading: #ffffff;
-  --login-card-copy: #b3b3b3;
-  --login-notice-border: rgba(83, 157, 245, .35); /* 公告条 = announcement blue 淡染 */
-  --login-notice-bg: rgba(83, 157, 245, .12);
-  --login-notice-ink: #cbcbcb;
-  --login-label: #ffffff;
-  --login-input-border: #7c7c7c;     /* 规格输入内嵌线色 rgb(124,124,124) */
-  --login-input-border-hover: #b3b3b3;
-  --login-primary: #1db954;          /* 绿色药丸 CTA（黑字走 antd colorTextLightSolid） */
-  --login-primary-active: #1ed760;   /* hover 提亮 */
 }
 
 /* ============================================================
@@ -242,10 +200,7 @@
 [data-theme="spotify"] .connector-watch__item strong,
 [data-theme="spotify"] .detail-section h3,
 [data-theme="spotify"] .admin-table .ant-table-thead > tr > th,
-[data-theme="spotify"] .audit-json > summary,
-[data-theme="spotify"] .login-page__brand strong,
-[data-theme="spotify"] .login-page__showcase-copy h2,
-[data-theme="spotify"] .login-page__card h1 { font-weight: 700; }
+[data-theme="spotify"] .audit-json > summary { font-weight: 700; }
 
 /* ── 页头 eyebrow / 面板 kicker：银色大写宽字距标签（规格按钮标签语汇，绿色不装饰） ── */
 [data-theme="spotify"] .page-heading__eyebrow,
@@ -272,10 +227,3 @@
 
 /* ── 详情格：面板内的嵌套面回落交互面 #1f1f1f（明度分层） ── */
 [data-theme="spotify"] .detail-grid > div { background: var(--surface-inset); }
-
-/* ── 登录页：signal = brand-mark 同款圆形均衡器；预览进度条药丸圆角；kicker 大写宽字距 ── */
-[data-theme="spotify"] .login-page__signal { align-items: center; padding: 0; gap: 3px; border: none; border-radius: 50%; }
-[data-theme="spotify"] .login-page__signal span { width: 4px; border-radius: 9999px; }
-[data-theme="spotify"] .login-page__preview-row strong { border-radius: 9999px; }
-[data-theme="spotify"] .login-page__showcase-copy > span,
-[data-theme="spotify"] .login-page__card-heading > span { font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }

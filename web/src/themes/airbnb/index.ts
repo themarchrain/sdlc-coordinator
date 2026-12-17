@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { airbnbAntdTheme } from './antd'
 import { airbnbSlots } from './slots'
-
-/** airbnb 主题五色示意条（外观面板展示）。 */
-export const airbnbSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f7f7f7',
-  ink: '#222222',
-  primary: '#ff385c',
-  accent: '#428bff',
-}
 
 /**
  * airbnb 主题 = Airbnb 设计语言。
@@ -22,12 +14,7 @@ export const airbnbSwatches: ThemeSwatches = {
  * chromeColor = 纯白（规格「The base canvas is pure white」主导底）。
  */
 export const airbnbTheme: ThemeDefinition = {
-  id: 'airbnb',
-  label: 'Airbnb',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: airbnbSwatches,
+  ...meta,
   antd: airbnbAntdTheme,
   slots: airbnbSlots,
 }

@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { mobbinAntdTheme } from './antd'
 import { mobbinSlots } from './slots'
-
-/** mobbin 主题五色示意条（外观面板展示）。 */
-export const mobbinSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f3f3f3',
-  ink: '#141414',
-  primary: '#141414',
-  accent: '#0066ff',
-}
 
 /**
  * mobbin 主题 = Mobbin 设计语言。
@@ -24,12 +16,7 @@ export const mobbinSwatches: ThemeSwatches = {
  * chromeColor = 画廊白（规格 canvas #ffffff）。
  */
 export const mobbinTheme: ThemeDefinition = {
-  id: 'mobbin',
-  label: 'Mobbin',
-  family: 'minimal',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: mobbinSwatches,
+  ...meta,
   antd: mobbinAntdTheme,
   slots: mobbinSlots,
 }

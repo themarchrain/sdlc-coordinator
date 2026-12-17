@@ -162,48 +162,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #0f62fe;  /* 当前导航指示条 = IBM Blue（focus 同源色） */
-
-  /* ── 登录页（白卡 + 炭墨 showcase = 规格 footer 反转面的 showroom 时刻） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #e0e0e0;
-  --login-shell-shadow: none;  /* 零阴影 */
-  --login-showcase-bg: #161616; /* showcase = inverse-canvas 炭墨 hero 面 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05); /* 极淡工程网格（geometric mesh 回声） */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #c6c6c6;  /* inverse-ink-muted */
-  --login-signal-bg: transparent;
-  --login-signal-border: rgba(255, 255, 255, .3);
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;  /* signal 三横条 = 白（同 brand-mark 形态） */
-  --login-kicker: #78a9ff;      /* 派生：blue-40，暗面上的 IBM 蓝 eyebrow */
-  --login-heading: #ffffff;     /* hero 标题白字（300 轻字重见片段） */
-  --login-copy: #c6c6c6;
-  --login-preview-bg: rgba(255, 255, 255, .06);
-  --login-preview-border: rgba(255, 255, 255, .16);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .12);
-  --login-preview-dot: #78a9ff;      /* 数据点 = blue-40 */
-  --login-preview-dot-soft: rgba(255, 255, 255, .3);
-  --login-preview-label: rgba(255, 255, 255, .55);
-  --login-preview-row-line: rgba(255, 255, 255, .1);
-  --login-preview-row-ink: rgba(255, 255, 255, .85);
-  --login-preview-chip-ink: #78a9ff; /* chip = blue-40 蓝染 */
-  --login-preview-chip-bg: rgba(120, 169, 255, .16);
-  --login-preview-bar: rgba(255, 255, 255, .3);
-  --login-foot: #8c8c8c;
-  --login-card-kicker: #0f62fe; /* 白卡侧 eyebrow = IBM Blue（蓝稀缺的合法位） */
-  --login-card-heading: #161616;
-  --login-card-copy: #525252;
-  --login-notice-border: rgba(15, 98, 254, .3); /* info 通知 = blue-10 薄纱 + 发丝线 */
-  --login-notice-bg: #edf5ff;
-  --login-notice-ink: #393939;
-  --login-label: #393939;
-  --login-input-border: #8d8d8d;   /* 派生：gray-50 输入边（Carbon 字段边） */
-  --login-input-border-hover: #161616; /* 规格 hairline-strong 炭墨 hover */
-  --login-primary: #0f62fe;        /* 主 CTA = IBM Blue */
-  --login-primary-active: #002d9c;
 }
 
 /* ============================================================
@@ -249,22 +207,5 @@
 [data-theme="ibm"] ::-webkit-scrollbar-thumb:hover { background: #8c8c8c; }
 [data-theme="ibm"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="ibm"] * { scrollbar-width: thin; scrollbar-color: #a8a8a8 transparent; }
-
-/* ── 登录 showcase：炭墨 hero + 规格「soft blue gradient backdrop」暗面等价
-      （blue-40/blue-80 径向薄纱，唯一被文档化的装饰性渐变） ── */
-[data-theme="ibm"] .login-page__showcase {
-  background:
-    radial-gradient(130% 100% at 88% 0%, rgba(15, 98, 254, .3), transparent 55%),
-    radial-gradient(90% 70% at 0% 100%, rgba(0, 45, 156, .22), transparent 60%),
-    #161616;
-}
 /* 展示标题 = Plex Serif 300 轻 字重签名（display-lg 60px 缩至面板尺度 34px） */
-[data-theme="ibm"] .login-page__showcase-copy h2 { font-family: var(--font-display); font-size: 34px; font-weight: 300; line-height: 1.17; letter-spacing: -0.4px; }
-[data-theme="ibm"] .login-page__card h1 { font-weight: 300; letter-spacing: 0; }
 /* kicker 同 eyebrow 法则：句Case 12px/400（kicker 颜色仍由两侧令牌分别供色） */
-[data-theme="ibm"] .login-page__showcase-copy > span,
-[data-theme="ibm"] .login-page__card-heading > span { font: 400 12px/1.3 var(--font-sans); letter-spacing: .16px; text-transform: none; }
-
-/* ── 登录 signal：同 brand-mark 的三横条白重绘（无框光影，方角） ── */
-[data-theme="ibm"] .login-page__signal { flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; padding: 9px 8px; background: transparent; box-shadow: none; }
-[data-theme="ibm"] .login-page__signal span { width: 100%; height: 3px; border-radius: 0; background: #ffffff; }

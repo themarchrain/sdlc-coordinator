@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { metaAntdTheme } from './antd'
 import { metaSlots } from './slots'
-
-/** meta 主题五色示意条（外观面板展示）。 */
-export const metaSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f1f4f7',
-  ink: '#0a1317',
-  primary: '#0064e0',
-  accent: '#a121ce',
-}
 
 /**
  * meta 主题 = Meta 硬件商务设计语言。
@@ -23,12 +15,7 @@ export const metaSwatches: ThemeSwatches = {
  * chromeColor = Canvas White（规格「stark white canvas」）。
  */
 export const metaTheme: ThemeDefinition = {
-  id: 'meta',
-  label: 'Meta',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: metaSwatches,
+  ...meta,
   antd: metaAntdTheme,
   slots: metaSlots,
 }

@@ -161,48 +161,6 @@
   --brand-dot-border: #001e2b;
   --brand-dot-glow: 0 0 8px rgba(0, 237, 100, .6);
   --nav-indicator: #00ed64;         /* 当前导航指示条 = 亮绿（3px 条非文字，可用亮绿） */
-
-  /* ── 登录页（白卡 + deep-teal 英雄带 showcase = 规格 hero-band-dark） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #e1e5e8;
-  --login-shell-shadow: 0 22px 55px rgba(0, 30, 43, .14); /* 派生：Level 4 量级面板影 */
-  --login-showcase-bg: #001e2b;    /* hero-band-dark 深青英雄带 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(0, 237, 100, .07); /* 绿调氛围网格（hero 带 atmospheric depth） */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #a8b3bc;     /* 规格 on-dark-muted */
-  --login-signal-bg: transparent;
-  --login-signal-border: rgba(0, 237, 100, .4); /* 绿描边圆环（暗带上的绿信号） */
-  --login-signal-shadow: none;
-  --login-signal-bar: #00ed64;
-  --login-kicker: #00ed64;         /* kicker = 暗带上的亮绿（绿配深青的对偶） */
-  --login-heading: #ffffff;        /* hero 标题白字（36px/500 见片段） */
-  --login-copy: #a8b3bc;
-  --login-preview-bg: rgba(255, 255, 255, .05);
-  --login-preview-border: rgba(255, 255, 255, .12);
-  --login-preview-shadow: 0 12px 24px -4px rgba(0, 0, 0, .35); /* 暗带上 mockup 深影（Level 3 加深） */
-  --login-preview-divider: rgba(255, 255, 255, .12);
-  --login-preview-dot: #00ed64;    /* 数据点 = 亮绿 */
-  --login-preview-dot-soft: rgba(255, 255, 255, .3);
-  --login-preview-label: rgba(255, 255, 255, .55);
-  --login-preview-row-line: rgba(255, 255, 255, .09);
-  --login-preview-row-ink: rgba(255, 255, 255, .85);
-  --login-preview-chip-ink: #00ed64; /* chip = 绿字绿染（badge-green-soft 语汇） */
-  --login-preview-chip-bg: rgba(0, 237, 100, .14);
-  --login-preview-bar: #00ed64;    /* 进度条 = 亮绿（药丸圆角见片段） */
-  --login-foot: #a8b3bc;
-  --login-card-kicker: #00684a;    /* 白卡侧 eyebrow = brand-green-dark */
-  --login-card-heading: #001e2b;
-  --login-card-copy: #5c6c7a;
-  --login-notice-border: #c3f0d2;  /* 通知 = green-soft 薄薄荷面 */
-  --login-notice-bg: #f2faf5;
-  --login-notice-ink: #1c2d38;
-  --login-label: #3d4f5b;
-  --login-input-border: #c1ccd6;   /* hairline-strong 输入一等边 */
-  --login-input-border-hover: #7c8c9a;
-  --login-primary: #00ed64;        /* 绿药丸 CTA（深青墨字走 antd colorTextLightSolid） */
-  --login-primary-active: #00b545; /* hover = primary-deep */
 }
 
 /* ============================================================
@@ -229,8 +187,7 @@
 [data-theme="mongodb"] .ratio-card > strong,
 [data-theme="mongodb"] .codex-metric > strong,
 [data-theme="mongodb"] .metric-matrix strong,
-[data-theme="mongodb"] .duration-card strong,
-[data-theme="mongodb"] .login-page__card h1 { font-weight: 500; letter-spacing: -.5px; }
+[data-theme="mongodb"] .duration-card strong { font-weight: 500; letter-spacing: -.5px; }
 
 /* ── 表头：caption 级 600（规格 caption-bold/micro 600 是小字号字重） ── */
 [data-theme="mongodb"] .admin-table .ant-table-thead > tr > th { font-weight: 600; letter-spacing: 0; text-transform: none; }
@@ -241,17 +198,6 @@
 [data-theme="mongodb"] ::-webkit-scrollbar-thumb:hover { background: var(--faint); }
 [data-theme="mongodb"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="mongodb"] * { scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
-
-/* ── 登录 showcase：hero-band-dark 排版 —— 标题 36px/500/-0.5px = 规格 heading-2，
-      kicker 大写宽字距，绿网格保留（规格 hero 带 atmospheric depth） ── */
-[data-theme="mongodb"] .login-page__showcase-copy h2 { font-size: 36px; font-weight: 500; line-height: 1.25; letter-spacing: -.5px; }
-[data-theme="mongodb"] .login-page__showcase-copy > span,
-[data-theme="mongodb"] .login-page__card-heading > span { font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
-
-/* ── 登录卡片：输入 44px 触达高（规格 text-input height 44）；预览进度条药丸圆角 ── */
-[data-theme="mongodb"] .login-page__card .ant-input,
-[data-theme="mongodb"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; border-radius: 8px; }
-[data-theme="mongodb"] .login-page__preview-row strong { border-radius: 9999px; }
 
 [data-theme="mongodb"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="mongodb"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

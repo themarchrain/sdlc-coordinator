@@ -160,48 +160,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #e60023;   /* 当前导航指示 = 红（active-tab indicator 合法场景） */
-
-  /* ── 登录页（showcase = surface-dark 暖近黑 CTA 条 + 红盘 signal；白卡侧 = 纯白市场面） ── */
-  --login-bg: #fbfbf9;         /* 页身 = Surface Soft 奶油 wash */
-  --login-shell-border: #e5e5e0;
-  --login-shell-shadow: 0 4px 16px rgba(0, 0, 0, 0.14); /* 模态 ambient 借给登录外壳 */
-  --login-showcase-bg: #262622; /* showcase = hero-cta-strip 暖近黑 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05);
-  --login-grid-mask: none;      /* 暗条走纯色，无网格底纹 */
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .7); /* on-dark-mute 规格字面值 */
-  --login-signal-bg: #e60023;   /* signal = 红圆盘（brand-mark 同款，见片段） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;  /* 盘内三根白条 */
-  --login-kicker: rgba(255, 255, 255, .7);
-  --login-heading: #ffffff;     /* display-lg 44px/700/-0.8px（片段缩放 40px） */
-  --login-copy: rgba(255, 255, 255, .65);
-  --login-preview-bg: rgba(255, 255, 255, .94); /* 暗条上的白 pin 卡（photo-first 白卡） */
-  --login-preview-border: rgba(38, 38, 34, .08);
-  --login-preview-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); /* 浮卡 ambient */
-  --login-preview-divider: #e5e5e0;
-  --login-preview-dot: #e60023;      /* 数据点 = 品牌红 */
-  --login-preview-dot-soft: #91918c;
-  --login-preview-label: #62625b;
-  --login-preview-row-line: #e5e5e0;
-  --login-preview-row-ink: #211922;  /* 行文字 = ink-soft（暗面白卡的行内语汇） */
-  --login-preview-chip-ink: #cc001f; /* chip = pressed 红字（白底对比优于纯红） */
-  --login-preview-chip-bg: rgba(230, 0, 35, .08);
-  --login-preview-bar: #c8c8c1;      /* 占位元数据条 = stone */
-  --login-foot: rgba(255, 255, 255, .5);
-  --login-card-kicker: #62625b;  /* 白卡侧 eyebrow = Mute */
-  --login-card-heading: #000000;
-  --login-card-copy: #62625b;
-  --login-notice-border: rgba(67, 94, 229, .28); /* 公告条 = 焦点蓝淡染 */
-  --login-notice-bg: #eef1fd;
-  --login-notice-ink: #33332e;
-  --login-label: #211922;       /* 表单 label = 暖近黑（body-strong 600） */
-  --login-input-border: #91918c; /* text-input：1px solid ash（规格字面值） */
-  --login-input-border-hover: #000000; /* focused：2px ink 内边（规格字面值） */
-  --login-primary: #e60023;     /* 主 CTA = Pinterest Red */
-  --login-primary-active: #cc001f;
 }
 
 /* ============================================================
@@ -234,9 +192,7 @@
 [data-theme="pinterest"] .intent-row strong,
 [data-theme="pinterest"] .duration-card strong,
 [data-theme="pinterest"] .duration-section__heading strong,
-[data-theme="pinterest"] .connector-watch__item strong,
-[data-theme="pinterest"] .login-page__brand strong,
-[data-theme="pinterest"] .login-page__card h1 { font-weight: 700; letter-spacing: -0.01em; }
+[data-theme="pinterest"] .connector-watch__item strong { font-weight: 700; letter-spacing: -0.01em; }
 
 /* ── eyebrow / kicker：caption 级小签（500/紧凑字距；无编辑系宽字距） ── */
 [data-theme="pinterest"] .page-heading__eyebrow,
@@ -266,21 +222,3 @@
 [data-theme="pinterest"] ::-webkit-scrollbar-thumb:hover { background: #91918c; }
 [data-theme="pinterest"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="pinterest"] * { scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
-
-/* ── 登录 showcase：暖近黑 CTA 条（无网格底纹）；标题 = display 级 40px/700/1.15 +
-      -0.02em 负字距（display-lg 44px/700/-0.8px 的 admin 缩放） ── */
-[data-theme="pinterest"] .login-page__showcase::before { display: none; }
-[data-theme="pinterest"] .login-page__showcase-copy h2 { font-size: 40px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
-[data-theme="pinterest"] .login-page__showcase-copy > span,
-[data-theme="pinterest"] .login-page__card-heading > span { font: 500 10px/1.5 var(--font-sans); letter-spacing: .02em; text-transform: uppercase; }
-
-/* ── 登录 signal：红圆盘 + 三根白圆条（brand-mark 同款）；
-      预览占位条药丸圆角（pin-overlay-pill 语汇） ── */
-[data-theme="pinterest"] .login-page__signal { align-items: center; padding: 0; gap: 3px; border: none; border-radius: 50%; }
-[data-theme="pinterest"] .login-page__signal span { width: 4px; border-radius: 9999px; }
-[data-theme="pinterest"] .login-page__preview-row strong { border-radius: 9999px; }
-
-/* ── 登录卡片：输入 44px / 主 CTA 40px（规格 text-input 44 / button 40 触达高） ── */
-[data-theme="pinterest"] .login-page__card .ant-input,
-[data-theme="pinterest"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; }
-[data-theme="pinterest"] .login-page__card .ant-btn-primary { height: 40px; }

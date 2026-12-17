@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { mastercardAntdTheme } from './antd'
 import { mastercardSlots } from './slots'
-
-/** mastercard 主题五色示意条（外观面板展示）。 */
-export const mastercardSwatches: ThemeSwatches = {
-  canvas: '#f3f0ee',
-  surface: '#fcfbfa',
-  ink: '#141413',
-  primary: '#141413',
-  accent: '#cf4500',
-}
 
 /**
  * mastercard 主题 = Mastercard 设计语言
@@ -24,12 +16,7 @@ export const mastercardSwatches: ThemeSwatches = {
  * chromeColor = Canvas Cream（「Background: Canvas Cream (#F3F0EE)」）。
  */
 export const mastercardTheme: ThemeDefinition = {
-  id: 'mastercard',
-  label: 'Mastercard',
-  family: 'warm',
-  isDark: false,
-  chromeColor: '#f3f0ee',
-  swatches: mastercardSwatches,
+  ...meta,
   antd: mastercardAntdTheme,
   slots: mastercardSlots,
 }

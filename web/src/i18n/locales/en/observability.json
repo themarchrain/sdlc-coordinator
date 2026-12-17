@@ -13,6 +13,7 @@
     "title": "Overview",
     "refresh": "Refresh snapshot",
     "snapshotRefreshFailed": "Snapshot refresh failed. Showing the data from the previous load.",
+    "connectorRefreshFailed": "Connector refresh failed. Showing the data from the previous load.",
     "recentFailures": "Recent failures",
     "viewHumanTasks": "View tasks needing attention",
     "emptyFailures": "No recent failures",

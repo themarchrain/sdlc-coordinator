@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { posthogAntdTheme } from './antd'
 import { posthogSlots } from './slots'
-
-/** posthog 主题五色示意条（外观面板展示）。 */
-export const posthogSwatches: ThemeSwatches = {
-  canvas: '#eeefe9',
-  surface: '#ffffff',
-  ink: '#23251d',
-  primary: '#f7a501',
-  accent: '#2c84e0',
-}
 
 /**
  * posthog 主题 = PostHog 产品分析品牌。
@@ -23,12 +15,7 @@ export const posthogSwatches: ThemeSwatches = {
  * chromeColor = canvas（规格「warm cream page background」）。
  */
 export const posthogTheme: ThemeDefinition = {
-  id: 'posthog',
-  label: 'PostHog',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#eeefe9',
-  swatches: posthogSwatches,
+  ...meta,
   antd: posthogAntdTheme,
   slots: posthogSlots,
 }

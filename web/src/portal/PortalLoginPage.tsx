@@ -1,5 +1,5 @@
 import { LockOutlined } from '@ant-design/icons'
-import { Alert, Button, Form, Input, message } from 'antd'
+import { Alert, Button, Form, Input } from 'antd'
 import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +8,7 @@ import { workspaceLandingPath } from '../app/workspaceSession'
 import { portalApi } from '../api/portal'
 import { saveCurrentAccount } from '../app/accountRegistry'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 interface LoginValues {
   username: string
@@ -36,19 +37,19 @@ export function PortalLoginPage() {
       }
       navigate(navigatePathForScope(session.scope, session.user.must_change_password), { replace: true })
     } catch (reason) {
-      message.error(displayRequestError(reason, 'portal:login.failed'))
+      feedback.message.error(displayRequestError(reason, 'portal:login.failed'))
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--colorBgLayout,#f5f5f5)] px-4">
-      <section className="w-full max-w-md rounded-lg bg-[var(--colorBgContainer,#fff)] p-8 shadow-sm">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-4">
+      <section className="w-full max-w-md rounded-lg bg-card p-8 shadow-sm">
         <div className="mb-6">
-          <span className="text-xs tracking-widest text-[var(--colorTextTertiary,#999)]">{t('portal:login.eyebrow')}</span>
+          <span className="text-xs tracking-widest text-faint">{t('portal:login.eyebrow')}</span>
           <h1 className="mt-1 text-2xl font-semibold">{t('portal:login.title')}</h1>
-          <p className="mt-1 text-sm text-[var(--colorTextSecondary,#666)]">{t('portal:login.subtitle')}</p>
+          <p className="mt-1 text-sm text-muted">{t('portal:login.subtitle')}</p>
         </div>
         <Form<LoginValues> layout="vertical" requiredMark={false} onFinish={(values) => void submit(values)}>
           <Form.Item label={t('portal:login.username')} name="username" rules={[{ required: true, message: t('portal:login.enterUsername') }]}>

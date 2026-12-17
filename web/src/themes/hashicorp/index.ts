@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { hashicorpAntdTheme } from './antd'
 import { hashicorpSlots } from './slots'
-
-/** hashicorp 主题五色示意条（外观面板展示）：纯黑地 + charcoal + 白 CTA + Terraform 紫。 */
-export const hashicorpSwatches: ThemeSwatches = {
-  canvas: '#000000',
-  surface: '#15181e',
-  ink: '#ffffff',
-  primary: '#ffffff',
-  accent: '#7b42bc',
-}
 
 /**
  * hashicorp 主题 = HashiCorp 设计语言（暗色）。
@@ -23,12 +15,7 @@ export const hashicorpSwatches: ThemeSwatches = {
  * chromeColor = --canvas（#000000 纯黑；首屏防白闪映射同值）。
  */
 export const hashicorpTheme: ThemeDefinition = {
-  id: 'hashicorp',
-  label: 'HashiCorp',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#000000',
-  swatches: hashicorpSwatches,
+  ...meta,
   antd: hashicorpAntdTheme,
   slots: hashicorpSlots,
 }

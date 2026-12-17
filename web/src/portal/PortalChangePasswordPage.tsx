@@ -1,4 +1,4 @@
-import { Button, Card, Form, Input, message } from 'antd'
+import { Button, Card, Form, Input } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { portalApi } from '../api/portal'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 interface ChangePasswordValues {
   currentPassword: string
@@ -24,19 +25,19 @@ export function PortalChangePasswordPage() {
     setSubmitting(true)
     try {
       await portalApi.changePassword(values.currentPassword, values.newPassword)
-      message.success(uiText('portal:changePassword.changed'))
+      feedback.message.success(uiText('portal:changePassword.changed'))
       navigate('/portal/login', { replace: true })
     } catch (reason) {
-      message.error(displayRequestError(reason, 'portal:changePassword.failed'))
+      feedback.message.error(displayRequestError(reason, 'portal:changePassword.failed'))
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--colorBgLayout,#f5f5f5)] px-4">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-4">
       <Card className="w-full max-w-md" title={t('portal:changePassword.title')}>
-        <p className="mb-4 text-sm text-[var(--colorTextSecondary,#666)]">
+        <p className="mb-4 text-sm text-muted">
           {t('portal:changePassword.subtitle')}
         </p>
         <Form<ChangePasswordValues> layout="vertical" requiredMark={false} onFinish={(values) => void submit(values)}>

@@ -32,7 +32,7 @@ import type { ThemeConfig } from 'antd'
  *   colorLink           = --link            (#533afd link-on-light = primary)
  *   colorText 四阶       = ink #0d253d / ink-secondary #273951 / ink-mute #64748d / #61718a
  *   colorBgLayout/Container/Elevated = --canvas (#ffffff 白画布)
- *   colorBorder         = --login-input-border (#a8c3de hairline-input，控件边)
+ *   colorBorder         = --hairline-strong (#a8c3de hairline-input，控件边)
  *   colorBorderSecondary/colorSplit = --hairline (#e3e8ee)
  *   boxShadow 双键      = --shadow-panel 家族（蓝调 Level 1 / Level 2）
  *   fontFamily          = --font-sans（sohne-var 栈，ss01 开关在 stripe.css 片段）

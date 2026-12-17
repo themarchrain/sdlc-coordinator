@@ -163,48 +163,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #000000;          /* 激活导航 = 左缘黑指示条（ex-app-shell-row 原文） */
-
-  /* ── 登录页（白带 + canvas-dark 蓝图 showcase + 三色渐变丝带（片段） + 黑 CTA） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #ebebeb;
-  --login-shell-shadow: 0 4px 10px 0 rgba(1, 1, 32, .1); /* Level 3 藏青软投影原文 */
-  --login-showcase-bg: #010120;      /* hero-band-dark 藏青黑带 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .09); /* 工程蓝图细线网格（密度见片段） */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #959494;
-  --login-signal-bg: #313641;        /* surface-dark-soft：暗带上的徽章/瓦面 */
-  --login-signal-border: #26263a;    /* hairline-on-dark 1px */
-  --login-signal-shadow: none;
-  --login-signal-bar: #bdbbff;       /* 长春花柱（暗底填充位） */
-  --login-kicker: #bdbbff;           /* kicker = 长春花大写 mono 眉题 */
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .78);
-  --login-preview-bg: #313641;       /* 预览卡 = research-card 暗带卡面 */
-  --login-preview-border: #26263a;
-  --login-preview-shadow: none;      /* 暗带卡零软影 */
-  --login-preview-divider: #26263a;
-  --login-preview-dot: #bdbbff;
-  --login-preview-dot-soft: rgba(189, 187, 255, .5);
-  --login-preview-label: rgba(255, 255, 255, .65);
-  --login-preview-row-line: #26263a;
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #bdbbff; /* chip = badge-subtle-on-dark 同语汇 */
-  --login-preview-chip-bg: rgba(189, 187, 255, .16);
-  --login-preview-bar: #bdbbff;      /* 进度条 = 长春花填充 */
-  --login-foot: rgba(255, 255, 255, .6);
-  --login-card-kicker: #959494;      /* 卡侧眉题 = Body 灰大写 mono */
-  --login-card-heading: #000000;
-  --login-card-copy: #959494;
-  --login-notice-border: rgba(22, 119, 255, .3); /* 公告条 = 框架 info 淡染 */
-  --login-notice-bg: #e6f4ff;
-  --login-notice-ink: #3d4a5c;
-  --login-label: #000000;
-  --login-input-border: #ebebeb;     /* 规格 text-input 1px rgba(0,0,0,.08) */
-  --login-input-border-hover: #959494; /* hover = Body 灰显形 */
-  --login-primary: #000000;          /* 黑 CTA（白字走 antd colorTextLightSolid） */
-  --login-primary-active: #010120;
 }
 
 /* ============================================================
@@ -273,28 +231,6 @@
 /* ── brand-mark：方角三柱（1px 内圆角呼应 4px 正典）；角标隐藏 ── */
 [data-theme="together"] .brand-mark span { border-radius: 1px; }
 [data-theme="together"] .brand-mark::after { display: none; }
-
-/* ── 登录页：canvas-dark 蓝图 showcase——细线网格加密到 24px（工程蓝图密度），
-      三色渐变丝带以 hero 尺度斜切右上角（orange→magenta→periwinkle 原序
-      原三停，不裁切不复用）；kicker/眉题统一大写 mono ── */
-[data-theme="together"] .login-page__showcase::before { background-size: 24px 24px; }
-[data-theme="together"] .login-page__showcase::after {
-  content: '';
-  position: absolute;
-  top: -70px;
-  right: -150px;
-  width: 620px;
-  height: 170px;
-  transform: rotate(24deg);
-  background: linear-gradient(90deg, #fc4c02 0%, #ef2cc1 52%, #bdbbff 100%);
-  opacity: .92;
-  pointer-events: none;
-}
-[data-theme="together"] .login-page__showcase-copy h2 { font-weight: 500; letter-spacing: -.8px; }
-[data-theme="together"] .login-page__card h1 { font-weight: 500; letter-spacing: -.8px; }
-[data-theme="together"] .login-page__showcase-copy > span,
-[data-theme="together"] .login-page__card-heading > span { font-weight: 500; letter-spacing: .06em; text-transform: uppercase; }
-[data-theme="together"] .login-page__preview-row strong { border-radius: 2px; }
 
 [data-theme="together"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="together"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

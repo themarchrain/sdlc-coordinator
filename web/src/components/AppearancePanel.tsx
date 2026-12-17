@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '../theme/useTheme'
-import { DEFAULT_THEME_ID, groupedThemes, THEME_LIST, type ThemeDefinition, type ThemeLightFilter } from '../themes/registry'
+import { DEFAULT_THEME_ID, groupedThemes, THEME_LIST, type ThemeLightFilter, type ThemeMetadata } from '../themes/registry'
 
 /**
  * 外观主题面板：本地浏览器偏好（localStorage），与 6 步配置向导/
@@ -19,12 +19,12 @@ const LIGHT_FILTERS: { id: ThemeLightFilter; labelKey: string }[] = [
 ]
 
 export function AppearancePanel() {
-  const { themeId, theme, setTheme } = useTheme()
+  const { themeId, theme, themeLoading, setTheme } = useTheme()
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState<ThemeLightFilter>('all')
   const [query, setQuery] = useState('')
-  const labelForTheme = (candidate: ThemeDefinition) =>
+  const labelForTheme = (candidate: ThemeMetadata) =>
     candidate.id === DEFAULT_THEME_ID ? t('shell:appearance.defaultTheme') : candidate.label
 
   const counts = {
@@ -36,7 +36,7 @@ export function AppearancePanel() {
   const matchCount = sections.reduce((total, section) => total + section.themes.length, 0)
 
   return (
-    <section className="surface-panel appearance-panel" aria-label={t('shell:appearance.title')}>
+    <section className="surface-panel appearance-panel" aria-label={t('shell:appearance.title')} aria-busy={themeLoading}>
       <button
         type="button"
         className={`appearance-summary${open ? ' appearance-summary--open' : ''}`}
@@ -99,7 +99,7 @@ export function AppearancePanel() {
                         type="button"
                         className={`theme-card${active ? ' theme-card--active' : ''}`}
                         aria-pressed={active}
-                        onClick={() => setTheme(candidate.id)}
+                        onClick={() => { void setTheme(candidate.id) }}
                       >
                         <span className="theme-card__head">
                           <strong>{labelForTheme(candidate)}</strong>

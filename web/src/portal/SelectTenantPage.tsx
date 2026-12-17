@@ -1,4 +1,4 @@
-import { Button, Card, Spin, Tag, message } from 'antd'
+import { Button, Card, Spin, Tag } from 'antd'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { portalApi, type PortalSessionPayload, type PortalTenantOption } from '../api/portal'
 import { saveCurrentAccount } from '../app/accountRegistry'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 // SelectTenantPage 是一人多组织登录后的组织选择页；选择即
 // 换发会话作用域。
@@ -40,7 +41,7 @@ export function SelectTenantPage() {
       }
       navigate('/', { replace: true })
     } catch (reason) {
-      message.error(displayRequestError(reason, 'portal:selectTenant.failed'))
+      feedback.message.error(displayRequestError(reason, 'portal:selectTenant.failed'))
       setSelecting(null)
     }
   }
@@ -50,9 +51,9 @@ export function SelectTenantPage() {
   }
   const tenants = session?.tenants ?? []
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--colorBgLayout,#f5f5f5)] px-4">
+    <main className="flex min-h-screen items-center justify-center bg-canvas px-4">
       <Card className="w-full max-w-lg" title={t('portal:selectTenant.title')} data-testid="select-tenant-card">
-        <p className="mb-4 text-sm text-[var(--colorTextSecondary,#666)]">{t('portal:selectTenant.subtitle')}</p>
+        <p className="mb-4 text-sm text-muted">{t('portal:selectTenant.subtitle')}</p>
         <div className="flex flex-col gap-2">
           {tenants.map((option) => (
             <Button
@@ -69,7 +70,7 @@ export function SelectTenantPage() {
             </Button>
           ))}
           {tenants.length === 0 && (
-            <p className="text-sm text-[var(--colorTextSecondary,#666)]">{t('portal:selectTenant.empty')}</p>
+            <p className="text-sm text-muted">{t('portal:selectTenant.empty')}</p>
           )}
         </div>
         <div className="mt-4">

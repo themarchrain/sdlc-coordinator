@@ -154,48 +154,6 @@
   --brand-dot-glow: none;
   --nav-indicator: #3ecf8e;           /* 当前项指示条 = 源 --primary */
 
-  /* ── 登录页（白画布 + night 深展示卡 + 祖母绿 CTA） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #dfdfdf;
-  --login-shell-shadow: 0 8px 24px rgba(0, 0, 0, .08); /* 源 --shadow-2 */
-  --login-showcase-bg: #1c1c1c;       /* 源 --canvas-night 深卡 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .06);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #9a9a9a;
-  --login-signal-bg: #202020;         /* 源 --canvas-night-soft */
-  --login-signal-border: rgba(255, 255, 255, .14);
-  --login-signal-shadow: none;
-  --login-signal-bar: #3ecf8e;
-  --login-kicker: #9a9a9a;            /* 卡侧 kicker；showcase 侧绿色 kicker 见片段 */
-  --login-heading: #ffffff;
-  --login-copy: #9a9a9a;
-  --login-preview-bg: #202020;
-  --login-preview-border: rgba(255, 255, 255, .12);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .1);
-  --login-preview-dot: #3ecf8e;
-  --login-preview-dot-soft: rgba(255, 255, 255, .24);
-  --login-preview-label: #9a9a9a;
-  --login-preview-row-line: rgba(255, 255, 255, .07);
-  --login-preview-row-ink: #d4d4d4;   /* 源 --hairline-cool-3 在深底上作文字色 */
-  --login-preview-chip-ink: #3ecf8e;
-  --login-preview-chip-bg: rgba(62, 207, 142, .16);
-  --login-preview-bar: rgba(255, 255, 255, .16);
-  --login-foot: rgba(255, 255, 255, .4);
-  --login-card-kicker: #9a9a9a;
-  --login-card-heading: #171717;
-  --login-card-copy: #707070;
-  --login-notice-border: transparent; /* 源 notice 交回 antd info 底（colorInfoBg #fafafa） */
-  --login-notice-bg: #fafafa;
-  --login-notice-ink: #707070;
-  --login-label: #707070;
-  --login-input-border: #dfdfdf;
-  --login-input-border-hover: #c7c7c7;
-  --login-primary: #3ecf8e;           /* 唯一祖母绿 CTA，配 antd colorTextLightSolid #171717 */
-  --login-primary-active: #24b47e;
-
   /* ── supabase 特有补充令牌（超集之外，下方专属片段消费） ── */
   --canvas-night: #1c1c1c;            /* 源 --canvas-night */
   --canvas-night-soft: #202020;       /* 源 --canvas-night-soft */
@@ -240,7 +198,6 @@
 
 /* ── display 层字重不超过 500（supabase 排版签名；骨架默认 600-700） ── */
 [data-theme="supabase"] .brand-block strong,
-[data-theme="supabase"] .login-page__brand strong,
 [data-theme="supabase"] .panel-heading h2,
 [data-theme="supabase"] .configuration-step-copy h2,
 [data-theme="supabase"] .configuration-summary h2,
@@ -318,14 +275,6 @@
 
 /* ── explorer 标签页走单色：激活态墨色下划线，不引入第二彩相 ── */
 [data-theme="supabase"] .explorer-tab.is-active { color: var(--ink); border-bottom-color: var(--ink); }
-
-/* ── 登录 showcase：night #1c1c1c 深卡（底色/网格走令牌），绿 kicker 与排印细节 ── */
-[data-theme="supabase"] .login-page__showcase-copy > span { color: var(--primary); }
-[data-theme="supabase"] .login-page__showcase-copy h2 { font-size: 28px; font-weight: 500; letter-spacing: -.042em; }
-[data-theme="supabase"] .login-page__card h1 { font-size: 26px; font-weight: 500; letter-spacing: -.03em; }
-[data-theme="supabase"] .login-page__signal { padding: 8px 6px 6px; }
-[data-theme="supabase"] .login-page__signal span:nth-child(1),
-[data-theme="supabase"] .login-page__signal span:nth-child(3) { opacity: .45; }
 
 /* ── brand-mark 移动端缩刻（源 760px 断点） ── */
 @media (max-width: 760px) {

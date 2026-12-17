@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, message } from 'antd'
+import { useEffect, useRef, useState } from 'react'
+import { Button, Form, Input, Modal, Popconfirm, Select, Space, Table } from 'antd'
 import { CheckOutlined, PlusOutlined, StopOutlined, SyncOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 
@@ -7,17 +7,20 @@ import { adminApi } from '../api/client'
 import type { RegisteredRepository, Requirement } from '../api/types'
 import { ErrorState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
+import { StatusTag } from '../components/StatusTag'
+import { useRemote } from '../hooks/useRemote'
 import { useCanWrite } from '../app/workspaceSession'
 import { uiText, useAppLocale } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
-const statusMeta: Record<Requirement['status'], { labelKey: string; color: string }> = {
-  queued: { labelKey: 'integrations:requirements.statusQueued', color: 'warning' },
-  published: { labelKey: 'integrations:requirements.statusPublished', color: 'processing' },
-  done: { labelKey: 'integrations:requirements.statusDone', color: 'green' },
-  failed: { labelKey: 'integrations:requirements.statusFailed', color: 'red' },
-  cancelled: { labelKey: 'integrations:requirements.statusCancelled', color: 'default' },
+const statusLabelKeys: Record<Requirement['status'], string> = {
+  queued: 'integrations:requirements.statusQueued',
+  published: 'integrations:requirements.statusPublished',
+  done: 'integrations:requirements.statusDone',
+  failed: 'integrations:requirements.statusFailed',
+  cancelled: 'integrations:requirements.statusCancelled',
 }
 
 const priorityKeys: Record<string, string> = {
@@ -26,41 +29,31 @@ const priorityKeys: Record<string, string> = {
   low: 'integrations:requirements.priorityLow',
 }
 
+type RequirementAction = 'retry' | 'complete' | 'cancel'
+
 export function RequirementsPage() {
   const { t } = useTranslation()
   const { locale } = useAppLocale()
   const canWrite = useCanWrite()
-  const [items, setItems] = useState<Requirement[]>([])
   const [repositories, setRepositories] = useState<RegisteredRepository[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<unknown>()
   const [page, setPage] = useState(1)
-  const [total, setTotal] = useState(0)
+  const requirements = useRemote(() => adminApi.listRequirements({ page, page_size: 20 }), [page])
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<Requirement | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [acting, setActing] = useState<{ id: string; action: RequirementAction }>()
+  const savingRef = useRef(false)
+  const syncingRef = useRef(false)
+  const actingRef = useRef(false)
   const [form] = Form.useForm()
-
-  const load = async (nextPage = page) => {
-    setLoading(true)
-    setError(undefined)
-    try {
-      const result = await adminApi.listRequirements({ page: nextPage, page_size: 20 })
-      setItems(result.items)
-      setPage(result.page)
-      setTotal(result.total)
-    } catch (reason) {
-      setError(reason)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const items = requirements.data?.items ?? []
+  const total = requirements.data?.total ?? 0
 
   useEffect(() => {
-    void load(1)
     void adminApi.listRepositories()
       .then((result) => setRepositories(result.items.filter((item) => item.status === 'enabled')))
       .catch(() => setRepositories([]))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const openCreate = () => {
@@ -82,42 +75,61 @@ export function RequirementsPage() {
   }
 
   const submit = async () => {
+    if (savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
     try {
       const values = await form.validateFields()
       if (editing) {
         await adminApi.patchRequirement(editing.requirement_id, values)
-        message.success(uiText('integrations:requirements.updated'))
+        feedback.message.success(uiText('integrations:requirements.updated'))
       } else {
         await adminApi.createRequirement(values)
-        message.success(uiText('integrations:requirements.created'))
+        feedback.message.success(uiText('integrations:requirements.created'))
       }
       setEditorOpen(false)
-      await load(page)
+      requirements.reload()
     } catch (reason) {
-      if (reason && typeof reason === 'object' && 'errorFields' in reason) return
-      message.error(displayRequestError(reason, 'integrations:requirements.failed'))
+      if (!(reason && typeof reason === 'object' && 'errorFields' in reason)) {
+        feedback.message.error(displayRequestError(reason, 'integrations:requirements.failed'))
+      }
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
-  const act = async (action: () => Promise<unknown>, successKey: string) => {
+  const act = async (requirementID: string, actionKind: RequirementAction, action: () => Promise<unknown>, successKey: string) => {
+    if (actingRef.current) return
+    actingRef.current = true
+    setActing({ id: requirementID, action: actionKind })
     try {
       await action()
-      message.success(uiText(successKey))
-      await load(page)
+      feedback.message.success(uiText(successKey))
+      requirements.reload()
     } catch (reason) {
-      message.error(displayRequestError(reason, 'integrations:requirements.failed'))
+      feedback.message.error(displayRequestError(reason, 'integrations:requirements.failed'))
+    } finally {
+      actingRef.current = false
+      setActing(undefined)
     }
   }
 
   const runSync = async () => {
+    if (syncingRef.current) return
+    syncingRef.current = true
+    setSyncing(true)
     try {
       const { result } = await adminApi.triggerRequirementSync()
-      message.success(uiText('integrations:requirements.syncDone', {
+      feedback.message.success(uiText('integrations:requirements.syncDone', {
         created: result.created, recovered: result.recovered, failed: result.failed, mirrored: result.mirrored,
       }))
-      await load(page)
+      requirements.reload()
     } catch (reason) {
-      message.error(displayRequestError(reason, 'integrations:requirements.syncFailed'))
+      feedback.message.error(displayRequestError(reason, 'integrations:requirements.syncFailed'))
+    } finally {
+      syncingRef.current = false
+      setSyncing(false)
     }
   }
 
@@ -125,39 +137,60 @@ export function RequirementsPage() {
 
   return <div className="requirements-page">
     <PageHeading eyebrow={t('integrations:requirements.headingEyebrow')} title={t('integrations:requirements.headingTitle')} />
-    <section className="surface-panel">
-      <div className="people-toolbar">
-        {canWrite ? (
+    <section className="surface-panel table-panel">
+      {canWrite ? (
+        <div className="table-toolbar table-toolbar--start">
           <Space>
-            <Button icon={<SyncOutlined />} onClick={() => void runSync()}>{t('integrations:requirements.syncNow')}</Button>
+            <Button icon={<SyncOutlined />} loading={syncing} onClick={() => void runSync()}>{t('integrations:requirements.syncNow')}</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>{t('integrations:requirements.create')}</Button>
           </Space>
-        ) : null}
-      </div>
-      {error ? <ErrorState error={error} /> : <Table<Requirement>
-        size="small" loading={loading} rowKey="requirement_id" dataSource={items}
-        pagination={{ current: page, pageSize: 20, total, showSizeChanger: false, onChange: (nextPage) => void load(nextPage) }}
+        </div>
+      ) : null}
+      {requirements.error && !requirements.data ? <ErrorState error={requirements.error} onRetry={requirements.reload} /> : (
+        <>
+          {requirements.error ? <div className="mb-3"><ErrorState error={requirements.error} onRetry={requirements.reload} /></div> : null}
+          <Table<Requirement>
+        size="small"
+        className="admin-table"
+        tableLayout="fixed"
+        scroll={{ x: canWrite ? 1320 : 1080 }}
+        loading={requirements.loading}
+        rowKey="requirement_id"
+        dataSource={items}
+        pagination={{ className: 'table-pagination', current: page, pageSize: 20, total, showSizeChanger: false, onChange: (nextPage) => setPage(nextPage) }}
         columns={[
-          { title: t('integrations:requirements.columnRequirement'), render: (_, requirement) => <div><strong>{requirement.title}</strong><small className="table-secondary">{requirement.description}</small></div> },
-          { title: t('integrations:requirements.columnStatus'), width: 100, render: (_, requirement) => <Tag color={statusMeta[requirement.status].color}>{t(statusMeta[requirement.status].labelKey)}</Tag> },
+          { title: t('integrations:requirements.columnRequirement'), width: 260, render: (_, requirement) => <div><strong>{requirement.title}</strong><small className="table-secondary">{requirement.description}</small></div> },
+          { title: t('integrations:requirements.columnStatus'), width: 100, render: (_, requirement) => <StatusTag status={requirement.status} label={t(statusLabelKeys[requirement.status])} /> },
           { title: t('integrations:requirements.columnPriority'), width: 80, render: (_, requirement) => priorityKeys[requirement.priority] ? t(priorityKeys[requirement.priority]) : '—' },
-          { title: t('integrations:requirements.columnRepo'), width: 200, dataIndex: 'repository_id' },
+          { title: t('integrations:requirements.columnRepo'), width: 160, dataIndex: 'repository_id' },
           { title: 'Issue', width: 90, render: (_, requirement) => requirement.issue_url ? <a href={requirement.issue_url} target="_blank" rel="noreferrer">#{requirement.issue_iid}</a> : '—' },
-          { title: t('integrations:requirements.columnError'), render: (_, requirement) => requirement.last_error ? <small className="table-secondary">{requirement.last_error}</small> : '—' },
+          { title: t('integrations:requirements.columnError'), width: 220, render: (_, requirement) => requirement.last_error ? <small className="table-secondary">{requirement.last_error}</small> : '—' },
           { title: t('integrations:requirements.columnCreated'), width: 170, dataIndex: 'created_at', render: (value: string) => value ? formatDateTime(value, locale) : '—' },
-          ...(canWrite ? [{ title: t('integrations:requirements.columnActions'), width: 240, render: (_: unknown, requirement: Requirement) => <Space size={0}>
-            {editable(requirement) ? <Button type="text" size="small" onClick={() => openEdit(requirement)}>{t('integrations:requirements.edit')}</Button> : null}
-            {requirement.status === 'failed' ? <Button type="text" size="small" onClick={() => void act(() => adminApi.publishRequirement(requirement.requirement_id), 'integrations:requirements.requeued')}>{t('integrations:requirements.retryPublish')}</Button> : null}
-            {requirement.status === 'published' ? <Popconfirm title={t('integrations:requirements.completeConfirm')} okText={t('integrations:requirements.completeOk')} cancelText={t('integrations:requirements.cancel')} onConfirm={() => void act(() => adminApi.completeRequirement(requirement.requirement_id), 'integrations:requirements.markedDone')}><Button type="text" size="small" icon={<CheckOutlined />}>{t('integrations:requirements.complete')}</Button></Popconfirm> : null}
-            {editable(requirement) ? <Popconfirm title={t('integrations:requirements.cancelConfirm')} okText={t('integrations:requirements.cancelOk')} cancelText={t('integrations:requirements.back')} onConfirm={() => void act(() => adminApi.cancelRequirement(requirement.requirement_id), 'integrations:requirements.cancelled')}><Button type="text" size="small" danger icon={<StopOutlined />}>{t('integrations:requirements.cancel')}</Button></Popconfirm> : null}
-          </Space> }] : []),
+          ...(canWrite ? [{
+            title: t('integrations:requirements.columnActions'),
+            width: 240,
+            render: (_: unknown, requirement: Requirement) => {
+              const busy = acting?.id === requirement.requirement_id
+              const busyAction = busy ? acting.action : undefined
+              return <Space size={0}>
+                {editable(requirement) ? <Button type="text" size="small" disabled={Boolean(acting)} onClick={() => openEdit(requirement)}>{t('integrations:requirements.edit')}</Button> : null}
+                {requirement.status === 'failed' ? <Button type="text" size="small" disabled={Boolean(acting)} loading={busyAction === 'retry'} onClick={() => void act(requirement.requirement_id, 'retry', () => adminApi.publishRequirement(requirement.requirement_id), 'integrations:requirements.requeued')}>{t('integrations:requirements.retryPublish')}</Button> : null}
+                {requirement.status === 'published' ? <Popconfirm title={t('integrations:requirements.completeConfirm')} okText={t('integrations:requirements.completeOk')} cancelText={t('integrations:requirements.cancel')} onConfirm={() => void act(requirement.requirement_id, 'complete', () => adminApi.completeRequirement(requirement.requirement_id), 'integrations:requirements.markedDone')}><Button type="text" size="small" disabled={Boolean(acting)} loading={busyAction === 'complete'} icon={<CheckOutlined />}>{t('integrations:requirements.complete')}</Button></Popconfirm> : null}
+                {editable(requirement) ? <Popconfirm title={t('integrations:requirements.cancelConfirm')} okText={t('integrations:requirements.cancelOk')} cancelText={t('integrations:requirements.back')} onConfirm={() => void act(requirement.requirement_id, 'cancel', () => adminApi.cancelRequirement(requirement.requirement_id), 'integrations:requirements.cancelled')}><Button type="text" size="small" disabled={Boolean(acting)} loading={busyAction === 'cancel'} danger icon={<StopOutlined />}>{t('integrations:requirements.cancel')}</Button></Popconfirm> : null}
+              </Space>
+            },
+          }] : []),
         ]}
-      />}
+          />
+        </>
+      )}
     </section>
     <Modal
       open={editorOpen}
       title={editing ? t('integrations:requirements.editTitle') : t('integrations:requirements.createTitle')}
       okText={t('integrations:requirements.save')}
+      confirmLoading={saving}
+      okButtonProps={{ disabled: saving }}
       cancelText={t('integrations:requirements.cancel')}
       onOk={() => void submit()}
       onCancel={() => setEditorOpen(false)}

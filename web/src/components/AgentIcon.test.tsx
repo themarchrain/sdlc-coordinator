@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { ThemeProvider } from '../theme/ThemeProvider'
@@ -61,7 +61,7 @@ describe('AgentIcon', () => {
     }
   })
 
-  it('uses the default theme without a provider and reacts to theme changes', () => {
+  it('uses the default theme without a provider and reacts to theme changes', async () => {
     const plain = render(<><AgentIcon provider="codex-cli" /><AgentIcon provider="claude-cli" /></>)
     expect(plain.container.querySelector('.agent-icon--codex')).toHaveStyle({ color: '#0D0D0D' })
     expect(plain.container.querySelector('.agent-icon--claude')).toHaveStyle({ color: '#D97757' })
@@ -70,11 +70,11 @@ describe('AgentIcon', () => {
     expect(container.querySelector('.agent-icon--codex')).toHaveStyle({ color: '#0D0D0D' })
 
     fireEvent.click(getByText('to-framer'))
-    expect(container.querySelector('.agent-icon--codex')).toHaveStyle({ color: '#FFFFFF' })
+    await waitFor(() => expect(container.querySelector('.agent-icon--codex')).toHaveStyle({ color: '#FFFFFF' }))
     expect(container.querySelector('.agent-icon--claude')).toHaveStyle({ color: '#E38963' })
 
     fireEvent.click(getByText('to-default'))
-    expect(container.querySelector('.agent-icon--codex')).toHaveStyle({ color: '#0D0D0D' })
+    await waitFor(() => expect(container.querySelector('.agent-icon--codex')).toHaveStyle({ color: '#0D0D0D' }))
     expect(container.querySelector('.agent-icon--claude')).toHaveStyle({ color: '#D97757' })
   })
 })

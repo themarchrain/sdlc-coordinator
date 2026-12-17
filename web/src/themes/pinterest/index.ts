@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { pinterestAntdTheme } from './antd'
 import { pinterestSlots } from './slots'
-
-/** pinterest 主题五色示意条（外观面板展示）。 */
-export const pinterestSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f6f6f3',
-  ink: '#000000',
-  primary: '#e60023',
-  accent: '#7e238b',
-}
 
 /**
  * pinterest 主题 = Pinterest 设计语言。
@@ -21,12 +13,7 @@ export const pinterestSwatches: ThemeSwatches = {
  * chromeColor = canvas #ffffff（白画布）。
  */
 export const pinterestTheme: ThemeDefinition = {
-  id: 'pinterest',
-  label: 'Pinterest',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: pinterestSwatches,
+  ...meta,
   antd: pinterestAntdTheme,
   slots: pinterestSlots,
 }

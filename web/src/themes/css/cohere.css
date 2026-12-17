@@ -161,48 +161,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #ff7759;       /* 当前导航指示条 = coral 小记号（不做 CTA 体系） */
-
-  /* ── 登录页（deep-green 段落带 + 白卡 + near-black console showcase） ── */
-  --login-bg: #003c33;            /* Deep Enterprise Green 产品带 */
-  --login-shell-border: #e5e7eb;  /* 白卡边（contact-form-card on 暗带） */
-  --login-shell-shadow: none;     /* 近零海拔 */
-  --login-showcase-bg: #17171c;   /* agent-console-card near-black 面 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .07);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .62);
-  --login-signal-bg: #26262b;     /* 派生：console 抬升 chip 面 */
-  --login-signal-border: rgba(255, 255, 255, .14);
-  --login-signal-shadow: none;
-  --login-signal-bar: #ff7759;    /* signal 条 = coral */
-  --login-kicker: #ff7759;        /* footer-newsletter 珊瑚标签语汇（暗底珊瑚字） */
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .68);
-  --login-preview-bg: rgba(255, 255, 255, .06);
-  --login-preview-border: rgba(255, 255, 255, .14);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .1);
-  --login-preview-dot: #86d474;   /* 派生：pale-green 中调在线点 */
-  --login-preview-dot-soft: rgba(255, 255, 255, .35);
-  --login-preview-label: rgba(255, 255, 255, .6);
-  --login-preview-row-line: rgba(255, 255, 255, .1);
-  --login-preview-row-ink: rgba(255, 255, 255, .88);
-  --login-preview-chip-ink: #ff7759;  /* blog taxonomy coral chip on dark */
-  --login-preview-chip-bg: rgba(255, 119, 89, .14);
-  --login-preview-bar: #1863dc;   /* 进度条 = action-blue */
-  --login-foot: rgba(255, 255, 255, .6);
-  --login-card-kicker: #c2410c;   /* 白卡侧 eyebrow = 深珊瑚（coral 文字级） */
-  --login-card-heading: #212121;
-  --login-card-copy: #616161;
-  --login-notice-border: rgba(24, 99, 220, .25); /* info 通知 = pale-blue 薄面 + 蓝线 */
-  --login-notice-bg: #f1f5ff;
-  --login-notice-ink: #365a9e;    /* 派生：action-blue 降饱和到说明文字级 */
-  --login-label: #212121;
-  --login-input-border: #d9d9dd;  /* 规格：细灰输入边 */
-  --login-input-border-hover: #75758a;
-  --login-primary: #17171c;       /* 近黑药丸 CTA */
-  --login-primary-active: #000000;
 }
 
 /* ============================================================
@@ -252,18 +210,11 @@
 [data-theme="cohere"] .metric-matrix strong,
 [data-theme="cohere"] .detail-section h3,
 [data-theme="cohere"] .audit-json > summary,
-[data-theme="cohere"] .brand-block strong,
-[data-theme="cohere"] .login-page__brand strong,
-[data-theme="cohere"] .login-page__card h1,
-[data-theme="cohere"] .login-page__card .ant-form-item-label > label { font-weight: 500; }
+[data-theme="cohere"] .brand-block strong { font-weight: 500; }
 
 /* ── research-table 表头：透明底 + Hairline 规则线 + 400 字重
       （规格 research-table typography = body-large 400） ── */
 [data-theme="cohere"] .admin-table .ant-table-thead > tr > th { background: transparent; border-bottom: 1px solid var(--hairline); font-weight: 400; }
-
-/* ── 登录 showcase：console kicker 大写宽字距（与页内 mono 标签同语汇） ── */
-[data-theme="cohere"] .login-page__showcase-copy > span,
-[data-theme="cohere"] .login-page__card-heading > span { letter-spacing: .14em; }
 
 [data-theme="cohere"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="cohere"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

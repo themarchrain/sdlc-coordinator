@@ -159,48 +159,6 @@
   --brand-dot-border: #f6f5f4;
   --brand-dot-glow: none;
   --nav-indicator: #0075de; /* 当前导航指示 = 蓝（规格「active-tab signal」） */
-
-  /* ── 登录页（showcase = Deep Indigo 夜带 hero：规格唯一的倒置 showroom 时刻） ── */
-  --login-bg: #f6f5f4;         /* 页底 = 暖纸 */
-  --login-shell-border: #e6e6e6;
-  --login-shell-shadow: rgba(0, 0, 0, 0.027) 0 2px 8px, rgba(0, 0, 0, 0.05) 0 23px 52px; /* Level 2 末档字面值 */
-  --login-showcase-bg: #213183; /* hero-band = Deep Indigo 夜带 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .07); /* 星座网格 = 夜带微光 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .6);
-  --login-signal-bg: transparent;   /* 夜带上的贴纸星座条（无框无光影） */
-  --login-signal-border: rgba(255, 255, 255, .28);
-  --login-signal-shadow: none;
-  --login-signal-bar: #62aef0;      /* 基色 = Sticker Sky；粉/青由片段补第 2/3 根 */
-  --login-kicker: rgba(255, 255, 255, .65); /* eyebrow 12/600 见片段 */
-  --login-heading: #ffffff;         /* hero 标题 = heading-1 40px/700/-1px（见片段） */
-  --login-copy: rgba(255, 255, 255, .66);
-  --login-preview-bg: rgba(255, 255, 255, .08); /* 夜带上的玻璃卡（elevated white pill 回声） */
-  --login-preview-border: rgba(255, 255, 255, .16);
-  --login-preview-shadow: 0 8px 24px rgba(0, 0, 0, .22);
-  --login-preview-divider: rgba(255, 255, 255, .12);
-  --login-preview-dot: #62aef0;          /* 数据点 = Sticker Sky */
-  --login-preview-dot-soft: rgba(255, 255, 255, .35);
-  --login-preview-label: rgba(255, 255, 255, .6);
-  --login-preview-row-line: rgba(255, 255, 255, .1);
-  --login-preview-row-ink: rgba(255, 255, 255, .88);
-  --login-preview-chip-ink: #62aef0;     /* chip = 天蓝贴纸 */
-  --login-preview-chip-bg: rgba(98, 174, 240, .22);
-  --login-preview-bar: rgba(255, 255, 255, .4);
-  --login-foot: rgba(255, 255, 255, .55);
-  --login-card-kicker: #0075de;  /* 白卡侧 eyebrow = badge-pill（白底蓝字） */
-  --login-card-heading: rgba(0, 0, 0, .95);
-  --login-card-copy: #615d59;
-  --login-notice-border: rgba(0, 117, 222, .25); /* 公告条 = 蓝薄纱 */
-  --login-notice-bg: #eaf5fc;
-  --login-notice-ink: #31302e;
-  --login-label: #31302e;
-  --login-input-border: #dddddd;   /* text-input 规格 rgb(221,221,221) 字面值 */
-  --login-input-border-hover: #615d59;
-  --login-primary: #0075de;        /* 药丸主 CTA = Notion Blue */
-  --login-primary-active: #0068c4; /* hover = 派生中点（active 见 --primary-active） */
 }
 
 /* ============================================================
@@ -217,7 +175,6 @@
 [data-theme="notion"] .ratio-card > strong { letter-spacing: -.02em; }
 [data-theme="notion"] .panel-heading h2,
 [data-theme="notion"] .detail-section h3 { letter-spacing: -.01em; }
-[data-theme="notion"] .login-page__card h1 { font-weight: 700; letter-spacing: -.5px; } /* ≈ heading-2 26px/-0.625px */
 
 /* ── eyebrow / kicker：NotionInter 12px/600 sans（badge-pill 白底蓝字语汇，替骨架 mono） ── */
 [data-theme="notion"] .page-heading__eyebrow,
@@ -244,13 +201,4 @@
 [data-theme="notion"] ::-webkit-scrollbar-thumb:hover { background: #a39e98; }
 [data-theme="notion"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="notion"] * { scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
-
-/* ── 登录 showcase：夜带 hero 标题 = heading-1 40px/700/1.1/-1px（规格字面值） ── */
-[data-theme="notion"] .login-page__showcase-copy h2 { font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -1px; }
 /* kicker / 卡片 eyebrow = 12px/600 sans（eyebrow 规格） */
-[data-theme="notion"] .login-page__showcase-copy > span,
-[data-theme="notion"] .login-page__card-heading > span { font: 600 12px/1.33 var(--font-sans); letter-spacing: .01em; }
-
-/* ── 登录 signal：夜带上的贴纸星座（Sky/Pink/Teal 三色条，呼应 hero 星座贴纸） ── */
-[data-theme="notion"] .login-page__signal span:nth-child(2) { background: var(--brand-bar-2); }
-[data-theme="notion"] .login-page__signal span:nth-child(3) { background: var(--brand-bar-3); }
