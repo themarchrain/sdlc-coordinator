@@ -1,4 +1,4 @@
-import { Button, Card, Col, Form, Input, Modal, Popconfirm, Row, Space, Table, Tag, Typography } from 'antd'
+import { Button, Form, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +9,7 @@ import {
   type PortalMember,
   type PortalRunnerAssignment,
 } from '../api/portal'
+import { PageHeading } from '../components/PageHeading'
 import { uiText, useAppLocale } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { displayRequestError } from '../i18n/requestError'
@@ -99,100 +100,116 @@ export function TenantDetailPage() {
   }
 
   return (
-    <Row gutter={[12, 12]}>
-      <Col span={24}>
+    <div className="panel-stack">
+      <PageHeading eyebrow={t('superadmin:detail.title')} title={t('superadmin:detail.title')} />
+      <div className="table-toolbar table-toolbar--start">
         <Button onClick={() => navigate('/super-admin/tenants')}>{t('superadmin:detail.back')}</Button>
-      </Col>
-      <Col span={24}>
-        <Card title={t('superadmin:detail.provisionTitle')}>
-          <Space>
-            <Input
-              placeholder={t('superadmin:detail.usernamePlaceholder')}
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              style={{ width: 240 }}
-            />
-            <Button type="primary" loading={provisioning} onClick={() => void provision()}>{t('superadmin:detail.provision')}</Button>
-          </Space>
-          <p className="mt-2 text-sm text-muted">
-            {t('superadmin:detail.provisionHint')}
-          </p>
-        </Card>
-      </Col>
-      <Col span={24}>
-        <Card title={t('superadmin:detail.members')}>
-          <Table<PortalMember>
-            rowKey="user_id"
-            size="small"
-            dataSource={members}
-            pagination={false}
-            columns={[
-              { title: t('superadmin:detail.username'), dataIndex: 'username' },
-              {
-                title: t('superadmin:detail.role'),
-                dataIndex: 'role',
-                render: (role: string) => (
-                  <Tag color={role === 'tenant_admin' ? 'blue' : 'default'}>
-                    {role === 'tenant_admin' ? t('superadmin:detail.roleAdmin') : t('superadmin:detail.roleMember')}
-                  </Tag>
+      </div>
+      <section className="surface-panel">
+        <div className="panel-heading panel-heading--compact">
+          <div><h2>{t('superadmin:detail.provisionTitle')}</h2></div>
+        </div>
+        <Space>
+          <Input
+            placeholder={t('superadmin:detail.usernamePlaceholder')}
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            style={{ width: 240 }}
+          />
+          <Button type="primary" loading={provisioning} onClick={() => void provision()}>{t('superadmin:detail.provision')}</Button>
+        </Space>
+        <p className="mt-2 text-sm text-muted">
+          {t('superadmin:detail.provisionHint')}
+        </p>
+      </section>
+      <section className="surface-panel table-panel">
+        <div className="panel-heading panel-heading--compact">
+          <div><h2>{t('superadmin:detail.members')}</h2></div>
+        </div>
+        <Table<PortalMember>
+          rowKey="user_id"
+          size="small"
+          className="admin-table"
+          tableLayout="fixed"
+          scroll={{ x: 720 }}
+          dataSource={members}
+          pagination={false}
+          columns={[
+            { title: t('superadmin:detail.username'), dataIndex: 'username' },
+            {
+              title: t('superadmin:detail.role'),
+              dataIndex: 'role',
+              width: 140,
+              render: (role: string) => (
+                <Tag color={role === 'tenant_admin' ? 'blue' : 'default'}>
+                  {role === 'tenant_admin' ? t('superadmin:detail.roleAdmin') : t('superadmin:detail.roleMember')}
+                </Tag>
+              ),
+            },
+            { title: t('superadmin:detail.joined'), dataIndex: 'created_at', width: 180, render: (value: string) => formatDateTime(value, locale) },
+            {
+              title: t('superadmin:detail.actions'),
+              key: 'actions',
+              width: 140,
+              render: (_, record) =>
+                record.role === 'tenant_admin' ? (
+                  <Popconfirm title={t('superadmin:detail.resetConfirm')} onConfirm={() => void resetAdminPassword(record.user_id)}>
+                    <Button size="small">{t('superadmin:detail.resetPassword')}</Button>
+                  </Popconfirm>
+                ) : null,
+            },
+          ]}
+        />
+      </section>
+      <section className="surface-panel table-panel">
+        <div className="panel-heading panel-heading--compact">
+          <div><h2>{t('superadmin:detail.invites')}</h2></div>
+        </div>
+        <Table<PortalInviteCodeRecord>
+          rowKey="id"
+          size="small"
+          className="admin-table"
+          tableLayout="fixed"
+          scroll={{ x: 720 }}
+          dataSource={inviteCodes}
+          pagination={false}
+          columns={[
+            { title: t('superadmin:detail.id'), dataIndex: 'id', width: 70 },
+            {
+              title: t('superadmin:detail.status'),
+              key: 'state',
+              width: 100,
+              render: (_, record) => {
+                if (record.revoked_at) return <Tag color="red">{t('superadmin:detail.revoked')}</Tag>
+                if (new Date(record.expires_at).getTime() < Date.now()) return <Tag color="orange">{t('superadmin:detail.expired')}</Tag>
+                if (record.used_count >= record.max_uses) return <Tag color="orange">{t('superadmin:detail.exhausted')}</Tag>
+                return <Tag color="green">{t('superadmin:detail.available')}</Tag>
+              },
+            },
+            { title: t('superadmin:detail.usage'), key: 'usage', width: 150, render: (_, record) => t('superadmin:detail.usageValue', { used: record.used_count, max: record.max_uses }) },
+            { title: t('superadmin:detail.expires'), dataIndex: 'expires_at', width: 180, render: (value: string) => formatDateTime(value, locale) },
+            {
+              title: t('superadmin:detail.actions'),
+              key: 'actions',
+              width: 100,
+              render: (_, record) =>
+                record.revoked_at ? null : (
+                  <Popconfirm title={t('superadmin:detail.revokeConfirm')} onConfirm={() => void revokeInvite(record.id)}>
+                    <Button size="small" danger>{t('superadmin:detail.revoke')}</Button>
+                  </Popconfirm>
                 ),
-              },
-              { title: t('superadmin:detail.joined'), dataIndex: 'created_at', render: (value: string) => formatDateTime(value, locale) },
-              {
-                title: t('superadmin:detail.actions'),
-                key: 'actions',
-                render: (_, record) =>
-                  record.role === 'tenant_admin' ? (
-                    <Popconfirm title={t('superadmin:detail.resetConfirm')} onConfirm={() => void resetAdminPassword(record.user_id)}>
-                      <Button size="small">{t('superadmin:detail.resetPassword')}</Button>
-                    </Popconfirm>
-                  ) : null,
-              },
-            ]}
-          />
-        </Card>
-      </Col>
-      <Col span={24}>
-        <Card title={t('superadmin:detail.invites')}>
-          <Table<PortalInviteCodeRecord>
-            rowKey="id"
-            size="small"
-            dataSource={inviteCodes}
-            pagination={false}
-            columns={[
-              { title: t('superadmin:detail.id'), dataIndex: 'id' },
-              {
-                title: t('superadmin:detail.status'),
-                key: 'state',
-                render: (_, record) => {
-                  if (record.revoked_at) return <Tag color="red">{t('superadmin:detail.revoked')}</Tag>
-                  if (new Date(record.expires_at).getTime() < Date.now()) return <Tag color="orange">{t('superadmin:detail.expired')}</Tag>
-                  if (record.used_count >= record.max_uses) return <Tag color="orange">{t('superadmin:detail.exhausted')}</Tag>
-                  return <Tag color="green">{t('superadmin:detail.available')}</Tag>
-                },
-              },
-              { title: t('superadmin:detail.usage'), key: 'usage', render: (_, record) => t('superadmin:detail.usageValue', { used: record.used_count, max: record.max_uses }) },
-              { title: t('superadmin:detail.expires'), dataIndex: 'expires_at', render: (value: string) => formatDateTime(value, locale) },
-              {
-                title: t('superadmin:detail.actions'),
-                key: 'actions',
-                render: (_, record) =>
-                  record.revoked_at ? null : (
-                    <Popconfirm title={t('superadmin:detail.revokeConfirm')} onConfirm={() => void revokeInvite(record.id)}>
-                      <Button size="small" danger>{t('superadmin:detail.revoke')}</Button>
-                    </Popconfirm>
-                  ),
-              },
-            ]}
-          />
-        </Card>
-      </Col>
-      <Col span={24}>
-        <Card title={t('superadmin:detail.runners')} extra={<Button onClick={() => void saveRunners()}>{t('superadmin:detail.save')}</Button>}>
-          <p className="mb-2 text-sm text-muted">{t('superadmin:detail.runnerHint')}</p>
-          <Input.TextArea rows={4} value={runnerDraft} onChange={(event) => setRunnerDraft(event.target.value)} />
-        </Card>
-      </Col>
+            },
+          ]}
+        />
+      </section>
+      <section className="surface-panel">
+        <div className="panel-heading panel-heading--compact">
+          <div><h2>{t('superadmin:detail.runners')}</h2></div>
+          <Button onClick={() => void saveRunners()}>{t('superadmin:detail.save')}</Button>
+        </div>
+        <p className="mb-2 text-sm text-muted">{t('superadmin:detail.runnerHint')}</p>
+        <Input.TextArea rows={4} value={runnerDraft} onChange={(event) => setRunnerDraft(event.target.value)} />
+      </section>
 
       <Modal open={provisioned !== null} title={t('superadmin:detail.provisionedTitle')} footer={null} onCancel={() => setProvisioned(null)}>
         {provisioned && (
@@ -203,6 +220,6 @@ export function TenantDetailPage() {
           </div>
         )}
       </Modal>
-    </Row>
+    </div>
   )
 }

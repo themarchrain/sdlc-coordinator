@@ -456,6 +456,9 @@ a:hover { color: var(--link-hover); }
    避免整个表单掉进 230px 侧栏列（宽度塌陷成逐字竖排）。 */
 .org-configuration-page .configuration-shell { display: block; max-width: 880px; }
 .org-page { display: flex; flex-direction: column; gap: 16px; }
+.panel-stack { display: flex; flex-direction: column; gap: 16px; }
+.table-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: 12px; }
+.table-toolbar--start { justify-content: flex-start; }
 .org-page h3 { margin: 0 0 12px; font-size: 15px; }
 .org-invite-form { margin-top: 12px; }
 .configuration-status-rail { padding: 24px 20px; color: var(--ink-rail); background: var(--surface-rail); border-right: 1px solid var(--hairline-rail); }

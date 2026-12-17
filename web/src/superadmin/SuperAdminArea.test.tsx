@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -148,6 +148,70 @@ describe('SuperAdminApp inside the admin shell', () => {
     expect(screen.getByRole('link', { name: /审计日志/ })).toHaveAttribute('href', '/super-admin/audit-log')
     expect(screen.getByText('Coordinator')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '偏好设置' })).toBeInTheDocument()
+    const contextBar = container.querySelector('.context-bar')!
+    expect(within(contextBar as HTMLElement).getByText('组织管理')).toBeInTheDocument()
+    const canvas = container.querySelector('.workspace-canvas')!
+    expect(canvas.querySelector('.page-heading')).toBeNull()
+    expect(canvas.querySelector('.ant-card')).toBeNull()
+    expect(canvas.querySelector('.surface-panel.table-panel .admin-table')).toBeInTheDocument()
+  })
+
+  it('shows the audit title in the top bar with the shared table surface', async () => {
+    vi.spyOn(portalApi, 'session').mockResolvedValue({
+      user: { id: 9, username: 'root', role: 'super_admin', must_change_password: false },
+      scope: { kind: 'super_admin', role: 'super_admin' },
+    })
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'listRepositories').mockResolvedValue({ items: [] })
+    vi.spyOn(portalApi, 'superListAuditLog').mockResolvedValue({
+      items: [
+        {
+          id: 1, actor_user_id: 9, actor_username: 'root', tenant_id: 1,
+          action: 'support_access.entered', detail: 'reason=排障', created_at: '2026-09-04T00:00:00Z',
+        },
+      ],
+      total: 1, page: 1, page_size: 20,
+    })
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/super-admin/audit-log']}>
+        <App />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('support_access.entered')).toBeInTheDocument()
+    const contextBar = container.querySelector('.context-bar')!
+    expect(within(contextBar as HTMLElement).getByText('审计日志')).toBeInTheDocument()
+    const canvas = container.querySelector('.workspace-canvas')!
+    expect(canvas.querySelector('.page-heading')).toBeNull()
+    expect(canvas.querySelector('.ant-card')).toBeNull()
+    expect(canvas.querySelector('.surface-panel.table-panel .admin-table')).toBeInTheDocument()
+    expect(canvas.querySelector('.table-pagination')).toBeInTheDocument()
+  })
+
+  it('shows the tenant detail title in the top bar with unified panels', async () => {
+    vi.spyOn(portalApi, 'session').mockResolvedValue({
+      user: { id: 9, username: 'root', role: 'super_admin', must_change_password: false },
+      scope: { kind: 'super_admin', role: 'super_admin' },
+    })
+    vi.spyOn(adminApi, 'configurationStatus').mockResolvedValue({ mode: 'ready', revision: 2, source: 'ui' })
+    vi.spyOn(adminApi, 'listRepositories').mockResolvedValue({ items: [] })
+    vi.spyOn(portalApi, 'superListTenantMembers').mockResolvedValue({ members: [] })
+    vi.spyOn(portalApi, 'superListInviteCodes').mockResolvedValue({ invite_codes: [] })
+    vi.spyOn(portalApi, 'superListRunnerAssignments').mockResolvedValue({ runner_assignments: [] })
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/super-admin/tenants/1']}>
+        <App />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByPlaceholderText('用户名')).toBeInTheDocument()
+    const contextBar = container.querySelector('.context-bar')!
+    expect(within(contextBar as HTMLElement).getByText('租户详情')).toBeInTheDocument()
+    const canvas = container.querySelector('.workspace-canvas')!
+    expect(canvas.querySelector('.page-heading')).toBeNull()
+    expect(canvas.querySelector('.ant-card')).toBeNull()
+    expect(canvas.querySelectorAll('.surface-panel').length).toBeGreaterThanOrEqual(4)
+    expect(canvas.querySelector('.surface-panel.table-panel .admin-table')).toBeInTheDocument()
   })
 
   it('normalizes the bare /super-admin entry onto the tenants list inside the shell', async () => {
