@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { supabaseAntdTheme } from './antd'
 import { supabaseSlots } from './slots'
-
-/** supabase 主题五色示意条（外观面板展示）。 */
-export const supabaseSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#fafafa',
-  ink: '#171717',
-  primary: '#3ecf8e',
-  accent: '#1c1c1c', // 夜面（json 代码块 / 登录深卡）作 accent
-}
 
 /**
  * supabase 主题 = Supabase 设计语言（design/supabase）。
@@ -17,12 +9,7 @@ export const supabaseSwatches: ThemeSwatches = {
  * chromeColor 取 supabase 源 index.html 的 meta theme-color（白）。
  */
 export const supabaseTheme: ThemeDefinition = {
-  id: 'supabase',
-  label: 'Supabase',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: supabaseSwatches,
+  ...meta,
   antd: supabaseAntdTheme,
   slots: supabaseSlots,
 }

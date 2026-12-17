@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { replicateAntdTheme } from './antd'
 import { replicateSlots } from './slots'
-
-/** replicate 主题五色示意条（外观面板展示）。accent = hero-glow（规格 hero mesh 的浅橙签名）。 */
-export const replicateSwatches: ThemeSwatches = {
-  canvas: '#f9f7f3',
-  surface: '#ffffff',
-  ink: '#202020',
-  primary: '#ea2804',
-  accent: '#ff6a3d',
-}
 
 /**
  * replicate 主题 = Replicate 设计语言。
@@ -23,12 +15,7 @@ export const replicateSwatches: ThemeSwatches = {
  * chromeColor = Canvas cream（规格「the default page background」）。
  */
 export const replicateTheme: ThemeDefinition = {
-  id: 'replicate',
-  label: 'Replicate',
-  family: 'minimal',
-  isDark: false,
-  chromeColor: '#f9f7f3',
-  swatches: replicateSwatches,
+  ...meta,
   antd: replicateAntdTheme,
   slots: replicateSlots,
 }

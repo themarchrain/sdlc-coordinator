@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { shopifyAntdTheme } from './antd'
 import { shopifySlots } from './slots'
-
-/** shopify 主题五色示意条（外观面板展示）：乳白事务轨 + 白卡 + 墨 + aloe。 */
-export const shopifySwatches: ThemeSwatches = {
-  canvas: '#fbfbf5',
-  surface: '#ffffff',
-  ink: '#000000',
-  primary: '#000000',
-  accent: '#c1fbd4',
-}
 
 /**
  * shopify 主题 = Shopifi 双轨设计语言的事务轨（设计语言；
@@ -26,12 +18,7 @@ export const shopifySwatches: ThemeSwatches = {
  * chromeColor = #fbfbf5（事务轨 pricing 页画布 canvas-cream，即本主题 --canvas）。
  */
 export const shopifyTheme: ThemeDefinition = {
-  id: 'shopify',
-  label: 'Shopify',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#fbfbf5',
-  swatches: shopifySwatches,
+  ...meta,
   antd: shopifyAntdTheme,
   slots: shopifySlots,
 }

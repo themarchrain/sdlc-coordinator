@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { playstationAntdTheme } from './antd'
 import { playstationSlots } from './slots'
-
-/** playstation 主题五色示意条（外观面板展示）。accent 位展示 commerce 橙（仅示意，不进管理台交互位）。 */
-export const playstationSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f5f7fa',
-  ink: '#000000',
-  primary: '#0070d1',
-  accent: '#d53b00',
-}
 
 /**
  * playstation 主题 = PlayStation 三面营销系统。
@@ -24,12 +16,7 @@ export const playstationSwatches: ThemeSwatches = {
  * chromeColor = canvas-light（规格「true white console-showcase band」白亮轨）。
  */
 export const playstationTheme: ThemeDefinition = {
-  id: 'playstation',
-  label: 'PlayStation',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: playstationSwatches,
+  ...meta,
   antd: playstationAntdTheme,
   slots: playstationSlots,
 }

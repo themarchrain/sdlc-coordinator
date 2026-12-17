@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { hpAntdTheme } from './antd'
 import { hpSlots } from './slots'
-
-/** hp 主题五色示意条（外观面板展示）：白纸画布 + 深墨 + 唯一蓝 + 珊瑚 sale 点缀。 */
-export const hpSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f7f7f7',
-  ink: '#1a1a1a',
-  primary: '#024ad8',
-  accent: '#ff5050',
-}
 
 /**
  * hp 主题 = HP 设计语言（亮色）。
@@ -24,12 +16,7 @@ export const hpSwatches: ThemeSwatches = {
  * chromeColor = --canvas（#ffffff）。
  */
 export const hpTheme: ThemeDefinition = {
-  id: 'hp',
-  label: 'HP',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: hpSwatches,
+  ...meta,
   antd: hpAntdTheme,
   slots: hpSlots,
 }

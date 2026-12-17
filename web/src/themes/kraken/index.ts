@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { krakenAntdTheme } from './antd'
 import { krakenSlots } from './slots'
-
-/** kraken 主题五色示意条（外观面板展示）：白底 + 近黑墨 + 命令紫 + 成功绿。 */
-export const krakenSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f1f2f4',
-  ink: '#101114',
-  primary: '#7132f5',
-  accent: '#149e61',
-}
 
 /**
  * kraken 主题 = Kraken 加密交易所设计语言（
@@ -26,12 +18,7 @@ export const krakenSwatches: ThemeSwatches = {
  * chromeColor = #ffffff（「White: Primary surface」，即本主题 --canvas）。
  */
 export const krakenTheme: ThemeDefinition = {
-  id: 'kraken',
-  label: 'Kraken',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: krakenSwatches,
+  ...meta,
   antd: krakenAntdTheme,
   slots: krakenSlots,
 }

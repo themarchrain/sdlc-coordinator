@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { bmwMAntdTheme } from './antd'
 import { bmwMSlots } from './slots'
-
-/** bmw-m 主题五色示意条（外观面板展示）：纯黑画布 + 白主色 + M 红点缀。 */
-export const bmwMSwatches: ThemeSwatches = {
-  canvas: '#000000',
-  surface: '#1a1a1a',
-  ink: '#ffffff',
-  primary: '#ffffff',
-  accent: '#e22718',
-}
 
 /**
  * bmw-m 主题 = BMW M 设计语言（暗色）。
@@ -19,12 +11,7 @@ export const bmwMSwatches: ThemeSwatches = {
  * chromeColor 取页面画布纯黑（首屏防白闪映射同值）。
  */
 export const bmwMTheme: ThemeDefinition = {
-  id: 'bmw-m',
-  label: 'BMW M',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#000000',
-  swatches: bmwMSwatches,
+  ...meta,
   antd: bmwMAntdTheme,
   slots: bmwMSlots,
 }

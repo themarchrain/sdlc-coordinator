@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { wiredAntdTheme } from './antd'
 import { wiredSlots } from './slots'
-
-/** wired 主题五色示意条（外观面板展示）。 */
-export const wiredSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f5f5f5',
-  ink: '#000000',
-  primary: '#000000',
-  accent: '#057dbc',
-}
 
 /**
  * wired 主题 = WIRED 设计语言。
@@ -22,12 +14,7 @@ export const wiredSwatches: ThemeSwatches = {
  * chromeColor = 画布白（规格「canvas #ffffff」）。
  */
 export const wiredTheme: ThemeDefinition = {
-  id: 'wired',
-  label: 'WIRED',
-  family: 'warm',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: wiredSwatches,
+  ...meta,
   antd: wiredAntdTheme,
   slots: wiredSlots,
 }

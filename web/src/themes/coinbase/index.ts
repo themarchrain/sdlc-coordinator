@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { coinbaseAntdTheme } from './antd'
 import { coinbaseSlots } from './slots'
-
-/** coinbase 主题五色示意条（外观面板展示）。 */
-export const coinbaseSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f7f7f7',
-  ink: '#0a0b0d',
-  primary: '#0052ff',
-  accent: '#05b169', // 语义 up 绿：蓝之外唯一允许的第二电压（仅文字/数据）
-}
 
 /**
  * coinbase 主题 = Coinbase 设计语言。
@@ -23,12 +15,7 @@ export const coinbaseSwatches: ThemeSwatches = {
  * chromeColor = 纯白（规格「The base canvas is pure white」）。
  */
 export const coinbaseTheme: ThemeDefinition = {
-  id: 'coinbase',
-  label: 'Coinbase',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: coinbaseSwatches,
+  ...meta,
   antd: coinbaseAntdTheme,
   slots: coinbaseSlots,
 }

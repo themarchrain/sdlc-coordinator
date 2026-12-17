@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { wiseAntdTheme } from './antd'
 import { wiseSlots } from './slots'
-
-/** wise 主题五色示意条（外观面板展示）：sage 画布 + 白卡 + 暖黑墨 + Wise 绿 + 深林绿。 */
-export const wiseSwatches: ThemeSwatches = {
-  canvas: '#e8ebe6',
-  surface: '#ffffff',
-  ink: '#0e0f0c',
-  primary: '#9fe870',
-  accent: '#163300',
-}
 
 /**
  * wise 主题 = Wise 设计语言。
@@ -23,12 +15,7 @@ export const wiseSwatches: ThemeSwatches = {
  * chromeColor = #e8ebe6（sage 页画布，即本主题 --canvas）。
  */
 export const wiseTheme: ThemeDefinition = {
-  id: 'wise',
-  label: 'Wise',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#e8ebe6',
-  swatches: wiseSwatches,
+  ...meta,
   antd: wiseAntdTheme,
   slots: wiseSlots,
 }

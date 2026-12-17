@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { ibmAntdTheme } from './antd'
 import { ibmSlots } from './slots'
-
-/** ibm 主题五色示意条（外观面板展示）。accent = ink-muted：IBM 无第二彩色，示条以灰阶收尾。 */
-export const ibmSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f4f4f4',
-  ink: '#161616',
-  primary: '#0f62fe',
-  accent: '#525252',
-}
 
 /**
  * ibm 主题 = IBM / Carbon Design System。
@@ -22,12 +14,7 @@ export const ibmSwatches: ThemeSwatches = {
  * chromeColor = #ffffff（规格「dominant surface is canvas pure white」）。
  */
 export const ibmTheme: ThemeDefinition = {
-  id: 'ibm',
-  label: 'IBM',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: ibmSwatches,
+  ...meta,
   antd: ibmAntdTheme,
   slots: ibmSlots,
 }

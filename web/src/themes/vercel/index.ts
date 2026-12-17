@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { vercelAntdTheme } from './antd'
 import { vercelSlots } from './slots'
-
-/** vercel 主题五色示意条（外观面板展示）。 */
-export const vercelSwatches: ThemeSwatches = {
-  canvas: '#fafafa',
-  surface: '#ffffff',
-  ink: '#171717',
-  primary: '#171717',
-  accent: '#0070f3',
-}
 
 /**
  * vercel 主题 = Geist (Vercel) 设计语言（design/vercel）。
@@ -17,12 +9,7 @@ export const vercelSwatches: ThemeSwatches = {
  * chromeColor 取 vercel 源 index.html 的 meta theme-color（ink 黑）。
  */
 export const vercelTheme: ThemeDefinition = {
-  id: 'vercel',
-  label: 'Vercel',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#171717',
-  swatches: vercelSwatches,
+  ...meta,
   antd: vercelAntdTheme,
   slots: vercelSlots,
 }

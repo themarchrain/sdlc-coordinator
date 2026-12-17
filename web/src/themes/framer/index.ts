@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { framerAntdTheme } from './antd'
 import { framerSlots } from './slots'
-
-/** framer 主题五色示意条（外观面板展示）：黑画板 + 白墨 + 白药丸 + 信号蓝。 */
-export const framerSwatches: ThemeSwatches = {
-  canvas: '#090909',
-  surface: '#141414',
-  ink: '#ffffff',
-  primary: '#ffffff',
-  accent: '#0099ff',
-}
 
 /**
  * framer 主题 = Framer 设计语言（暗色）。
@@ -23,12 +15,7 @@ export const framerSwatches: ThemeSwatches = {
  * chromeColor = #090909（--canvas 实际值；暗色主题首屏防白闪底色映射同值）。
  */
 export const framerTheme: ThemeDefinition = {
-  id: 'framer',
-  label: 'Framer',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#090909',
-  swatches: framerSwatches,
+  ...meta,
   antd: framerAntdTheme,
   slots: framerSlots,
 }

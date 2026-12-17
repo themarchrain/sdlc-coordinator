@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { clickhouseAntdTheme } from './antd'
 import { clickhouseSlots } from './slots'
-
-/** clickhouse 主题五色示意条（外观面板展示）：近纯黑 + 白字 + 电光黄一族。 */
-export const clickhouseSwatches: ThemeSwatches = {
-  canvas: '#0a0a0a',
-  surface: '#1a1a1a',
-  ink: '#ffffff',
-  primary: '#faff69',
-  accent: '#22c55e',
-}
 
 /**
  * clickhouse 主题 = ClickHouse 设计语言（暗色）。
@@ -23,12 +15,7 @@ export const clickhouseSwatches: ThemeSwatches = {
  * chromeColor 取 --canvas（#0a0a0a；首屏防白闪映射同值）。
  */
 export const clickhouseTheme: ThemeDefinition = {
-  id: 'clickhouse',
-  label: 'ClickHouse',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#0a0a0a',
-  swatches: clickhouseSwatches,
+  ...meta,
   antd: clickhouseAntdTheme,
   slots: clickhouseSlots,
 }

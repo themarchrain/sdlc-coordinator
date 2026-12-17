@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { warpAntdTheme } from './antd'
 import { warpSlots } from './slots'
-
-/** warp 主题五色示意条（外观面板展示）：暖棕暗画布 + 暖白一族 + 暖银阶。 */
-export const warpSwatches: ThemeSwatches = {
-  canvas: '#2b2622',
-  surface: '#383330',
-  ink: '#f7f5f0',
-  primary: '#f7f5f0',
-  accent: '#aea69c',
-}
 
 /**
  * warp 主题 = Warp 设计语言（暗色）。
@@ -21,12 +13,7 @@ export const warpSwatches: ThemeSwatches = {
  * chromeColor = --canvas（#2b2622；暗色首屏防白闪映射同值）。
  */
 export const warpTheme: ThemeDefinition = {
-  id: 'warp',
-  label: 'Warp',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#2b2622',
-  swatches: warpSwatches,
+  ...meta,
   antd: warpAntdTheme,
   slots: warpSlots,
 }

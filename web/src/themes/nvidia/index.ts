@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { nvidiaAntdTheme } from './antd'
 import { nvidiaSlots } from './slots'
-
-/** nvidia 主题五色示意条（外观面板展示）。 */
-export const nvidiaSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f7f7f7',
-  ink: '#000000',
-  primary: '#76b900',
-  accent: '#0046a4',
-}
 
 /**
  * nvidia 主题 = NVIDIA 设计语言。
@@ -23,13 +15,7 @@ export const nvidiaSwatches: ThemeSwatches = {
  * chromeColor = Canvas White（正文轨主导底，与 isDark=false 首屏一致）。
  */
 export const nvidiaTheme: ThemeDefinition = {
-  id: 'nvidia',
-  label: 'NVIDIA',
-  family: 'brand',
-  isDark: false,
-  sidebarDark: true,
-  chromeColor: '#ffffff',
-  swatches: nvidiaSwatches,
+  ...meta,
   antd: nvidiaAntdTheme,
   slots: nvidiaSlots,
 }

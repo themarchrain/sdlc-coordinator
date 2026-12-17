@@ -2,8 +2,15 @@
 import { describe, expect, it } from 'vitest'
 
 import { THEME_LIST } from './registry'
+import type { ThemeDefinition } from './types'
 
 const cssFiles = import.meta.glob<string>('./css/*.css', { query: '?raw', import: 'default', eager: true })
+const themeModules = import.meta.glob<Record<string, ThemeDefinition>>('./*/index.ts', { eager: true })
+
+function antdFor(id: string) {
+  const module = themeModules[`./${id}/index.ts`]
+  return (Object.values(module)[0] as ThemeDefinition).antd
+}
 
 /**
  * antd Segmented 的浮动 thumb 与静止选中项共用 itemSelectedBg/itemSelectedColor
@@ -35,7 +42,7 @@ describe('segmented thumb/selected token pairing guard', () => {
       const paintsThumbBg = declaresProperty(ruleBodiesFor(css, 'ant-segmented-thumb'), 'background')
       const paintsSelectedColor = declaresProperty(ruleBodiesFor(css, 'ant-segmented-item-selected'), 'color')
       if (!paintsThumbBg && !paintsSelectedColor) continue
-      const segmented = themeDef.antd.components?.Segmented
+      const segmented = antdFor(themeDef.id).components?.Segmented
       if (paintsThumbBg && !segmented?.itemSelectedBg) {
         failures.push(`${themeDef.id}: CSS paints .ant-segmented-thumb background but components.Segmented.itemSelectedBg is missing`)
       }

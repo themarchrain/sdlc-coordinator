@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { expoAntdTheme } from './antd'
 import { expoSlots } from './slots'
-
-/** expo 主题五色示意条（外观面板展示）。 */
-export const expoSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f0f0f3',
-  ink: '#171717',
-  primary: '#000000',
-  accent: '#0d74ce',
-}
 
 /**
  * expo 主题 = Expo 设计语言。
@@ -23,12 +15,7 @@ export const expoSwatches: ThemeSwatches = {
  * chromeColor = Canvas #FFFFFF（规格「pure white page floor」主导底色）。
  */
 export const expoTheme: ThemeDefinition = {
-  id: 'expo',
-  label: 'Expo',
-  family: 'minimal',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: expoSwatches,
+  ...meta,
   antd: expoAntdTheme,
   slots: expoSlots,
 }

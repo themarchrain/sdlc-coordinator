@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { cohereAntdTheme } from './antd'
 import { cohereSlots } from './slots'
-
-/** cohere 主题五色示意条（外观面板展示）。 */
-export const cohereSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#eeece7',
-  ink: '#212121',
-  primary: '#17171c',
-  accent: '#ff7759',
-}
 
 /**
  * cohere 主题 = Cohere 设计语言。
@@ -21,12 +13,7 @@ export const cohereSwatches: ThemeSwatches = {
  * chromeColor = Canvas White（规格「dominant page background」）。
  */
 export const cohereTheme: ThemeDefinition = {
-  id: 'cohere',
-  label: 'Cohere',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: cohereSwatches,
+  ...meta,
   antd: cohereAntdTheme,
   slots: cohereSlots,
 }

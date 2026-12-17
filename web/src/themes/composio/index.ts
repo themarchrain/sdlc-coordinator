@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { composioAntdTheme } from './antd'
 import { composioSlots } from './slots'
-
-/** composio 主题五色示意条（外观面板展示）：近黑画布 + 灰阶表面 + 深电蓝一族。 */
-export const composioSwatches: ThemeSwatches = {
-  canvas: '#0f0f0f',
-  surface: '#181818',
-  ink: '#ffffff',
-  primary: '#0007cd',
-  accent: '#1a26ff',
-}
 
 /**
  * composio 主题 = Composio 设计语言（暗色）。
@@ -22,12 +14,7 @@ export const composioSwatches: ThemeSwatches = {
  * chromeColor = --canvas（#0f0f0f；暗色首屏防白闪映射同值）。
  */
 export const composioTheme: ThemeDefinition = {
-  id: 'composio',
-  label: 'Composio',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#0f0f0f',
-  swatches: composioSwatches,
+  ...meta,
   antd: composioAntdTheme,
   slots: composioSlots,
 }

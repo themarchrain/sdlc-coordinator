@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { mistralAntdTheme } from './antd'
 import { mistralSlots } from './slots'
-
-/** mistral 主题五色示意条（外观面板展示）。 */
-export const mistralSwatches: ThemeSwatches = {
-  canvas: '#fff8e0',
-  surface: '#ffffff',
-  ink: '#1f1f1f',
-  primary: '#fa520f',
-  accent: '#ffd900',
-}
 
 /**
  * mistral 主题 = Mistral AI 设计语言。
@@ -23,12 +15,7 @@ export const mistralSwatches: ThemeSwatches = {
  * chromeColor = cream #FFF8E0（规格「warm yellow-cream surfaces」主导底色）。
  */
 export const mistralTheme: ThemeDefinition = {
-  id: 'mistral',
-  label: 'Mistral AI',
-  family: 'warm',
-  isDark: false,
-  chromeColor: '#fff8e0',
-  swatches: mistralSwatches,
+  ...meta,
   antd: mistralAntdTheme,
   slots: mistralSlots,
 }

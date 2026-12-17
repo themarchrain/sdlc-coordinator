@@ -1,19 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { resendAntdTheme } from './antd'
 import { resendSlots } from './slots'
-
-/**
- * resend 主题五色示意条（外观面板展示）：真黑画布 + 近白墨 + 白主 CTA + 蓝强调。
- * primary 与 ink 同为 #fcfdff 是规格事实：白既是文字也是品牌强调
- * （规格 Don't「White is the brand on black — accents are atmospheric only」）。
- */
-export const resendSwatches: ThemeSwatches = {
-  canvas: '#000000',
-  surface: '#0a0a0c',
-  ink: '#fcfdff',
-  primary: '#fcfdff',
-  accent: '#3b9eff',
-}
 
 /**
  * resend 主题 = Resend 设计语言（暗色）。
@@ -27,12 +15,7 @@ export const resendSwatches: ThemeSwatches = {
  * chromeColor = --canvas（#000000；首屏防白闪映射同值，规格「True black, never near-black」）。
  */
 export const resendTheme: ThemeDefinition = {
-  id: 'resend',
-  label: 'Resend',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#000000',
-  swatches: resendSwatches,
+  ...meta,
   antd: resendAntdTheme,
   slots: resendSlots,
 }

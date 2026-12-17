@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { intercomAntdTheme } from './antd'
 import { intercomSlots } from './slots'
-
-/** intercom 主题五色示意条（外观面板展示）。 */
-export const intercomSwatches: ThemeSwatches = {
-  canvas: '#f5f1ec',
-  surface: '#ffffff',
-  ink: '#111111',
-  primary: '#111111',
-  accent: '#ff5600',
-}
 
 /**
  * intercom 主题 = Intercom 设计语言。
@@ -23,12 +15,7 @@ export const intercomSwatches: ThemeSwatches = {
  * chromeColor = Cream Canvas（规格「dominant background」）。
  */
 export const intercomTheme: ThemeDefinition = {
-  id: 'intercom',
-  label: 'Intercom',
-  family: 'warm',
-  isDark: false,
-  chromeColor: '#f5f1ec',
-  swatches: intercomSwatches,
+  ...meta,
   antd: intercomAntdTheme,
   slots: intercomSlots,
 }

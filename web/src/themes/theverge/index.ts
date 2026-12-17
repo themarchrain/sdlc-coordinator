@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { thevergeAntdTheme } from './antd'
 import { thevergeSlots } from './slots'
-
-/** theverge 主题五色示意条（外观面板展示）。 */
-export const thevergeSwatches: ThemeSwatches = {
-  canvas: '#131313',
-  surface: '#2d2d2d',
-  ink: '#ffffff',
-  primary: '#3cffd0',
-  accent: '#5200ff',
-}
 
 /**
  * theverge 主题 = The Verge 2024 设计语言。
@@ -20,12 +12,7 @@ export const thevergeSwatches: ThemeSwatches = {
  * chromeColor = Canvas Black（「The default dark surface for the entire homepage」）。
  */
 export const thevergeTheme: ThemeDefinition = {
-  id: 'theverge',
-  label: 'The Verge',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#131313',
-  swatches: thevergeSwatches,
+  ...meta,
   antd: thevergeAntdTheme,
   slots: thevergeSlots,
 }

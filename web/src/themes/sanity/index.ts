@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { sanityAntdTheme } from './antd'
 import { sanitySlots } from './slots'
-
-/** sanity 主题五色示意条（外观面板展示）：近黑画布 + 白字 + 白色药丸 CTA + coral 强调。 */
-export const sanitySwatches: ThemeSwatches = {
-  canvas: '#0b0b0b',
-  surface: '#212121',
-  ink: '#ffffff',
-  primary: '#ffffff',
-  accent: '#f36458',
-}
 
 /**
  * sanity 主题 = Sanity 设计语言（暗色）。
@@ -23,12 +15,7 @@ export const sanitySwatches: ThemeSwatches = {
  * chromeColor 取 --canvas（#0b0b0b；首屏防白闪映射同值）。
  */
 export const sanityTheme: ThemeDefinition = {
-  id: 'sanity',
-  label: 'Sanity',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#0b0b0b',
-  swatches: sanitySwatches,
+  ...meta,
   antd: sanityAntdTheme,
   slots: sanitySlots,
 }

@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { zapierAntdTheme } from './antd'
 import { zapierSlots } from './slots'
-
-/** zapier 主题五色示意条（外观面板展示）。 */
-export const zapierSwatches: ThemeSwatches = {
-  canvas: '#fffefb',
-  surface: '#f8f4f0',
-  ink: '#201515',
-  primary: '#ff4f00',
-  accent: '#201515', // 品牌只有「橙 + 奶油 + 咖啡」三词，accent 位如实填咖啡墨
-}
 
 /**
  * zapier 主题 = Zapier 设计语言。
@@ -23,12 +15,7 @@ export const zapierSwatches: ThemeSwatches = {
  * chromeColor = Warm Canvas（规格「dominant background」）。
  */
 export const zapierTheme: ThemeDefinition = {
-  id: 'zapier',
-  label: 'Zapier',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#fffefb',
-  swatches: zapierSwatches,
+  ...meta,
   antd: zapierAntdTheme,
   slots: zapierSlots,
 }

@@ -1,16 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { clayAntdTheme } from './antd'
 import { claySlots } from './slots'
-
-/** clay 主题五色示意条（外观面板展示）。primary 与 ink 同为近黑——
- *  Clay 的主 CTA 本就是「近黑墨」而非彩色（先例：nike/wired 同构）。 */
-export const claySwatches: ThemeSwatches = {
-  canvas: '#fffaf0',
-  surface: '#f5f0e0',
-  ink: '#0a0a0a',
-  primary: '#0a0a0a',
-  accent: '#ff4d8b',
-}
 
 /**
  * clay 主题 = Clay.com 设计语言。
@@ -23,12 +14,7 @@ export const claySwatches: ThemeSwatches = {
  * chromeColor = cream canvas #FFFAF0（规格「the warmth differentiates Clay」）。
  */
 export const clayTheme: ThemeDefinition = {
-  id: 'clay',
-  label: 'Clay',
-  family: 'warm',
-  isDark: false,
-  chromeColor: '#fffaf0',
-  swatches: claySwatches,
+  ...meta,
   antd: clayAntdTheme,
   slots: claySlots,
 }

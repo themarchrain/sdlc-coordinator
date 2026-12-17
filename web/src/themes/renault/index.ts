@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { renaultAntdTheme } from './antd'
 import { renaultSlots } from './slots'
-
-/** renault 主题五色示意条（外观面板展示）：白画布 + 黑白 stark + Sunlight Yellow。 */
-export const renaultSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f7f7f7',
-  ink: '#000000',
-  primary: '#ffed00',
-  accent: '#111111', // surface-deep：黑白黄三色系统里的黑色叙事面（第二结构色）
-}
 
 /**
  * renault 主题 = Renault 设计语言。
@@ -24,12 +16,7 @@ export const renaultSwatches: ThemeSwatches = {
  * chromeColor = #FFFFFF（规格「white catalogue mode」画布）。
  */
 export const renaultTheme: ThemeDefinition = {
-  id: 'renault',
-  label: 'Renault',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: renaultSwatches,
+  ...meta,
   antd: renaultAntdTheme,
   slots: renaultSlots,
 }

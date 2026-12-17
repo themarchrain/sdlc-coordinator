@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { ollamaAntdTheme } from './antd'
 import { ollamaSlots } from './slots'
-
-/** ollama 主题五色示意条（外观面板展示）：黑主色 + 唯一暗面作 accent 候选。 */
-export const ollamaSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#ffffff',
-  ink: '#000000',
-  primary: '#000000',
-  accent: '#171717',
-}
 
 /**
  * ollama 主题 = Ollama 设计语言（design/ollama）。
@@ -19,12 +11,7 @@ export const ollamaSwatches: ThemeSwatches = {
  * chromeColor 取 ollama 源 index.html 的 meta theme-color（纯白）。
  */
 export const ollamaTheme: ThemeDefinition = {
-  id: 'ollama',
-  label: 'Ollama',
-  family: 'minimal',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: ollamaSwatches,
+  ...meta,
   antd: ollamaAntdTheme,
   slots: ollamaSlots,
 }

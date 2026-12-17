@@ -1,216 +1,69 @@
-import type { ThemeDefinition, ThemeFamilyId } from './types'
-
-export type { ThemeDefinition } from './types'
-
 import { defaultTheme } from './default'
-import { appleTheme } from './apple'
-import { claudeTheme } from './claude'
-import { minimaxTheme } from './minimax'
-import { supabaseTheme } from './supabase'
-import { vercelTheme } from './vercel'
-import { xaiTheme } from './xai'
-import { cursorTheme } from './cursor'
-import { ollamaTheme } from './ollama'
-import { voltagentTheme } from './voltagent'
-import { nintendo2001Theme } from './nintendo-2001'
-import { dell1996Theme } from './dell-1996'
-import { teslaTheme } from './tesla'
-import { nikeTheme } from './nike'
-import { thevergeTheme } from './theverge'
-import { bmwMTheme } from './bmw-m'
-import { discordTheme } from './discord'
-import { spotifyTheme } from './spotify'
-import { framerTheme } from './framer'
-import { elevenlabsTheme } from './elevenlabs'
-import { raycastTheme } from './raycast'
-import { stripeTheme } from './stripe'
-import { lamborghiniTheme } from './lamborghini'
-import { resendTheme } from './resend'
-import { revolutTheme } from './revolut'
-import { sentryTheme } from './sentry'
-import { shopifyTheme } from './shopify'
-import { krakenTheme } from './kraken'
-import { warpTheme } from './warp'
-import { composioTheme } from './composio'
-import { clickhouseTheme } from './clickhouse'
-import { sanityTheme } from './sanity'
-import { bugattiTheme } from './bugatti'
-import { binanceTheme } from './binance'
-import { ferrariTheme } from './ferrari'
-import { hashicorpTheme } from './hashicorp'
-import { linearTheme } from './linear'
-import { renaultTheme } from './renault'
-import { slackTheme } from './slack'
-import { mintlifyTheme } from './mintlify'
-import { togetherTheme } from './together'
-import { mistralTheme } from './mistral'
-import { expoTheme } from './expo'
-import { lovableTheme } from './lovable'
-import { mastercardTheme } from './mastercard'
-import { starbucksTheme } from './starbucks'
-import { metaTheme } from './meta'
-import { vodafoneTheme } from './vodafone'
-import { wiredTheme } from './wired'
-import { notionTheme } from './notion'
-import { airbnbTheme } from './airbnb'
-import { clayTheme } from './clay'
-import { figmaTheme } from './figma'
-import { playstationTheme } from './playstation'
-import { posthogTheme } from './posthog'
-import { spacexTheme } from './spacex'
-import { hpTheme } from './hp'
-import { ibmTheme } from './ibm'
-import { superhumanTheme } from './superhuman'
-import { runwayTheme } from './runway'
-import { pinterestTheme } from './pinterest'
-import { coinbaseTheme } from './coinbase'
-import { calTheme } from './cal'
-import { airtableTheme } from './airtable'
-import { mongodbTheme } from './mongodb'
-import { miroTheme } from './miro'
-import { replicateTheme } from './replicate'
-import { webflowTheme } from './webflow'
-import { wiseTheme } from './wise'
-import { mobbinTheme } from './mobbin'
-import { opencodeTheme } from './opencode'
-import { bmwTheme } from './bmw'
-import { uberTheme } from './uber'
-import { intercomTheme } from './intercom'
-import { zapierTheme } from './zapier'
-import { cohereTheme } from './cohere'
-import { nvidiaTheme } from './nvidia'
+import { DEFAULT_THEME_ID, getThemeMeta, THEME_STORAGE_KEY } from './metadata'
+import type { ThemeDefinition } from './types'
 
-/** localStorage 持久化 key（与 web/index.html 首屏脚本、ThemeProvider 同 key）。 */
-export const THEME_STORAGE_KEY = 'coordinator-theme'
+export type { ThemeDefinition, ThemeMetadata } from './types'
+export { DEFAULT_THEME_ID, THEME_FAMILIES, THEME_LIST, THEMES, THEME_STORAGE_KEY, getThemeMeta, groupedThemes } from './metadata'
+export type { ThemeFamily, ThemeLightFilter, ThemeSection } from './metadata'
 
-/** 回退主题 id。 */
-export const DEFAULT_THEME_ID = 'default'
+/** 默认主题完整定义；无 Provider 回退与加载失败回退共用。 */
+export const DEFAULT_THEME: ThemeDefinition = defaultTheme
 
-/** 有序主题清单：外观面板按此顺序渲染主题卡。 */
-export const THEME_LIST: ThemeDefinition[] = [
-  defaultTheme,
-  appleTheme,
-  claudeTheme,
-  minimaxTheme,
-  supabaseTheme,
-  vercelTheme,
-  xaiTheme,
-  cursorTheme,
-  ollamaTheme,
-  voltagentTheme,
-  nintendo2001Theme,
-  dell1996Theme,
-  teslaTheme,
-  nikeTheme,
-  thevergeTheme,
-  bmwMTheme,
-  discordTheme,
-  spotifyTheme,
-  framerTheme,
-  elevenlabsTheme,
-  raycastTheme,
-  stripeTheme,
-  lamborghiniTheme,
-  resendTheme,
-  revolutTheme,
-  sentryTheme,
-  shopifyTheme,
-  krakenTheme,
-  warpTheme,
-  composioTheme,
-  clickhouseTheme,
-  sanityTheme,
-  bugattiTheme,
-  binanceTheme,
-  ferrariTheme,
-  hashicorpTheme,
-  linearTheme,
-  renaultTheme,
-  slackTheme,
-  mintlifyTheme,
-  togetherTheme,
-  mistralTheme,
-  expoTheme,
-  lovableTheme,
-  mastercardTheme,
-  starbucksTheme,
-  metaTheme,
-  vodafoneTheme,
-  wiredTheme,
-  notionTheme,
-  airbnbTheme,
-  clayTheme,
-  figmaTheme,
-  playstationTheme,
-  posthogTheme,
-  spacexTheme,
-  hpTheme,
-  ibmTheme,
-  superhumanTheme,
-  runwayTheme,
-  pinterestTheme,
-  coinbaseTheme,
-  calTheme,
-  airtableTheme,
-  mongodbTheme,
-  miroTheme,
-  replicateTheme,
-  webflowTheme,
-  wiseTheme,
-  mobbinTheme,
-  opencodeTheme,
-  bmwTheme,
-  uberTheme,
-  intercomTheme,
-  zapierTheme,
-  cohereTheme,
-  nvidiaTheme,
-]
+type ThemeModule = Record<string, ThemeDefinition>
 
-/** id → ThemeDefinition 索引。 */
-export const THEMES: Record<string, ThemeDefinition> = Object.fromEntries(THEME_LIST.map((theme) => [theme.id, theme]))
+const themeModules = import.meta.glob<ThemeModule>(['./*/index.ts', '!./default/index.ts'])
+const themeStyles = import.meta.glob('./css/*.css')
 
-/** 策展家族（多维度分类之一：按设计语言相似度收纳；顺序即面板分节顺序）。 */
-export interface ThemeFamily {
-  id: ThemeFamilyId
+const loadedThemes = new Map<string, Promise<ThemeDefinition>>()
+
+async function loadThemeDefinition(themeId: string): Promise<ThemeDefinition> {
+  if (themeId === DEFAULT_THEME_ID) return defaultTheme
+  const loadModule = themeModules[`./${themeId}/index.ts`]
+  if (!loadModule) throw new Error(`Theme module not found: ${themeId}`)
+  const module = await loadModule()
+  const definition = Object.values(module)[0]
+  if (!definition) throw new Error(`Theme definition missing: ${themeId}`)
+  return definition
 }
 
-export const THEME_FAMILIES: ThemeFamily[] = [
-  { id: 'system' },
-  { id: 'minimal' },
-  { id: 'dark' },
-  { id: 'warm' },
-  { id: 'retro' },
-  { id: 'brand' },
-]
-
-/** 明暗筛选（多维度分类之二，与家族正交）。 */
-export type ThemeLightFilter = 'all' | 'light' | 'dark'
-
-export interface ThemeSection {
-  family: ThemeFamily
-  themes: ThemeDefinition[]
+export async function loadTheme(id: string | null | undefined): Promise<ThemeDefinition> {
+  const themeId = getThemeMeta(id).id
+  const existing = loadedThemes.get(themeId)
+  if (existing) return existing
+  const promise = (async () => {
+    const loadStyle = themeStyles[`./css/${themeId}.css`]
+    if (!loadStyle) throw new Error(`Theme stylesheet not found: ${themeId}`)
+    const [definition] = await Promise.all([loadThemeDefinition(themeId), loadStyle()])
+    return definition
+  })()
+  loadedThemes.set(themeId, promise)
+  try {
+    return await promise
+  } catch (error) {
+    if (loadedThemes.get(themeId) === promise) loadedThemes.delete(themeId)
+    throw error
+  }
 }
 
-/** 按家族分节 + 明暗过滤 + 关键词过滤（匹配 label 或 id，大小写不敏感）；空节自动剔除，供外观面板直接渲染。 */
-export function groupedThemes(
-  filter: ThemeLightFilter = 'all',
-  query = '',
-  labelForTheme: (theme: ThemeDefinition) => string = (theme) => theme.label,
-): ThemeSection[] {
-  const keyword = query.trim().toLowerCase()
-  return THEME_FAMILIES.flatMap((family) => {
-    const themes = THEME_LIST.filter(
-      (theme) =>
-        theme.family === family.id &&
-        (filter === 'all' || (filter === 'dark') === theme.isDark) &&
-        (!keyword || labelForTheme(theme).toLowerCase().includes(keyword) || theme.id.toLowerCase().includes(keyword)),
-    )
-    return themes.length ? [{ family, themes }] : []
-  })
+/** 读 localStorage 中的主题 id；非法/缺失值回退 default（与 index.html 首屏脚本同逻辑）。 */
+export function readStoredThemeId(): string {
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY)
+    return stored ? getThemeMeta(stored).id : DEFAULT_THEME_ID
+  } catch {
+    return DEFAULT_THEME_ID
+  }
 }
 
-/** 取主题；非法/缺失 id 一律回退 default（与 index.html 首屏脚本同一逻辑）。 */
-export function getTheme(id: string | null | undefined): ThemeDefinition {
-  return (id && THEMES[id]) || THEMES[DEFAULT_THEME_ID]
+/** 首屏挂载前加载当前主题的配置与 CSS；失败回退默认主题。 */
+export async function loadInitialTheme(): Promise<ThemeDefinition> {
+  try {
+    return await loadTheme(readStoredThemeId())
+  } catch {
+    try {
+      return await loadTheme(DEFAULT_THEME_ID)
+    } catch {
+      return DEFAULT_THEME
+    }
+  }
 }

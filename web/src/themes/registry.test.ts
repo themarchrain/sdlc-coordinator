@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { getTheme, groupedThemes, THEMES, THEME_FAMILIES, THEME_LIST } from './registry'
+import indexHtml from '../../index.html?raw'
+import { DEFAULT_THEME, getThemeMeta, groupedThemes, loadTheme, THEMES, THEME_FAMILIES, THEME_LIST } from './registry'
+
+function inlineScript(fragment: string): string {
+  return [...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map((match) => match[1])
+    .find((script) => script.includes(fragment)) ?? ''
+}
 
 describe('themes registry', () => {
   it('registers a unique, default-first ordered theme list', () => {
@@ -10,10 +17,11 @@ describe('themes registry', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
-  it('gives every theme complete metadata, swatches, antd config and slots', () => {
+  it('gives every theme complete static metadata and swatches', () => {
     for (const theme of THEME_LIST) {
       expect(theme.id, `${theme.id}: id`).toBeTruthy()
       expect(theme.label, `${theme.id}: label`).toBeTruthy()
+      expect(theme.family, `${theme.id}: family`).toBeTruthy()
       expect(typeof theme.isDark, `${theme.id}: isDark`).toBe('boolean')
       expect(theme.chromeColor, `${theme.id}: chromeColor`).toMatch(/^#/)
       expect(theme.swatches, `${theme.id}: swatches`).toMatchObject({
@@ -23,28 +31,42 @@ describe('themes registry', () => {
         primary: expect.stringMatching(/^#/),
         accent: expect.stringMatching(/^#/),
       })
-      expect(theme.antd.token, `${theme.id}: antd token`).toMatchObject({
+    }
+  })
+
+  it('loads every theme definition with matching metadata, antd config and slots', async () => {
+    const definitions = await Promise.all(THEME_LIST.map(async (theme) => [theme, await loadTheme(theme.id)] as const))
+    for (const [metadata, definition] of definitions) {
+      const { antd, slots, ...definitionMetadata } = definition
+      expect(definitionMetadata, `${metadata.id}: static metadata`).toEqual(metadata)
+      expect(antd.token, `${metadata.id}: antd token`).toMatchObject({
         colorPrimary: expect.stringMatching(/^#/),
         colorText: expect.stringMatching(/^#/),
         borderRadius: expect.any(Number),
         fontFamily: expect.any(String),
       })
-      expect(theme.slots.chart.trends, `${theme.id}: chart.trends`).toMatchObject({
+      expect(slots.chart.trends, `${metadata.id}: chart.trends`).toMatchObject({
         mr: expect.any(String), crDone: expect.any(String), crStart: expect.any(String), avgDuration: expect.any(String),
       })
-      expect(theme.slots.chart.ratios, `${theme.id}: chart.ratios`).toMatchObject({
+      expect(slots.chart.ratios, `${metadata.id}: chart.ratios`).toMatchObject({
         success: expect.any(String), firstRun: expect.any(String), intervention: expect.any(String), recovery: expect.any(String),
       })
-      expect(theme.slots.timeline, `${theme.id}: timeline`).toMatchObject({
+      expect(slots.timeline, `${metadata.id}: timeline`).toMatchObject({
         error: expect.any(String), warning: expect.any(String), success: expect.any(String), info: expect.any(String),
       })
-      expect(theme.slots.eventType, `${theme.id}: eventType`).toMatchObject({
+      expect(slots.eventType, `${metadata.id}: eventType`).toMatchObject({
         error: expect.any(String), usage: expect.any(String), info: expect.any(String),
       })
-      expect(theme.slots.sparkline, `${theme.id}: sparkline`).toMatchObject({
+      expect(slots.sparkline, `${metadata.id}: sparkline`).toMatchObject({
         default: expect.any(String), hoverGrid: expect.any(String),
       })
     }
+  })
+
+  it('caches loaded theme definitions by id', async () => {
+    const first = await loadTheme('apple')
+    const second = await loadTheme('apple')
+    expect(second).toBe(first)
   })
 
   it('marks only the curated dark themes (tier-1 six + tier-2 fifteen + spacex) as dark', () => {
@@ -89,12 +111,32 @@ describe('themes registry', () => {
     expect(groupedThemes('all', '不存在的主题')).toHaveLength(0)
   })
 
-  it('falls back to default for unknown or missing ids', () => {
+  it('falls back to default for unknown or missing ids', async () => {
+    expect(DEFAULT_THEME.id).toBe('default')
     expect(THEMES.default.id).toBe('default')
-    expect(getTheme('default').id).toBe('default')
-    expect(getTheme('not-a-theme').id).toBe('default')
-    expect(getTheme('').id).toBe('default')
-    expect(getTheme(undefined).id).toBe('default')
-    expect(getTheme(null).id).toBe('default')
+    expect(getThemeMeta('default').id).toBe('default')
+    expect(getThemeMeta('not-a-theme').id).toBe('default')
+    expect(getThemeMeta('').id).toBe('default')
+    expect(getThemeMeta(undefined).id).toBe('default')
+    expect(getThemeMeta(null).id).toBe('default')
+    expect((await loadTheme('not-a-theme')).id).toBe('default')
+  })
+
+  it('keeps the inline bootstrap theme ids and dark backgrounds in sync', () => {
+    const script = inlineScript('VALID_THEMES')
+    const validThemes = /var VALID_THEMES = (\[[^\n]+\])/.exec(script)?.[1]
+    const darkBackgrounds = /var DARK_BACKGROUNDS = (\{[^\n]+\})/.exec(script)?.[1]
+    expect(validThemes, 'VALID_THEMES in index.html').toBeTruthy()
+    expect(darkBackgrounds, 'DARK_BACKGROUNDS in index.html').toBeTruthy()
+
+    const inlineIds = new Function(`return ${validThemes}`)() as string[]
+    expect(inlineIds).toEqual(THEME_LIST.map((theme) => theme.id))
+
+    const inlineBackgrounds = new Function(`return ${darkBackgrounds}`)() as Record<string, string>
+    const darkThemes = THEME_LIST.filter((theme) => theme.isDark)
+    expect(Object.keys(inlineBackgrounds).sort()).toEqual(darkThemes.map((theme) => theme.id).sort())
+    for (const theme of darkThemes) {
+      expect(inlineBackgrounds[theme.id], `${theme.id}: dark background`).toBe(theme.chromeColor)
+    }
   })
 })

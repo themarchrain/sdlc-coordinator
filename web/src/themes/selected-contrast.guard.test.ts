@@ -4,8 +4,15 @@ import { describe, expect, it } from 'vitest'
 
 import indexCss from '../styles/index.css?raw'
 import { THEME_LIST } from './registry'
+import type { ThemeDefinition } from './types'
 
 const cssFiles = import.meta.glob<string>('./css/*.css', { query: '?raw', import: 'default', eager: true })
+const themeModules = import.meta.glob<Record<string, ThemeDefinition>>('./*/index.ts', { eager: true })
+
+function antdFor(id: string) {
+  const module = themeModules[`./${id}/index.ts`]
+  return (Object.values(module)[0] as ThemeDefinition).antd
+}
 
 /** 相对亮度（WCAG 2.1），输入 #rgb/#rrggbb。 */
 function relativeLuminance(hex: string): number {
@@ -107,9 +114,10 @@ describe('selected-item contrast guard', () => {
   it('keeps every theme selected-option background readable against its option text', () => {
     const failures: string[] = []
     for (const themeDef of THEME_LIST) {
-      const override = themeDef.antd.components?.Select?.optionSelectedBg
-      const derived = theme.getDesignToken({ token: themeDef.antd.token ?? {} })
-      const elevated = themeDef.antd.token?.colorBgElevated ?? derived.colorBgElevated
+      const antdTheme = antdFor(themeDef.id)
+      const override = antdTheme.components?.Select?.optionSelectedBg
+      const derived = theme.getDesignToken({ token: antdTheme.token ?? {} })
+      const elevated = antdTheme.token?.colorBgElevated ?? derived.colorBgElevated
       const selectedBg = compositeOver(String(override ?? derived.colorPrimaryBg), elevated)
       const optionText = compositeOver(String(derived.colorText), elevated)
       const ratio = contrastRatio(selectedBg, optionText)
@@ -123,8 +131,9 @@ describe('selected-item contrast guard', () => {
   it('requires a css override for dropdown selected items below 3:1', () => {
     const failures: string[] = []
     for (const themeDef of THEME_LIST) {
-      const derived = theme.getDesignToken({ token: themeDef.antd.token ?? {}, algorithm: themeDef.antd.algorithm })
-      const elevated = String(themeDef.antd.token?.colorBgElevated ?? derived.colorBgElevated)
+      const antdTheme = antdFor(themeDef.id)
+      const derived = theme.getDesignToken({ token: antdTheme.token ?? {}, algorithm: antdTheme.algorithm })
+      const elevated = String(antdTheme.token?.colorBgElevated ?? derived.colorBgElevated)
       const selectedBg = compositeOver(String(derived.colorPrimaryBg), elevated)
       const itemText = compositeOver(String(derived.colorPrimary), selectedBg)
       const ratio = contrastRatio(selectedBg, itemText)
@@ -161,8 +170,9 @@ describe('selected-item contrast guard', () => {
         failures.push(`${themeDef.id}: override declarations do not use ${expectedFill} / var(--ink)`)
         continue
       }
-      const derived = theme.getDesignToken({ token: themeDef.antd.token ?? {}, algorithm: themeDef.antd.algorithm })
-      const elevated = compositeOver(String(themeDef.antd.token?.colorBgElevated ?? derived.colorBgElevated), '#ffffff')
+      const antdTheme = antdFor(themeDef.id)
+      const derived = theme.getDesignToken({ token: antdTheme.token ?? {}, algorithm: antdTheme.algorithm })
+      const elevated = compositeOver(String(antdTheme.token?.colorBgElevated ?? derived.colorBgElevated), '#ffffff')
       const ink = compositeOver(cssVariable(css, '--ink') ?? '#000000', elevated)
       const selectedBg = mixOver(ink, elevated, 0.08)
       const ratio = contrastRatio(selectedBg, ink)

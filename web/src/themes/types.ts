@@ -93,8 +93,8 @@ export interface ThemeSlots {
 /** 策展家族 id（手工归组，可增不可乱；有序清单见 registry.THEME_FAMILIES）。 */
 export type ThemeFamilyId = 'system' | 'minimal' | 'dark' | 'warm' | 'retro' | 'brand'
 
-/** 单套内置主题的完整定义。 */
-export interface ThemeDefinition {
+/** 单套内置主题的静态元数据（外观面板与首屏选择使用，不引入 antd/slots）。 */
+export interface ThemeMetadata {
   /** 主题 id，同时是 [data-theme="<id>"] 与 localStorage 存储值 */
   id: string
   /** 外观面板展示名 */
@@ -109,6 +109,10 @@ export interface ThemeDefinition {
   chromeColor: string
   /** 外观面板五色示意条 */
   swatches: ThemeSwatches
+}
+
+/** 单套内置主题的完整定义。 */
+export interface ThemeDefinition extends ThemeMetadata {
   /** antd ConfigProvider theme 对象（字面 hex，禁 var()） */
   antd: ThemeConfig
   /** 组件语义色槽位 */

@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { miroAntdTheme } from './antd'
 import { miroSlots } from './slots'
-
-/** miro 主题五色示意条（外观面板展示）。primary 与 ink 同为近黑 —— Miro 的主 CTA 就是墨色药丸。 */
-export const miroSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f7f8fa',
-  ink: '#1c1c1e',
-  primary: '#1c1c1e',
-  accent: '#ffd02f',
-}
 
 /**
  * miro 主题 = Miro 设计语言。
@@ -23,12 +15,7 @@ export const miroSwatches: ThemeSwatches = {
  * chromeColor = Canvas White（规格「Page background」）。
  */
 export const miroTheme: ThemeDefinition = {
-  id: 'miro',
-  label: 'Miro',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: miroSwatches,
+  ...meta,
   antd: miroAntdTheme,
   slots: miroSlots,
 }

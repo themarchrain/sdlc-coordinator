@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { ferrariAntdTheme } from './antd'
 import { ferrariSlots } from './slots'
-
-/** ferrari 主题五色示意条（外观面板展示）：近黑微暖画布 + 纯白 + Rosso + 焦点黄。 */
-export const ferrariSwatches: ThemeSwatches = {
-  canvas: '#181818',
-  surface: '#303030',
-  ink: '#ffffff',
-  primary: '#da291c',
-  accent: '#f6e500',
-}
 
 /**
  * ferrari 主题 = Ferrari 设计语言（暗色）。
@@ -22,12 +14,7 @@ export const ferrariSwatches: ThemeSwatches = {
  * chromeColor = --canvas（#181818 近黑微暖；首屏防白闪映射同值）。
  */
 export const ferrariTheme: ThemeDefinition = {
-  id: 'ferrari',
-  label: 'Ferrari',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#181818',
-  swatches: ferrariSwatches,
+  ...meta,
   antd: ferrariAntdTheme,
   slots: ferrariSlots,
 }

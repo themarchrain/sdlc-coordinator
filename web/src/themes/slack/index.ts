@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { slackAntdTheme } from './antd'
 import { slackSlots } from './slots'
-
-/** slack 主题五色示意条（外观面板展示）：白画布 + cream 柔面 + 茄紫 + 蓝链接。 */
-export const slackSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f4ede4',
-  ink: '#1d1d1d',
-  primary: '#4a154b',
-  accent: '#1264a3',
-}
 
 /**
  * slack 主题 = Slack 设计语言（设计语言；
@@ -26,12 +18,7 @@ export const slackSwatches: ThemeSwatches = {
  * chromeColor = #FFFFFF（规格 canvas 白）。
  */
 export const slackTheme: ThemeDefinition = {
-  id: 'slack',
-  label: 'Slack',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: slackSwatches,
+  ...meta,
   antd: slackAntdTheme,
   slots: slackSlots,
 }

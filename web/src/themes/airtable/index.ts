@@ -1,20 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { airtableAntdTheme } from './antd'
 import { airtableSlots } from './slots'
-
-/**
- * airtable 主题五色示意条（外观面板展示）。
- * ink 与 primary 同值是规格原文：「Ink (#181d26): Same hex as {colors.primary}
- * because they are the same role expressed at type and button layers」
- * —— 墨既是标题色也是主按钮色；accent 取链接蓝 #1B61C9（最可辨识的辅助色）。
- */
-export const airtableSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f8fafc',
-  ink: '#181d26',
-  primary: '#181d26',
-  accent: '#1b61c9',
-}
 
 /**
  * airtable 主题 = Airtable 设计语言。
@@ -27,12 +14,7 @@ export const airtableSwatches: ThemeSwatches = {
  * chromeColor = #ffffff（规格「canvas 白是每一页的底」）。
  */
 export const airtableTheme: ThemeDefinition = {
-  id: 'airtable',
-  label: 'Airtable',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: airtableSwatches,
+  ...meta,
   antd: airtableAntdTheme,
   slots: airtableSlots,
 }

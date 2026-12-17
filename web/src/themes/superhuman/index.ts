@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { superhumanAntdTheme } from './antd'
 import { superhumanSlots } from './slots'
-
-/** superhuman 主题五色示意条（外观面板展示）。accent = violet-soft：紫光晕签名色。 */
-export const superhumanSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#fafaf8',
-  ink: '#292827',
-  primary: '#1b1938',
-  accent: '#c9b4fa',
-}
 
 /**
  * superhuman 主题 = Superhuman 营销语言。
@@ -23,12 +15,7 @@ export const superhumanSwatches: ThemeSwatches = {
  * chromeColor = #ffffff（规格「the body of every page flips to white」）。
  */
 export const superhumanTheme: ThemeDefinition = {
-  id: 'superhuman',
-  label: 'Superhuman',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: superhumanSwatches,
+  ...meta,
   antd: superhumanAntdTheme,
   slots: superhumanSlots,
 }

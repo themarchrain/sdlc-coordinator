@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
 import type { AgentExecutionDetail, AgentExecutionSummary } from '../api/types'
-import { THEMES } from '../themes/registry'
+import { DEFAULT_THEME } from '../themes/registry'
 import { AgentObservabilityPage, eventTypeColor } from './AgentObservabilityPage'
 
 const summary: AgentExecutionSummary = {
@@ -283,7 +283,7 @@ describe('AgentObservabilityPage', () => {
   })
 
   it('colors error and usage events from every provider and defaults unknown to info', () => {
-    const slots = THEMES.default.slots.eventType
+    const slots = DEFAULT_THEME.slots.eventType
     expect(eventTypeColor('codex_error', slots)).toBe(slots.error)
     expect(eventTypeColor('claude_error', slots)).toBe(slots.error)
     expect(eventTypeColor('codex_usage', slots)).toBe(slots.usage)

@@ -1,19 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { mongodbAntdTheme } from './antd'
 import { mongodbSlots } from './slots'
-
-/**
- * mongodb 主题五色示意条（外观面板展示）。
- * accent 取类目标签紫 #7B3FF2（University 课程卡的类别编码色族代表，
- * 规格限定其只作类目标签 —— 示意条仅展示调色板，不进入 UI 消费）。
- */
-export const mongodbSwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#f9fbfa',
-  ink: '#001e2b',
-  primary: '#00ed64',
-  accent: '#7b3ff2',
-}
 
 /**
  * mongodb 主题 = MongoDB 设计语言。
@@ -26,12 +14,7 @@ export const mongodbSwatches: ThemeSwatches = {
  * chromeColor = #ffffff（默认亮面：白文档画布）。
  */
 export const mongodbTheme: ThemeDefinition = {
-  id: 'mongodb',
-  label: 'MongoDB',
-  family: 'brand',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: mongodbSwatches,
+  ...meta,
   antd: mongodbAntdTheme,
   slots: mongodbSlots,
 }

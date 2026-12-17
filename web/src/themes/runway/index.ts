@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { runwayAntdTheme } from './antd'
 import { runwaySlots } from './slots'
-
-/** runway 主题五色示意条（外观面板展示）。 */
-export const runwaySwatches: ThemeSwatches = {
-  canvas: '#ffffff',
-  surface: '#e7eaf0',
-  ink: '#030303',
-  primary: '#000000',
-  accent: '#676f7b',
-}
 
 /**
  * runway 主题 = Runway 设计语言。
@@ -21,12 +13,7 @@ export const runwaySwatches: ThemeSwatches = {
  * chromeColor = canvas #ffffff（亮色画布勘误：规格 画布为 #ffffff 纸白）。
  */
 export const runwayTheme: ThemeDefinition = {
-  id: 'runway',
-  label: 'Runway',
-  family: 'minimal',
-  isDark: false,
-  chromeColor: '#ffffff',
-  swatches: runwaySwatches,
+  ...meta,
   antd: runwayAntdTheme,
   slots: runwaySlots,
 }

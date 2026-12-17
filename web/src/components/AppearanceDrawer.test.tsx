@@ -106,7 +106,7 @@ describe('AppearanceDrawerButton', { timeout: 20_000 }, () => {
     expect(screen.queryByText(/没有匹配/)).toBeNull()
   })
 
-  it('switches the live theme immediately when a card is clicked and stays expanded', () => {
+  it('switches the live theme when a card is clicked and stays expanded', async () => {
     render(<ThemeProvider><AppearanceDrawerButton /></ThemeProvider>)
     fireEvent.click(screen.getByRole('button', { name: '偏好设置' }))
 
@@ -115,9 +115,9 @@ describe('AppearanceDrawerButton', { timeout: 20_000 }, () => {
     fireEvent.click(screen.getByRole('button', { name: /外观主题：默认/ }))
     fireEvent.click(screen.getByRole('button', { name: /Supabase/ }))
 
-    expect(document.documentElement.dataset.theme).toBe('supabase')
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('supabase'))
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('supabase')
-    expect(document.querySelector('.theme-card--active')?.textContent).toContain('Supabase')
+    await waitFor(() => expect(document.querySelector('.theme-card--active')?.textContent).toContain('Supabase'))
     expect(document.querySelectorAll('.theme-card')).toHaveLength(THEME_LIST.length)
     expect(screen.getByRole('button', { name: /外观主题：Supabase/ })).toBeInTheDocument()
   })

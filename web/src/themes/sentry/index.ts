@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { sentryAntdTheme } from './antd'
 import { sentrySlots } from './slots'
-
-/** sentry 主题五色示意条（外观面板展示）：午夜紫画布 + night 卡 + 白 + lime。 */
-export const sentrySwatches: ThemeSwatches = {
-  canvas: '#1f1633',
-  surface: '#150f23',
-  ink: '#ffffff',
-  primary: '#ffffff', // 暗极性主操作 = 白（button-inverted），与 ink 同值是规格使然
-  accent: '#c2ef4e',
-}
 
 /**
  * sentry 主题 = Sentry 设计语言（暗色）。
@@ -22,12 +14,7 @@ export const sentrySwatches: ThemeSwatches = {
  * chromeColor = --canvas（#1f1633；首屏防白闪映射同值）。
  */
 export const sentryTheme: ThemeDefinition = {
-  id: 'sentry',
-  label: 'Sentry',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#1f1633',
-  swatches: sentrySwatches,
+  ...meta,
   antd: sentryAntdTheme,
   slots: sentrySlots,
 }

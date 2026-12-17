@@ -1,15 +1,7 @@
-import type { ThemeDefinition, ThemeSwatches } from '../types'
+import type { ThemeDefinition } from '../types'
+import { meta } from './meta'
 import { binanceAntdTheme } from './antd'
 import { binanceSlots } from './slots'
-
-/** binance 主题五色示意条（外观面板展示）：深近黑画布 + 卡面色 + 白墨 + 品牌黄 + 涨绿。 */
-export const binanceSwatches: ThemeSwatches = {
-  canvas: '#0b0e11',
-  surface: '#1e2329',
-  ink: '#ffffff',
-  primary: '#fcd535',
-  accent: '#0ecb81',
-}
 
 /**
  * binance 主题 = Binance 设计语言（暗色）。
@@ -23,12 +15,7 @@ export const binanceSwatches: ThemeSwatches = {
  * chromeColor 取 --canvas（#0b0e11；首屏防白闪映射同值）。
  */
 export const binanceTheme: ThemeDefinition = {
-  id: 'binance',
-  label: 'Binance',
-  family: 'dark',
-  isDark: true,
-  chromeColor: '#0b0e11',
-  swatches: binanceSwatches,
+  ...meta,
   antd: binanceAntdTheme,
   slots: binanceSlots,
 }
