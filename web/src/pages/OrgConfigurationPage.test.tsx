@@ -101,7 +101,7 @@ describe('OrgConfigurationPage', () => {
     render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
     await screen.findByText('保存启用')
 
-    expect(screen.getByText('负责人 / owner / owner@example.com')).toBeInTheDocument()
+    expect(await screen.findByText('负责人 / owner / owner@example.com')).toBeInTheDocument()
     expect(adminApi.listPeople).toHaveBeenCalledWith({ page: 1, page_size: 100 })
   })
 
