@@ -147,6 +147,32 @@ describe('RequirementsPage', () => {
     await waitFor(() => expect(retry).not.toHaveClass('ant-btn-loading'))
   })
 
+  it('ignores stale requirement responses when a newer page resolves first', async () => {
+    let resolvePage2: ((value: Awaited<ReturnType<typeof adminApi.listRequirements>>) => void) | undefined
+    let resolvePage3: ((value: Awaited<ReturnType<typeof adminApi.listRequirements>>) => void) | undefined
+    const list = vi.spyOn(adminApi, 'listRequirements')
+      .mockResolvedValueOnce({ items: [requirement], page: 1, page_size: 20, total: 41 })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolvePage2 = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolvePage3 = resolve }))
+    renderPage()
+    expect(await screen.findByText('支付回调幂等')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTitle('2'))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByTitle('3'))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3))
+
+    await act(async () => {
+      resolvePage3?.({ items: [{ ...requirement, requirement_id: 'req_3', title: '第三页需求' }], page: 3, page_size: 20, total: 41 })
+    })
+    expect(await screen.findByText('第三页需求')).toBeInTheDocument()
+    await act(async () => {
+      resolvePage2?.({ items: [{ ...requirement, requirement_id: 'req_2', title: '第二页需求' }], page: 2, page_size: 20, total: 41 })
+    })
+    expect(screen.getByText('第三页需求')).toBeInTheDocument()
+    expect(screen.queryByText('第二页需求')).not.toBeInTheDocument()
+  })
+
   it('uses shared table surface and toolbar layout', async () => {
     const { container } = renderPage()
     await screen.findByText('支付回调幂等')

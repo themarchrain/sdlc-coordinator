@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -136,6 +136,112 @@ describe('TenantDetailPage', () => {
 })
 
 describe('AuditLogPage', () => {
+  it('shows an error state and retries when loading audit entries fails', async () => {
+    const listed = vi.spyOn(portalApi, 'superListAuditLog')
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: 1, actor_user_id: 9, actor_username: 'root', tenant_id: 1,
+            action: 'support_access.entered', detail: 'reason=排障', created_at: '2026-09-04T00:00:00Z',
+          },
+        ],
+        total: 1, page: 1, page_size: 20,
+      })
+    render(
+      <MemoryRouter initialEntries={['/super-admin/audit-log']}>
+        <Routes>
+          <Route path="/super-admin/audit-log" element={<AuditLogPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    expect(await screen.findByText('support_access.entered')).toBeInTheDocument()
+    expect(listed).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores stale audit responses when a newer filter request resolves first', async () => {
+    let resolveFirst: ((value: Awaited<ReturnType<typeof portalApi.superListAuditLog>>) => void) | undefined
+    let resolveSecond: ((value: Awaited<ReturnType<typeof portalApi.superListAuditLog>>) => void) | undefined
+    const listed = vi.spyOn(portalApi, 'superListAuditLog')
+      .mockResolvedValueOnce({
+        items: [{ id: 1, actor_user_id: 9, actor_username: 'root', tenant_id: 1, action: 'support_access.entered', detail: '', created_at: '2026-09-04T00:00:00Z' }],
+        total: 1, page: 1, page_size: 20,
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+    render(
+      <MemoryRouter initialEntries={['/super-admin/audit-log']}>
+        <Routes>
+          <Route path="/super-admin/audit-log" element={<AuditLogPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('support_access.entered')).toBeInTheDocument()
+    const select = screen.getByLabelText('审计动作过滤')
+
+    fireEvent.change(select, { target: { value: 'tenant.created' } })
+    await waitFor(() => expect(listed).toHaveBeenCalledTimes(2))
+    fireEvent.change(select, { target: { value: 'password.reset' } })
+    await waitFor(() => expect(listed).toHaveBeenCalledTimes(3))
+
+    await act(async () => {
+      resolveSecond?.({ items: [{ id: 3, actor_user_id: 9, actor_username: 'root', tenant_id: 1, action: 'password.reset', detail: '', created_at: '2026-09-04T00:00:00Z' }], total: 1, page: 1, page_size: 20 })
+    })
+    expect(await screen.findByText('password.reset')).toBeInTheDocument()
+    await act(async () => {
+      resolveFirst?.({ items: [{ id: 2, actor_user_id: 9, actor_username: 'root', tenant_id: 1, action: 'tenant.created', detail: '', created_at: '2026-09-04T00:00:00Z' }], total: 1, page: 1, page_size: 20 })
+    })
+    expect(screen.getByText('password.reset')).toBeInTheDocument()
+    expect(screen.queryByText('tenant.created')).not.toBeInTheDocument()
+  })
+
+  it('debounces tenant id input and only queries once digits settle', async () => {
+    const listed = vi.spyOn(portalApi, 'superListAuditLog').mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20 })
+    render(
+      <MemoryRouter initialEntries={['/super-admin/audit-log']}>
+        <Routes>
+          <Route path="/super-admin/audit-log" element={<AuditLogPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(listed).toHaveBeenCalledTimes(1))
+    const input = screen.getByPlaceholderText('按组织 ID 过滤')
+
+    fireEvent.change(input, { target: { value: '1a' } })
+    fireEvent.change(input, { target: { value: '12b' } })
+    fireEvent.change(input, { target: { value: '123c' } })
+    expect(input).toHaveValue('123')
+    expect(listed).toHaveBeenCalledTimes(1)
+
+    await waitFor(() => expect(listed).toHaveBeenCalledTimes(2), { timeout: 1000 })
+    expect(listed).toHaveBeenLastCalledWith(expect.objectContaining({ tenantId: 123, page: 1 }))
+  })
+
+  it('queries on Enter before the tenant input debounce elapses', async () => {
+    const listed = vi.spyOn(portalApi, 'superListAuditLog').mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20 })
+    render(
+      <MemoryRouter initialEntries={['/super-admin/audit-log']}>
+        <Routes>
+          <Route path="/super-admin/audit-log" element={<AuditLogPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(listed).toHaveBeenCalledTimes(1))
+    vi.useFakeTimers()
+    try {
+      const input = screen.getByPlaceholderText('按组织 ID 过滤')
+      fireEvent.change(input, { target: { value: '88' } })
+      fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+      await act(async () => { await Promise.resolve() })
+      expect(listed).toHaveBeenLastCalledWith(expect.objectContaining({ tenantId: 88, page: 1 }))
+      expect(listed).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('loads audit entries with filters', async () => {
     const listed = vi.spyOn(portalApi, 'superListAuditLog').mockResolvedValue({
       items: [

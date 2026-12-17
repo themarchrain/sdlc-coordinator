@@ -8,6 +8,7 @@ import type { RegisteredRepository, Requirement } from '../api/types'
 import { ErrorState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { StatusTag } from '../components/StatusTag'
+import { useRemote } from '../hooks/useRemote'
 import { useCanWrite } from '../app/workspaceSession'
 import { uiText, useAppLocale } from '../i18n'
 import { formatDateTime } from '../i18n/format'
@@ -34,12 +35,9 @@ export function RequirementsPage() {
   const { t } = useTranslation()
   const { locale } = useAppLocale()
   const canWrite = useCanWrite()
-  const [items, setItems] = useState<Requirement[]>([])
   const [repositories, setRepositories] = useState<RegisteredRepository[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<unknown>()
   const [page, setPage] = useState(1)
-  const [total, setTotal] = useState(0)
+  const requirements = useRemote(() => adminApi.listRequirements({ page, page_size: 20 }), [page])
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<Requirement | null>(null)
   const [saving, setSaving] = useState(false)
@@ -49,28 +47,13 @@ export function RequirementsPage() {
   const syncingRef = useRef(false)
   const actingRef = useRef(false)
   const [form] = Form.useForm()
-
-  const load = async (nextPage = page) => {
-    setLoading(true)
-    setError(undefined)
-    try {
-      const result = await adminApi.listRequirements({ page: nextPage, page_size: 20 })
-      setItems(result.items)
-      setPage(result.page)
-      setTotal(result.total)
-    } catch (reason) {
-      setError(reason)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const items = requirements.data?.items ?? []
+  const total = requirements.data?.total ?? 0
 
   useEffect(() => {
-    void load(1)
     void adminApi.listRepositories()
       .then((result) => setRepositories(result.items.filter((item) => item.status === 'enabled')))
       .catch(() => setRepositories([]))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const openCreate = () => {
@@ -105,7 +88,7 @@ export function RequirementsPage() {
         feedback.message.success(uiText('integrations:requirements.created'))
       }
       setEditorOpen(false)
-      await load(page)
+      requirements.reload()
     } catch (reason) {
       if (!(reason && typeof reason === 'object' && 'errorFields' in reason)) {
         feedback.message.error(displayRequestError(reason, 'integrations:requirements.failed'))
@@ -123,7 +106,7 @@ export function RequirementsPage() {
     try {
       await action()
       feedback.message.success(uiText(successKey))
-      await load(page)
+      requirements.reload()
     } catch (reason) {
       feedback.message.error(displayRequestError(reason, 'integrations:requirements.failed'))
     } finally {
@@ -141,7 +124,7 @@ export function RequirementsPage() {
       feedback.message.success(uiText('integrations:requirements.syncDone', {
         created: result.created, recovered: result.recovered, failed: result.failed, mirrored: result.mirrored,
       }))
-      await load(page)
+      requirements.reload()
     } catch (reason) {
       feedback.message.error(displayRequestError(reason, 'integrations:requirements.syncFailed'))
     } finally {
@@ -163,15 +146,15 @@ export function RequirementsPage() {
           </Space>
         </div>
       ) : null}
-      {error ? <ErrorState error={error} /> : <Table<Requirement>
+      {requirements.error ? <ErrorState error={requirements.error} onRetry={requirements.reload} /> : <Table<Requirement>
         size="small"
         className="admin-table"
         tableLayout="fixed"
         scroll={{ x: canWrite ? 1320 : 1080 }}
-        loading={loading}
+        loading={requirements.loading}
         rowKey="requirement_id"
         dataSource={items}
-        pagination={{ className: 'table-pagination', current: page, pageSize: 20, total, showSizeChanger: false, onChange: (nextPage) => void load(nextPage) }}
+        pagination={{ className: 'table-pagination', current: page, pageSize: 20, total, showSizeChanger: false, onChange: (nextPage) => setPage(nextPage) }}
         columns={[
           { title: t('integrations:requirements.columnRequirement'), width: 260, render: (_, requirement) => <div><strong>{requirement.title}</strong><small className="table-secondary">{requirement.description}</small></div> },
           { title: t('integrations:requirements.columnStatus'), width: 100, render: (_, requirement) => <StatusTag status={requirement.status} label={t(statusLabelKeys[requirement.status])} /> },

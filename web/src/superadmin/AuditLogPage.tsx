@@ -1,9 +1,11 @@
 import { Input, Table, Tag } from 'antd'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { portalApi, type PortalAuditItem, type PortalAuditPage } from '../api/portal'
+import { portalApi, type PortalAuditItem } from '../api/portal'
+import { ErrorState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
+import { useRemote } from '../hooks/useRemote'
 import { useAppLocale } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 
@@ -28,27 +30,34 @@ const actionOptions = [
 export function AuditLogPage() {
   const { t } = useTranslation()
   const { locale } = useAppLocale()
-  const [page, setPage] = useState<PortalAuditPage | null>(null)
+  const [tenantInput, setTenantInput] = useState('')
+  const [tenantFilter, setTenantFilter] = useState('')
   const [current, setCurrent] = useState(1)
   const [action, setAction] = useState('')
-  const [tenantId, setTenantId] = useState('')
-
-  const load = useCallback(async (targetPage: number, targetAction: string, targetTenant: string) => {
-    const payload = await portalApi.superListAuditLog({
-      action: targetAction || undefined,
-      tenantId: targetTenant ? Number(targetTenant) : undefined,
-      page: targetPage,
-      pageSize: 20,
-    })
-    setPage(payload)
-  }, [])
+  const audit = useRemote(() => portalApi.superListAuditLog({
+    action: action || undefined,
+    tenantId: tenantFilter ? Number(tenantFilter) : undefined,
+    page: current,
+    pageSize: 20,
+  }), [action, tenantFilter, current])
 
   useEffect(() => {
-    load(current, action, tenantId).catch(() => {
-      // 错误已由 request 层抛出；这里保持页面静默（列表为空）
-      setPage({ items: [], total: 0, page: current, page_size: 20 })
-    })
-  }, [load, current, action, tenantId])
+    if (tenantInput === tenantFilter) return
+    const timer = window.setTimeout(() => {
+      setTenantFilter(tenantInput)
+      setCurrent(1)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [tenantInput, tenantFilter])
+
+  const applyTenantFilter = () => {
+    if (tenantInput === tenantFilter && current === 1) {
+      audit.reload()
+      return
+    }
+    setTenantFilter(tenantInput)
+    setCurrent(1)
+  }
 
   return (
     <>
@@ -58,11 +67,10 @@ export function AuditLogPage() {
           <Input
             placeholder={t('superadmin:audit.filterPlaceholder')}
             style={{ width: 160 }}
-            value={tenantId}
-            onChange={(event) => {
-              setCurrent(1)
-              setTenantId(event.target.value.replace(/[^0-9]/g, ''))
-            }}
+            inputMode="numeric"
+            value={tenantInput}
+            onChange={(event) => setTenantInput(event.target.value.replace(/[^0-9]/g, ''))}
+            onPressEnter={applyTenantFilter}
           />
           <select
             aria-label={t('superadmin:audit.filterAria')}
@@ -78,18 +86,19 @@ export function AuditLogPage() {
             ))}
           </select>
         </div>
-        <Table<PortalAuditItem>
+        {audit.error ? <ErrorState error={audit.error} onRetry={audit.reload} /> : <Table<PortalAuditItem>
           rowKey="id"
           size="small"
           className="admin-table"
           tableLayout="fixed"
           scroll={{ x: 980 }}
-          dataSource={page?.items ?? []}
+          loading={audit.loading}
+          dataSource={audit.data?.items ?? []}
           pagination={{
             className: 'table-pagination',
-            current: page?.page ?? 1,
-            pageSize: page?.page_size ?? 20,
-            total: page?.total ?? 0,
+            current,
+            pageSize: 20,
+            total: audit.data?.total ?? 0,
             onChange: (next) => setCurrent(next),
             showSizeChanger: false,
           }}
@@ -106,7 +115,7 @@ export function AuditLogPage() {
             },
             { title: t('superadmin:audit.detail'), dataIndex: 'detail' },
           ]}
-        />
+        />}
       </section>
     </>
   )
