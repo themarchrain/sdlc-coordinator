@@ -162,48 +162,6 @@
   --brand-dot-border: #ffffff;
   --brand-dot-glow: 0 0 8px rgba(0, 212, 164, .75);
   --nav-indicator: #00d4a4;          /* 侧栏激活指示点 = Mint（规格 sidebar active dots） */
-
-  /* ── 登录页（奶油 hero 底 + 深青→薄荷 showcase + 白 mockup 预览卡） ── */
-  --login-bg: #f5e9d8;               /* hero-sky-to 奶油：首页 hero 渐变的落地端 */
-  --login-shell-border: #e7e0d2;     /* 暖调发丝线（推导：hairline 暖化贴合奶油底） */
-  --login-shell-shadow: 0 8px 24px rgba(0, 0, 0, .08); /* Level 2 */
-  --login-showcase-bg: linear-gradient(135deg, #1a3d4a 0%, #2d5a4f 100%); /* hero-band-dark 原文渐变 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .1);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #b3b3b3;
-  --login-signal-bg: rgba(26, 61, 74, .55);  /* 渐变板上的半透明深青瓦 */
-  --login-signal-border: rgba(255, 255, 255, .22);
-  --login-signal-shadow: none;
-  --login-signal-bar: #00d4a4;       /* signal 三柱 = Mint */
-  --login-kicker: #7cebcb;           /* kicker = soft-mint（暗底上的薄荷眉题） */
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .82);
-  --login-preview-bg: #ffffff;       /* 预览卡 = hero product mockup 白卡 */
-  --login-preview-border: transparent;
-  --login-preview-shadow: 0 24px 48px -8px rgba(0, 0, 0, .3); /* Level 3 mockup 深扩散（暗底加深） */
-  --login-preview-divider: #ededed;
-  --login-preview-dot: #00d4a4;      /* 在播点 = Mint */
-  --login-preview-dot-soft: #7cebcb;
-  --login-preview-label: #5a5a5c;    /* Steel */
-  --login-preview-row-line: #ededed;
-  --login-preview-row-ink: #1c1c1e;
-  --login-preview-chip-ink: #3772cf; /* chip = badge-tag 原文（蓝字蓝染） */
-  --login-preview-chip-bg: rgba(55, 114, 207, .15);
-  --login-preview-bar: #00d4a4;      /* 进度条 = Mint 药丸（圆角见片段） */
-  --login-foot: rgba(255, 255, 255, .62);
-  --login-card-kicker: #c37d0d;      /* 卡侧眉题 = brand-warn 暖琥珀（奶油底上的暖强调） */
-  --login-card-heading: #0a0a0a;
-  --login-card-copy: #5a5a5c;
-  --login-notice-border: #e5e5e5;
-  --login-notice-bg: #f7f7f7;
-  --login-notice-ink: #3a3a3c;
-  --login-label: #0a0a0a;
-  --login-input-border: #e5e5e5;     /* 规格 text-input 1px hairline */
-  --login-input-border-hover: #00b48a; /* focus 信号薄荷的 hover 预告（推导位） */
-  --login-primary: #0a0a0a;          /* 黑药丸 CTA（白字走 antd colorTextLightSolid） */
-  --login-primary-active: #1c1c1e;
 }
 
 /* ============================================================
@@ -265,21 +223,6 @@
 [data-theme="mintlify"] .configuration-summary h2 { letter-spacing: -.2px; }
 [data-theme="mintlify"] .business-outcomes__card > strong,
 [data-theme="mintlify"] .ratio-card > strong { letter-spacing: -.4px; }
-[data-theme="mintlify"] .login-page__showcase-copy h2 { letter-spacing: -.5px; }
-[data-theme="mintlify"] .login-page__card h1 { letter-spacing: -.6px; }
-
-/* ── 登录页：showcase 右下薄荷辉光（hero 渐变板上的品牌绿氛围）；预览进度条
-      药丸圆角；showcase/kicker 眉题统一 mono 600 大写 ── */
-[data-theme="mintlify"] .login-page__showcase::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(420px 300px at 86% 90%, rgba(0, 212, 164, .28), transparent 70%);
-}
-[data-theme="mintlify"] .login-page__preview-row strong { border-radius: 9999px; }
-[data-theme="mintlify"] .login-page__showcase-copy > span,
-[data-theme="mintlify"] .login-page__card-heading > span { font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
 
 [data-theme="mintlify"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="mintlify"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

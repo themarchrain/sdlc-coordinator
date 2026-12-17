@@ -161,48 +161,6 @@
   --brand-dot-border: #000000;
   --brand-dot-glow: none;
   --nav-indicator: #ffc000; /* 当前导航指示 = 金（骨架激活字色本取 --primary 金，指示条同源） */
-
-  /* ── 登录页（真黑画布 + Charcoal 展示板 + 金色 CTA + 白细线进度） ── */
-  --login-bg: #000000;
-  --login-shell-border: #202020;
-  --login-shell-shadow: none;
-  --login-showcase-bg: #202020;
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #7d7d7d;
-  --login-signal-bg: #202020;        /* signal = brand-mark 同款斜切杆（见片段） */
-  --login-signal-border: #313131;
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffc000;
-  --login-kicker: #ffce3e;           /* Gold Text：高亮标签（「inline text accents and highlighted labels」） */
-  --login-heading: #ffffff;
-  --login-copy: #7d7d7d;             /* 正文 = Ash（新闻卡示例「body text in #7D7D7D at 16px」） */
-  --login-preview-bg: #181818;       /* 展示板内嵌预览 = Dark Iron 凹陷 */
-  --login-preview-border: #313131;
-  --login-preview-shadow: none;
-  --login-preview-divider: #313131;
-  --login-preview-dot: #34d399;      /* 在线状态点 = 语义绿（推导） */
-  --login-preview-dot-soft: #7d7d7d;
-  --login-preview-label: #969696;
-  --login-preview-row-line: #313131;
-  --login-preview-row-ink: #f5f5f5;
-  --login-preview-chip-ink: #ffce3e; /* 在播 chip = Gold Text 金字金染 */
-  --login-preview-chip-bg: rgba(255, 192, 0, .12);
-  --login-preview-bar: #ffffff;      /* 进度条 = 白细线（hero 进度条） */
-  --login-foot: #666666;             /* Slate：页脚最暗文字 */
-  --login-card-kicker: #ffce3e;      /* Gold Text */
-  --login-card-heading: #ffffff;
-  --login-card-copy: #7d7d7d;
-  --login-notice-border: rgba(41, 171, 226, .35); /* 公告条 = Cyan Pulse 淡染 */
-  --login-notice-bg: rgba(41, 171, 226, .1);
-  --login-notice-ink: #f5f5f5;
-  --login-label: #f5f5f5;
-  --login-input-border: #7d7d7d;     /* 输入框「white text on black with #7D7D7D borders」 */
-  --login-input-border-hover: #f5f5f5;
-  --login-primary: #ffc000;          /* 金色 CTA（黑字走 antd colorTextLightSolid） */
-  --login-primary-active: #917300;   /* hover 显著压深 */
 }
 
 /* ============================================================
@@ -248,10 +206,7 @@
 [data-theme="lamborghini"] .connector-watch__item strong,
 [data-theme="lamborghini"] .detail-section h3,
 [data-theme="lamborghini"] .admin-table .ant-table-thead > tr > th,
-[data-theme="lamborghini"] .audit-json > summary,
-[data-theme="lamborghini"] .login-page__brand strong,
-[data-theme="lamborghini"] .login-page__showcase-copy h2,
-[data-theme="lamborghini"] .login-page__card h1 {
+[data-theme="lamborghini"] .audit-json > summary {
   font-weight: 400;
   text-transform: uppercase;
   letter-spacing: .01em;
@@ -277,10 +232,6 @@
 [data-theme="lamborghini"] .brand-mark span { width: 5px; border-radius: 0; opacity: 1; transform: skewX(-12deg); box-shadow: none; }
 [data-theme="lamborghini"] .brand-mark span:nth-child(3) { box-shadow: none; }
 [data-theme="lamborghini"] .brand-mark::after { display: none; }
-
-/* ── 登录 signal = brand-mark 同款斜切杆；预览进度条方角 ── */
-[data-theme="lamborghini"] .login-page__signal span { border-radius: 0; transform: skewX(-12deg); }
-[data-theme="lamborghini"] .login-page__preview-row strong { border-radius: 0; }
 
 /* ── 详情格：卡内嵌面回落 Dark Iron #181818（明度分层） ── */
 [data-theme="lamborghini"] .detail-grid > div { background: var(--surface-inset); }

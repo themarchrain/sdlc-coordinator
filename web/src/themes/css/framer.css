@@ -158,48 +158,6 @@
   --brand-dot-glow: none;
   --nav-indicator: #0099ff;          /* 当前导航指示 = 唯一信号蓝的合法场景（selected indicator） */
 
-  /* ── 登录页（黑画布 + violet→magenta→coral 渐变氛围板 showcase + 白药丸 CTA） ── */
-  --login-bg: #090909;
-  --login-shell-border: #262626;
-  --login-shell-shadow: 0 22px 55px rgba(0, 0, 0, .55); /* 推导：Level 2 投影加深到大外壳 */
-  --login-showcase-bg: linear-gradient(135deg, #6a4cf5 0%, #d44df0 58%, #ff5577 130%); /* 渐变氛围板 = violet(最常见)→magenta→coral（规格渐变基色，推导混合） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .12);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #999999;
-  --login-signal-bg: rgba(12, 12, 12, .45);   /* 氛围板上的半透明次级瓦（规格 button-translucent 语境） */
-  --login-signal-border: rgba(255, 255, 255, .16);
-  --login-signal-shadow: 0 10px 30px rgba(0, 0, 0, .25);
-  --login-signal-bar: #ffffff;
-  --login-kicker: #ffffff;           /* kicker = 白 500（氛围板上不用灰） */
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .8);
-  --login-preview-bg: rgba(9, 9, 9, .55);     /* 展示板内半透明深预览卡（规格 translucent 语境） */
-  --login-preview-border: rgba(255, 255, 255, .14);
-  --login-preview-shadow: 0 10px 30px rgba(0, 0, 0, .25);
-  --login-preview-divider: rgba(255, 255, 255, .12);
-  --login-preview-dot: #ffffff;
-  --login-preview-dot-soft: rgba(255, 255, 255, .4);
-  --login-preview-label: rgba(255, 255, 255, .65);
-  --login-preview-row-line: rgba(255, 255, 255, .1);
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #ffffff; /* 在播 chip = 白字白染（氛围板内无彩相） */
-  --login-preview-chip-bg: rgba(255, 255, 255, .16);
-  --login-preview-bar: #ffffff;      /* 进度条 = 白（药丸圆角见片段） */
-  --login-foot: rgba(255, 255, 255, .6);
-  --login-card-kicker: #999999;      /* 卡侧回到黑画布单色系 */
-  --login-card-heading: #ffffff;
-  --login-card-copy: #999999;
-  --login-notice-border: rgba(0, 153, 255, .35); /* 公告条 = 信号蓝淡染 */
-  --login-notice-bg: rgba(0, 153, 255, .1);
-  --login-notice-ink: #cccccc;
-  --login-label: #ffffff;
-  --login-input-border: #262626;     /* 规格输入组 1px hairline */
-  --login-input-border-hover: #404040;
-  --login-primary: #ffffff;          /* 白药丸 CTA（黑字走 antd colorTextLightSolid） */
-  --login-primary-active: #e0e0e0;
-
   /* ── framer 特有令牌（超集无对应槽，供作用域片段使用） ── */
   --spotlight-violet: #6a4cf5;       /* 渐变氛围板基色（规格 gradient-violet，最常见变体） */
   --spotlight-magenta: #d44df0;      /* 规格 gradient-magenta */
@@ -241,8 +199,7 @@
 [data-theme="framer"] .detail-section h3,
 [data-theme="framer"] .admin-table .ant-table-thead > tr > th,
 [data-theme="framer"] .audit-json > summary,
-[data-theme="framer"] .duration-section__heading strong,
-[data-theme="framer"] .login-page__brand strong { font-weight: 500; }
+[data-theme="framer"] .duration-section__heading strong { font-weight: 500; }
 
 /* ── Poster 级数值：display 位 500 + 按字号比例的负字距（规格 Hierarchy 表内插） ── */
 [data-theme="framer"] .business-outcomes__card > strong { font-weight: 500; letter-spacing: -.8px; }
@@ -276,13 +233,4 @@
 
 /* ── json 卡：rounded.md 10px（规格表单/列表圆角档） ── */
 [data-theme="framer"] .json-viewer { border-radius: 10px; }
-
-/* ── 登录页：violet→magenta→coral 氛围板 + sunset-orange 边缘泛光（渐变方向是规格的一部分） ── */
-[data-theme="framer"] .login-page__showcase::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(420px 320px at 88% 92%, rgba(255, 122, 61, .38), transparent 70%); }
-[data-theme="framer"] .login-page__showcase-copy h2 { font-weight: 500; letter-spacing: -.9px; }
-[data-theme="framer"] .login-page__showcase-copy > span,
-[data-theme="framer"] .login-page__card-heading > span { font-weight: 500; letter-spacing: .08em; text-transform: uppercase; font-family: var(--font-sans); }
-[data-theme="framer"] .login-page__showcase-copy p { letter-spacing: -.13px; }
-[data-theme="framer"] .login-page__card h1 { font-weight: 500; letter-spacing: -.9px; }
 /* 预览行进度条 = 药丸圆角（规格 rounded.pill） */
-[data-theme="framer"] .login-page__preview-row strong { border-radius: 100px; }

@@ -157,48 +157,6 @@
   --brand-dot-glow: none;
   --nav-indicator: transparent; /* cursor 无指示条，见片段 */
 
-  /* ── 登录页（showcase = 全站唯一 ink 反转面 + 橙 eyebrow） ── */
-  --login-bg: #f7f7f4;                 /* = canvas */
-  --login-shell-border: #e6e5e0;
-  --login-shell-shadow: none;          /* 零阴影 */
-  --login-showcase-bg: #26251e;        /* ink 反转面 */
-  --login-showcase-ink: #f7f7f4;       /* canvas 色文字 */
-  --login-grid-line: rgba(247, 247, 244, .07);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #f7f7f4;
-  --login-brand-mute: #a09c92;         /* muted-soft */
-  --login-signal-bg: rgba(247, 247, 244, .06);
-  --login-signal-border: rgba(247, 247, 244, .18);
-  --login-signal-shadow: none;
-  --login-signal-bar: #f54e00;        /* signal 三角 = Cursor Orange */
-  --login-kicker: #f54e00;             /* 唯一橙 eyebrow */
-  --login-heading: #f7f7f4;
-  --login-copy: #a09c92;
-  --login-preview-bg: rgba(247, 247, 244, .05);
-  --login-preview-border: rgba(247, 247, 244, .14);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(247, 247, 244, .12);
-  --login-preview-dot: #a09c92;
-  --login-preview-dot-soft: rgba(247, 247, 244, .28);
-  --login-preview-label: #a09c92;
-  --login-preview-row-line: rgba(247, 247, 244, .09);
-  --login-preview-row-ink: #f7f7f4;
-  --login-preview-chip-ink: #f7f7f4;
-  --login-preview-chip-bg: rgba(247, 247, 244, .14);
-  --login-preview-bar: rgba(247, 247, 244, .28);
-  --login-foot: #a09c92;
-  --login-card-kicker: #807d72;       /* 白卡侧 eyebrow = muted */
-  --login-card-heading: #26251e;
-  --login-card-copy: #807d72;
-  --login-notice-border: rgba(38, 37, 30, .2);  /* info Alert 交由 antd colorInfo=ink 派生，此处近似 */
-  --login-notice-bg: rgba(38, 37, 30, .06);
-  --login-notice-ink: #26251e;
-  --login-label: #5a5852;             /* body */
-  --login-input-border: #cfcdc4;      /* hairline-strong */
-  --login-input-border-hover: #a09c92; /* muted-soft */
-  --login-primary: #f54e00;           /* 主 CTA = Cursor Orange */
-  --login-primary-active: #d04200;
-
   /* ── cursor 特有补充令牌（超集之外，下方专属片段消费） ── */
   --timeline-thinking: #dfa88f;   /* agent 时间线粉彩：桃（等待类/思考） */
   --timeline-grep: #9fc9a2;       /* 薄荷（usage 槽位消费） */
@@ -288,25 +246,8 @@
 [data-theme="cursor"] .sparkline--empty { border-color: var(--hairline-strong); }
 
 /* ── 圆角例外（超集归并补正） ── */
-[data-theme="cursor"] .login-page__preview { border-radius: 8px; }
 [data-theme="cursor"] .people-identity-row { border-radius: 8px; }
 [data-theme="cursor"] .detail-empty { border-radius: 6px; }
-
-/* ── 登录 showcase：全站唯一 ink 反转面；网格降透明；signal 同 brand-mark 三角 ── */
-[data-theme="cursor"] .login-page__showcase::before { opacity: .5; }
-[data-theme="cursor"] .login-page__brand strong { font-weight: 600; }
-[data-theme="cursor"] .login-page__brand span { font-weight: 500; }
-[data-theme="cursor"] .login-page__signal { align-items: center; gap: 0; box-shadow: none; }
-[data-theme="cursor"] .login-page__signal span:nth-child(2),
-[data-theme="cursor"] .login-page__signal span:nth-child(3) { display: none; }
-[data-theme="cursor"] .login-page__signal span:nth-child(1) { width: 0; height: 0; margin: 0; border-style: solid; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent var(--login-signal-bar); border-radius: 0; }
-[data-theme="cursor"] .login-page__showcase-copy h2 { font-size: 36px; font-weight: 400; line-height: 1.2; letter-spacing: -.72px; }
-[data-theme="cursor"] .login-page__showcase-copy > span,
-[data-theme="cursor"] .login-page__card-heading > span { font: 600 var(--eyebrow-size)/1.4 var(--font-sans); text-transform: uppercase; letter-spacing: var(--eyebrow-tracking); }
-[data-theme="cursor"] .login-page__preview-row strong { border-radius: 9999px; }
-[data-theme="cursor"] .login-page__card h1 { font-size: 26px; font-weight: 400; line-height: 1.25; letter-spacing: -.325px; }
-[data-theme="cursor"] .login-page__card .ant-input,
-[data-theme="cursor"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; }
 
 /* ── 移动端 brand-mark 三角同步缩小（覆盖骨架 760px 断点的柱宽规则） ── */
 @media (max-width: 760px) {

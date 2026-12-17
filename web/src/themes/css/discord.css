@@ -167,48 +167,6 @@
   --brand-dot-glow: 0 0 8px rgba(53, 237, 126, .7);
   --nav-indicator: #5865f2;        /* 当前导航指示条 = blurple（green 留给高意向 CTA） */
 
-  /* ── 登录页（靛蓝画布 + blurple→magenta 渐变 hero + 黑 tooltip/玻璃预览） ── */
-  --login-bg: radial-gradient(900px 480px at 20% -10%, rgba(88, 101, 242, .25), transparent 60%), radial-gradient(760px 420px at 85% 110%, rgba(236, 72, 189, .16), transparent 62%), #0a0d3a; /* 页面级品牌 mesh 晕 */
-  --login-shell-border: #2a2f68;
-  --login-shell-shadow: 0 24px 68px rgba(69, 42, 124, .4); /* 规格 Elevation-1 紫晕加深（暗底可见） */
-  --login-showcase-bg: linear-gradient(160deg, #5865f2 0%, #6a3fd0 45%, #ec48bd 100%); /* 品牌渐变 hero：blurple→深紫→magenta */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .14); /* 渐变 hero 上的白网格 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #cfd4f5;
-  --login-signal-bg: transparent;  /* signal = brand-mark 同款胶囊条（见片段） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: linear-gradient(180deg, #7d88f6, #5865f2); /* blurple 渐变条 */
-  --login-kicker: #d9defc;        /* hero 上的 kicker（亮区白阶） */
-  --login-heading: #ffffff;       /* hero 大字 = 白 800 全大写（见片段） */
-  --login-copy: #e8eafe;
-  --login-preview-bg: rgba(10, 13, 58, .42); /* 渐变 hero 上的靛蓝玻璃 */
-  --login-preview-border: rgba(255, 255, 255, .28);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .18);
-  --login-preview-dot: rgba(255, 255, 255, .55);
-  --login-preview-dot-soft: rgba(255, 255, 255, .28);
-  --login-preview-label: #cdd2f4;
-  --login-preview-row-line: rgba(255, 255, 255, .16);
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #ffffff;   /* 玻璃 chip（胶囊圆角由 --radius-soft 承担） */
-  --login-preview-chip-bg: rgba(10, 13, 58, .5);
-  --login-preview-bar: rgba(255, 255, 255, .5);
-  --login-foot: #c9cef4;
-  --login-card-kicker: #9ba1cf;
-  --login-card-heading: #ffffff;
-  --login-card-copy: #9ba1cf;
-  --login-notice-border: #2a2f68; /* 暗软面 + 发丝线（与 antd Table 边同源） */
-  --login-notice-bg: #141847;
-  --login-notice-ink: #d4d8ef;
-  --login-label: #d4d8ef;
-  --login-input-border: #3a3f7d;  /* 输入描边 = 强调阶（卡面上可见） */
-  --login-input-border-hover: #5865f2; /* 规格：focus 转 blurple */
-  --login-primary: #5865f2;       /* blurple CTA（渐变重绘见片段） */
-  --login-primary-active: #4752c4;
-
   /* ── Discord 特有补充令牌（超集之外，下方专属片段消费） ── */
   --blurple: #5865f2;             /* 规格 primary */
   --blurple-deep: #4752c4;        /* blurple 官方暗阶 */
@@ -242,9 +200,6 @@
 [data-theme="discord"] .brand-mark { align-items: flex-end; gap: 4px; padding: 5px 6px; }
 [data-theme="discord"] .brand-mark span { border-radius: 999px; box-shadow: none; }
 
-/* ── 登录 signal：brand-mark 同款胶囊均衡条 ── */
-[data-theme="discord"] .login-page__signal span { border-radius: 999px; }
-
 /* ── 重全大写展示声部（规格「headlines shout in all-caps, 700-800」）：
       eyebrow/kicker = sans 800 大写追字（规格 display letterSpacing 0，
       仅小标签需要追字可读） ── */
@@ -261,23 +216,7 @@
 /* ── 标题字重归一到 800（ABC Ginto Nord 重展示声部；letterSpacing 0） ── */
 [data-theme="discord"] .brand-block strong,
 [data-theme="discord"] .panel-heading h2,
-[data-theme="discord"] .detail-section h3,
-[data-theme="discord"] .login-page__showcase-copy h2,
-[data-theme="discord"] .login-page__card h1 { font-weight: 800; letter-spacing: 0; }
-
-/* ── 登录 hero / 卡片大标题：全大写（规格 display-xl 声部） ── */
-[data-theme="discord"] .login-page__showcase-copy h2,
-[data-theme="discord"] .login-page__card h1 { text-transform: uppercase; }
+[data-theme="discord"] .detail-section h3 { font-weight: 800; letter-spacing: 0; }
 
 /* ── 黑 tooltip 发丝线描边（纯黑浮层在靛蓝面上的边缘定义） ── */
 [data-theme="discord"] .sparkline__tip { border: 1px solid var(--hairline-strong); }
-
-/* ── 登录表单：输入落在 soft 面（与 antd Input/Select colorBgContainer 同源） ── */
-[data-theme="discord"] .login-page__card .ant-input,
-[data-theme="discord"] .login-page__card .ant-input-affix-wrapper { background: var(--canvas-soft); }
-
-/* ── 登录 CTA：blurple→magenta 品牌渐变（antd 层给字面 blurple，渐进渐变在此表达；
-      hover 提亮保持渐变 —— 需 !important 压过骨架的 --login-primary-active 规则） ── */
-[data-theme="discord"] .login-page__card .ant-btn-primary:not(.ant-btn-background-ghost) { background: var(--grad-brand); border: none; }
-[data-theme="discord"] .login-page__card .ant-btn-primary:not(.ant-btn-background-ghost):hover { background: var(--grad-brand) !important; filter: brightness(1.1); }
-[data-theme="discord"] .login-page__card .ant-btn-primary:not(.ant-btn-background-ghost):active { background: var(--grad-brand) !important; filter: brightness(.94); }

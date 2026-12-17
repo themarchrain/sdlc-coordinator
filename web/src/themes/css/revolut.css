@@ -10,8 +10,7 @@
      faint #c9c9cd 与 stone #8d969e 补最暗两档（规格中性阶复用）
    - 品牌色 cobalt-violet #494fdf 只作 deliberate stamp：主操作、特色面、
      品牌图形、激活导航；hover #4f55f1（primary-bright）、按压 #3a40c4
-   - 白药丸 = 黑画布上最响的 CTA（规格 button-primary），保留给登录页
-     （--login-primary #ffffff + 片段压黑按钮文字）
+   - 白药丸 = 黑画布上最响的 CTA（规格 button-primary）
    - 语义/宽色盘（teal/light-blue/orange/danger red）按规格只进
      「产品图形」→ 图表描线与状态；成功色取 teal（规格 green 系为白底用色，
      暗面推导）
@@ -162,48 +161,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #494fdf;          /* 当前导航指示条 = cobalt stamp */
-
-  /* ── 登录页（真黑画布 + #16181a 展示板 + 白药丸 CTA） ── */
-  --login-bg: #000000;
-  --login-shell-border: rgba(255, 255, 255, .12);
-  --login-shell-shadow: none;        /* 无投影语言，靠发丝线与明度阶 */
-  --login-showcase-bg: #16181a;      /* 展示板 = surface-elevated */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .72);
-  --login-signal-bg: #494fdf;        /* signal = brand-mark 同款 cobalt 方印 */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;
-  --login-kicker: #c9c9cd;           /* kicker = faint 白（片段改 Inter 600） */
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .72);
-  --login-preview-bg: #0a0a0a;       /* 展示板内嵌预览卡 = recessed well */
-  --login-preview-border: rgba(255, 255, 255, .1);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .12);
-  --login-preview-dot: #00a87e;      /* teal 状态点 */
-  --login-preview-dot-soft: rgba(255, 255, 255, .4);
-  --login-preview-label: rgba(255, 255, 255, .72);
-  --login-preview-row-line: rgba(255, 255, 255, .06);
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #4f55f1; /* 在播 chip = cobalt bright 字 */
-  --login-preview-chip-bg: rgba(79, 85, 241, .16);
-  --login-preview-bar: #494fdf;      /* 进度条 = cobalt（药丸圆角见片段） */
-  --login-foot: rgba(255, 255, 255, .55);
-  --login-card-kicker: #c9c9cd;
-  --login-card-heading: #ffffff;
-  --login-card-copy: rgba(255, 255, 255, .72);
-  --login-notice-border: rgba(0, 123, 194, .4); /* 公告条 = light-blue 淡染 */
-  --login-notice-bg: rgba(0, 123, 194, .12);
-  --login-notice-ink: rgba(255, 255, 255, .85);
-  --login-label: #ffffff;
-  --login-input-border: rgba(255, 255, 255, .3);  /* 输入环 = 白发丝线（暗面内嵌） */
-  --login-input-border-hover: rgba(255, 255, 255, .55);
-  --login-primary: #ffffff;          /* 白药丸：黑画布上最响的 CTA（规格 button-primary） */
-  --login-primary-active: #c9c9cd;   /* 按压 = faint（规格 button-primary-pressed） */
 }
 
 /* ============================================================
@@ -245,18 +202,10 @@
 [data-theme="revolut"] .connector-watch__item strong,
 [data-theme="revolut"] .detail-section h3,
 [data-theme="revolut"] .admin-table .ant-table-thead > tr > th,
-[data-theme="revolut"] .audit-json > summary,
-[data-theme="revolut"] .login-page__brand strong,
-[data-theme="revolut"] .login-page__showcase-copy h2,
-[data-theme="revolut"] .login-page__card h1 { font-weight: 500; letter-spacing: -.01em; }
-
-/* ── 页头 eyebrow / 面板 kicker / 登录 kicker：Inter 600 标签位
-      （规格：UI 标签用 Inter 600；mono 不属于本品牌字库） ── */
+[data-theme="revolut"] .audit-json > summary { font-weight: 500; letter-spacing: -.01em; }
 [data-theme="revolut"] .page-heading__eyebrow,
 [data-theme="revolut"] .panel-kicker,
-[data-theme="revolut"] .section-label,
-[data-theme="revolut"] .login-page__showcase-copy > span,
-[data-theme="revolut"] .login-page__card-heading > span { font-family: var(--font-sans); font-weight: 600; letter-spacing: .09em; }
+[data-theme="revolut"] .section-label { font-family: var(--font-sans); font-weight: 600; letter-spacing: .09em; }
 
 /* ── 导航：未激活 = 次级白 .72，激活 = 纯白 600（cobalt 只留指示条与 veil） ── */
 [data-theme="revolut"] .workspace-nav a { color: rgba(255, 255, 255, .72); }
@@ -265,13 +214,6 @@
 
 /* ── brand-mark：隐藏角标（cobalt 方印 + 白条已由令牌承担） ── */
 [data-theme="revolut"] .brand-mark::after { display: none; }
-
-/* ── 登录页：白药丸 CTA 黑字（规格 button-primary：白底 canvas-dark 字） ── */
-[data-theme="revolut"] .login-page__card .ant-btn-primary,
-[data-theme="revolut"] .login-page__card .ant-btn-primary:hover { color: #000000; }
-
-/* ── 登录预览进度条：药丸圆角（规格「All buttons are pill-shaped」的条形对应） ── */
-[data-theme="revolut"] .login-page__preview-row strong { border-radius: 9999px; }
 
 [data-theme="revolut"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="revolut"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

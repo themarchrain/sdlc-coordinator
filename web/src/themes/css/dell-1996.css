@@ -159,48 +159,6 @@
   --brand-dot-border: #000000;
   --brand-dot-glow: none;
   --nav-indicator: #e91d2a;      /* 导航当前项 3px 红标（ex-app-shell-row 条款）*/
-
-  /* ── 登录页（黑色 page-frame + salmon 眉标块 + 黄贴纸提示条） ── */
-  --login-bg: #000000;           /* 视口黑底 = 8px 黑页框 */
-  --login-shell-border: #000000; /* 白壳黑框 = 框内文件 */
-  --login-shell-shadow: none;    /* 无软投影 */
-  --login-showcase-bg: #d77a7a;  /* showcase = salmon 眉标色块（OptiPlex）*/
-  --login-showcase-ink: #000000;
-  --login-grid-line: rgba(0, 0, 0, 0.06); /* 无网格（片段隐藏）*/
-  --login-grid-mask: none;
-  --login-brand-ink: #000000;
-  --login-brand-mute: #4d4d4d;
-  --login-signal-bg: #000000;    /* signal = brand-mark 同款黑框贴纸 */
-  --login-signal-border: #000000;
-  --login-signal-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.35), inset -1px -1px 0 rgba(255, 255, 255, 0.08);
-  --login-signal-bar: #e91d2a;   /* 三色条 nth-1（黄/紫见片段）*/
-  --login-kicker: #000000;       /* salmon 块上黑眉标 */
-  --login-heading: #000000;
-  --login-copy: #000000;
-  --login-preview-bg: #ffffff;   /* 预览卡 = 白 */
-  --login-preview-border: #000000;
-  --login-preview-shadow: none;
-  --login-preview-divider: #000000; /* 行间黑规则线 */
-  --login-preview-dot: #e91d2a;  /* 圆点 = Dell red */
-  --login-preview-dot-soft: #fcc20f;
-  --login-preview-label: #4d4d4d;
-  --login-preview-row-line: #000000;
-  --login-preview-row-ink: #000000;
-  --login-preview-chip-ink: #000000; /* em 状态片 = 黄贴纸黑字 */
-  --login-preview-chip-bg: #fcc20f;
-  --login-preview-bar: #6a26a4;  /* 进度条 = purple-stripe */
-  --login-foot: #000000;
-  --login-card-kicker: #e91d2a;  /* 白卡侧眉标 = 电话红 */
-  --login-card-heading: #000000;
-  --login-card-copy: #333333;
-  --login-notice-border: #000000; /* 提示条 = BUY-a-DELL 黄贴纸 */
-  --login-notice-bg: #fcc20f;
-  --login-notice-ink: #000000;
-  --login-label: #000000;
-  --login-input-border: #000000; /* text-input：白底 1px 黑边 */
-  --login-input-border-hover: #e91d2a; /* hover = Dell red */
-  --login-primary: #000000;      /* 登录主按钮 = button-primary 黑底白字 */
-  --login-primary-active: #333333;
 }
 
 /* ============================================================
@@ -262,20 +220,6 @@
 
 /* ── 表头：Helvetica Bold 全大写（pale sage 色块条 + 黑框线在 antd 层） ── */
 [data-theme="dell-1996"] .admin-table .ant-table-thead > tr > th { font-family: Helvetica, Arial, "Microsoft YaHei", sans-serif; font-weight: 700; letter-spacing: 0; text-transform: uppercase; }
-
-/* ── 登录页：黑 page-frame 视口 + salmon 眉标块；无网格底纹；
-      signal = 黑框三色贴纸；大标题 Arial Black 900；眉标 Helvetica 700 ── */
-[data-theme="dell-1996"] .login-page__showcase::before { display: none; }
-[data-theme="dell-1996"] .login-page__signal span { border-radius: 0; }
-[data-theme="dell-1996"] .login-page__signal span:nth-child(2) { background: #fcc20f; }
-[data-theme="dell-1996"] .login-page__signal span:nth-child(3) { background: #6a26a4; }
-[data-theme="dell-1996"] .login-page__showcase-copy h2 { font-family: var(--font-display); font-weight: 900; }
-[data-theme="dell-1996"] .login-page__card h1 { font-family: var(--font-display); font-weight: 900; }
-[data-theme="dell-1996"] .login-page__showcase-copy > span,
-[data-theme="dell-1996"] .login-page__card-heading > span { font-family: Helvetica, Arial, "Microsoft YaHei", sans-serif; font-size: 11px; font-weight: 700; line-height: 1.4; letter-spacing: 0; text-transform: uppercase; }
-[data-theme="dell-1996"] .login-page__brand strong { font-family: Helvetica, Arial, "Microsoft YaHei", sans-serif; font-weight: 700; }
-[data-theme="dell-1996"] .login-page__brand span { letter-spacing: 0; }
-[data-theme="dell-1996"] .login-page__preview-row strong { border-radius: 0; } /* 进度条方角 */
 
 [data-theme="dell-1996"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="dell-1996"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

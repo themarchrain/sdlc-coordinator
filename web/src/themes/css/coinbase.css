@@ -164,48 +164,6 @@
   --brand-dot-border: #ffffff;
   --brand-dot-glow: none;
   --nav-indicator: #0052ff;     /* 当前导航指示条 = 蓝（每 band 一两个蓝色时刻之一） */
-
-  /* ── 登录页（白卡 + 暗 editorial hero：规格 暗面浮卡的 showroom 时刻） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #dee1e6;
-  --login-shell-shadow: 0 4px 12px rgba(0, 0, 0, .04); /* 单一阴影层 */
-  --login-showcase-bg: #0a0b0d; /* showcase = 全幅暗 hero band */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05); /* 暗面细网格（克制的版式底纹） */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #a8acb3;  /* On Dark Soft */
-  --login-signal-bg: #16181c;   /* signal = Surface Dark Elevated 浮卡（同 brand-mark 圆） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;  /* 分层靠明度差不靠影 */
-  --login-signal-bar: #0052ff;  /* 三条 = 蓝 */
-  --login-kicker: #a8acb3;      /* kicker = 暗面 muted 大写小签（形态见片段） */
-  --login-heading: #ffffff;     /* hero 标题白字（display 400 见片段） */
-  --login-copy: #a8acb3;
-  --login-preview-bg: #16181c;  /* 预览卡 = 暗 hero 内的浮卡 */
-  --login-preview-border: rgba(255, 255, 255, .08);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .1);
-  --login-preview-dot: #0052ff; /* 数据点 = 蓝 */
-  --login-preview-dot-soft: #a8acb3;
-  --login-preview-label: #a8acb3;
-  --login-preview-row-line: rgba(255, 255, 255, .08);
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #05b169; /* 涨跌 chip = 交易语义绿（仅文字色） */
-  --login-preview-chip-bg: rgba(5, 177, 105, .14);
-  --login-preview-bar: #0052ff; /* 预览进度 = 蓝 */
-  --login-foot: #a8acb3;
-  --login-card-kicker: #7c828a; /* 白卡侧 eyebrow = muted */
-  --login-card-heading: #0a0b0d;
-  --login-card-copy: #5b616e;
-  --login-notice-border: rgba(0, 82, 255, .25); /* info 通知 = 蓝薄纱 + 发丝线 */
-  --login-notice-bg: #edf2ff;
-  --login-notice-ink: #5b616e;
-  --login-label: #0a0b0d;       /* title-sm 600 标签 */
-  --login-input-border: #dee1e6; /* hairline 输入边（focus 2px 蓝见 antd/片段） */
-  --login-input-border-hover: #7c828a;
-  --login-primary: #0052ff;     /* 主 CTA = 蓝药丸（44px 触达高见片段） */
-  --login-primary-active: #003ecc;
 }
 
 /* ============================================================
@@ -222,8 +180,6 @@
 
 /* ── 展示字重 400 + 负字距：display sits at weight 400（
       组件级标题仍 600，由 antd fontWeightStrong 承担） ── */
-[data-theme="coinbase"] .login-page__showcase-copy h2 { font-size: 36px; font-weight: 400; line-height: 1.11; letter-spacing: -.5px; }
-[data-theme="coinbase"] .login-page__card h1 { font-weight: 400; letter-spacing: -.4px; }
 
 /* ── 数字法则：CoinbaseMono on every number，weight 500（number-display 18px/500）；
       font-family 由 --font-display（mono 栈）承担，这里只压字重 ── */
@@ -255,12 +211,3 @@
 [data-theme="coinbase"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="coinbase"] ::-webkit-scrollbar-thumb { border-radius: 9999px; background: #dee1e6; }
 [data-theme="coinbase"] ::-webkit-scrollbar-thumb:hover { background: #a8acb3; }
-
-/* ── 登录 showcase kicker：暗面 muted 大写小签（同 eyebrow 语汇，白卡侧由 --login-card-kicker 上色） ── */
-[data-theme="coinbase"] .login-page__showcase-copy > span,
-[data-theme="coinbase"] .login-page__card-heading > span { font: 600 10px/1.4 var(--font-sans); letter-spacing: .12em; text-transform: uppercase; }
-
-/* ── 登录卡片：输入 48px / CTA 44px 触达高，输入 12px 圆角 ── */
-[data-theme="coinbase"] .login-page__card .ant-input,
-[data-theme="coinbase"] .login-page__card .ant-input-affix-wrapper { min-height: 48px; border-radius: 12px; }
-[data-theme="coinbase"] .login-page__card .ant-btn-primary { height: 44px; }

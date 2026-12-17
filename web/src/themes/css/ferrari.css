@@ -166,48 +166,6 @@
   --brand-dot-border: #181818;
   --brand-dot-glow: none;      /* 规格禁多层阴影/发光 */
   --nav-indicator: #da291c;    /* 当前导航指示条 = F1 race-position highlight（规格点名的红场景） */
-
-  /* ── 登录页（近黑画布 + 暗灰氛围渐变展示板 + Rosso CTA） ── */
-  --login-bg: #181818;
-  --login-shell-border: #303030;
-  --login-shell-shadow: 0 4px 8px rgba(0, 0, 0, .1); /* 单一 soft 层 */
-  --login-showcase-bg: linear-gradient(180deg, #3c3c3c, #030303 64%); /* 规格暗灰氛围渐变原文 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #969696;
-  --login-signal-bg: #303030;        /* signal = badge-pill 铭牌（锐角见片段） */
-  --login-signal-border: rgba(255, 255, 255, .1);
-  --login-signal-shadow: none;
-  --login-signal-bar: #da291c;       /* 红 = Cavallino 回声 */
-  --login-kicker: #8f8f8f;           /* kicker = caption-uppercase 语气（片段钉大写宽字距） */
-  --login-heading: #ffffff;
-  --login-copy: #969696;
-  --login-preview-bg: #181818;       /* feature-card-photo 式：氛围带上的画布面卡 */
-  --login-preview-border: rgba(255, 255, 255, .1);
-  --login-preview-shadow: 0 4px 8px rgba(0, 0, 0, .1);
-  --login-preview-divider: #303030;
-  --login-preview-dot: #da291c;      /* 在播/状态点 = race-position 红 */
-  --login-preview-dot-soft: #666666;
-  --login-preview-label: #8f8f8f;
-  --login-preview-row-line: #303030;
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #ffffff; /* badge-pill：#303030 底白字 */
-  --login-preview-chip-bg: #303030;
-  --login-preview-bar: #da291c;      /* 进度条 = 红位计数（锐角见片段） */
-  --login-foot: #666666;
-  --login-card-kicker: #8f8f8f;
-  --login-card-heading: #ffffff;
-  --login-card-copy: #969696;
-  --login-notice-border: rgba(76, 152, 185, .35); /* 公告条 = semantic-info 淡染 */
-  --login-notice-bg: rgba(76, 152, 185, .12);
-  --login-notice-ink: #969696;
-  --login-label: #ffffff;
-  --login-input-border: #303030;     /* 规格 text-input 1px hairline */
-  --login-input-border-hover: #666666; /* 推导：规格无 hover 文档，取 muted 级灰 */
-  --login-primary: #da291c;          /* Rosso CTA（锐角 + 大写宽字距见片段/antd） */
-  --login-primary-active: #b01e0a;
 }
 
 /* ============================================================
@@ -231,10 +189,7 @@
 /* ── display 恒 500 不加粗 + 负字距（规格「Display weight stays at 500」；负字距仅限 display） ── */
 [data-theme="ferrari"] .panel-heading h2,
 [data-theme="ferrari"] .configuration-step-copy h2,
-[data-theme="ferrari"] .configuration-summary h2,
-[data-theme="ferrari"] .login-page__brand strong,
-[data-theme="ferrari"] .login-page__showcase-copy h2,
-[data-theme="ferrari"] .login-page__card h1 { font-weight: 500; letter-spacing: -0.3px; }
+[data-theme="ferrari"] .configuration-summary h2 { font-weight: 500; letter-spacing: -0.3px; }
 
 /* ── 组件标题 700（规格 title-md 18px/700；骨架默认 600–650 需抬一档） ── */
 [data-theme="ferrari"] .brand-block strong,
@@ -273,13 +228,6 @@
 
 /* ── 详情格：卡内嵌面 = 渐变起点 #3c3c3c（亮度阶梯） ── */
 [data-theme="ferrari"] .detail-grid > div { background: var(--surface-inset); }
-
-/* ── 登录页：signal = 锐角红条铭牌；预览进度条锐角；kicker 大写宽字距 ── */
-[data-theme="ferrari"] .login-page__signal { border-radius: 0; }
-[data-theme="ferrari"] .login-page__signal span { border-radius: 0; }
-[data-theme="ferrari"] .login-page__preview-row strong { border-radius: 0; }
-[data-theme="ferrari"] .login-page__showcase-copy > span,
-[data-theme="ferrari"] .login-page__card-heading > span { font-weight: 600; letter-spacing: 1.1px; text-transform: uppercase; }
 
 [data-theme="ferrari"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="ferrari"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

@@ -4,10 +4,18 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const stylesRoot = path.dirname(fileURLToPath(import.meta.url))
+const themeCssRoot = path.resolve(stylesRoot, '../themes/css')
 
 describe('legacy login styles guard', () => {
-  it('keeps removed login selectors and tokens out of index.css', () => {
-    const css = fs.readFileSync(path.join(stylesRoot, 'index.css'), 'utf8')
-    expect(css).not.toMatch(/--login-|\.login-page/)
+  it('keeps removed login selectors and tokens out of stylesheets', () => {
+    const files = [
+      path.join(stylesRoot, 'index.css'),
+      ...fs.readdirSync(themeCssRoot).filter((name) => name.endsWith('.css')).map((name) => path.join(themeCssRoot, name)),
+    ]
+    const findings = files.flatMap((file) => {
+      const css = fs.readFileSync(file, 'utf8')
+      return /--login-|\.login-page/.test(css) ? [path.relative(stylesRoot, file)] : []
+    })
+    expect(findings).toEqual([])
   })
 })

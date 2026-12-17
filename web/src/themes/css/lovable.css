@@ -166,48 +166,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #1c1c1c;         /* 当前导航指示 = 炭墨墨条（无彩信号） */
-
-  /* ── 登录页（奶油画布 + 暖彩渐变薄纱 hero + 炭墨暗钮 signal） ── */
-  --login-bg: #f7f4ed;
-  --login-shell-border: #eceae4;
-  --login-shell-shadow: 0 4px 12px rgba(0, 0, 0, .1); /* 规格 Focus Shadow 字面（唯一的壳提升） */
-  --login-showcase-bg: #f7f4ed;     /* hero = 奶油（暖彩渐变薄纱见片段） */
-  --login-showcase-ink: #1c1c1c;
-  --login-grid-line: rgba(28, 28, 28, .03); /* 网格让位于渐变薄纱（片段重绘 ::before） */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #1c1c1c;
-  --login-brand-mute: #5f5f5d;
-  --login-signal-bg: #1c1c1c;       /* signal = 炭墨暗钮药丸（主 CTA 的 showroom 时刻） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: inset 0 0.5px 0 rgba(255, 255, 255, .2), inset 0 0 0 0.5px rgba(0, 0, 0, .2), 0 1px 2px rgba(0, 0, 0, .05); /* 暗钮签名内阴影字面（Inset Shadows） */
-  --login-signal-bar: #fcfbf8;      /* Off-White 三柱 */
-  --login-kicker: #5f5f5d;
-  --login-heading: #1c1c1c;         /* hero 标题（600/-0.9px 负字距见片段） */
-  --login-copy: rgba(28, 28, 28, .82);
-  --login-preview-bg: #fcfbf8;      /* Off-White 预览卡「subtle highlight」 */
-  --login-preview-border: #eceae4;
-  --login-preview-shadow: 0 1px 2px rgba(0, 0, 0, .05); /* 暗钮投影的落地分量（字面末段） */
-  --login-preview-divider: #eceae4;
-  --login-preview-dot: #3b82f6;     /* 数据点 = Ring Blue */
-  --login-preview-dot-soft: #5f5f5d;
-  --login-preview-label: #5f5f5d;
-  --login-preview-row-line: #eceae4;
-  --login-preview-row-ink: rgba(28, 28, 28, .83);
-  --login-preview-chip-ink: #1c1c1c;
-  --login-preview-chip-bg: rgba(28, 28, 28, .04); /* chip = 炭墨 4% 微染 */
-  --login-preview-bar: #1c1c1c;     /* 进度条 = 炭墨数据墨水 */
-  --login-foot: #5f5f5d;
-  --login-card-kicker: #5f5f5d;
-  --login-card-heading: #1c1c1c;
-  --login-card-copy: #5f5f5d;
-  --login-notice-border: rgba(59, 130, 246, .35); /* 公告条 = Ring Blue 薄纱 */
-  --login-notice-bg: rgba(59, 130, 246, .06);
-  --login-notice-ink: rgba(28, 28, 28, .83);
-  --login-label: rgba(28, 28, 28, .83);
-  --login-input-border: #eceae4;    /* 输入边（Inputs「Border: 1px solid #eceae4」字面） */
-  --login-input-border-hover: rgba(28, 28, 28, .4); /* hover 升交互轨（双轨字面） */
-  --login-primary: #1c1c1c;         /* 主 CTA = 炭墨暗钮 */
-  --login-primary-active: rgba(28, 28, 28, .8); /* active opacity .8 */
 }
 
 /* ============================================================
@@ -251,9 +209,7 @@
 [data-theme="lovable"] .value-list__title,
 [data-theme="lovable"] .connector-watch__item strong,
 [data-theme="lovable"] .detail-section h3,
-[data-theme="lovable"] .audit-json > summary,
-[data-theme="lovable"] .login-page__brand strong,
-[data-theme="lovable"] .login-page__card h1 { font-weight: 600; letter-spacing: -.015em; }
+[data-theme="lovable"] .audit-json > summary { font-weight: 600; letter-spacing: -.015em; }
 
 /* ── eyebrow / kicker：Muted Gray 人文无衬线小签（弃骨架 mono；600 上限） ── */
 [data-theme="lovable"] .page-heading__eyebrow,
@@ -278,29 +234,6 @@
 [data-theme="lovable"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="lovable"] ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 9999px; background: rgba(28, 28, 28, .25); background-clip: padding-box; }
 [data-theme="lovable"] ::-webkit-scrollbar-thumb:hover { background: rgba(28, 28, 28, .4); background-clip: padding-box; }
-
-/* ── 登录 showcase：hero 暖彩渐变薄纱（「soft, warm multi-color gradient wash
-      (pinks, oranges, blues) behind hero — atmospheric, barely visible」字面重绘
-      骨架网格 ::before；去 mask 让薄纱满幅） ── */
-[data-theme="lovable"] .login-page__showcase::before {
-  background-image:
-    radial-gradient(56% 64% at 16% 10%, rgba(255, 176, 138, .26), transparent 62%),
-    radial-gradient(48% 58% at 88% 14%, rgba(148, 170, 255, .22), transparent 64%),
-    radial-gradient(64% 58% at 46% 102%, rgba(255, 132, 172, .18), transparent 66%);
-  opacity: 1;
-  mask-image: none;
-}
-
-/* ── 登录 showcase 标题：Sub-heading 规格 36px/600/-0.9px（表格字面，
-      30px 骨架槽位放不下取 34px 近似）；行高 1.10 tight ── */
-[data-theme="lovable"] .login-page__showcase-copy h2 { font-size: 34px; font-weight: 600; line-height: 1.1; letter-spacing: -.9px; }
-
-/* ── 登录 kicker：Muted Gray 大写宽字距（同 eyebrow 语汇） ── */
-[data-theme="lovable"] .login-page__showcase-copy > span,
-[data-theme="lovable"] .login-page__card-heading > span { color: var(--login-kicker); font: 600 10px/1.4 var(--font-sans); letter-spacing: .14em; text-transform: uppercase; }
-
-/* ── 登录 signal：炭墨暗钮药丸（内阴影由令牌承担），三柱 Off-White 圆头 ── */
-[data-theme="lovable"] .login-page__signal span { border-radius: 9999px; }
 
 [data-theme="lovable"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="lovable"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

@@ -163,48 +163,6 @@
   --brand-dot-glow: none;
   --nav-indicator: #ffffff;          /* 当前导航指示条 = 白（主交互色） */
 
-  /* ── 登录页（近黑画布 + surface 展示板 + 白 CTA；红带回声见片段） ── */
-  --login-bg: #07080a;
-  --login-shell-border: #242728;
-  --login-shell-shadow: 0 0 0 0 rgba(0, 0, 0, 0); /* 零阴影（非 none，兼容拼接） */
-  --login-showcase-bg: #0d0d0d;      /* 展示板 = surface 卡面 */
-  --login-showcase-ink: #f4f4f6;
-  --login-grid-line: rgba(255, 255, 255, .04);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #f4f4f6;
-  --login-brand-mute: #9c9c9d;
-  --login-signal-bg: transparent;    /* signal = 三条斜红带（见片段） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: linear-gradient(180deg, #ff5757, #a1131a);
-  --login-kicker: #9c9c9d;           /* kicker = mute 小签（红不装饰 chrome） */
-  --login-heading: #f4f4f6;
-  --login-copy: #9c9c9d;
-  --login-preview-bg: #101111;       /* 展示板内嵌预览卡 = surface-elevated */
-  --login-preview-border: #242728;
-  --login-preview-shadow: 0 0 0 0 rgba(0, 0, 0, 0);
-  --login-preview-divider: #242728;
-  --login-preview-dot: #59d499;      /* 产品 mockup 内允许点缀（规格：插画类元素） */
-  --login-preview-dot-soft: #6a6b6c;
-  --login-preview-label: #9c9c9d;
-  --login-preview-row-line: #242728;
-  --login-preview-row-ink: #cdcdcd;
-  --login-preview-chip-ink: #57c1ff; /* badge-info-soft：蓝字蓝薄纱（规格「New」pill） */
-  --login-preview-chip-bg: rgba(87, 193, 255, .15);
-  --login-preview-bar: #59d499;      /* mockup 进度 = 绿（产品 UI 内的彩色） */
-  --login-foot: #9c9c9d;
-  --login-card-kicker: #9c9c9d;
-  --login-card-heading: #f4f4f6;
-  --login-card-copy: #9c9c9d;
-  --login-notice-border: rgba(87, 193, 255, .35); /* 公告条 = badge-info-soft 形态 */
-  --login-notice-bg: rgba(87, 193, 255, .15);
-  --login-notice-ink: #cdcdcd;
-  --login-label: #cdcdcd;
-  --login-input-border: #242728;     /* 输入框发丝线 */
-  --login-input-border-hover: rgba(255, 255, 255, .16); /* 聚焦提亮 = hairline-strong */
-  --login-primary: #ffffff;          /* 白 CTA（黑字走 antd colorTextLightSolid） */
-  --login-primary-active: #e8e8e8;
-
   /* ── raycast 特有补充令牌（超集之外，下方专属片段消费） ── */
   --hero-stripe: linear-gradient(180deg, #ff5757, #a1131a); /* 签名红渐变字标带 */
 }
@@ -249,10 +207,7 @@
 [data-theme="raycast"] .connector-watch__item strong,
 [data-theme="raycast"] .detail-section h3,
 [data-theme="raycast"] .admin-table .ant-table-thead > tr > th,
-[data-theme="raycast"] .audit-json > summary,
-[data-theme="raycast"] .login-page__brand strong,
-[data-theme="raycast"] .login-page__showcase-copy h2,
-[data-theme="raycast"] .login-page__card h1 { font-weight: 500; }
+[data-theme="raycast"] .audit-json > summary { font-weight: 500; }
 
 /* ── display 数值位 600（规格 display-xl 600：hero 层级独占粗字重） ── */
 [data-theme="raycast"] .business-outcomes__card > strong,
@@ -291,14 +246,4 @@
 
 /* ── 详情格：面板内的嵌套面回落 surface-elevated（面色阶梯分层） ── */
 [data-theme="raycast"] .detail-grid > div { background: var(--surface-inset); }
-
-/* ── 登录展示板：顶部红渐变带 = 规格 footer 的「hero 条带小回声」
-      （一次性、贴 hero 边缘，遵守 one-band 纪律） ── */
-[data-theme="raycast"] .login-page__showcase::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 5px; background: linear-gradient(90deg, #ff5757, #a1131a); }
-
-/* ── 登录页：signal = brand-mark 同款三条斜红带（无框无光影） ── */
-[data-theme="raycast"] .login-page__signal { align-items: center; padding: 0; gap: 3px; border: none; }
-[data-theme="raycast"] .login-page__signal span { width: 4px; border-radius: 1px; background: var(--hero-stripe); transform: skewX(-16deg); }
-[data-theme="raycast"] .login-page__showcase-copy > span,
-[data-theme="raycast"] .login-page__card-heading > span { font-family: var(--font-sans); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
 

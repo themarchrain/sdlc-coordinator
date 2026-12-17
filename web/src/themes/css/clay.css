@@ -163,48 +163,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #ff4d8b;       /* 当前导航指示条 = brand pink */
-
-  /* ── 登录页（奶油 CTA 带地板 + teal 特色 showcase 面） ── */
-  --login-bg: #faf5e8;           /* 页面地板 = surface-soft CTA 带 */
-  --login-shell-border: #e5e5e5;
-  --login-shell-shadow: 0 22px 55px rgba(10, 26, 26, .1); /* 罕见低 alpha 微影 */
-  --login-showcase-bg: #1a3a3a;  /* showcase = brand teal 特色面（featured 信号） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .07);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #a0a0a0;
-  --login-signal-bg: transparent;  /* signal = 透明面 + 白条（同 brand-mark 反白） */
-  --login-signal-border: rgba(255, 255, 255, .3);
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;
-  --login-kicker: #a0a0a0;        /* kicker = on-dark-soft（片段施加宽字距） */
-  --login-heading: #ffffff;       /* display 500 + 负字距见片段 */
-  --login-copy: #a0a0a0;
-  --login-preview-bg: rgba(255, 250, 240, .08); /* 奶油玻璃卡浮于 teal */
-  --login-preview-border: rgba(255, 255, 255, .16);
-  --login-preview-shadow: 0 10px 24px rgba(10, 26, 26, .16); /* 罕见悬浮微影 */
-  --login-preview-divider: rgba(255, 255, 255, .12);
-  --login-preview-dot: #ffb084;   /* 数据点 = brand peach（插画点缀色） */
-  --login-preview-dot-soft: rgba(255, 255, 255, .32);
-  --login-preview-label: rgba(255, 255, 255, .6);
-  --login-preview-row-line: rgba(255, 255, 255, .1);
-  --login-preview-row-ink: rgba(255, 255, 255, .88);
-  --login-preview-chip-ink: #a4d4c5; /* chip = brand mint（小徽章点缀色） */
-  --login-preview-chip-bg: rgba(164, 212, 197, .18);
-  --login-preview-bar: rgba(255, 255, 255, .32);
-  --login-foot: rgba(255, 255, 255, .62);
-  --login-card-kicker: #6a6a6a;  /* 白卡侧 kicker = muted（片段施加宽字距） */
-  --login-card-heading: #0a0a0a;
-  --login-card-copy: #6a6a6a;
-  --login-notice-border: rgba(184, 164, 237, .45); /* 通知条 = lavender 薄纱 */
-  --login-notice-bg: rgba(184, 164, 237, .16);
-  --login-notice-ink: #3a3a3a;
-  --login-label: #1a1a1a;        /* body-strong */
-  --login-input-border: #e5e5e5;
-  --login-input-border-hover: #0a0a0a; /* 规格「focused：border thickens to ink」 */
-  --login-primary: #0a0a0a;      /* 主 CTA = 近黑（12px 圆角，非药丸） */
-  --login-primary-active: #1f1f1f;
 }
 
 /* ============================================================
@@ -229,8 +187,6 @@
       标题层 600 由 antd fontWeightStrong 承担，全站无 700） ── */
 [data-theme="clay"] .panel-heading h2,
 [data-theme="clay"] .detail-section h3 { font-weight: 600; letter-spacing: -.005em; }
-[data-theme="clay"] .login-page__showcase-copy h2,
-[data-theme="clay"] .login-page__card h1 { font-weight: 500; letter-spacing: -.02em; }
 
 /* ── eyebrow / kicker：muted + caption-uppercase（600 / 1.5px @12px ≈ .12em） ── */
 [data-theme="clay"] .page-heading__eyebrow,
@@ -248,14 +204,6 @@
 [data-theme="clay"] .brand-mark span { border-radius: 3px 3px 2px 2px; box-shadow: none; }
 [data-theme="clay"] .brand-mark span:nth-child(1) { opacity: 1; }
 [data-theme="clay"] .brand-mark::after { display: none; }
-
-/* ── 登录 showcase：teal 特色面上的白 display 标题与 signal 白条
-      （色值全由令牌覆盖，此处只钉 showcase-copy kicker 宽字距） ── */
-[data-theme="clay"] .login-page__showcase-copy > span,
-[data-theme="clay"] .login-page__card-heading > span { font-weight: 600; letter-spacing: .12em; }
-
-/* ── 登录 signal：透明面白条（同 brand-mark 反白语汇，去边框填充） ── */
-[data-theme="clay"] .login-page__signal { border: none; }
 
 [data-theme="clay"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="clay"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

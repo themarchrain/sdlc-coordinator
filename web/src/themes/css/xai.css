@@ -156,48 +156,6 @@
   --brand-dot-glow: none;
   --nav-indicator: #ffffff;           /* 当前导航白色指示条（宽 2px 见片段） */
 
-  /* ── 登录页（近黑画布 + midnight 展示板 + 白药丸 CTA） ── */
-  --login-bg: radial-gradient(900px 480px at 78% -12%, rgba(124, 58, 237, .12), transparent 62%), #0a0a0a; /* 页面级紫晕 */
-  --login-shell-border: #212327;
-  --login-shell-shadow: none;
-  --login-showcase-bg: #0d1726;       /* midnight 展示板 */
-  --login-showcase-ink: #dadbdf;
-  --login-grid-line: rgba(160, 195, 236, .07); /* breeze 7% 网格 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #7d8187;
-  --login-signal-bg: #191919;         /* signal = brand-mark 同款 X 字（见片段） */
-  --login-signal-border: #363a3f;
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;        /* 惰性值：span 已隐藏 */
-  --login-kicker: #7d8187;
-  --login-heading: #ffffff;
-  --login-copy: #7d8187;
-  --login-preview-bg: rgba(255, 255, 255, .03);
-  --login-preview-border: #212327;
-  --login-preview-shadow: none;
-  --login-preview-divider: #212327;
-  --login-preview-dot: #363a3f;
-  --login-preview-dot-soft: rgba(255, 255, 255, .16);
-  --login-preview-label: #7d8187;
-  --login-preview-row-line: #212327;
-  --login-preview-row-ink: #dadbdf;
-  --login-preview-chip-ink: #ffc285;  /* sunset-soft chip（描边见片段） */
-  --login-preview-chip-bg: rgba(255, 122, 23, .12);
-  --login-preview-bar: #363a3f;       /* 源 canvas-mid（pill 圆角见片段） */
-  --login-foot: #7d8187;
-  --login-card-kicker: #7d8187;
-  --login-card-heading: #ffffff;
-  --login-card-copy: #7d8187;
-  --login-notice-border: #363a3f;     /* 源 canvas-mid */
-  --login-notice-bg: #1a1c20;
-  --login-notice-ink: #dadbdf;
-  --login-label: #dadbdf;
-  --login-input-border: #363a3f;      /* 源 canvas-mid（输入底见片段补 canvas-soft） */
-  --login-input-border-hover: rgba(255, 255, 255, .45);
-  --login-primary: #ffffff;           /* 白药丸（antd colorPrimary 同源） */
-  --login-primary-active: #fafaf7;
-
   /* ── xAI 特有补充令牌（超集之外，下方专属片段消费） ── */
   --canvas-mid: #363a3f;              /* 强调发丝线 / 滚动条 / 虚线阶 */
   --sunset: #ff7a17;                  /* 点缀组：sunset */
@@ -281,19 +239,6 @@
 [data-theme="xai"] .sparkline__tip { border: 1px solid var(--canvas-mid); }
 [data-theme="xai"] .sparkline--empty { border-color: var(--canvas-mid); }
 
-/* ── 登录页：midnight 展示板右分隔线；signal = brand-mark 同款 X 字 ── */
-[data-theme="xai"] .login-page__showcase { border-right: 1px solid var(--hairline); }
-[data-theme="xai"] .login-page__signal { position: relative; align-items: center; justify-content: center; }
-[data-theme="xai"] .login-page__signal span { display: none; }
-[data-theme="xai"] .login-page__signal::before, [data-theme="xai"] .login-page__signal::after { content: ""; position: absolute; width: 16px; height: 2px; border-radius: 1px; background: var(--ink); }
-[data-theme="xai"] .login-page__signal::before { transform: rotate(45deg); }
-[data-theme="xai"] .login-page__signal::after { transform: rotate(-45deg); }
-
-/* ── 登录表单：输入落在 canvas-soft 面；预览 chip/条形的 sunset 细节 ── */
-[data-theme="xai"] .login-page__card .ant-input, [data-theme="xai"] .login-page__card .ant-input-affix-wrapper { background: var(--canvas-soft); }
-[data-theme="xai"] .login-page__preview-row em { padding: 3px 8px; border: 1px solid rgba(255, 122, 23, .3); font-family: var(--font-mono); }
-[data-theme="xai"] .login-page__preview-row strong { border-radius: 9999px; }
-
 /* ── 字重归一：xAI 全站标题/数值/标签一律 400（骨架默认 600-700） ── */
 [data-theme="xai"] .brand-block strong,
 [data-theme="xai"] .panel-heading h2,
@@ -313,9 +258,6 @@
 [data-theme="xai"] .duration-section__heading strong,
 [data-theme="xai"] .duration-card strong,
 [data-theme="xai"] .detail-section h3,
-[data-theme="xai"] .login-page__brand strong,
-[data-theme="xai"] .login-page__showcase-copy h2,
-[data-theme="xai"] .login-page__card h1,
 [data-theme="xai"] .sparkline__tip strong,
 [data-theme="xai"] .explorer-tab.is-active,
 [data-theme="xai"] .run-summary__duration,
@@ -325,8 +267,7 @@
 [data-theme="xai"] .ratio-card__title,
 [data-theme="xai"] .inferred-mark,
 [data-theme="xai"] .sample-warning,
-[data-theme="xai"] .configuration-init-status .ant-alert-message,
-[data-theme="xai"] .login-page__card .ant-form-item-label > label { font-weight: 400; }
+[data-theme="xai"] .configuration-init-status .ant-alert-message { font-weight: 400; }
 
 /* ── metric-matrix 数值 = ink（骨架未设色，继承会落 body） ── */
 [data-theme="xai"] .metric-matrix strong { color: var(--ink); }

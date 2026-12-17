@@ -157,48 +157,6 @@
   --brand-dot-border: #ffffff;
   --brand-dot-glow: 0 0 8px rgba(201, 180, 250, .9); /* 紫晕 */
   --nav-indicator: #1b1938; /* 当前导航指示条 = 靛蓝（正文 stark 纪律） */
-
-  /* ── 登录页（白卡 + 靛蓝 hero + violet-sky 大气渐变 = 品牌签名场景） ── */
-  --login-bg: #fafaf8;           /* 页面底 = canvas-soft 暖白 */
-  --login-shell-border: #e8e4dd;
-  --login-shell-shadow: 0 8px 24px rgba(0, 0, 0, .12); /* 规格 Elevation 2 浮层阴影原文 */
-  --login-showcase-bg: #1b1938;  /* showcase = 靛蓝 hero（大气渐变见片段） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(201, 180, 250, .12); /* 紫调网格 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #bcbac9;   /* on-dark-mute */
-  --login-signal-bg: rgba(201, 180, 250, .16); /* signal = 紫染药丸（brand-mark 同族） */
-  --login-signal-border: rgba(201, 180, 250, .38);
-  --login-signal-shadow: 0 0 14px rgba(201, 180, 250, .28);
-  --login-signal-bar: #c9b4fa;   /* signal 三棒 = 紫 */
-  --login-kicker: #c9b4fa;       /* kicker = violet-soft（紫只在 hero 装饰位） */
-  --login-heading: #ffffff;      /* hero 标题白字（460/紧凑行高见片段） */
-  --login-copy: #bcbac9;
-  --login-preview-bg: rgba(255, 255, 255, .07);
-  --login-preview-border: rgba(201, 180, 250, .28);
-  --login-preview-shadow: 0 8px 24px rgba(0, 0, 0, .18);
-  --login-preview-divider: rgba(188, 186, 201, .2);
-  --login-preview-dot: #c9b4fa;      /* 数据点 = 紫 */
-  --login-preview-dot-soft: rgba(201, 180, 250, .5);
-  --login-preview-label: #bcbac9;
-  --login-preview-row-line: rgba(255, 255, 255, .1);
-  --login-preview-row-ink: rgba(255, 255, 255, .88);
-  --login-preview-chip-ink: #c9b4fa; /* chip = 紫字紫染 */
-  --login-preview-chip-bg: rgba(201, 180, 250, .18);
-  --login-preview-bar: rgba(201, 180, 250, .55);
-  --login-foot: #8b89a6;        /* 派生：on-dark-faint 同源提亮档 */
-  --login-card-kicker: #73706d; /* 白卡侧 eyebrow = 暖墨 mute（紫不进正文） */
-  --login-card-heading: #292827;
-  --login-card-copy: #73706d;
-  --login-notice-border: #c3dcd7; /* 公告条 = teal 薄纱 + 同族描边 */
-  --login-notice-bg: #eef5f3;
-  --login-notice-ink: #40605b;
-  --login-label: #514f4c;
-  --login-input-border: #d8d2c6;   /* 派生：hairline-strong 浅一档的输入边 */
-  --login-input-border-hover: #73706d;
-  --login-primary: #1b1938;        /* 主 CTA = 靛蓝圆角矩形 */
-  --login-primary-active: #0e0c1f; /* hover/按压 = primary-deep */
 }
 
 /* ============================================================
@@ -227,9 +185,7 @@
 [data-theme="superhuman"] .configuration-inline-title h3,
 [data-theme="superhuman"] .connector-configuration-step__heading h3,
 [data-theme="superhuman"] .admin-table .ant-table-thead > tr > th,
-[data-theme="superhuman"] .audit-json > summary,
-[data-theme="superhuman"] .login-page__brand strong,
-[data-theme="superhuman"] .login-page__card h1 { font-weight: 540; }
+[data-theme="superhuman"] .audit-json > summary { font-weight: 540; }
 
 /* ── eyebrow / kicker：暖墨小签（mono 改 sans，呼应单族分层语言） ── */
 [data-theme="superhuman"] .page-heading__eyebrow,
@@ -240,24 +196,7 @@
 
 /* ── brand-mark：圆形白框紫晕内三根靛蓝药丸棒（骨架 span 圆角重绘） ── */
 [data-theme="superhuman"] .brand-mark span { border-radius: 9999px; }
-
-/* ── 登录 showcase：violet-sky 大气渐变（规格 hero 的深度介质原文）——
-      紫罗兰 + 黄昏靛的双径向 wash 覆于 #1b1938 ── */
-[data-theme="superhuman"] .login-page__showcase {
-  background:
-    radial-gradient(95% 75% at 80% 12%, rgba(201, 180, 250, .38), transparent 62%),
-    radial-gradient(80% 65% at 8% 92%, rgba(90, 87, 114, .5), transparent 66%),
-    #1b1938;
-}
 /* 展示标题 = 460 + 负字距 + 0.96 紧凑行高（display-xl 语汇缩至面板尺度） */
-[data-theme="superhuman"] .login-page__showcase-copy h2 { font-weight: 460; line-height: 1.05; letter-spacing: -0.8px; }
-[data-theme="superhuman"] .login-page__card h1 { letter-spacing: -0.5px; }
-[data-theme="superhuman"] .login-page__showcase-copy > span,
-[data-theme="superhuman"] .login-page__card-heading > span { font: 540 10px/1.4 var(--font-sans); letter-spacing: .1em; }
-
-/* ── 登录 signal：紫染药丸框 + 三根紫药丸棒（brand-mark 同族） ── */
-[data-theme="superhuman"] .login-page__signal { border-radius: 9999px; }
-[data-theme="superhuman"] .login-page__signal span { border-radius: 9999px; }
 
 /* ── 系统滚动条：细、暖灰 #c9c3b6、圆头 ── */
 [data-theme="superhuman"] ::-webkit-scrollbar { width: 10px; height: 10px; }

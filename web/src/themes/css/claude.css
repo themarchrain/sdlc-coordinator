@@ -154,48 +154,6 @@
   --brand-dot-glow: none;
   --nav-indicator: #cc785c;
 
-  /* ── 登录页（cream-to-dark：奶油画布 + 深色产品面展示卡） ── */
-  --login-bg: #faf9f5;
-  --login-shell-border: #e6dfd8;
-  --login-shell-shadow: 0 22px 55px rgba(20, 20, 19, .10);
-  --login-showcase-bg: #181715;      /* 深色产品面 --surface-dark */
-  --login-showcase-ink: #a09d96;
-  --login-grid-line: rgba(250, 249, 245, .05);   /* 深色面上的奶油网格线 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #faf9f5;
-  --login-brand-mute: #a09d96;
-  --login-signal-bg: #cc785c;        /* signal 与 brand-mark 同为珊瑚底 */
-  --login-signal-border: #a9583e;
-  --login-signal-shadow: 0 1px 3px rgba(20, 20, 19, .08);
-  --login-signal-bar: #faf9f5;
-  --login-kicker: #e8a55a;           /* claude --accent-amber */
-  --login-heading: #faf9f5;
-  --login-copy: #a09d96;
-  --login-preview-bg: #252320;       /* claude --surface-dark-elevated */
-  --login-preview-border: rgba(250, 249, 245, .10);
-  --login-preview-shadow: none;      /* claude 预览卡无投影（color-block first） */
-  --login-preview-divider: rgba(250, 249, 245, .08);
-  --login-preview-dot: #5db8a6;
-  --login-preview-dot-soft: rgba(250, 249, 245, .25);
-  --login-preview-label: #a09d96;
-  --login-preview-row-line: rgba(250, 249, 245, .07);
-  --login-preview-row-ink: #a09d96;
-  --login-preview-chip-ink: #5db8a6;
-  --login-preview-chip-bg: rgba(93, 184, 166, .15);
-  --login-preview-bar: rgba(250, 249, 245, .25);
-  --login-foot: #a09d96;
-  --login-card-kicker: #a9583e;
-  --login-card-heading: #141413;
-  --login-card-copy: #6c6a64;
-  --login-notice-border: #e6dfd8;
-  --login-notice-bg: #f5f0e8;
-  --login-notice-ink: #6c6a64;
-  --login-label: #3d3d3a;
-  --login-input-border: #e6dfd8;
-  --login-input-border-hover: #d8cfc0;
-  --login-primary: #cc785c;
-  --login-primary-active: #a9583e;
-
   /* ── claude 特有令牌（超集无对应槽，供作用域片段与后续消费） ── */
   --accent-teal: #5db8a6;            /* 辅色 teal：信息态/处理中 */
   --accent-amber: #e8a55a;           /* 辅色 amber：登录 kicker */
@@ -207,23 +165,16 @@
    claude 特有规则片段：骨架选择器结构无法纯用令牌表达的差异，
    以 [data-theme="claude"] 作用域覆写，值与 claude 源字面一致。
    ============================================================ */
-
-/* 品牌 mark / 登录 signal：珊瑚底三柱（奶油柱 + 透明度分层）+ 暖墨圆点形态，
-   3 个 span 结构保留，仅覆写 claude 的柱宽/透明度/圆点几何 */
 [data-theme="claude"] .brand-mark { padding: 7px 6px 6px; }
 [data-theme="claude"] .brand-mark span { width: 5px; }
 [data-theme="claude"] .brand-mark span:nth-child(1) { opacity: .55; }
 [data-theme="claude"] .brand-mark span:nth-child(2) { opacity: .95; }
 [data-theme="claude"] .brand-mark span:nth-child(3) { opacity: .75; }
 [data-theme="claude"] .brand-mark::after { top: -3px; right: -3px; width: 9px; height: 9px; }
-[data-theme="claude"] .login-page__signal span:nth-child(1) { opacity: .55; }
-[data-theme="claude"] .login-page__signal span:nth-child(2) { opacity: .95; }
-[data-theme="claude"] .login-page__signal span:nth-child(3) { opacity: .75; }
 
 /* json-viewer：奶油画布上的深色 code-window（bar #252320 / 正文底 #181715），
    深色描边与 claude --radius-md=8px 圆角 */
 [data-theme="claude"] .json-viewer { border-color: var(--canvas-dark); border-radius: 8px; }
-[data-theme="claude"] .login-page__preview { border-radius: 8px; }
 [data-theme="claude"] .people-identity-row { border-radius: 8px; }
 
 /* 展示级衬线标题（display voice：weight 400 + 负字距，衬线只用于展示级） */
@@ -234,9 +185,6 @@
 [data-theme="claude"] .codex-metric > strong { font: 400 20px/1.2 var(--font-display); letter-spacing: -.2px; }
 [data-theme="claude"] .configuration-step-copy h2,
 [data-theme="claude"] .configuration-summary h2 { color: var(--ink-strong); font-family: var(--font-display); font-size: 22px; font-weight: 400; line-height: 1.25; letter-spacing: -.3px; }
-[data-theme="claude"] .login-page__brand strong { color: var(--login-brand-ink); font-family: var(--font-display); font-size: 16px; font-weight: 400; }
-[data-theme="claude"] .login-page__showcase-copy h2 { font-family: var(--font-display); font-weight: 400; line-height: 1.25; letter-spacing: -.3px; }
-[data-theme="claude"] .login-page__card h1 { font-family: var(--font-display); font-size: 28px; font-weight: 400; line-height: 1.2; letter-spacing: -.3px; }
 
 /* 小号数据数字：claude 用等宽 mono 而非衬线 display（骨架 --font-display 槽让位给大数字） */
 [data-theme="claude"] .metric-matrix strong { color: var(--ink-strong); font: 600 13px/1.3 var(--font-mono); }
@@ -248,8 +196,6 @@
 [data-theme="claude"] .page-heading__eyebrow,
 [data-theme="claude"] .panel-kicker,
 [data-theme="claude"] .section-label { color: var(--primary-active); font: 600 11px/1.2 var(--font-sans); letter-spacing: .12em; text-transform: uppercase; }
-[data-theme="claude"] .login-page__showcase-copy > span,
-[data-theme="claude"] .login-page__card-heading > span { font: 600 11px/1.4 var(--font-sans); letter-spacing: .12em; text-transform: uppercase; }
 
 /* 标题字重：claude 全线 500（骨架继承浏览器 bold / 硬编码 650） */
 [data-theme="claude"] .panel-heading h2 { font-weight: 500; }

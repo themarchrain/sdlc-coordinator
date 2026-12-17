@@ -162,48 +162,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: transparent;      /* 无指示条（当前项 = 白字 700，见片段） */
-
-  /* ── 登录页（纯黑画布 + #0a0a0a 展示板 + 白字影片字幕卡） ── */
-  --login-bg: #000000;
-  --login-shell-border: #3a3a3f;
-  --login-shell-shadow: none;        /* 零阴影 */
-  --login-showcase-bg: #0a0a0a;      /* showcase = 微升面 + 发丝线（lifted panel） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .04); /* 工程蓝图网格的极淡回声 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #9a9aa2;
-  --login-signal-bg: transparent;
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;       /* signal = brand-mark 同款上升三条（见片段） */
-  --login-kicker: #9a9aa2;           /* kicker = micro-cap 全大写宽字距标签 */
-  --login-heading: #ffffff;          /* hero 标题白字（40px/700/大写见片段） */
-  --login-copy: #9a9aa2;
-  --login-preview-bg: rgba(255, 255, 255, .05);
-  --login-preview-border: rgba(255, 255, 255, .14);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .12);
-  --login-preview-dot: #ffffff;      /* 数据点 = 白 */
-  --login-preview-dot-soft: rgba(255, 255, 255, .3);
-  --login-preview-label: rgba(255, 255, 255, .55);
-  --login-preview-row-line: rgba(255, 255, 255, .09);
-  --login-preview-row-ink: rgba(255, 255, 255, .85);
-  --login-preview-chip-ink: #ffffff;
-  --login-preview-chip-bg: rgba(255, 255, 255, .14);
-  --login-preview-bar: rgba(255, 255, 255, .3);
-  --login-foot: #9a9aa2;
-  --login-card-kicker: #9a9aa2;
-  --login-card-heading: #ffffff;
-  --login-card-copy: #9a9aa2;
-  --login-notice-border: rgba(255, 255, 255, .22); /* 通知条 = 白发丝线（无彩） */
-  --login-notice-bg: #0a0a0a;
-  --login-notice-ink: #f0f0fa;
-  --login-label: #f0f0fa;
-  --login-input-border: #3a3a3f;     /* Hairline on Dark */
-  --login-input-border-hover: #9a9aa2;
-  --login-primary: #ffffff;          /* 主 CTA = 白底黑字（antd colorTextLightSolid） */
-  --login-primary-active: #f0f0fa;   /* hover = Canvas Cool（规格 ghost hover-canvas） */
 }
 
 /* ============================================================
@@ -246,13 +204,7 @@
 [data-theme="spacex"] .intent-row strong,
 [data-theme="spacex"] .duration-card strong,
 [data-theme="spacex"] .connector-watch__item strong,
-[data-theme="spacex"] .detail-section h3,
-[data-theme="spacex"] .login-page__brand strong,
-[data-theme="spacex"] .login-page__showcase-copy h2,
-[data-theme="spacex"] .login-page__card h1 { text-transform: uppercase; letter-spacing: .02em; font-weight: 700; }
-
-/* ── micro-cap chrome 法则：全大写 + .08em 宽字距（规格「every chrome element
-      shouts in caps」：eyebrow / 导航 / 表头 / 摘要条 / 登录小签） ── */
+[data-theme="spacex"] .detail-section h3 { text-transform: uppercase; letter-spacing: .02em; font-weight: 700; }
 [data-theme="spacex"] .page-heading__eyebrow,
 [data-theme="spacex"] .panel-kicker,
 [data-theme="spacex"] .section-label,
@@ -279,21 +231,3 @@
 [data-theme="spacex"] .brand-mark span:nth-child(2) { height: 70%; }
 [data-theme="spacex"] .brand-mark span:nth-child(3) { height: 100%; }
 [data-theme="spacex"] .brand-mark::after { display: none; }
-
-/* ── 登录 showcase：影片字幕卡时刻 —— hero 标题 40px/700/紧 leading/大写
-      （display-lg 48 的面板内降档）；kicker 全大写宽字距 ── */
-[data-theme="spacex"] .login-page__showcase-copy h2 { font-size: 40px; line-height: 1; }
-[data-theme="spacex"] .login-page__showcase-copy > span,
-[data-theme="spacex"] .login-page__card-heading > span { font-family: var(--font-sans); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-
-/* ── 登录 signal：brand-mark 同款上升三条白方条（无框光影） ── */
-[data-theme="spacex"] .login-page__signal { background: transparent; border-color: transparent; box-shadow: none; gap: 4px; }
-[data-theme="spacex"] .login-page__signal span { border-radius: 0; background: #ffffff; }
-[data-theme="spacex"] .login-page__signal span:nth-child(1) { height: 45%; }
-[data-theme="spacex"] .login-page__signal span:nth-child(2) { height: 70%; }
-[data-theme="spacex"] .login-page__signal span:nth-child(3) { height: 100%; }
-
-/* ── 登录卡：输入/主 CTA 对齐 ghost 药丸触达高（规格 18px 纵向 padding 的紧凑档） ── */
-[data-theme="spacex"] .login-page__card .ant-input,
-[data-theme="spacex"] .login-page__card .ant-input-affix-wrapper { min-height: 42px; }
-[data-theme="spacex"] .login-page__card .ant-btn-primary { height: 42px; }

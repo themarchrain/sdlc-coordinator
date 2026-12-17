@@ -158,48 +158,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #141414;    /* 当前导航指示 = 墨（ex-app-shell-row activeIndicator = primary） */
-
-  /* ── 登录页（白卡 + soft 软展示带：浮动 nav-pill 的画廊时刻） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #f0f0f0;  /* hairline-soft 最浅缘 */
-  --login-shell-shadow: none;      /* 零阴影 */
-  --login-showcase-bg: #f3f3f3;    /* showcase = soft 染带（nav-pill / featured 同面） */
-  --login-showcase-ink: #141414;
-  --login-grid-line: rgba(20, 20, 20, .04); /* 无底纹（片段隐藏网格） */
-  --login-grid-mask: none;
-  --login-brand-ink: #141414;
-  --login-brand-mute: #707070;
-  --login-signal-bg: #141414;   /* signal = brand-mark 同款 squircle 墨面 */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;  /* signal 三条 = 白药丸 */
-  --login-kicker: #707070;      /* kicker = Muted 小签（禁大写宽字距，见片段） */
-  --login-heading: #141414;
-  --login-copy: #707070;        /* hero 副文 = Muted */
-  --login-preview-bg: rgba(255, 255, 255, .82); /* 白预览卡浮在 soft 带 */
-  --login-preview-border: rgba(20, 20, 20, .07);
-  --login-preview-shadow: none;
-  --login-preview-divider: #f0f0f0;
-  --login-preview-dot: #0066ff;     /* 数据点 = 唯一蓝 */
-  --login-preview-dot-soft: #adadad;
-  --login-preview-label: #707070;
-  --login-preview-row-line: #f0f0f0;
-  --login-preview-row-ink: #262626;
-  --login-preview-chip-ink: #141414;
-  --login-preview-chip-bg: #f0f0f0; /* chip = field 染阶药丸 */
-  --login-preview-bar: #adadad;
-  --login-foot: #707070;
-  --login-card-kicker: #707070;
-  --login-card-heading: #141414;
-  --login-card-copy: #707070;
-  --login-notice-border: rgba(0, 102, 255, .2); /* info 通知 = 蓝薄纱 + 微缘 */
-  --login-notice-bg: rgba(0, 102, 255, .06);
-  --login-notice-ink: #262626;
-  --login-label: #262626;
-  --login-input-border: transparent;      /* 输入 = field 染阶无边框（片段补面） */
-  --login-input-border-hover: rgba(20, 20, 20, .14); /* hover 微墨预提示（推导注记） */
-  --login-primary: #141414;   /* 墨药丸 CTA */
-  --login-primary-active: #000000;
 }
 
 /* ============================================================
@@ -252,10 +210,7 @@
 [data-theme="mobbin"] .connector-watch__item strong,
 [data-theme="mobbin"] .detail-section h3,
 [data-theme="mobbin"] .admin-table .ant-table-thead > tr > th,
-[data-theme="mobbin"] .audit-json > summary,
-[data-theme="mobbin"] .login-page__brand strong,
-[data-theme="mobbin"] .login-page__showcase-copy h2,
-[data-theme="mobbin"] .login-page__card h1 { font-weight: 650; }
+[data-theme="mobbin"] .audit-json > summary { font-weight: 650; }
 
 /* ── eyebrow / kicker：12px/600 小签，零字距零大写
       （「Zero letter-spacing everywhere」+ Don't「no all-caps」） ── */
@@ -293,25 +248,6 @@
 [data-theme="mobbin"] ::-webkit-scrollbar-thumb:hover { background: #adadad; }
 [data-theme="mobbin"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="mobbin"] * { scrollbar-width: thin; scrollbar-color: #e0e0e0 transparent; }
-
-/* ── 登录 showcase：soft 染带无网格底纹；标题 44px/650/1.13 = 规格 heading-2 规格 ── */
-[data-theme="mobbin"] .login-page__showcase::before { display: none; }
-[data-theme="mobbin"] .login-page__showcase-copy h2 { font-size: 44px; font-weight: 650; line-height: 1.13; }
-[data-theme="mobbin"] .login-page__showcase-copy > span,
-[data-theme="mobbin"] .login-page__card-heading > span { font: 600 12px/1.33 var(--font-sans); letter-spacing: 0; }
-
-/* ── 登录 signal：brand-mark 同款 squircle 墨面白药丸条 ── */
-[data-theme="mobbin"] .login-page__signal { align-items: center; padding: 7px; gap: 3px; border: none; }
-[data-theme="mobbin"] .login-page__signal span { border-radius: 9999px; }
-[data-theme="mobbin"] .login-page__signal span:nth-child(1) { height: 12px; }
-[data-theme="mobbin"] .login-page__signal span:nth-child(2) { height: 20px; }
-[data-theme="mobbin"] .login-page__signal span:nth-child(3) { height: 16px; }
-
-/* ── 登录卡片：输入 / 主 CTA 对齐 44px 触达高（规格「comfortably above the 44px minimum」），
-      CTA = 墨药丸；输入继承上方 field 无边框面 ── */
-[data-theme="mobbin"] .login-page__card .ant-input,
-[data-theme="mobbin"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; }
-[data-theme="mobbin"] .login-page__card .ant-btn-primary { height: 44px; border-radius: 9999px; }
 
 [data-theme="mobbin"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="mobbin"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

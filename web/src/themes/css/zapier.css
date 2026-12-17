@@ -160,48 +160,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #ff4f00;         /* 当前导航指示条 = 橙（ex-app-shell-row activeIndicator 字面） */
-
-  /* ── 登录页（暖白壳 + 深咖啡 hero 面 + 软奶油卡 + 橙 CTA） ── */
-  --login-bg: #fffefb;
-  --login-shell-border: #e8e2d9;
-  --login-shell-shadow: 0 2px 8px rgba(32, 21, 21, .06); /* 克制浮层影 */
-  --login-showcase-bg: #201515;     /* showcase = hero-band-dark 深咖啡面 */
-  --login-showcase-ink: #fffefb;    /* on-primary 暖白字 */
-  --login-grid-line: rgba(255, 254, 251, .06);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #fffefb;
-  --login-brand-mute: #c5c0b1;      /* 暗面上 fine print = Mute */
-  --login-signal-bg: rgba(255, 254, 251, .08); /* 咖啡面上的浅纱底 */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #ff4f00;      /* signal 三条 = 橙（brand-mark 同款） */
-  --login-kicker: #c5c0b1;
-  --login-heading: #fffefb;
-  --login-copy: #c5c0b1;
-  --login-preview-bg: #fffefb;      /* 预览卡 = 暖白卡（咖啡面上的产品卡） */
-  --login-preview-border: #e8e2d9;
-  --login-preview-shadow: none;
-  --login-preview-divider: #e8e2d9;
-  --login-preview-dot: #2f7a3c;     /* 在线点 = 派生暖绿 */
-  --login-preview-dot-soft: #c5c0b1;
-  --login-preview-label: #605d52;
-  --login-preview-row-line: #e8e2d9;
-  --login-preview-row-ink: #201515;
-  --login-preview-chip-ink: #201515;  /* badge-pill = 软奶油底 + 墨字（规格字面） */
-  --login-preview-chip-bg: #f8f4f0;
-  --login-preview-bar: #ff4f00;       /* 进度条 = Zapier 橙 */
-  --login-foot: #c5c0b1;
-  --login-card-kicker: #939084;
-  --login-card-heading: #201515;
-  --login-card-copy: #605d52;
-  --login-notice-border: rgba(255, 79, 0, .32); /* info 通知 = 橙薄纱 */
-  --login-notice-bg: rgba(255, 79, 0, .06);
-  --login-notice-ink: #b23a00;       /* 派生：深橙保证薄纱上可读 */
-  --login-label: #201515;
-  --login-input-border: #201515;     /* text-input「1px solid Ink」字面 */
-  --login-input-border-hover: #ff4f00; /* 派生：hover 转橙 */
-  --login-primary: #ff4f00;          /* 主 CTA = button-primary 字面 */
-  --login-primary-active: #cc3f00;
 }
 
 /* ============================================================
@@ -231,10 +189,7 @@
 /* ── display 500：标题从骨架 600–650 回落到规格 500（sentence-case，永不大写） ── */
 [data-theme="zapier"] .brand-block strong,
 [data-theme="zapier"] .panel-heading h2,
-[data-theme="zapier"] .detail-section h3,
-[data-theme="zapier"] .login-page__brand strong,
-[data-theme="zapier"] .login-page__showcase-copy h2,
-[data-theme="zapier"] .login-page__card h1 { font-weight: 500; }
+[data-theme="zapier"] .detail-section h3 { font-weight: 500; }
 
 /* ── 表头：mono-caps eyebrow 语汇（ex-data-table-cell「header uses mono-caps
       eyebrow typography」→ 大写 + 1px 正字距 + 软奶油底由令牌承担） ── */
@@ -244,18 +199,6 @@
 [data-theme="zapier"] .brand-mark { box-shadow: none; }
 [data-theme="zapier"] .brand-mark span { border-radius: 2px; background: #ff4f00; box-shadow: none; }
 [data-theme="zapier"] .brand-mark::after { box-shadow: none; }
-
-/* ── 登录 showcase：深咖啡 hero 面；标题 500 sentence-case（规格禁大写 display） ── */
-[data-theme="zapier"] .login-page__showcase-copy h2 { font-family: var(--font-display); font-size: 40px; line-height: 1.1; letter-spacing: 0; }
-
-/* ── 登录 signal：brand-mark 同款三根橙条 ── */
-[data-theme="zapier"] .login-page__signal { background: rgba(255, 254, 251, .08); box-shadow: none; }
-[data-theme="zapier"] .login-page__signal span { border-radius: 2px; background: #ff4f00; box-shadow: none; }
-
-/* ── 登录卡片：输入/主 CTA 对齐 48px 触达高（规格「Buttons render ~48px tall」） ── */
-[data-theme="zapier"] .login-page__card .ant-input,
-[data-theme="zapier"] .login-page__card .ant-input-affix-wrapper { min-height: 44px; }
-[data-theme="zapier"] .login-page__card .ant-btn-primary { height: 44px; }
 
 [data-theme="zapier"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="zapier"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

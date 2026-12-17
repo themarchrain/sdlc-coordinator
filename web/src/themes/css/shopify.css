@@ -166,48 +166,6 @@
   --brand-dot-border: #ffffff;
   --brand-dot-glow: none;
   --nav-indicator: #17824f;         /* 推导：aloe 深化（pastel aloe 在白底不可见） */
-
-  /* ── 登录页（cream 页底 + 白卡 + 近黑 cinematic showcase） ── */
-  --login-bg: #fbfbf5;              /* 事务轨页底 */
-  --login-shell-border: #e4e4e7;
-  --login-shell-shadow: 0 25px 50px -12px rgba(0, 0, 0, .25); /* 规格 Level 4 modal 影 */
-  --login-showcase-bg: #000000;     /* 近黑轨取材面：cinematic hero */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .04); /* Level 1 顶光泽同档（近隐） */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #9dabad;      /* link-cool-1：暗面次级 */
-  --login-signal-bg: #000000;       /* button-outline-on-dark：黑底白描边药丸（形态见片段） */
-  --login-signal-border: #ffffff;   /* 规格 2px 白描边（宽度见片段） */
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;
-  --login-kicker: #9dabad;          /* 暗面 eyebrow = 冷调安静层级 */
-  --login-heading: #ffffff;
-  --login-copy: #bdbdca;            /* link-cool-3 */
-  --login-preview-bg: #0a0a0a;      /* canvas-night-elevated：showcase 内嵌暗卡 */
-  --login-preview-border: rgba(255, 255, 255, .08); /* Level 2 暗卡发丝线 */
-  --login-preview-shadow: none;     /* 近黑轨平坦（规格 Don't：暗卡不加投影） */
-  --login-preview-divider: #1e2c31; /* hairline-dark */
-  --login-preview-dot: #ffffff;
-  --login-preview-dot-soft: #9797a2; /* link-cool-2 */
-  --login-preview-label: #9797a2;
-  --login-preview-row-line: #1e2c31;
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #ffffff;
-  --login-preview-chip-bg: rgba(255, 255, 255, .14);
-  --login-preview-bar: rgba(255, 255, 255, .3);
-  --login-foot: #9dabad;
-  --login-card-kicker: #71717a;     /* 白卡侧 eyebrow = shade-50 */
-  --login-card-heading: #000000;
-  --login-card-copy: #52525b;
-  --login-notice-border: #e4e4e7;   /* info 通知 = 锌灰薄纱 + 发丝线（墨系） */
-  --login-notice-bg: #f4f4f5;
-  --login-notice-ink: #3f3f46;
-  --login-label: #3f3f46;
-  --login-input-border: #e4e4e7;    /* text-input：1px hairline-light */
-  --login-input-border-hover: #71717a;
-  --login-primary: #000000;         /* 黑药丸 CTA（白字） */
-  --login-primary-active: #3f3f46;  /* shade-70 按压 */
 }
 
 /* ============================================================
@@ -269,21 +227,6 @@
 @media (max-width: 760px) {
   [data-theme="shopify"] .brand-mark { width: 36px; height: 24px; padding: 0 8px; }
 }
-
-/* ── 登录 showcase：近黑 cinematic 面；标题 = 330 细字重 display（正字距归零） ── */
-[data-theme="shopify"] .login-page__showcase-copy h2 { font-family: var(--font-display); font-weight: 330; letter-spacing: 0; }
-[data-theme="shopify"] .login-page__showcase-copy > span,
-[data-theme="shopify"] .login-page__card-heading > span { font: 400 12px/1.4 var(--font-sans); letter-spacing: .72px; text-transform: uppercase; }
-
-/* ── 登录 signal 重绘 = button-outline-on-dark：黑底 2px 白描边药丸 + 三根白细条 ── */
-[data-theme="shopify"] .login-page__signal { width: 52px; height: 30px; align-items: center; padding: 0 10px; gap: 3px; border: 2px solid var(--login-signal-border); }
-[data-theme="shopify"] .login-page__signal span { width: 3px; border-radius: 9999px; }
-[data-theme="shopify"] .login-page__signal span:nth-child(1) { height: 9px; }
-[data-theme="shopify"] .login-page__signal span:nth-child(2) { height: 16px; }
-[data-theme="shopify"] .login-page__signal span:nth-child(3) { height: 12px; }
-
-/* ── 登录卡标题 = heading-xl：display 500 / +0.42px ── */
-[data-theme="shopify"] .login-page__card h1 { font-family: var(--font-display); font-weight: 500; letter-spacing: .42px; }
 
 [data-theme="shopify"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="shopify"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

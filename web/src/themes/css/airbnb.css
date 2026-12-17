@@ -160,48 +160,6 @@
   --brand-dot-border: #ffffff;
   --brand-dot-glow: none;
   --nav-indicator: #222222; /* 当前导航指示 = 墨下划线（product-tab-active 规格） */
-
-  /* ── 登录页（showcase = 墨倒置岛 + Rausch 搜索球 signal；白卡侧 = 纯白市场面） ── */
-  --login-bg: #ffffff;         /* 页底 = 纯白 */
-  --login-shell-border: #dddddd;
-  --login-shell-shadow: rgba(0, 0, 0, 0.02) 0 0 0 1px, rgba(0, 0, 0, 0.06) 0 6px 16px, rgba(0, 0, 0, 0.1) 0 12px 32px; /* 唯一阴影档放大近似 */
-  --login-showcase-bg: #222222; /* showcase = 墨倒置岛（Ink fill, white text 语汇） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .05);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .55);
-  --login-signal-bg: #ff385c;   /* signal = Rausch 搜索球（首页最热单色时刻的 showroom 复刻） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;  /* 球内三根白条 */
-  --login-kicker: rgba(255, 255, 255, .6);  /* uppercase-tag 见片段 */
-  --login-heading: #ffffff;     /* hero 标题 = display-xl 28px/700/1.43（见片段） */
-  --login-copy: rgba(255, 255, 255, .62);
-  --login-preview-bg: rgba(255, 255, 255, .94); /* 墨岛上的白房产卡（photo-first 白卡） */
-  --login-preview-border: rgba(34, 34, 34, .08);
-  --login-preview-shadow: 0 6px 16px rgba(34, 34, 34, .18), 0 12px 32px rgba(34, 34, 34, .12);
-  --login-preview-divider: #ebebeb;    /* 卡内轻分隔 */
-  --login-preview-dot: #ff385c;        /* 数据点 = Rausch 心点 */
-  --login-preview-dot-soft: #929292;
-  --login-preview-label: #6a6a6a;
-  --login-preview-row-line: #ebebeb;
-  --login-preview-row-ink: #222222;
-  --login-preview-chip-ink: #ff385c;   /* chip = Rausch 染 */
-  --login-preview-chip-bg: rgba(255, 56, 92, .1);
-  --login-preview-bar: #dddddd;        /* 占位元数据条 = hairline */
-  --login-foot: rgba(255, 255, 255, .5);
-  --login-card-kicker: #6a6a6a;  /* 白卡侧 eyebrow = Muted（分类标签语汇） */
-  --login-card-heading: #222222;
-  --login-card-copy: #6a6a6a;
-  --login-notice-border: rgba(255, 56, 92, .28); /* 公告条 = Rausch 淡染 */
-  --login-notice-bg: rgba(255, 56, 92, .07);
-  --login-notice-ink: #3f3f3f;
-  --login-label: #222222;
-  --login-input-border: #dddddd;   /* text-input：白面 + hairline 描边 */
-  --login-input-border-hover: #222222; /* focus 转墨（规格：边色翻 Ink，无光晕） */
-  --login-primary: #ff385c;        /* 主 CTA = Rausch */
-  --login-primary-active: #f0204e; /* hover = 派生偏移（active 见 --primary-active） */
 }
 
 /* ============================================================
@@ -243,17 +201,4 @@
 [data-theme="airbnb"] ::-webkit-scrollbar-thumb:hover { background: #929292; }
 [data-theme="airbnb"] ::-webkit-scrollbar-track { background: transparent; }
 [data-theme="airbnb"] * { scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
-
-/* ── 登录 showcase：hero 标题 = display-xl 28px/700/1.43（规格字面值；小而克制，摄影扛层级） ── */
-[data-theme="airbnb"] .login-page__showcase-copy h2 { font-size: 28px; font-weight: 700; line-height: 1.43; }
 /* kicker / 卡片 eyebrow = uppercase-tag 大写宽字距 */
-[data-theme="airbnb"] .login-page__showcase-copy > span,
-[data-theme="airbnb"] .login-page__card-heading > span { font: 700 10px/1.25 var(--font-sans); letter-spacing: .04em; text-transform: uppercase; }
-
-/* ── 登录卡片：h1 = display-lg 22px/500/1.18/-0.44px（规格字面值）；
-      48px 触达高输入/CTA（规格 Touch Targets）；预览占位条药丸圆角 ── */
-[data-theme="airbnb"] .login-page__card h1 { font-size: 22px; font-weight: 500; line-height: 1.18; letter-spacing: -.44px; }
-[data-theme="airbnb"] .login-page__card .ant-input,
-[data-theme="airbnb"] .login-page__card .ant-input-affix-wrapper { min-height: 48px; }
-[data-theme="airbnb"] .login-page__card .ant-btn-primary { height: 48px; }
-[data-theme="airbnb"] .login-page__preview-row strong { border-radius: 9999px; }

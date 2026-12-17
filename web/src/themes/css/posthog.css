@@ -166,48 +166,6 @@
   --brand-dot-border: #ffffff;
   --brand-dot-glow: none;
   --nav-indicator: #23251d; /* 当前导航指示条 = 墨（pill-tab-active 反转语汇） */
-
-  /* ── 登录页（cream 画布 + 白卡 + surface-dark 深码岛 showcase） ── */
-  --login-bg: #eeefe9;
-  --login-shell-border: #bfc1b7;
-  --login-shell-shadow: 0 8px 28px rgba(35, 37, 29, 0); /* 零投影 */
-  --login-showcase-bg: #23251d;  /* showcase = surface-dark code-block 深码岛 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .04); /* 无装饰铬（规格无网格），近隐并见片段隐藏 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .6);
-  --login-signal-bg: transparent;  /* signal = 刺猬抽象（黄刺，见片段） */
-  --login-signal-border: rgba(255, 255, 255, .18);
-  --login-signal-shadow: none;
-  --login-signal-bar: #f7a501;    /* 深码岛上的黄刺 = 品牌唯一饱和色的暗底化身 */
-  --login-kicker: #f7a501;        /* kicker = 黄橙（暗底上可读的品牌小签） */
-  --login-heading: #ffffff;       /* hero 标题白字（display 800 见片段） */
-  --login-copy: rgba(255, 255, 255, .7);
-  --login-preview-bg: #ffffff;    /* 深码岛内嵌白 mockup 卡（白卡内暗码块的对偶） */
-  --login-preview-border: transparent;
-  --login-preview-shadow: 0 8px 28px rgba(35, 37, 29, 0);
-  --login-preview-divider: #dcdfd2;
-  --login-preview-dot: #2c84e0;      /* 数据点 = accent-blue */
-  --login-preview-dot-soft: #b6b7af; /* stone */
-  --login-preview-label: #6c6e63;    /* mute */
-  --login-preview-row-line: #dcdfd2;
-  --login-preview-row-ink: #33342d;  /* charcoal */
-  --login-preview-chip-ink: #1d4ed8; /* chip = badge-promo 字面值对（link-blue 字） */
-  --login-preview-chip-bg: #dceaf6;  /* accent-blue-soft 字面值 */
-  --login-preview-bar: #2c8c66;      /* 预览进度条 = accent-green（数据墨） */
-  --login-foot: #6c6e63;    /* mute：页脚链接档 */
-  --login-card-kicker: #6c6e63;
-  --login-card-heading: #23251d;
-  --login-card-copy: #4d4f46;
-  --login-notice-border: rgba(44, 132, 224, .35); /* 公告条 = banner-tip-blue 蓝粉彩 */
-  --login-notice-bg: #dceaf6;  /* accent-blue-soft 字面值 */
-  --login-notice-ink: #33342d;
-  --login-label: #33342d;
-  --login-input-border: #bfc1b7;   /* hairline：text-input 1px 边字面值 */
-  --login-input-border-hover: #9b9c92; /* ash 提亮一档 */
-  --login-primary: #f7a501;        /* 主 CTA = 黄橙药丸（sticky「Get started — free」） */
-  --login-primary-active: #b17816;
 }
 
 /* ============================================================
@@ -249,9 +207,7 @@
 [data-theme="posthog"] .connector-watch__item strong,
 [data-theme="posthog"] .detail-section h3,
 [data-theme="posthog"] .admin-table .ant-table-thead > tr > th,
-[data-theme="posthog"] .audit-json > summary,
-[data-theme="posthog"] .login-page__brand strong,
-[data-theme="posthog"] .login-page__card h1 { font-weight: 700; }
+[data-theme="posthog"] .audit-json > summary { font-weight: 700; }
 
 /* ── eyebrow / kicker：utility-xs 大写小签（黄作正文色不可读 → mute 橄榄灰，
       sans 700 12px 档；先例：meta.css 同名改法） ── */
@@ -279,26 +235,6 @@
   [data-theme="posthog"] .brand-mark span:nth-child(2) { height: 14px; }
   [data-theme="posthog"] .brand-mark span:nth-child(3) { height: 10px; }
 }
-
-/* ── 登录 showcase：surface-dark 深码岛（无装饰铬，网格底纹隐藏）；
-      h2 = display 档 800 + 负字距（display-lg 24px/800/-0.6px 的放大位） ── */
-[data-theme="posthog"] .login-page__showcase::before { display: none; }
-[data-theme="posthog"] .login-page__showcase-copy h2 { font-size: 33px; font-weight: 800; line-height: 1.33; letter-spacing: -.02em; }
-[data-theme="posthog"] .login-page__showcase-copy > span,
-[data-theme="posthog"] .login-page__card-heading > span { font: 700 11px/1.33 var(--font-sans); letter-spacing: 0; text-transform: uppercase; }
-
-/* ── 登录 signal：刺猬抽象的暗底版（黄刺 + 白框） ── */
-[data-theme="posthog"] .login-page__signal { align-items: center; padding: 0 9px; gap: 5px; box-shadow: none; }
-[data-theme="posthog"] .login-page__signal span { width: 4px; border-radius: 9999px; background: #f7a501; }
-[data-theme="posthog"] .login-page__signal span:nth-child(1) { height: 14px; transform: rotate(-14deg); }
-[data-theme="posthog"] .login-page__signal span:nth-child(2) { height: 22px; }
-[data-theme="posthog"] .login-page__signal span:nth-child(3) { height: 16px; transform: rotate(14deg); }
-
-/* ── 登录卡片：输入 36 = text-input 字面高；主 CTA 40 + 全圆药丸
-      （sticky nav「Get started — free」的签名形态，管理台常规钮仍 6px） ── */
-[data-theme="posthog"] .login-page__card .ant-input,
-[data-theme="posthog"] .login-page__card .ant-input-affix-wrapper { min-height: 36px; }
-[data-theme="posthog"] .login-page__card .ant-btn-primary { height: 40px; border-radius: 9999px; }
 
 [data-theme="posthog"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="posthog"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

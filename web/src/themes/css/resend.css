@@ -162,48 +162,6 @@
   --brand-dot-border: #06060a;
   --brand-dot-glow: 0 0 8px rgba(34, 255, 153, .4); /* accent-green-glow 大气辉光（规格装饰深度语汇） */
   --nav-indicator: #3b9eff; /* 当前导航指示 = accent-blue（白保持稀缺） */
-
-  /* ── 登录页（真黑画布 + #0a0a0c 展示板 + 白 CTA + 发丝线） ── */
-  --login-bg: #000000;
-  --login-shell-border: rgba(255, 255, 255, .14);
-  --login-shell-shadow: none;
-  --login-showcase-bg: #0a0a0c;
-  --login-showcase-ink: #fcfdff;
-  --login-grid-line: rgba(255, 255, 255, .04);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #fcfdff;
-  --login-brand-mute: #a1a4a5;
-  --login-signal-bg: #0a0a0c;   /* signal = brand-mark 同款交通灯（见片段） */
-  --login-signal-border: rgba(255, 255, 255, .14);
-  --login-signal-shadow: none;
-  --login-signal-bar: #fcfdff;
-  --login-kicker: #a1a4a5;      /* kicker = mute 小标签（白不装饰） */
-  --login-heading: #fcfdff;     /* 衬线显示字见片段 */
-  --login-copy: rgba(252, 253, 255, .7); /* 正文 = charcoal */
-  --login-preview-bg: #06060a;  /* 展示板内嵌预览 = surface-deep code well */
-  --login-preview-border: rgba(255, 255, 255, .14);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .06);
-  --login-preview-dot: #11ff99; /* 在线状态点 = accent-green */
-  --login-preview-dot-soft: #888e90;
-  --login-preview-label: #888e90;
-  --login-preview-row-line: rgba(255, 255, 255, .06);
-  --login-preview-row-ink: rgba(252, 253, 255, .86);
-  --login-preview-chip-ink: #3b9eff; /* 在播 chip = 蓝字蓝染（链接色族） */
-  --login-preview-chip-bg: rgba(59, 158, 255, .12);
-  --login-preview-bar: #fcfdff; /* 进度条 = 白（最亮像素留给关键数据） */
-  --login-foot: #888e90;        /* Ash：页脚 */
-  --login-card-kicker: #a1a4a5;
-  --login-card-heading: #fcfdff;
-  --login-card-copy: rgba(252, 253, 255, .7);
-  --login-notice-border: rgba(59, 158, 255, .35); /* 公告条 = accent-blue 淡染 */
-  --login-notice-bg: rgba(59, 158, 255, .1);
-  --login-notice-ink: rgba(252, 253, 255, .86);
-  --login-label: rgba(252, 253, 255, .7);
-  --login-input-border: rgba(255, 255, 255, .14); /* text-input = hairline-strong（规格） */
-  --login-input-border-hover: rgba(255, 255, 255, .32); /* 推导：hover 边向 ink 增浓 */
-  --login-primary: #fcfdff;     /* 白色 CTA（黑字走 antd colorTextLightSolid） */
-  --login-primary-active: #f1f7fe; /* surface-light 按压/ hover 态（规格） */
 }
 
 /* ============================================================
@@ -225,9 +183,7 @@
       （规格「Display sizes always run at lineHeight 1.0 with negative letter-spacing」；
       权重层级靠换字族不靠加粗） ── */
 [data-theme="resend"] .brand-block strong,
-[data-theme="resend"] .panel-heading h2,
-[data-theme="resend"] .login-page__showcase-copy h2,
-[data-theme="resend"] .login-page__card h1 {
+[data-theme="resend"] .panel-heading h2 {
   font-family: var(--font-display);
   font-feature-settings: "ss01";
   font-weight: 400;
@@ -258,13 +214,6 @@
 [data-theme="resend"] .brand-mark span:nth-child(2) { background: #ffc53d; }
 [data-theme="resend"] .brand-mark span:nth-child(3) { box-shadow: none; background: #11ff99; }
 [data-theme="resend"] .brand-mark::after { display: none; }
-
-/* ── 登录 signal = brand-mark 同款交通灯 ── */
-[data-theme="resend"] .login-page__signal { align-items: center; justify-content: center; padding: 0; gap: 4px; }
-[data-theme="resend"] .login-page__signal span { width: 6px; height: 6px; border-radius: 9999px; }
-[data-theme="resend"] .login-page__signal span:nth-child(1) { background: #ff2047; }
-[data-theme="resend"] .login-page__signal span:nth-child(2) { background: #ffc53d; }
-[data-theme="resend"] .login-page__signal span:nth-child(3) { background: #11ff99; }
 
 /* ── 详情格：卡内嵌面回落 surface-elevated #101012（明度分层） ── */
 [data-theme="resend"] .detail-grid > div { background: var(--surface-inset); }

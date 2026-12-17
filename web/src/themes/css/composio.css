@@ -160,48 +160,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #1a26ff;          /* 当前导航指示条 = 辉光蓝（激活态品牌场景） */
-
-  /* ── 登录页（近黑画布 + spotlight 辐射辉光 + 纯黑终端预览凹陷） ── */
-  --login-bg: #0f0f0f;
-  --login-shell-border: #222222;
-  --login-shell-shadow: 0 8px 32px rgba(0, 0, 0, .5);
-  --login-showcase-bg: #181818;      /* 展示板 = surface-card（中央辉光见片段） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .04);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: #888888;
-  --login-signal-bg: #181818;        /* signal = brand-mark 同款代码行方板（见片段） */
-  --login-signal-border: #222222;
-  --login-signal-shadow: 0 0 18px rgba(26, 38, 255, .35);
-  --login-signal-bar: #4d79ff;
-  --login-kicker: #888888;           /* kicker = caption-uppercase 语汇（见片段） */
-  --login-heading: #ffffff;
-  --login-copy: #a8a8a8;
-  --login-preview-bg: #000000;       /* 展示板内终端预览 = canvas-deep（规格代码凹陷面） */
-  --login-preview-border: #222222;
-  --login-preview-shadow: none;
-  --login-preview-divider: #222222;
-  --login-preview-dot: #33d17a;      /* 在线绿点 = 规格 success */
-  --login-preview-dot-soft: #888888;
-  --login-preview-label: #888888;
-  --login-preview-row-line: #1a1a1a;
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #4d79ff; /* 在播 chip = 提亮蓝字 + 辉光蓝染 */
-  --login-preview-chip-bg: rgba(26, 38, 255, .16);
-  --login-preview-bar: #4d79ff;      /* 进度条 = 提亮蓝（纯黑底上 ≥4.5:1） */
-  --login-foot: #888888;
-  --login-card-kicker: #888888;
-  --login-card-heading: #ffffff;
-  --login-card-copy: #a8a8a8;
-  --login-notice-border: rgba(26, 38, 255, .45); /* 公告条 = 辉光蓝淡染 */
-  --login-notice-bg: rgba(26, 38, 255, .12);
-  --login-notice-ink: #a8a8a8;
-  --login-label: #ffffff;
-  --login-input-border: #222222;     /* 规格输入 = surface-card 底 + hairline 边 */
-  --login-input-border-hover: #333333; /* hover 上浮到强线（推导） */
-  --login-primary: #0007cd;          /* Composio Blue CTA（白字走 antd colorTextLightSolid） */
-  --login-primary-active: #0005a3;
 }
 
 /* ============================================================
@@ -220,8 +178,6 @@
 [data-theme="composio"] ::-webkit-scrollbar-thumb:hover { background: #484848; background-clip: padding-box; }
 
 /* ── display 排版：权重 500 + 负字距（规格 Inter 替身「500 with letter-spacing -1.5%」） ── */
-[data-theme="composio"] .login-page__showcase-copy h2,
-[data-theme="composio"] .login-page__card h1 { font-weight: 500; letter-spacing: -0.015em; }
 
 /* ── caption-uppercase 徽章语汇：kicker/eyebrow = 11px/600/.08em 大写（规格排版表） ── */
 [data-theme="composio"] .page-heading__eyebrow,
@@ -255,29 +211,8 @@
   [data-theme="composio"] .brand-mark span:nth-child(3) { width: 10px; }
 }
 
-/* ── 登录展示板 spotlight：中央偏顶的辉光蓝辐射光晕（品牌签名，压到面板尺度；
-      ::after 未被骨架占用，子内容 z-index:1 仍在光晕之上） ── */
-[data-theme="composio"] .login-page__showcase::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: -140px;
-  width: 440px;
-  height: 440px;
-  transform: translateX(-50%);
-  background: radial-gradient(closest-side, rgba(26, 38, 255, .3), transparent 72%);
-  pointer-events: none;
-}
-
 /* ── 详情格：卡内嵌套面回落画布凹陷（亮度阶梯，海拔不发投影） ── */
 [data-theme="composio"] .detail-grid > div { background: var(--canvas); border-color: var(--hairline); }
-
-/* ── 登录页：signal = brand-mark 同款代码行方板（带小号聚光辉光） ── */
-[data-theme="composio"] .login-page__signal { flex-direction: column; align-items: flex-start; justify-content: center; padding: 9px 8px; gap: 5px; }
-[data-theme="composio"] .login-page__signal span { width: auto; height: 3px; border-radius: 2px; }
-[data-theme="composio"] .login-page__signal span:nth-child(1) { width: 20px; }
-[data-theme="composio"] .login-page__signal span:nth-child(2) { width: 12px; }
-[data-theme="composio"] .login-page__signal span:nth-child(3) { width: 16px; }
 
 [data-theme="composio"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="composio"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

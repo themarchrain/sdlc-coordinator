@@ -157,48 +157,6 @@
   --brand-dot-border: #ffffff;
   --brand-dot-glow: none;
   --nav-indicator: #7132f5;         /* 当前导航指示 = 命令紫 */
-
-  /* ── 登录页（冷灰页底 + 白壳 + Kraken Purple hero showcase） ── */
-  --login-bg: #f7f7f9;              /* 推导：Silver Blue 4% 洗（白底上托起白壳） */
-  --login-shell-border: #dedee5;
-  --login-shell-shadow: 0 1px 4px rgba(16, 24, 40, 0.04), 0 4px 24px rgba(0, 0, 0, 0.03); /* Micro + Subtle 双影叠（规格字面值） */
-  --login-showcase-bg: #7132f5;     /* Kraken Purple：commanding hero 面 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .08); /* 紫面上的白网格（近隐） */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .6);
-  --login-signal-bg: #ffffff;       /* White Button 白瓷砖（紫面上的品牌标） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #7132f5;      /* 三竖条 = 命令紫（brand-mark 同构） */
-  --login-kicker: rgba(255, 255, 255, .66);
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .78);
-  --login-preview-bg: #ffffff;      /* 紫面内嵌白预览卡 */
-  --login-preview-border: transparent;
-  --login-preview-shadow: 0 1px 4px rgba(16, 24, 40, 0.1); /* Micro 影加深（紫面上可见） */
-  --login-preview-divider: #ededf1; /* 推导：Border Gray 提亮 */
-  --login-preview-dot: #7132f5;
-  --login-preview-dot-soft: #9497a9;
-  --login-preview-label: #686b82;
-  --login-preview-row-line: #ededf1;
-  --login-preview-row-ink: #101114;
-  --login-preview-chip-ink: #026b3f;   /* Green Dark：成功徽章字（规格字面值） */
-  --login-preview-chip-bg: rgba(20, 158, 97, 0.16); /* Green 16% 徽章底（规格字面值） */
-  --login-preview-bar: #9497a9;
-  --login-foot: rgba(255, 255, 255, .66);
-  --login-card-kicker: #7132f5;     /* 白卡侧 eyebrow = 命令紫 */
-  --login-card-heading: #101114;
-  --login-card-copy: #686b82;
-  --login-notice-border: rgba(113, 50, 245, 0.28); /* info 通知 = 紫薄纱 + 紫边 */
-  --login-notice-bg: rgba(133, 91, 251, 0.16);
-  --login-notice-ink: #443163;      /* 推导：紫压深（薄纱上的通知字色） */
-  --login-label: #484b5e;
-  --login-input-border: #dedee5;    /* Border Gray 输入边 */
-  --login-input-border-hover: #9497a9;
-  --login-primary: #7132f5;         /* Primary Purple CTA（13px 16px/12px 圆角） */
-  --login-primary-active: #5b1ecf;
 }
 
 /* ============================================================
@@ -235,10 +193,3 @@
 
 /* ── 表头：白底 + 600 字重（Caption 400–700 带取中上） ── */
 [data-theme="kraken"] .admin-table .ant-table-thead > tr > th { font-weight: 600; }
-
-/* ── 登录 showcase：紫 hero 面；标题 = Kraken-Brand 700 / -0.5px（规格 Display 档） ── */
-[data-theme="kraken"] .login-page__showcase-copy h2 { font-family: var(--font-display); font-weight: 700; letter-spacing: -.5px; }
-[data-theme="kraken"] .login-page__card h1 { font-family: var(--font-display); font-weight: 700; letter-spacing: -.5px; }
-
-/* ── 登录 signal：白瓷砖三竖条与 brand-mark 同构（令牌已足，钉住条的圆角细节） ── */
-[data-theme="kraken"] .login-page__signal span { border-radius: 3px 3px 1px 1px; }

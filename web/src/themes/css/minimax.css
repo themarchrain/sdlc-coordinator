@@ -147,48 +147,6 @@
   --brand-dot-glow: none;
   --nav-indicator: transparent; /* 源导航无指示条 */
 
-  /* ── 登录页（渐变产品卡：brand-blue→blue-mid→cyan + 白字） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #e5e7eb;
-  --login-shell-shadow: 0 12px 16px -4px rgba(36, 36, 36, .08); /* --mm-shadow-4 */
-  --login-showcase-bg: var(--mm-gradient-blue);
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: transparent; /* 源展示面为渐变+氛围光，无网格；::before 覆写见块后片段 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .75);
-  --login-signal-bg: rgba(255, 255, 255, .14);
-  --login-signal-border: rgba(255, 255, 255, .38);
-  --login-signal-shadow: none;
-  --login-signal-bar: #ffffff;
-  --login-kicker: rgba(255, 255, 255, .8);
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .85);
-  --login-preview-bg: rgba(255, 255, 255, .12);
-  --login-preview-border: rgba(255, 255, 255, .30);
-  --login-preview-shadow: none;
-  --login-preview-divider: rgba(255, 255, 255, .25);
-  --login-preview-dot: rgba(255, 255, 255, .75);
-  --login-preview-dot-soft: rgba(255, 255, 255, .4);
-  --login-preview-label: rgba(255, 255, 255, .8);
-  --login-preview-row-line: rgba(255, 255, 255, .18);
-  --login-preview-row-ink: rgba(255, 255, 255, .9);
-  --login-preview-chip-ink: #ffffff;
-  --login-preview-chip-bg: rgba(255, 255, 255, .2);
-  --login-preview-bar: rgba(255, 255, 255, .45);
-  --login-foot: rgba(255, 255, 255, .72);
-  --login-card-kicker: #8e8e93;
-  --login-card-heading: #0a0a0a;
-  --login-card-copy: #45515e;
-  --login-notice-border: #91caff; /* 源 info Alert 走 antd 默认（colorInfo #1456f0） */
-  --login-notice-bg: #e6f4ff;
-  --login-notice-ink: #45515e;
-  --login-label: #45515e;
-  --login-input-border: #e5e7eb;
-  --login-input-border-hover: #5f5f5f; /* 源 = --mm-text-tertiary */
-  --login-primary: #0a0a0a;
-  --login-primary-active: #222222;
-
   /* ── MiniMax 专属追加 token（品牌身份面专用，原名保留） ── */
   --mm-coral: #ff5530;
   --mm-magenta: #ea5ec1;
@@ -271,16 +229,6 @@
 [data-theme="minimax"] .brand-mark span { box-shadow: none; }
 [data-theme="minimax"] .brand-mark span:nth-child(1) { opacity: .85; }
 [data-theme="minimax"] .brand-mark::after { top: -3px; right: -3px; background: var(--mm-coral); border: 2px solid var(--canvas); box-shadow: none; }
-
-/* 登录展示面：--mm-gradient-blue 渐变面 + 青/品红氛围光（源 ::before 双 radial） */
-[data-theme="minimax"] .login-page__showcase::before {
-  opacity: .8;
-  background-image: radial-gradient(120% 90% at 88% -12%, rgba(61, 174, 255, .55), transparent 58%), radial-gradient(95% 75% at -5% 105%, rgba(234, 94, 193, .38), transparent 60%);
-  background-size: auto;
-  mask-image: none;
-}
-[data-theme="minimax"] .login-page__signal span:nth-child(1) { opacity: .75; }
-[data-theme="minimax"] .login-page__signal span:nth-child(2) { opacity: .9; }
 
 /* 占比卡左侧 3px 活力色标（源 ratio-card::before + accent 变体；
    本仓 TSX 无 accent 类，按卡片序 1-4 复刻 success/blue/coral/purple 配色） */

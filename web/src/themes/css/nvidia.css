@@ -161,48 +161,6 @@
   --brand-dot-border: transparent;
   --brand-dot-glow: none;
   --nav-indicator: #76b900;       /* 当前导航指示条 = 品牌绿 */
-
-  /* ── 登录页（Black Canvas 章 + Surface Elevated showcase + 绿 CTA 白卡） ── */
-  --login-bg: #000000;            /* hero-card-dark 章 */
-  --login-shell-border: #cccccc;  /* 白卡 hairline 边 */
-  --login-shell-shadow: none;     /* 卡片零投影（唯一 5px ambient 不给静面） */
-  --login-showcase-bg: #1a1a1a;   /* Surface Elevated：黑章内嵌套暗面 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, .07);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .7); /* on-dark-mute */
-  --login-signal-bg: transparent; /* button-outline-on-dark：透明 + 白描边 */
-  --login-signal-border: rgba(255, 255, 255, .6);
-  --login-signal-shadow: none;
-  --login-signal-bar: #76b900;    /* signal 条 = 品牌绿 */
-  --login-kicker: #76b900;        /* 暗面 link affordance = 绿（ghost-link 语汇） */
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .7);
-  --login-preview-bg: rgba(255, 255, 255, .05);
-  --login-preview-border: rgba(255, 255, 255, .14);
-  --login-preview-shadow: none;
-  --login-preview-divider: #5e5e5e; /* Hairline Strong on dark */
-  --login-preview-dot: #76b900;   /* 在线点 = 品牌绿 */
-  --login-preview-dot-soft: rgba(255, 255, 255, .35);
-  --login-preview-label: rgba(255, 255, 255, .6);
-  --login-preview-row-line: rgba(255, 255, 255, .12);
-  --login-preview-row-ink: rgba(255, 255, 255, .88);
-  --login-preview-chip-ink: #76b900;  /* 状态 chip = 绿字绿染 */
-  --login-preview-chip-bg: rgba(118, 185, 0, .14);
-  --login-preview-bar: #76b900;   /* 进度条 = 品牌绿 */
-  --login-foot: rgba(255, 255, 255, .7);
-  --login-card-kicker: #76b900;   /* 白卡侧 eyebrow = ghost-link 绿标签 */
-  --login-card-heading: #000000;
-  --login-card-copy: #757575;
-  --login-notice-border: rgba(0, 70, 164, .25); /* info 通知 = link-blue 淡染 */
-  --login-notice-bg: #e8eef7;
-  --login-notice-ink: #0046a4;
-  --login-label: #000000;
-  --login-input-border: #cccccc;  /* 规格 text-input 1px hairline */
-  --login-input-border-hover: #898989; /* 派生：Stone 抬一档（hover 不文档化） */
-  --login-primary: #76b900;       /* 绿 CTA（黑字走 antd colorTextLightSolid） */
-  --login-primary-active: #5a8d00; /* pressed = primary-dark */
 }
 
 /* ============================================================
@@ -261,10 +219,7 @@
 [data-theme="nvidia"] .value-list__title,
 [data-theme="nvidia"] .connector-watch__item strong,
 [data-theme="nvidia"] .detail-section h3,
-[data-theme="nvidia"] .audit-json > summary,
-[data-theme="nvidia"] .login-page__brand strong,
-[data-theme="nvidia"] .login-page__showcase-copy h2,
-[data-theme="nvidia"] .login-page__card h1 { font-weight: 700; }
+[data-theme="nvidia"] .audit-json > summary { font-weight: 700; }
 
 /* ── eyebrow / kicker：caption-md 语汇 = 700 大写（规格 eyebrow/breadcrumb uppercase） ── */
 [data-theme="nvidia"] .page-heading__eyebrow,
@@ -278,12 +233,8 @@
       hover 需比 zebra 深半档才可感知（派生 #efefef） ── */
 [data-theme="nvidia"] .admin-table .ant-table-tbody > tr:nth-child(even) > td { background: #f7f7f7; }
 [data-theme="nvidia"] .admin-table .ant-table-tbody > tr:hover > td { background: #efefef; }
-
-/* ── brand-mark / 登录 signal 方角化：圆点改 corner-square 绿方块、
-      条端 1px 微圆（rounded.xs 装饰条刻度） ── */
 [data-theme="nvidia"] .brand-mark::after { top: -2px; right: -2px; width: 10px; height: 10px; border: none; border-radius: 0; }
 [data-theme="nvidia"] .brand-mark span { border-radius: 1px; }
-[data-theme="nvidia"] .login-page__signal span { border-radius: 1px; }
 
 /* ── 系统级：绿选区 / 细方角滚动条（hairline 轨） ── */
 [data-theme="nvidia"] ::selection { background: rgba(118, 185, 0, .3); }

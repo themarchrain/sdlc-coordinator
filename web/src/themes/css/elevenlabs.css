@@ -158,48 +158,6 @@
   --brand-dot-glow: none;
   --nav-indicator: #292524;          /* 当前导航指示 = 墨（无彩原则） */
 
-  /* ── 登录页（暖纸画布 + #fafafa 渐变球瓦 showcase + 墨药丸 CTA） ── */
-  --login-bg: #f5f5f5;
-  --login-shell-border: #e7e5e4;
-  --login-shell-shadow: 0 22px 55px rgba(28, 25, 23, .08); /* 推导：单层软投影放大到外壳 */
-  --login-showcase-bg: #fafafa;      /* 规格 gradient-orb-card 底 = canvas-soft（渐变球见片段） */
-  --login-showcase-ink: #0c0a09;
-  --login-grid-line: rgba(12, 10, 9, .05);
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #0c0a09;
-  --login-brand-mute: #777169;
-  --login-signal-bg: #292524;        /* signal 与 brand-mark 同为墨瓦 */
-  --login-signal-border: #0c0a09;
-  --login-signal-shadow: 0 4px 16px rgba(0, 0, 0, .04);
-  --login-signal-bar: #ffffff;
-  --login-kicker: #777169;           /* kicker = muted caption-uppercase 语汇 */
-  --login-heading: #0c0a09;
-  --login-copy: #4e4e4e;
-  --login-preview-bg: rgba(255, 255, 255, .72); /* 展示板内白卡（半透亮托） */
-  --login-preview-border: rgba(214, 211, 209, .8); /* hairline-strong */
-  --login-preview-shadow: 0 4px 16px rgba(0, 0, 0, .04);
-  --login-preview-divider: #f0efed;
-  --login-preview-dot: #a7e5d3;      /* 预览圆点 = 薄荷球（氛围装饰合法场景） */
-  --login-preview-dot-soft: #a8c8e8; /* 天空球 */
-  --login-preview-label: #777169;
-  --login-preview-row-line: #f0efed;
-  --login-preview-row-ink: #292524;
-  --login-preview-chip-ink: #292524; /* chip = 墨字 + 强表面底（badge 语汇） */
-  --login-preview-chip-bg: #f0efed;
-  --login-preview-bar: #292524;      /* 进度条 = 墨（CTA 色功能使用） */
-  --login-foot: #777169;
-  --login-card-kicker: #777169;
-  --login-card-heading: #0c0a09;
-  --login-card-copy: #777169;
-  --login-notice-border: #e7e5e4;    /* 公告条 = 中性发丝线（不引入彩相） */
-  --login-notice-bg: #fafafa;
-  --login-notice-ink: #4e4e4e;
-  --login-label: #292524;
-  --login-input-border: #d6d3d1;     /* 规格 text-input 1px hairline-strong 边 */
-  --login-input-border-hover: #777169; /* 推导：focus 转浓墨的过渡 */
-  --login-primary: #292524;          /* 墨药丸 CTA */
-  --login-primary-active: #0c0a09;
-
   /* ── elevenlabs 特有令牌（超集无对应槽，供作用域片段使用） ── */
   --orb-mint: #a7e5d3;               /* 规格 gradient-mint 氛围球 */
   --orb-peach: #f4c5a8;              /* 规格 gradient-peach */
@@ -233,9 +191,6 @@
 [data-theme="elevenlabs"] .codex-metric > strong { color: var(--ink-strong); font: 300 20px/1.2 var(--font-display); letter-spacing: -.2px; }
 [data-theme="elevenlabs"] .configuration-step-copy h2,
 [data-theme="elevenlabs"] .configuration-summary h2 { color: var(--ink-strong); font-family: var(--font-display); font-size: 22px; font-weight: 300; line-height: 1.25; letter-spacing: -.22px; }
-[data-theme="elevenlabs"] .login-page__brand strong { color: var(--login-brand-ink); font-family: var(--font-display); font-size: 16px; font-weight: 300; }
-[data-theme="elevenlabs"] .login-page__showcase-copy h2 { font-family: var(--font-display); font-weight: 300; line-height: 1.15; letter-spacing: -.3px; }
-[data-theme="elevenlabs"] .login-page__card h1 { font-family: var(--font-display); font-size: 28px; font-weight: 300; line-height: 1.15; letter-spacing: -.28px; }
 
 /* ── 小号数据数字：衬线只用于展示级，数据位回落 Inter 500 + 表格数字 ── */
 [data-theme="elevenlabs"] .metric-matrix strong { color: var(--ink-strong); font: 500 13px/1.3 var(--font-sans); font-feature-settings: 'tnum' 1; }
@@ -256,19 +211,14 @@
 [data-theme="elevenlabs"] .connector-watch__item strong,
 [data-theme="elevenlabs"] .duration-section__heading strong,
 [data-theme="elevenlabs"] .admin-table .ant-table-thead > tr > th,
-[data-theme="elevenlabs"] .audit-json > summary,
-[data-theme="elevenlabs"] .login-page__brand strong { font-weight: 500; }
+[data-theme="elevenlabs"] .audit-json > summary { font-weight: 500; }
 
 /* ── 页头 eyebrow / 面板 kicker：caption-uppercase 语汇（12/600/.96px 上标宽字距） ── */
 [data-theme="elevenlabs"] .page-heading__eyebrow,
 [data-theme="elevenlabs"] .panel-kicker,
 [data-theme="elevenlabs"] .section-label { color: var(--mute); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-family: var(--font-sans); }
-[data-theme="elevenlabs"] .login-page__showcase-copy > span,
-[data-theme="elevenlabs"] .login-page__card-heading > span { color: var(--login-kicker); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-family: var(--font-sans); }
 
 /* ── 编辑感正字距：Inter body +0.15–0.18px ── */
-[data-theme="elevenlabs"] .login-page__showcase-copy p,
-[data-theme="elevenlabs"] .login-page__card-copy,
 [data-theme="elevenlabs"] .business-outcomes__card > p,
 [data-theme="elevenlabs"] .detail-grid dd { letter-spacing: .15px; }
 
@@ -283,10 +233,6 @@
 
 /* ── json 卡：rounded.md 8px（规格表单/紧凑行圆角档） ── */
 [data-theme="elevenlabs"] .json-viewer { border-radius: 8px; }
-
-/* ── 登录 showcase = 渐变球瓦：#fafafa 底上漂四颗柔和氛围球
-      （mint/peach/lavender/sky，radial 薄染；规格：纯氛围，不承载内容） ── */
-[data-theme="elevenlabs"] .login-page__showcase::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(440px 340px at 10% 90%, var(--orb-mint), transparent 70%), radial-gradient(380px 320px at 88% 12%, var(--orb-lavender), transparent 70%), radial-gradient(320px 280px at 78% 88%, var(--orb-peach), transparent 70%), radial-gradient(240px 220px at 22% 14%, var(--orb-sky), transparent 70%); opacity: .55; }
 
 [data-theme="elevenlabs"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="elevenlabs"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

@@ -165,48 +165,6 @@
   --brand-dot-glow: none;
   --nav-indicator: #006241;          /* 当前导航指示条 = Starbucks Green */
 
-  /* ── 登录页（奶油画布 + 白壳卡 + House Green Rewards 展示带） ── */
-  --login-bg: #f2f0eb;               /* Neutral Warm 页底 */
-  --login-shell-border: #e7e7e7;
-  --login-shell-shadow: 0 22px 55px rgba(30, 57, 50, .12); /* 派生：House 色调重投影 */
-  --login-showcase-bg: #1e3932;      /* House Green hero 带（「Free coffee…」hero band 同面） */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(43, 81, 72, .6); /* Green Uplift 装饰档作深带网格线 */
-  --login-grid-mask: linear-gradient(140deg, #000, transparent 78%);
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .7); /* Text White Soft */
-  --login-signal-bg: #006241;        /* signal = 绿圆徽标（brand-mark 同款） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: 0 1px 3px rgba(0, 0, 0, .1), 0 2px 2px rgba(0, 0, 0, .06), 0 0 2px rgba(0, 0, 0, .07);
-  --login-signal-bar: #ffffff;
-  --login-kicker: #d4e9e2;           /* 深带 kicker = Green Light（暖薄荷小签） */
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .7); /* Text White Soft */
-  --login-preview-bg: #2b5148;       /* Green Uplift 面板：深带内嵌装饰档 */
-  --login-preview-border: rgba(255, 255, 255, .12);
-  --login-preview-shadow: none;      /* 深带内克制（海拔留给壳卡） */
-  --login-preview-divider: rgba(255, 255, 255, .14);
-  --login-preview-dot: #cba258;      /* 数据点 = Gold（Rewards 星点仪式位） */
-  --login-preview-dot-soft: #dfc49d; /* Gold Light */
-  --login-preview-label: rgba(255, 255, 255, .7);
-  --login-preview-row-line: rgba(255, 255, 255, .12);
-  --login-preview-row-ink: #ffffff;
-  --login-preview-chip-ink: #cba258; /* chip = 200★ Cost Pill 语汇（金字金描） */
-  --login-preview-chip-bg: rgba(203, 162, 88, .16);
-  --login-preview-bar: #d4e9e2;      /* 预览进度条 = Green Light 淡薄荷 */
-  --login-foot: rgba(0, 0, 0, .58);
-  --login-card-kicker: #006241;      /* 白卡侧 eyebrow = Starbucks Green 品牌标题色 */
-  --login-card-heading: rgba(0, 0, 0, .87);
-  --login-card-copy: rgba(0, 0, 0, .58);
-  --login-notice-border: #d4e9e2;    /* 公告条 = 薄荷洗软面（info 同族） */
-  --login-notice-bg: rgba(212, 233, 226, .4);
-  --login-notice-ink: #33433d;
-  --login-label: rgba(0, 0, 0, .87);
-  --login-input-border: #d6dbde;     /* Input Border（字面值） */
-  --login-input-border-hover: #00754a; /* 聚焦边转 Green Accent（「Focus border shifts to Green Accent」） */
-  --login-primary: #00754a;          /* Green Accent 药丸 CTA */
-  --login-primary-active: #006241;
-
   /* ── starbucks 特有补充令牌（超集之外，下方专属片段消费） ── */
   --font-serif: 'Lander Tall', 'Iowan Old Style', Lora, 'Source Serif Pro', Georgia, serif; /* Rewards 衬线（规格替代指引栈） */
 }
@@ -260,10 +218,7 @@
 [data-theme="starbucks"] .connector-watch__item strong,
 [data-theme="starbucks"] .detail-section h3,
 [data-theme="starbucks"] .admin-table .ant-table-thead > tr > th,
-[data-theme="starbucks"] .audit-json > summary,
-[data-theme="starbucks"] .login-page__brand strong,
-[data-theme="starbucks"] .login-page__showcase-copy h2,
-[data-theme="starbucks"] .login-page__card h1 { font-weight: 600; }
+[data-theme="starbucks"] .audit-json > summary { font-weight: 600; }
 [data-theme="starbucks"] .metric-matrix strong { font-weight: 600; }
 
 /* ── 页头 eyebrow / 面板 kicker：Starbucks Green 大写宽字距小签
@@ -286,17 +241,6 @@
   [data-theme="starbucks"] .brand-mark span:nth-child(2) { height: 16px; }
   [data-theme="starbucks"] .brand-mark span:nth-child(3) { height: 13px; }
 }
-
-/* ── 登录 showcase：Rewards 衬线标题时刻（Lander Tall 只属 Rewards headline，
-      管理台内唯一合法落点 = 登录展示板大标题；「serif for Rewards headlines」） ── */
-[data-theme="starbucks"] .login-page__showcase-copy h2 { font-family: var(--font-serif); }
-
-/* ── 登录 signal = 绿圆徽标同款（居中三白条） ── */
-[data-theme="starbucks"] .login-page__signal { align-items: center; padding: 0; gap: 3px; }
-[data-theme="starbucks"] .login-page__signal span { width: 4px; border-radius: 9999px; }
-
-/* ── 登录预览 chip/em = 200★ Cost Pill 全药丸（金描仪式位） ── */
-[data-theme="starbucks"] .login-page__preview-row em { border-radius: 9999px; }
 
 [data-theme="starbucks"] .ant-dropdown .ant-dropdown-menu .ant-dropdown-menu-item-selected,
 [data-theme="starbucks"] .ant-dropdown-menu-submenu .ant-dropdown-menu .ant-dropdown-menu-item-selected {

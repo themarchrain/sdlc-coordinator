@@ -158,48 +158,6 @@
   --brand-dot-glow: none;
   --nav-indicator: transparent; /* ollama 无左标线（源已删除） */
 
-  /* ── 登录页（纯白外壳 + #171717 唯一暗面 showcase + 白卡终端三点） ── */
-  --login-bg: #ffffff;
-  --login-shell-border: #e5e5e5;
-  --login-shell-shadow: none;
-  --login-showcase-bg: #171717;              /* --surface-dark：全应用唯一反转面 */
-  --login-showcase-ink: #ffffff;
-  --login-grid-line: rgba(255, 255, 255, 0); /* ollama 无网格底纹（见片段隐藏） */
-  --login-grid-mask: none;
-  --login-brand-ink: #ffffff;
-  --login-brand-mute: rgba(255, 255, 255, .7); /* --on-dark-mute */
-  --login-signal-bg: #ffffff;                  /* signal = 白 tile（brand-mark 暗面反转） */
-  --login-signal-border: transparent;
-  --login-signal-shadow: none;
-  --login-signal-bar: #000000;
-  --login-kicker: rgba(255, 255, 255, .7);
-  --login-heading: #ffffff;
-  --login-copy: rgba(255, 255, 255, .7);
-  --login-preview-bg: #ffffff;
-  --login-preview-border: #e5e5e5;
-  --login-preview-shadow: none;
-  --login-preview-divider: #e5e5e5;
-  --login-preview-dot: #ffbd2e;   /* 终端三点：i（黄） */
-  --login-preview-dot-soft: #27c93f; /* 终端三点：b（绿） */
-  --login-preview-label: #737373;
-  --login-preview-row-line: #e5e5e5;
-  --login-preview-row-ink: #525252;
-  --login-preview-chip-ink: #000000;
-  --login-preview-chip-bg: #fafafa;
-  --login-preview-bar: #d4d4d4;
-  --login-foot: rgba(255, 255, 255, .7);
-  --login-card-kicker: #a3a3a3;
-  --login-card-heading: #000000;
-  --login-card-copy: #737373;
-  --login-notice-border: #e5e5e5;  /* 信息 Alert 随 colorInfo=#525252 中性灰 */
-  --login-notice-bg: #fafafa;
-  --login-notice-ink: #525252;
-  --login-label: #525252;
-  --login-input-border: #d4d4d4;
-  --login-input-border-hover: #262626; /* 黑药丸 hover 派生色（antd colorPrimaryHover 同源） */
-  --login-primary: #000000;
-  --login-primary-active: #262626;
-
   /* ── Ollama 特有补充令牌（超集之外，下方专属片段消费） ── */
   --terminal-red: #ff5f56;     /* 终端「停止灯」：装饰三点兼 error 语义 */
   --terminal-yellow: #ffbd2e;  /* 终端「注意灯」：装饰三点兼 warning 语义 */
@@ -298,45 +256,11 @@
 [data-theme="ollama"] .configuration-summary-grid > div { border-radius: 0 6px 6px 0; }
 [data-theme="ollama"] .duration-values span { border-radius: 9999px; }
 [data-theme="ollama"] .inferred-mark, [data-theme="ollama"] .sample-warning { padding: 3px 8px; color: #525252; background: #fafafa; border: 1px solid #e5e5e5; font-size: 10px; line-height: 1.4; }
-
-/* ── 代码面白纸化（Ollama 无深色代码面板，暗面预算全给登录 showcase） ── */
 [data-theme="ollama"] .json-viewer pre { background: #ffffff; color: #000000; }
 [data-theme="ollama"] .sparkline__tip { background: #ffffff; color: #000000; border: 1px solid #d4d4d4; }
 [data-theme="ollama"] .sparkline__tip span { color: #a3a3a3; font-weight: 400; }
 
-/* ── 登录 showcase：#171717 全应用唯一暗面（白字 + 70% 白次级） ── */
-[data-theme="ollama"] .login-page__showcase::before { display: none; }
-[data-theme="ollama"] .login-page__brand strong { font-weight: 500; }
-[data-theme="ollama"] .login-page__brand span,
-[data-theme="ollama"] .login-page__showcase-copy > span,
-[data-theme="ollama"] .login-page__card-heading > span { font-weight: 500; letter-spacing: .12em; }
-[data-theme="ollama"] .login-page__showcase-copy h2 { font: 500 30px/1.2 var(--font-display); }
-[data-theme="ollama"] .login-page__showcase-copy p { font-size: 14px; line-height: 1.65; }
-[data-theme="ollama"] .login-page__showcase-foot { font-size: 11px; }
-
-/* ── 登录 signal：白 tile + 黑药丸柱（brand-mark 的暗面反转） ── */
-[data-theme="ollama"] .login-page__signal { width: 34px; height: 34px; gap: 3px; padding: 7px 6px 6px; border: none; }
-[data-theme="ollama"] .login-page__signal span { width: 4px; border-radius: 9999px; }
-[data-theme="ollama"] .login-page__signal span:nth-child(1) { opacity: .5; }
-[data-theme="ollama"] .login-page__signal span:nth-child(3) { opacity: .75; }
-
 /* ── 终端三点卡：白纸 + 发丝线 + 红黄绿（第三点借 header ::before 生成） ── */
-[data-theme="ollama"] .login-page__preview { padding: 14px 16px; }
-[data-theme="ollama"] .login-page__preview-header { padding: 2px 0 12px; gap: 6px; }
-[data-theme="ollama"] .login-page__preview-header::before { content: ''; width: 12px; height: 12px; border-radius: 9999px; background: var(--terminal-red); }
-[data-theme="ollama"] .login-page__preview-header i { width: 12px; height: 12px; border-radius: 9999px; background: var(--terminal-yellow); }
-[data-theme="ollama"] .login-page__preview-header b { width: 12px; height: 12px; border-radius: 9999px; background: var(--terminal-green); }
-[data-theme="ollama"] .login-page__preview-header span { font-family: var(--font-mono); }
-[data-theme="ollama"] .login-page__preview-row > span { font-size: 12px; }
-[data-theme="ollama"] .login-page__preview-row em { padding: 3px 10px; font: 400 10px/1.5 var(--font-mono); }
-[data-theme="ollama"] .login-page__preview-row strong { height: 6px; border-radius: 9999px; }
-
-/* ── 登录卡：display-xl 36px + 中性灰信息态 + 40px 药丸输入 ── */
-[data-theme="ollama"] .login-page__card h1 { font: 500 36px/1.11 var(--font-display); }
-[data-theme="ollama"] .login-page__card-heading p { font-size: 14px; line-height: 1.65; }
-[data-theme="ollama"] .login-page__notice .ant-alert-message { font-size: 12px; }
-[data-theme="ollama"] .login-page__card .ant-form-item-label > label { font-weight: 500; font-size: 13px; }
-[data-theme="ollama"] .login-page__card .ant-input, [data-theme="ollama"] .login-page__card .ant-input-affix-wrapper { min-height: 40px; }
 
 /* ── 移动断点：brand-mark tile 缩小（34 → 28，柱宽 5 → 4） ── */
 @media (max-width: 760px) {
