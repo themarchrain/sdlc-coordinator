@@ -142,8 +142,8 @@ export function DataExplorerPage() {
   })), [config, searchParams])
   const selectedID = searchParams.get(config.id) || undefined
   const repositoryID = searchParams.get('repository_id') || undefined
-  const queryKey = JSON.stringify([entity, filters, page, pageSize, repositoryID])
-  const data = useRemote(() => adminApi.listEntities(entity, { page, page_size: pageSize, ...filters, ...repositoryFilter(searchParams) }), [queryKey], true, { queryKey })
+  const query = JSON.stringify([entity, filters, page, pageSize, repositoryID])
+  const data = useRemote(() => adminApi.listEntities(entity, { page, page_size: pageSize, ...filters, ...repositoryFilter(searchParams) }), [query], true, { queryKey: entity })
 
   useEffect(() => {
     form.resetFields()

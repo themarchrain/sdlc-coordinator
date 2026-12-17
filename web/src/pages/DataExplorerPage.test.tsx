@@ -98,7 +98,7 @@ describe('DataExplorerPage', () => {
     expect(screen.queryByText('task-1')).not.toBeInTheDocument()
   })
 
-  it('clears old rows while filters change and shows the error when the new query fails', async () => {
+  it('keeps old rows while filters change and shows the error when the new query fails', async () => {
     let rejectSecond: ((reason: Error) => void) | undefined
     const listEntities = vi.spyOn(adminApi, 'listEntities')
       .mockResolvedValueOnce({
@@ -111,14 +111,15 @@ describe('DataExplorerPage', () => {
     expect(await screen.findByText('task-1')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /清\s*空/ }))
     await waitFor(() => expect(listEntities).toHaveBeenCalledTimes(2))
-    expect(screen.queryByText('task-1')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('正在加载')).toBeInTheDocument()
+    expect(screen.getByText('task-1')).toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+    expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
 
     await act(async () => {
       rejectSecond?.(new Error('筛选查询失败'))
     })
     expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
-    expect(screen.queryByText('task-1')).not.toBeInTheDocument()
+    expect(screen.getByText('task-1')).toBeInTheDocument()
   })
 
   it('renders localized entity guidance and structured run detail on demand', async () => {

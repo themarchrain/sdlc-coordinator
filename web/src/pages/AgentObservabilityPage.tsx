@@ -37,8 +37,8 @@ export function AgentObservabilityPage() {
   })) as Query, [searchParams])
   const selectedID = searchParams.get('execution_id') || searchParams.get('run_id') || undefined
   const summary = useRemote(() => adminApi.agentExecutionSummary(filters), [JSON.stringify(filters)])
-  const queryKey = JSON.stringify([filters, page, pageSize])
-  const executions = useRemote(() => adminApi.listAgentExecutions({ ...filters, page, page_size: pageSize }), [queryKey], true, { queryKey })
+  const query = JSON.stringify([filters, page, pageSize])
+  const executions = useRemote(() => adminApi.listAgentExecutions({ ...filters, page, page_size: pageSize }), [query], true)
 
   useEffect(() => {
     form.setFieldsValue(Object.fromEntries(filterKeys.map((key) => [key, filters[key]])))

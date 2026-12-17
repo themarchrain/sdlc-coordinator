@@ -39,8 +39,8 @@ export function TasksPage() {
   })), [searchParams])
   const selectedID = searchParams.get('task_id') || undefined
   const repositoryID = searchParams.get('repository_id') || undefined
-  const queryKey = JSON.stringify([page, pageSize, filters, repositoryID])
-  const tasks = useRemote(() => adminApi.listTasks({ page, page_size: pageSize, ...filters, ...repositoryFilter(searchParams) }), [queryKey], true, { queryKey })
+  const query = JSON.stringify([page, pageSize, filters, repositoryID])
+  const tasks = useRemote(() => adminApi.listTasks({ page, page_size: pageSize, ...filters, ...repositoryFilter(searchParams) }), [query], true)
 
   useEffect(() => {
     form.setFieldsValue(Object.fromEntries(taskFilterKeys.map((key) => [key, filters[key]])))

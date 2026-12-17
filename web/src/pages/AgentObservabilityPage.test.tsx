@@ -71,7 +71,7 @@ describe('AgentObservabilityPage', () => {
     expect(adminApi.getAgentExecution).toHaveBeenCalledWith('run-claude')
   })
 
-  it('clears old rows while a new page loads', async () => {
+  it('keeps old rows while a new page loads', async () => {
     let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listAgentExecutions>>) => void) | undefined
     const list = vi.mocked(adminApi.listAgentExecutions)
     list.mockReset()
@@ -86,8 +86,9 @@ describe('AgentObservabilityPage', () => {
     expect(await screen.findByText('run-claude')).toBeInTheDocument()
     fireEvent.click(screen.getByTitle('2'))
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
-    expect(screen.queryByText('run-claude')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('正在加载')).toBeInTheDocument()
+    expect(screen.getByText('run-claude')).toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+    expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
 
     await act(async () => {
       resolveSecond?.({

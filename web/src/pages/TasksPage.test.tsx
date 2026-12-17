@@ -188,7 +188,7 @@ describe('TasksPage', () => {
     expect(listTasks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, repository_id: 'repo_b', status: 'running' }))
   })
 
-  it('clears old rows while a new page loads', async () => {
+  it('keeps old rows while a new page loads', async () => {
     let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listTasks>>) => void) | undefined
     const listTasks = vi.spyOn(adminApi, 'listTasks')
       .mockResolvedValueOnce({
@@ -204,8 +204,9 @@ describe('TasksPage', () => {
     expect(await screen.findByText('task-1')).toBeInTheDocument()
     fireEvent.click(screen.getByTitle('2'))
     await waitFor(() => expect(listTasks).toHaveBeenCalledTimes(2))
-    expect(screen.queryByText('task-1')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('正在加载')).toBeInTheDocument()
+    expect(screen.getByText('task-1')).toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+    expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
 
     await act(async () => {
       resolveSecond?.({
