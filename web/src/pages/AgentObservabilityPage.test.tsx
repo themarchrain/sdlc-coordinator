@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -43,6 +43,38 @@ describe('AgentObservabilityPage', () => {
     expect(screen.getByText('Codex')).toBeInTheDocument()
     expect(screen.queryByText('claude-cli')).not.toBeInTheDocument()
     await waitFor(() => expect(adminApi.listAgentExecutions).toHaveBeenNthCalledWith(1, { page: 1, page_size: 10 }))
+  })
+
+  it('keeps the table mounted with old rows while pagination loads', async () => {
+    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listAgentExecutions>>) => void) | undefined
+    const list = vi.mocked(adminApi.listAgentExecutions)
+    list.mockReset()
+    list.mockResolvedValueOnce({
+      items: [
+        { execution_id: 'run-claude', run_id: 'run-claude', task_id: 'task-claude', task_type: 'review_mr', role: 'ReviewerWorker', repository: 'group/repo', provider: 'claude-cli', status: 'succeeded', model: 'claude-alpha', effort: 'high', request_hash: 'hash', duration_seconds: 30, created_at: '2026-08-19T09:00:00Z' },
+      ],
+      page: 1, page_size: 10, total: 21,
+    }).mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+
+    const { container } = render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
+    expect(await screen.findByText('run-claude')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('2'))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('run-claude')).toBeInTheDocument()
+    expect(container.querySelector('.state-box')).toBeNull()
+    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
+
+    await act(async () => {
+      resolveSecond?.({
+        items: [
+          { execution_id: 'run-next', run_id: 'run-next', task_id: 'task-next', task_type: 'review_mr', role: 'ReviewerWorker', repository: 'group/repo', provider: 'codex-cli', status: 'succeeded', model: 'gpt-alpha', effort: 'high', request_hash: 'hash', duration_seconds: 31, created_at: '2026-08-19T08:30:00Z' },
+        ],
+        page: 2, page_size: 10, total: 21,
+      })
+    })
+    expect(await screen.findByText('run-next')).toBeInTheDocument()
+    expect(screen.queryByText('run-claude')).not.toBeInTheDocument()
+    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeNull()
   })
 
   it('filters by provider and renders unknown event types in the detail drawer', async () => {

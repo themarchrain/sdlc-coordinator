@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useSearchParams } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -155,6 +155,40 @@ describe('TasksPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'select-repo-b' }))
     expect(listTasks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, repository_id: 'repo_b', status: 'running' }))
+  })
+
+  it('keeps the table mounted with old rows while pagination loads', async () => {
+    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listTasks>>) => void) | undefined
+    const listTasks = vi.spyOn(adminApi, 'listTasks')
+      .mockResolvedValueOnce({
+        items: [{
+          task_id: 'task-1', type: 'develop_from_issue', role: 'DeveloperWorker', status: 'running',
+          source_repo: 'group/repo', target_repo: 'group/repo', created_at: '2026-08-08T08:00:00Z', updated_at: '2026-08-08T08:10:00Z',
+        }],
+        page: 1, page_size: 10, total: 21,
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+
+    const { container } = renderTasks()
+    expect(await screen.findByText('task-1')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('2'))
+    await waitFor(() => expect(listTasks).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('task-1')).toBeInTheDocument()
+    expect(container.querySelector('.state-box')).toBeNull()
+    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
+
+    await act(async () => {
+      resolveSecond?.({
+        items: [{
+          task_id: 'task-2', type: 'develop_from_issue', role: 'DeveloperWorker', status: 'running',
+          source_repo: 'group/repo', target_repo: 'group/repo', created_at: '2026-08-08T08:00:00Z', updated_at: '2026-08-08T08:10:00Z',
+        }],
+        page: 2, page_size: 10, total: 21,
+      })
+    })
+    expect(await screen.findByText('task-2')).toBeInTheDocument()
+    expect(screen.queryByText('task-1')).not.toBeInTheDocument()
+    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeNull()
   })
 
   it('reloads the task drawer, timeline and list after a recovery is accepted', async () => {

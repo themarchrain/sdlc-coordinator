@@ -45,12 +45,13 @@ export function ConnectorsPage() {
     <div>
       <PageHeading eyebrow={t('integrations:connectors.headingEyebrow')} title={t('integrations:connectors.headingTitle')} action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>{t('integrations:connectors.register')}</Button>} />
       <section className="surface-panel table-panel">
-        {connectors.loading ? <LoadingState /> : connectors.error ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : (
+        {connectors.loading && !connectors.data ? <LoadingState /> : connectors.error && !connectors.data ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : (
           <Table<Connector>
             rowKey="connector_id"
             className="admin-table"
             tableLayout="fixed"
             scroll={{ x: 1140 }}
+            loading={connectors.loading}
             dataSource={connectors.data?.items ?? []}
             pagination={false}
             columns={[

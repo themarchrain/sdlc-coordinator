@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -52,6 +52,28 @@ describe('ConnectorsPage', () => {
     expect(records).not.toHaveBeenCalled()
     expect(runs).not.toHaveBeenCalled()
     expect(metrics).not.toHaveBeenCalled()
+  })
+
+  it('keeps the table mounted with old rows while reloading', async () => {
+    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listConnectors>>) => void) | undefined
+    const list = vi.spyOn(adminApi, 'listConnectors')
+      .mockResolvedValueOnce({ items: [connector()], page: 1, page_size: 20, total: 1 })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+    vi.spyOn(adminApi, 'probeConnector').mockResolvedValue({ health: { status: 'healthy' } })
+
+    const { container } = render(<ConnectorsPage />)
+    expect(await screen.findByText('状态源同步器')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /探测/ }))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('状态源同步器')).toBeInTheDocument()
+    expect(container.querySelector('.state-box')).toBeNull()
+    await waitFor(() => expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument())
+
+    await act(async () => {
+      resolveSecond?.({ items: [connector({ display_name: '新同步器' })], page: 1, page_size: 20, total: 1 })
+    })
+    expect(await screen.findByText('新同步器')).toBeInTheDocument()
+    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeNull()
   })
 
   it('uses shared table surface with fixed horizontal layout', async () => {

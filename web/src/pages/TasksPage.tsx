@@ -74,13 +74,14 @@ export function TasksPage() {
       </section>
 
       <section className="surface-panel table-panel">
-        {tasks.loading ? <LoadingState /> : tasks.error ? <ErrorState error={tasks.error} onRetry={tasks.reload} /> : (
+        {tasks.loading && !tasks.data ? <LoadingState /> : tasks.error && !tasks.data ? <ErrorState error={tasks.error} onRetry={tasks.reload} /> : (
           <Table<TaskSummary>
             className="admin-table admin-table--row-click admin-table--wide"
             rowKey="task_id"
             size="middle"
             tableLayout="fixed"
             scroll={{ x: 1620 }}
+            loading={tasks.loading}
             dataSource={tasks.data?.items ?? []}
             onRow={(row) => ({ onClick: () => setSearchParams(patchSearchParams(searchParams, { task_id: String(row.task_id) })) })}
             pagination={{ className: 'table-pagination', current: page, pageSize, total: tasks.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 15, 20, 50], showLessItems: true, showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPageSize(size); setPage(1) } }}

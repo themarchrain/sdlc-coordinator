@@ -74,8 +74,8 @@ export function OverviewPage() {
 
             <section className="surface-panel connector-watch">
               <div className="panel-heading panel-heading--compact"><div><h2>{t('observability:overview.connectors')}</h2></div><Link to="/connectors">{t('observability:overview.manageConnectors')}</Link></div>
-              {connectors.loading ? <LoadingState rows={2} /> : connectors.error ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : (
-                <div className="connector-watch__list">
+              {connectors.loading && !connectors.data ? <LoadingState rows={2} /> : connectors.error && !connectors.data ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : (
+                <div className="connector-watch__list" aria-busy={connectors.loading}>
                   {connectors.data?.items.length ? connectors.data.items.map((connector) => (
                     <article key={connector.connector_id} className="connector-watch__item">
                       <div><strong>{connector.display_name}</strong><span>{connector.target_project_path || t('observability:overview.unassignedRepo')}</span></div>

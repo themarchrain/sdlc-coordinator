@@ -69,9 +69,10 @@ export function AgentObservabilityPage() {
     </section>
 
     <section className="surface-panel table-panel">
-      {executions.loading ? <LoadingState /> : executions.error ? <ErrorState error={executions.error} onRetry={executions.reload} /> : <Table<AgentExecution>
+      {executions.loading && !executions.data ? <LoadingState /> : executions.error && !executions.data ? <ErrorState error={executions.error} onRetry={executions.reload} /> : <Table<AgentExecution>
         className="admin-table admin-table--row-click"
         rowKey="execution_id"
+        loading={executions.loading}
         dataSource={executions.data?.items ?? []}
         onRow={(row) => ({ onClick: () => setSearchParams(patchSearchParams(searchParams, { execution_id: row.execution_id })) })}
         pagination={{ current: page, pageSize, total: executions.data?.total ?? 0, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: (total) => t('common:total', { count: total }), onChange: setPage, onShowSizeChange: (_current, size) => { setPage(1); setPageSize(size) } }}

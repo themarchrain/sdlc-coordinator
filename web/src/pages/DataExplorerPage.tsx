@@ -213,13 +213,14 @@ export function DataExplorerPage() {
         </Form>
       </section>
       <section className="surface-panel table-panel">
-        {data.loading ? <LoadingState /> : data.error ? <ErrorState error={data.error} onRetry={data.reload} /> : (
+        {data.loading && !data.data ? <LoadingState /> : data.error && !data.data ? <ErrorState error={data.error} onRetry={data.reload} /> : (
           <Table
             className="admin-table admin-table--row-click admin-table--wide"
             rowKey={(row) => String(row[config.id])}
             size="middle"
             tableLayout="fixed"
             scroll={{ x: Math.max(1180, 260 + config.columns.length * 200) }}
+            loading={data.loading}
             dataSource={data.data?.items ?? []}
             onRow={(row) => ({ onClick: () => openDetail(String(row[config.id])) })}
             locale={config.key === 'runs' ? { emptyText: t('observability:explorer.emptyRuns') } : undefined}

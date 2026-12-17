@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -160,6 +160,32 @@ describe('OverviewPage', () => {
     expect(container.querySelector('.business-outcomes__grid')).toBeInTheDocument()
     expect(container.querySelector('.automation-metric-grid')).toBeInTheDocument()
     expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+  })
+
+  it('keeps connector rows visible while the connector panel reloads', async () => {
+    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listConnectors>>) => void) | undefined
+    const listConnectors = vi.spyOn(adminApi, 'listConnectors')
+      .mockResolvedValueOnce(connectorsPayload)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+    vi.spyOn(adminApi, 'overview').mockResolvedValue(overviewPayload)
+    vi.spyOn(adminApi, 'metrics').mockResolvedValue(metricsPayload)
+
+    render(<MemoryRouter><OverviewPage /></MemoryRouter>)
+    expect(await screen.findByText('状态源同步器')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '刷新快照' }))
+    await waitFor(() => expect(listConnectors).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('状态源同步器')).toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+
+    await act(async () => {
+      resolveSecond?.({
+        ...connectorsPayload,
+        items: [{ ...connectorsPayload.items[0], connector_id: 'connector-2', display_name: '新同步器' }],
+      })
+    })
+    expect(await screen.findByText('新同步器')).toBeInTheDocument()
+    expect(screen.queryByText('状态源同步器')).not.toBeInTheDocument()
   })
 
   it('keeps the previous snapshot and shows a warning when a window switch reload fails', async () => {

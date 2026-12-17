@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -46,6 +46,34 @@ describe('DataExplorerPage', () => {
 
     await screen.findByText('当前没有匹配的执行记录，试试清空筛选后重试。')
     expect(listEntities).toHaveBeenCalledWith('runs', expect.objectContaining({ repository_id: 'repo_a', page: 1 }))
+  })
+
+  it('keeps the table mounted with old rows while pagination loads', async () => {
+    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listEntities>>) => void) | undefined
+    const listEntities = vi.spyOn(adminApi, 'listEntities')
+      .mockResolvedValueOnce({
+        items: [{ run_id: 'run-1', task_id: 'task-1', status: 'failed', worker_role: 'DeveloperWorker', external_system: 'agent-runner', created_at: '2026-08-08T08:00:00Z' }],
+        page: 1, page_size: 10, total: 21,
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+
+    const { container } = renderExplorer()
+    expect(await screen.findByText('task-1')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('2'))
+    await waitFor(() => expect(listEntities).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('task-1')).toBeInTheDocument()
+    expect(container.querySelector('.state-box')).toBeNull()
+    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
+
+    await act(async () => {
+      resolveSecond?.({
+        items: [{ run_id: 'run-2', task_id: 'task-2', status: 'failed', worker_role: 'DeveloperWorker', external_system: 'agent-runner', created_at: '2026-08-08T08:00:00Z' }],
+        page: 2, page_size: 10, total: 21,
+      })
+    })
+    expect(await screen.findByText('task-2')).toBeInTheDocument()
+    expect(screen.queryByText('task-1')).not.toBeInTheDocument()
+    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeNull()
   })
 
   it('renders localized entity guidance and structured run detail on demand', async () => {
