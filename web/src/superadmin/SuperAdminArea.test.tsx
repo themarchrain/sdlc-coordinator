@@ -349,7 +349,7 @@ describe('SuperAdminApp inside the admin shell', () => {
     )
     expect(await screen.findByPlaceholderText('用户名')).toBeInTheDocument()
     const contextBar = container.querySelector('.context-bar')!
-    expect(within(contextBar as HTMLElement).getByText('租户详情')).toBeInTheDocument()
+    expect(within(contextBar as HTMLElement).getByText('组织详情')).toBeInTheDocument()
     const canvas = container.querySelector('.workspace-canvas')!
     expect(canvas.querySelector('.page-heading')).toBeNull()
     expect(canvas.querySelector('.ant-card')).toBeNull()
