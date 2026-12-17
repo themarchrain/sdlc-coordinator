@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
-import { Button, message } from 'antd'
+import { Button } from 'antd'
 import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../api/client'
 import { useWorkspaceSession } from '../app/workspaceSession'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 export interface EffectRetryControlProps {
   effectId: string
@@ -30,10 +31,10 @@ export function EffectRetryControl({ effectId, status, createdAt, onChanged }: E
     setBusy(true)
     try {
       await adminApi.retryEffect(effectId)
-      message.success(uiText('operations:effectRestored'))
+      feedback.message.success(uiText('operations:effectRestored'))
       onChanged?.()
     } catch (error) {
-      message.error(displayRequestError(error, 'operations:effectRetryFailed'))
+      feedback.message.error(displayRequestError(error, 'operations:effectRetryFailed'))
     } finally {
       sending.current = false
       setBusy(false)

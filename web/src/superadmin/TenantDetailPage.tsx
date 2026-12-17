@@ -1,4 +1,4 @@
-import { Button, Card, Col, Form, Input, Modal, Popconfirm, Row, Space, Table, Tag, Typography, message } from 'antd'
+import { Button, Card, Col, Form, Input, Modal, Popconfirm, Row, Space, Table, Tag, Typography } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -12,6 +12,7 @@ import {
 import { uiText, useAppLocale } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 // TenantDetailPage 是超管视角的组织详情：管理员开通与密码重置、成员与邀请码
 // 查看、runner 静态指派（Phase 1 形态）。
@@ -42,13 +43,13 @@ export function TenantDetailPage() {
 
   useEffect(() => {
     reload().catch((reason: unknown) => {
-      message.error(displayRequestError(reason, 'superadmin:detail.loadFailed'))
+      feedback.message.error(displayRequestError(reason, 'superadmin:detail.loadFailed'))
     })
   }, [reload])
 
   const provision = async () => {
     if (!username.trim()) {
-      message.warning(t('superadmin:detail.usernameRequired'))
+      feedback.message.warning(t('superadmin:detail.usernameRequired'))
       return
     }
     setProvisioning(true)
@@ -58,7 +59,7 @@ export function TenantDetailPage() {
       setUsername('')
       await reload()
     } catch (reason) {
-      message.error(displayRequestError(reason, 'superadmin:detail.provisionFailed'))
+      feedback.message.error(displayRequestError(reason, 'superadmin:detail.provisionFailed'))
     } finally {
       setProvisioning(false)
     }
@@ -67,22 +68,22 @@ export function TenantDetailPage() {
   const resetAdminPassword = async (userId: number) => {
     try {
       const payload = await portalApi.superResetAdminPassword(tenantId, userId)
-      Modal.info({
+      feedback.modal.info({
         title: t('superadmin:detail.resetTitle'),
         content: <Typography.Paragraph copyable code>{payload.initial_password}</Typography.Paragraph>,
       })
     } catch (reason) {
-      message.error(displayRequestError(reason, 'superadmin:detail.resetFailed'))
+      feedback.message.error(displayRequestError(reason, 'superadmin:detail.resetFailed'))
     }
   }
 
   const revokeInvite = async (codeId: number) => {
     try {
       await portalApi.superRevokeInviteCode(tenantId, codeId)
-      message.success(uiText('superadmin:detail.inviteRevoked'))
+      feedback.message.success(uiText('superadmin:detail.inviteRevoked'))
       await reload()
     } catch (reason) {
-      message.error(displayRequestError(reason, 'superadmin:detail.revokeFailed'))
+      feedback.message.error(displayRequestError(reason, 'superadmin:detail.revokeFailed'))
     }
   }
 
@@ -90,10 +91,10 @@ export function TenantDetailPage() {
     const endpoints = runnerDraft.split('\n').map((line) => line.trim()).filter(Boolean)
     try {
       await portalApi.superReplaceRunnerAssignments(tenantId, endpoints)
-      message.success(uiText('superadmin:detail.runnersSaved'))
+      feedback.message.success(uiText('superadmin:detail.runnersSaved'))
       await reload()
     } catch (reason) {
-      message.error(displayRequestError(reason, 'superadmin:detail.saveFailed'))
+      feedback.message.error(displayRequestError(reason, 'superadmin:detail.saveFailed'))
     }
   }
 

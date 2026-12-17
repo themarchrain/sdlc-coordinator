@@ -6,6 +6,7 @@ import { adminApi } from '../api/client'
 import type { SettingView } from '../api/types'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 const settingLabels: Record<string, string> = {
   'scheduler.paused': 'configuration:switches.schedulerPaused',
@@ -144,10 +145,10 @@ function RuntimeSettingRow({ item, onSaved }: { item: SettingView; onSaved: () =
     setBusy(true)
     try {
       await run()
-      message.success(uiText(doneKey))
+      feedback.message.success(uiText(doneKey))
       await onSaved()
     } catch (reason) {
-      message.error(displayRequestError(reason, 'configuration:switches.saveFailed'))
+      feedback.message.error(displayRequestError(reason, 'configuration:switches.saveFailed'))
     } finally {
       setBusy(false)
     }

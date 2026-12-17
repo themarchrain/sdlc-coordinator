@@ -9,6 +9,7 @@ import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 type TickResultGroupKey = 'polled_runs' | 'reconciled_writebacks' | 'finalized_results' | 'recoveries' | 'dispatched_tasks' | 'dispatch_failures' | 'executed_effects'
 
@@ -53,9 +54,9 @@ export function OperationsPage() {
       const value = await form.validateFields()
       const tickResult = await adminApi.tick(value)
       setResult(tickResult)
-      message.success(uiText('operations:tickDone'))
+      feedback.message.success(uiText('operations:tickDone'))
     } catch (error) {
-      message.error(displayRequestError(error, 'operations:tickFailed'))
+      feedback.message.error(displayRequestError(error, 'operations:tickFailed'))
     } finally {
       setRunning(false)
     }
@@ -65,9 +66,9 @@ export function OperationsPage() {
     try {
       await form.validateFields()
       setEditing(false)
-      message.success(uiText('operations:saved'))
+      feedback.message.success(uiText('operations:saved'))
     } catch {
-      message.error(uiText('operations:formInvalid'))
+      feedback.message.error(uiText('operations:formInvalid'))
     }
   }
 

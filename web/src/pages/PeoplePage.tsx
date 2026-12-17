@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Input, message, Popconfirm, Space, Switch, Table, Tag } from 'antd'
+import { Button, Input, Popconfirm, Space, Switch, Table, Tag } from 'antd'
 import { DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -13,6 +13,7 @@ import { formatDateTime } from '../i18n/format'
 import { displayRequestError } from '../i18n/requestError'
 import { PersonEditor } from './people/PersonEditor'
 import { BatchIdentityLookupModal } from './people/BatchIdentityLookupModal'
+import { feedback } from '../ui/feedback'
 
 export function PeoplePage() {
   const location = useLocation()
@@ -48,10 +49,10 @@ export function PeoplePage() {
   const remove = async (person: Person) => {
     try {
       await adminApi.deletePerson(person.person_id)
-      message.success(uiText('configuration:people.deleted'))
+      feedback.message.success(uiText('configuration:people.deleted'))
       await load(query, page)
     } catch (reason) {
-      message.error(displayRequestError(reason, 'configuration:people.deleteFailed'))
+      feedback.message.error(displayRequestError(reason, 'configuration:people.deleteFailed'))
     }
   }
 
@@ -65,10 +66,10 @@ export function PeoplePage() {
           identity_id, provider, base_url, external_user_id, username,
         })),
       })
-      message.success(uiText(enabled ? 'configuration:people.enabled' : 'configuration:people.disabled'))
+      feedback.message.success(uiText(enabled ? 'configuration:people.enabled' : 'configuration:people.disabled'))
       await load(query, page)
     } catch (reason) {
-      message.error(displayRequestError(reason, 'configuration:people.statusFailed'))
+      feedback.message.error(displayRequestError(reason, 'configuration:people.statusFailed'))
     }
   }
 

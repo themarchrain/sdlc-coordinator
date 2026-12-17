@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { portalApi, type PortalTenantSummary } from '../api/portal'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 // TenantsPage 是超管后台的组织列表：生命周期管理（禁用/恢复，写审计）与
 // 带审计支持访问入口。
@@ -28,7 +29,7 @@ export function TenantsPage() {
 
   useEffect(() => {
     reload().catch((reason: unknown) => {
-      message.error(displayRequestError(reason, 'superadmin:tenants.loadFailed'))
+      feedback.message.error(displayRequestError(reason, 'superadmin:tenants.loadFailed'))
       setLoading(false)
     })
   }, [reload])
@@ -36,12 +37,12 @@ export function TenantsPage() {
   const create = async (values: { slug: string; displayName: string }) => {
     try {
       await portalApi.superCreateTenant(values.slug, values.displayName)
-      message.success(uiText('superadmin:tenants.created'))
+      feedback.message.success(uiText('superadmin:tenants.created'))
       setCreateOpen(false)
       createForm.resetFields()
       await reload()
     } catch (reason) {
-      message.error(displayRequestError(reason, 'superadmin:tenants.createFailed'))
+      feedback.message.error(displayRequestError(reason, 'superadmin:tenants.createFailed'))
     }
   }
 
@@ -49,14 +50,14 @@ export function TenantsPage() {
     try {
       if (tenant.status === 'active') {
         await portalApi.superDisableTenant(tenant.id)
-        message.success(uiText('superadmin:tenants.disabledMessage'))
+        feedback.message.success(uiText('superadmin:tenants.disabledMessage'))
       } else {
         await portalApi.superRestoreTenant(tenant.id)
-        message.success(uiText('superadmin:tenants.restored'))
+        feedback.message.success(uiText('superadmin:tenants.restored'))
       }
       await reload()
     } catch (reason) {
-      message.error(displayRequestError(reason, 'superadmin:tenants.actionFailed'))
+      feedback.message.error(displayRequestError(reason, 'superadmin:tenants.actionFailed'))
     }
   }
 
@@ -64,12 +65,12 @@ export function TenantsPage() {
     if (!supportTenant) return
     try {
       await portalApi.superEnterSupportAccess(supportTenant.id, values.reason)
-      message.success(uiText('superadmin:tenants.supportEntered'))
+      feedback.message.success(uiText('superadmin:tenants.supportEntered'))
       setSupportTenant(null)
       supportForm.resetFields()
       navigate('/org')
     } catch (reason) {
-      message.error(displayRequestError(reason, 'superadmin:tenants.supportFailed'))
+      feedback.message.error(displayRequestError(reason, 'superadmin:tenants.supportFailed'))
     }
   }
 

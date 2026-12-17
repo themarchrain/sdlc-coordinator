@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react'
-import { Button, Form, Input, Modal, Space, Table, Tag, message } from 'antd'
+import { Button, Form, Input, Modal, Space, Table, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 
@@ -22,6 +22,7 @@ import {
   readTemplateFolder,
   type TemplateImportResult,
 } from './reviewTemplateImport'
+import { feedback } from '../ui/feedback'
 
 type EditorDraft = {
   templateID: string
@@ -94,7 +95,7 @@ export function ReviewTemplatesPage() {
       setNewFilePath('reference/')
       setImportSummary(undefined)
     } catch (error) {
-      message.error(displayRequestError(error, 'reviewTemplates:loadTemplateFailed'))
+      feedback.message.error(displayRequestError(error, 'reviewTemplates:loadTemplateFailed'))
     }
   }
 
@@ -115,7 +116,7 @@ export function ReviewTemplatesPage() {
     try {
       applyImport(await readTemplateFolder(selected, relativePath))
     } catch (error) {
-      message.error(error instanceof Error ? error.message : uiText('reviewTemplates:folderFailed'))
+      feedback.message.error(error instanceof Error ? error.message : uiText('reviewTemplates:folderFailed'))
     }
   }
 
@@ -127,7 +128,7 @@ export function ReviewTemplatesPage() {
     try {
       applyImport(await readTemplateArchive(file))
     } catch (error) {
-      message.error(error instanceof Error ? error.message : uiText('reviewTemplates:archiveFailed'))
+      feedback.message.error(error instanceof Error ? error.message : uiText('reviewTemplates:archiveFailed'))
     }
   }
 
@@ -141,11 +142,11 @@ export function ReviewTemplatesPage() {
   const addFile = () => {
     const path = newFilePath.trim()
     if (!path) {
-      message.error(uiText('reviewTemplates:pathRequired'))
+      feedback.message.error(uiText('reviewTemplates:pathRequired'))
       return
     }
     if (draft?.files.some((file) => file.path === path)) {
-      message.error(uiText('reviewTemplates:pathExists'))
+      feedback.message.error(uiText('reviewTemplates:pathExists'))
       return
     }
     setDraft((current) => current ? { ...current, files: [...current.files, { path, content: '' }] } : current)
@@ -156,7 +157,7 @@ export function ReviewTemplatesPage() {
   const removeFile = () => {
     if (!draft || draft.files.length <= 1) return
     if (currentFile?.path === 'SKILL.md') {
-      message.error(uiText('reviewTemplates:entryCannotDelete'))
+      feedback.message.error(uiText('reviewTemplates:entryCannotDelete'))
       return
     }
     setDraft({ ...draft, files: draft.files.filter((_, index) => index !== activeFile) })
@@ -166,7 +167,7 @@ export function ReviewTemplatesPage() {
   const save = async () => {
     if (!draft) return
     if (!draft.name.trim()) {
-      message.error(uiText('reviewTemplates:nameRequired'))
+      feedback.message.error(uiText('reviewTemplates:nameRequired'))
       return
     }
     setSaving(true)
@@ -178,20 +179,20 @@ export function ReviewTemplatesPage() {
           description: draft.description,
           files: draft.files,
         })
-        message.success(uiText('reviewTemplates:saved'))
+        feedback.message.success(uiText('reviewTemplates:saved'))
       } else {
         await adminApi.createReviewTemplate({
           name: draft.name.trim(),
           description: draft.description,
           files: draft.files,
         })
-        message.success(uiText('reviewTemplates:created'))
+        feedback.message.success(uiText('reviewTemplates:created'))
       }
       setDraft(undefined)
       templates.reload()
     } catch (error) {
       const conflict = error instanceof AdminApiError && error.code === 'revision_conflict'
-      message.error(conflict ? uiText('reviewTemplates:conflict') : displayRequestError(error, 'reviewTemplates:saveFailed'))
+      feedback.message.error(conflict ? uiText('reviewTemplates:conflict') : displayRequestError(error, 'reviewTemplates:saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -203,13 +204,13 @@ export function ReviewTemplatesPage() {
       setPreview(result)
       setPreviewTitle(name)
     } catch (error) {
-      message.error(displayRequestError(error, 'reviewTemplates:previewFailed'))
+      feedback.message.error(displayRequestError(error, 'reviewTemplates:previewFailed'))
     }
   }
 
   const previewDraft = () => {
     if (!draft?.templateID) {
-      message.info(uiText('reviewTemplates:previewAfterSave'))
+      feedback.message.info(uiText('reviewTemplates:previewAfterSave'))
       return
     }
     void openPreview(draft.templateID, draft.name)
@@ -223,7 +224,7 @@ export function ReviewTemplatesPage() {
       const result = await adminApi.reviewTemplateRepositories(summary.template_id)
       setArchiveRows(result.items)
     } catch (error) {
-      message.error(displayRequestError(error, 'reviewTemplates:mountDetailFailed'))
+      feedback.message.error(displayRequestError(error, 'reviewTemplates:mountDetailFailed'))
     } finally {
       setArchiveLoading(false)
     }
@@ -234,18 +235,18 @@ export function ReviewTemplatesPage() {
     setArchiving(true)
     try {
       await adminApi.archiveReviewTemplate(archiveTarget.template_id)
-      message.success(uiText('reviewTemplates:archived'))
+      feedback.message.success(uiText('reviewTemplates:archived'))
       setArchiveTarget(undefined)
       templates.reload()
     } catch (error) {
-      message.error(displayRequestError(error, 'reviewTemplates:archiveFailed'))
+      feedback.message.error(displayRequestError(error, 'reviewTemplates:archiveFailed'))
     } finally {
       setArchiving(false)
     }
   }
 
   const restore = (summary: ReviewTemplateSummary) => {
-    Modal.confirm({
+    feedback.modal.confirm({
       title: t('reviewTemplates:restoreTitle'),
       content: t('reviewTemplates:restoreBody'),
       okText: t('reviewTemplates:restore'),
@@ -253,10 +254,10 @@ export function ReviewTemplatesPage() {
       onOk: async () => {
         try {
           await adminApi.restoreReviewTemplate(summary.template_id)
-          message.success(uiText('reviewTemplates:restored'))
+          feedback.message.success(uiText('reviewTemplates:restored'))
           templates.reload()
         } catch (error) {
-          message.error(displayRequestError(error, 'reviewTemplates:restoreFailed'))
+          feedback.message.error(displayRequestError(error, 'reviewTemplates:restoreFailed'))
         }
       },
     })
@@ -269,17 +270,17 @@ export function ReviewTemplatesPage() {
 
   const confirmDuplicate = async () => {
     if (!duplicateTarget || !duplicateName.trim()) {
-      message.error(uiText('reviewTemplates:duplicateNameRequired'))
+      feedback.message.error(uiText('reviewTemplates:duplicateNameRequired'))
       return
     }
     setDuplicating(true)
     try {
       await adminApi.duplicateReviewTemplate(duplicateTarget.template_id, duplicateName.trim())
-      message.success(uiText('reviewTemplates:duplicated'))
+      feedback.message.success(uiText('reviewTemplates:duplicated'))
       setDuplicateTarget(undefined)
       templates.reload()
     } catch (error) {
-      message.error(displayRequestError(error, 'reviewTemplates:duplicateFailed'))
+      feedback.message.error(displayRequestError(error, 'reviewTemplates:duplicateFailed'))
     } finally {
       setDuplicating(false)
     }

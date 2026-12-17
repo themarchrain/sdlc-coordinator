@@ -1,4 +1,4 @@
-import { Button, Descriptions, Form, InputNumber, Modal, Popconfirm, Result, Space, Table, Tag, Typography, message } from 'antd'
+import { Button, Descriptions, Form, InputNumber, Modal, Popconfirm, Result, Space, Table, Tag, Typography } from 'antd'
 import { SettingOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -9,6 +9,7 @@ import { PageHeading } from '../components/PageHeading'
 import { formatDateTime } from '../i18n/format'
 import { uiText, useAppLocale } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 interface Profile {
   tenant: PortalTenant
@@ -46,7 +47,7 @@ export function OrgManagementPage() {
 
   useEffect(() => {
     reload().catch((reason: unknown) => {
-      message.error(displayRequestError(reason, 'portal:org.loadFailed'))
+      feedback.message.error(displayRequestError(reason, 'portal:org.loadFailed'))
       setLoading(false)
     })
   }, [reload])
@@ -58,7 +59,7 @@ export function OrgManagementPage() {
       setIssuedCode(payload.code)
       await portalApi.listInviteCodes().then((next) => setInviteCodes(next.invite_codes))
     } catch (reason) {
-      message.error(displayRequestError(reason, 'portal:org.issueFailed'))
+      feedback.message.error(displayRequestError(reason, 'portal:org.issueFailed'))
     } finally {
       setIssuing(false)
     }
@@ -67,29 +68,29 @@ export function OrgManagementPage() {
   const revoke = async (codeId: number) => {
     try {
       await portalApi.revokeInviteCode(codeId)
-      message.success(uiText('portal:org.revokedMessage'))
+      feedback.message.success(uiText('portal:org.revokedMessage'))
       const next = await portalApi.listInviteCodes()
       setInviteCodes(next.invite_codes)
     } catch (reason) {
-      message.error(displayRequestError(reason, 'portal:org.revokeFailed'))
+      feedback.message.error(displayRequestError(reason, 'portal:org.revokeFailed'))
     }
   }
 
   const removeMember = async (userId: number) => {
     try {
       await portalApi.removeMember(userId)
-      message.success(uiText('portal:org.memberRemoved'))
+      feedback.message.success(uiText('portal:org.memberRemoved'))
       const next = await portalApi.listMembers()
       setMembers(next.members)
     } catch (reason) {
-      message.error(displayRequestError(reason, 'portal:org.removeFailed'))
+      feedback.message.error(displayRequestError(reason, 'portal:org.removeFailed'))
     }
   }
 
   const resetPassword = async (userId: number) => {
     try {
       const payload = await portalApi.resetMemberPassword(userId)
-      Modal.info({
+      feedback.modal.info({
         title: t('portal:org.resetTitle'),
         content: (
           <div>
@@ -99,7 +100,7 @@ export function OrgManagementPage() {
         ),
       })
     } catch (reason) {
-      message.error(displayRequestError(reason, 'portal:org.resetFailed'))
+      feedback.message.error(displayRequestError(reason, 'portal:org.resetFailed'))
     }
   }
 

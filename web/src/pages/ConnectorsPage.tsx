@@ -12,6 +12,7 @@ import { ConnectorConfigurationModal } from '../components/ConnectorConfiguratio
 import { useRemote } from '../hooks/useRemote'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 export function ConnectorsPage() {
   const { t } = useTranslation()
@@ -25,10 +26,10 @@ export function ConnectorsPage() {
     setBusyID(connector.connector_id)
     try {
       await adminApi.probeConnector(connector.connector_id)
-      message.success(uiText('integrations:connectors.checkDone'))
+      feedback.message.success(uiText('integrations:connectors.checkDone'))
       connectors.reload()
     } catch (error) {
-      message.error(displayRequestError(error, 'integrations:connectors.checkFailed'))
+      feedback.message.error(displayRequestError(error, 'integrations:connectors.checkFailed'))
     } finally {
       setBusyID(undefined)
     }
@@ -36,7 +37,7 @@ export function ConnectorsPage() {
 
   const remove = async (connector: Connector) => {
     await adminApi.deleteConnector(connector.connector_id)
-    message.success(uiText('integrations:connectors.removed'))
+    feedback.message.success(uiText('integrations:connectors.removed'))
     connectors.reload()
   }
 
@@ -85,10 +86,10 @@ function ConnectorForm({ connector, onClose, onSaved }: { connector: Connector |
     try {
       if (connector === 'new') await adminApi.createConnector(value)
       else await adminApi.updateConnector(connector.connector_id, value)
-      message.success(uiText(connector === 'new' ? 'integrations:connectors.registered' : 'integrations:connectors.updated'))
+      feedback.message.success(uiText(connector === 'new' ? 'integrations:connectors.registered' : 'integrations:connectors.updated'))
       onSaved()
     } catch (error) {
-      message.error(displayRequestError(error, 'integrations:connectors.saveFailed'))
+      feedback.message.error(displayRequestError(error, 'integrations:connectors.saveFailed'))
     } finally {
       setSaving(false)
     }

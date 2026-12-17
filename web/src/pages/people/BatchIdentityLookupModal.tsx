@@ -6,6 +6,7 @@ import { adminApi } from '../../api/client'
 import type { BatchIdentityLookupItem, IdentityLookupCandidate, Person, PersonInput } from '../../api/types'
 import { uiText } from '../../i18n'
 import { displayRequestError } from '../../i18n/requestError'
+import { feedback } from '../../ui/feedback'
 
 type SaveState = { succeeded: number; failed: number }
 
@@ -43,7 +44,7 @@ export function BatchIdentityLookupModal({ open, onClose, onSaved }: { open: boo
       setBaseURLs(urls)
       setBaseURL((current) => current && urls.includes(current) ? current : (urls[0] || ''))
     }).catch((reason) => {
-      if (active) message.error(displayRequestError(reason, 'configuration:batchLookup.loadFailed'))
+      if (active) feedback.message.error(displayRequestError(reason, 'configuration:batchLookup.loadFailed'))
     }).finally(() => {
       if (active) setLoadingAddresses(false)
     })
@@ -68,9 +69,9 @@ export function BatchIdentityLookupModal({ open, onClose, onSaved }: { open: boo
       })
       setCandidateByKey(choices)
       setSelectedKeys(selected)
-      if (result.items.length === 0) message.info(uiText('configuration:batchLookup.none'))
+      if (result.items.length === 0) feedback.message.info(uiText('configuration:batchLookup.none'))
     } catch (reason) {
-      message.error(displayRequestError(reason, 'configuration:batchLookup.queryFailed'))
+      feedback.message.error(displayRequestError(reason, 'configuration:batchLookup.queryFailed'))
     } finally {
       setQuerying(false)
       setToken('')
@@ -103,10 +104,10 @@ export function BatchIdentityLookupModal({ open, onClose, onSaved }: { open: boo
       setSaveState({ succeeded, failed })
       if (succeeded > 0) await onSaved()
       if (failed === 0) {
-        message.success(uiText('configuration:batchLookup.savedCount', { count: succeeded }))
+        feedback.message.success(uiText('configuration:batchLookup.savedCount', { count: succeeded }))
         onClose()
       } else {
-        message.warning(uiText('configuration:batchLookup.partial', { succeeded, failed }))
+        feedback.message.warning(uiText('configuration:batchLookup.partial', { succeeded, failed }))
       }
     } finally {
       setSaving(false)

@@ -7,6 +7,7 @@ import { portalApi } from '../api/portal'
 import { saveCurrentAccount } from '../app/accountRegistry'
 import { displayRequestError } from '../i18n/requestError'
 import { navigatePathForScope } from './PortalLoginPage'
+import { feedback } from '../ui/feedback'
 
 interface RegisterValues {
   username: string
@@ -28,7 +29,7 @@ export function PortalRegisterPage() {
       }
       navigate(navigatePathForScope(session.scope, session.user.must_change_password), { replace: true })
     } catch (reason) {
-      message.error(displayRequestError(reason, 'portal:register.failed'))
+      feedback.message.error(displayRequestError(reason, 'portal:register.failed'))
     } finally {
       setSubmitting(false)
     }

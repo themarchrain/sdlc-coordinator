@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { portalApi } from '../api/portal'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 interface ChangePasswordValues {
   currentPassword: string
@@ -24,10 +25,10 @@ export function PortalChangePasswordPage() {
     setSubmitting(true)
     try {
       await portalApi.changePassword(values.currentPassword, values.newPassword)
-      message.success(uiText('portal:changePassword.changed'))
+      feedback.message.success(uiText('portal:changePassword.changed'))
       navigate('/portal/login', { replace: true })
     } catch (reason) {
-      message.error(displayRequestError(reason, 'portal:changePassword.failed'))
+      feedback.message.error(displayRequestError(reason, 'portal:changePassword.failed'))
     } finally {
       setSubmitting(false)
     }

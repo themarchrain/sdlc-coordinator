@@ -11,6 +11,7 @@ import { useCanWrite } from '../app/workspaceSession'
 import { uiText, useAppLocale } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 const statusMeta: Record<Requirement['status'], { labelKey: string; color: string }> = {
   queued: { labelKey: 'integrations:requirements.statusQueued', color: 'warning' },
@@ -86,38 +87,38 @@ export function RequirementsPage() {
       const values = await form.validateFields()
       if (editing) {
         await adminApi.patchRequirement(editing.requirement_id, values)
-        message.success(uiText('integrations:requirements.updated'))
+        feedback.message.success(uiText('integrations:requirements.updated'))
       } else {
         await adminApi.createRequirement(values)
-        message.success(uiText('integrations:requirements.created'))
+        feedback.message.success(uiText('integrations:requirements.created'))
       }
       setEditorOpen(false)
       await load(page)
     } catch (reason) {
       if (reason && typeof reason === 'object' && 'errorFields' in reason) return
-      message.error(displayRequestError(reason, 'integrations:requirements.failed'))
+      feedback.message.error(displayRequestError(reason, 'integrations:requirements.failed'))
     }
   }
 
   const act = async (action: () => Promise<unknown>, successKey: string) => {
     try {
       await action()
-      message.success(uiText(successKey))
+      feedback.message.success(uiText(successKey))
       await load(page)
     } catch (reason) {
-      message.error(displayRequestError(reason, 'integrations:requirements.failed'))
+      feedback.message.error(displayRequestError(reason, 'integrations:requirements.failed'))
     }
   }
 
   const runSync = async () => {
     try {
       const { result } = await adminApi.triggerRequirementSync()
-      message.success(uiText('integrations:requirements.syncDone', {
+      feedback.message.success(uiText('integrations:requirements.syncDone', {
         created: result.created, recovered: result.recovered, failed: result.failed, mirrored: result.mirrored,
       }))
       await load(page)
     } catch (reason) {
-      message.error(displayRequestError(reason, 'integrations:requirements.syncFailed'))
+      feedback.message.error(displayRequestError(reason, 'integrations:requirements.syncFailed'))
     }
   }
 

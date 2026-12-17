@@ -17,6 +17,7 @@ import {
   type SavedAccount,
 } from './accountRegistry'
 import { useWorkspaceSession } from './workspaceSession'
+import { feedback } from '../ui/feedback'
 
 // SidebarAccountMenu 是管理台外壳的统一账号入口：头像 + 用户名 + 当前身份，
 // 菜单提供修改密码、切换账号（用户中心）与退出登录。会话数据只来自
@@ -92,7 +93,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
         return
       }
       // 静态文案：不回显 cookie、token、堆栈或数据库细节。弹窗保持打开供重试。
-      message.error(uiText('shell:account.logoutFailed'))
+      feedback.message.error(uiText('shell:account.logoutFailed'))
     }
   }
 
@@ -116,7 +117,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
         gotoLogin()
         return
       }
-      message.error(uiText('shell:account.revokeAllFailed'))
+      feedback.message.error(uiText('shell:account.revokeAllFailed'))
     }
   }
 
@@ -133,10 +134,10 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
       if (reason instanceof PortalApiError && reason.status === 401) {
         // 该账号的已保存会话已失效（过期/被他处撤销）：剔除后让用户重试。
         removeSavedAccount(account.userId)
-        message.warning(uiText('shell:account.accountExpiredRemoved'))
+        feedback.message.warning(uiText('shell:account.accountExpiredRemoved'))
         return
       }
-      message.error(uiText('shell:account.switchFailed'))
+      feedback.message.error(uiText('shell:account.switchFailed'))
     }
   }
 
@@ -148,7 +149,7 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
       setSwitchingTo(-1)
       await portalApi.changePassword(values.current, values.next)
       clearSavedAccounts()
-      message.success(uiText('shell:account.passwordChanged'))
+      feedback.message.success(uiText('shell:account.passwordChanged'))
       gotoLogin()
     } catch (reason) {
       if (reason && typeof reason === 'object' && 'errorFields' in reason) {
@@ -156,15 +157,15 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
       }
       if (reason instanceof PortalApiError) {
         if (reason.status === 401) {
-          message.error(uiText('shell:account.sessionExpiredRelogin'))
+          feedback.message.error(uiText('shell:account.sessionExpiredRelogin'))
           clearSavedAccounts()
           gotoLogin()
           return
         }
-        message.error(displayRequestError(reason, 'shell:account.passwordChangeFailed'))
+        feedback.message.error(displayRequestError(reason, 'shell:account.passwordChangeFailed'))
         return
       }
-      message.error(uiText('shell:account.passwordChangeFailed'))
+      feedback.message.error(uiText('shell:account.passwordChangeFailed'))
     } finally {
       setSwitchingTo(null)
     }
@@ -189,10 +190,10 @@ export function SidebarAccountMenu({ collapsed = false }: { collapsed?: boolean 
           loginForm.setFields([{ name: 'password', errors: [uiText('shell:account.invalidCredentials')] }])
           return
         }
-        message.error(displayRequestError(reason, 'shell:account.loginFailed'))
+        feedback.message.error(displayRequestError(reason, 'shell:account.loginFailed'))
         return
       }
-      message.error(uiText('shell:account.loginFailed'))
+      feedback.message.error(uiText('shell:account.loginFailed'))
     }
   }
 

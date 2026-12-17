@@ -8,6 +8,7 @@ import { workspaceLandingPath } from '../app/workspaceSession'
 import { portalApi } from '../api/portal'
 import { saveCurrentAccount } from '../app/accountRegistry'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 interface LoginValues {
   username: string
@@ -36,7 +37,7 @@ export function PortalLoginPage() {
       }
       navigate(navigatePathForScope(session.scope, session.user.must_change_password), { replace: true })
     } catch (reason) {
-      message.error(displayRequestError(reason, 'portal:login.failed'))
+      feedback.message.error(displayRequestError(reason, 'portal:login.failed'))
     } finally {
       setSubmitting(false)
     }

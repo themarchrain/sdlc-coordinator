@@ -7,6 +7,7 @@ import type { Connector, ConnectorConfiguration, ConnectorConfigurationSettings 
 import { TermHint } from './TermHint'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
+import { feedback } from '../ui/feedback'
 
 type Props = {
   connector?: Connector
@@ -67,7 +68,7 @@ export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Pro
     if (!settings) {
       const invalid = uiText('integrations:connectorConfig.invalidJSON')
       setParseError(invalid)
-      message.warning(invalid)
+      feedback.message.warning(invalid)
       return
     }
     setParseError(undefined)
@@ -80,10 +81,10 @@ export function ConnectorConfigurationModal({ connector, onClose, onSaved }: Pro
         settings,
         preserve_secrets: preserveSecrets,
       })
-      message.success(uiText('integrations:connectorConfig.saved'))
+      feedback.message.success(uiText('integrations:connectorConfig.saved'))
       onSaved()
     } catch (error) {
-      message.error(displayRequestError(error, 'integrations:connectorConfig.saveFailed'))
+      feedback.message.error(displayRequestError(error, 'integrations:connectorConfig.saveFailed'))
     } finally {
       setSaving(false)
     }
