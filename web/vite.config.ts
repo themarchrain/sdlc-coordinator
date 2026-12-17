@@ -42,6 +42,19 @@ export default defineConfig({
   base: '/admin/',
   define: { __BUILD__: JSON.stringify(build) },
   plugins: [react(), adminBaseRedirect()],
+  build: {
+    rollupOptions: {
+      output: {
+        // antd 组件由 Rollup 按引用图拆到各路由 chunk；强制合并成单一 antd chunk
+        // 会把所有页面用到的组件都拉进首屏 modulepreload。
+        manualChunks(id) {
+          const file = id.replace(/\\/g, '/')
+          if (!file.includes('/node_modules/')) return
+          if (/\/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(file)) return 'react-vendor'
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       '/api': 'http://localhost:8080',

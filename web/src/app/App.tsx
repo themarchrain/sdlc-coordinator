@@ -1,29 +1,32 @@
+import { Spin } from 'antd'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import type { ReactNode } from 'react'
 
-import { ConnectorsPage } from '../pages/ConnectorsPage'
-import { ConfigurationPage } from '../pages/ConfigurationPage'
-import { DataExplorerPage } from '../pages/DataExplorerPage'
+import { LoadingState } from '../components/PageState'
 import { MemberHomePage } from '../pages/MemberHomePage'
-import { OperationsPage } from '../pages/OperationsPage'
 import { OverviewPage } from '../pages/OverviewPage'
-import { OrgManagementPage } from '../portal/OrgManagementPage'
-import { OrgConfigurationPage } from '../pages/OrgConfigurationPage'
-import { PeoplePage } from '../pages/PeoplePage'
-import { RepositoriesPage } from '../pages/RepositoriesPage'
-import { RequirementsPage } from '../pages/RequirementsPage'
-import { ReviewTemplatesPage } from '../pages/ReviewTemplatesPage'
-import { TasksPage } from '../pages/TasksPage'
+import { LoginPage } from '../pages/LoginPage'
+import { SuperAdminOverviewPage } from '../superadmin/SuperAdminOverviewPage'
 import { AppShell } from './AppShell'
 import { AuthenticationBoundary } from './AuthenticationBoundary'
 import { ConfigurationBoundary } from './ConfigurationBoundary'
 import { useReviewTemplatesEnabled } from './configurationStatus'
-import { LoginPage } from '../pages/LoginPage'
-import { AgentObservabilityPage } from '../pages/AgentObservabilityPage'
-import { PortalApp } from '../portal/PortalApp'
-import { SuperAdminApp } from '../superadmin/SuperAdminApp'
-import { SuperAdminOverviewPage } from '../superadmin/SuperAdminOverviewPage'
 import { useWorkspaceSession, type WorkspaceRole } from './workspaceSession'
+
+const ConfigurationPage = lazy(() => import('../pages/ConfigurationPage').then((module) => ({ default: module.ConfigurationPage })))
+const DataExplorerPage = lazy(() => import('../pages/DataExplorerPage').then((module) => ({ default: module.DataExplorerPage })))
+const OperationsPage = lazy(() => import('../pages/OperationsPage').then((module) => ({ default: module.OperationsPage })))
+const OrgManagementPage = lazy(() => import('../portal/OrgManagementPage').then((module) => ({ default: module.OrgManagementPage })))
+const OrgConfigurationPage = lazy(() => import('../pages/OrgConfigurationPage').then((module) => ({ default: module.OrgConfigurationPage })))
+const PeoplePage = lazy(() => import('../pages/PeoplePage').then((module) => ({ default: module.PeoplePage })))
+const RepositoriesPage = lazy(() => import('../pages/RepositoriesPage').then((module) => ({ default: module.RepositoriesPage })))
+const RequirementsPage = lazy(() => import('../pages/RequirementsPage').then((module) => ({ default: module.RequirementsPage })))
+const ReviewTemplatesPage = lazy(() => import('../pages/ReviewTemplatesPage').then((module) => ({ default: module.ReviewTemplatesPage })))
+const TasksPage = lazy(() => import('../pages/TasksPage').then((module) => ({ default: module.TasksPage })))
+const ConnectorsPage = lazy(() => import('../pages/ConnectorsPage').then((module) => ({ default: module.ConnectorsPage })))
+const AgentObservabilityPage = lazy(() => import('../pages/AgentObservabilityPage').then((module) => ({ default: module.AgentObservabilityPage })))
+const PortalApp = lazy(() => import('../portal/PortalApp').then((module) => ({ default: module.PortalApp })))
+const SuperAdminApp = lazy(() => import('../superadmin/SuperAdminApp').then((module) => ({ default: module.SuperAdminApp })))
 
 const rank: Record<WorkspaceRole, number> = { member: 0, tenant_admin: 1, super_admin: 2 }
 
@@ -64,8 +67,8 @@ export function App() {
   return (
     <Routes>
       <Route path="login" element={<LoginPage />} />
-      <Route path="portal/*" element={<PortalApp />} />
-      <Route path="*" element={<AuthenticationBoundary><ConfigurationBoundary><AppShell><AdminRoutes /></AppShell></ConfigurationBoundary></AuthenticationBoundary>} />
+      <Route path="portal/*" element={<Suspense fallback={<main className="flex min-h-screen items-center justify-center"><Spin /></main>}><PortalApp /></Suspense>} />
+      <Route path="*" element={<AuthenticationBoundary><ConfigurationBoundary><AppShell><Suspense fallback={<LoadingState />}><AdminRoutes /></Suspense></AppShell></ConfigurationBoundary></AuthenticationBoundary>} />
     </Routes>
   )
 }
