@@ -309,7 +309,7 @@ a:hover { color: var(--link-hover); }
 .metrics-filters .ant-select { width: 190px; }
 .business-outcomes { margin-bottom: 18px; }
 .business-outcomes__heading { align-items: center; }
-.business-outcomes__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.business-outcomes__grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 .business-outcomes__card { min-width: 0; min-height: 118px; padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; background: var(--canvas-soft); border: 1px solid var(--hairline-inset); border-radius: var(--radius-lg); }
 .business-outcomes__card > span { color: var(--mute-deep); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .business-outcomes__card > strong { color: var(--ink-strong); font: 700 25px/1 var(--font-display); }
@@ -591,7 +591,7 @@ a:hover { color: var(--link-hover); }
 	  .codex-summary__facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	  .codex-metric:nth-child(3) { border-right: 0; }
 	  .codex-metric:nth-child(-n+3) { border-bottom: 1px solid var(--hairline-codex); }
-  .business-outcomes__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .business-outcomes__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .automation-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard-grid, .operations-grid { grid-template-columns: 1fr; }
   .configuration-shell { grid-template-columns: 190px minmax(0, 1fr); }
