@@ -75,7 +75,7 @@ describe('RequirementsPage', () => {
   it('renders requirements with status tag', async () => {
     renderPage()
     expect(await screen.findByText('支付回调幂等')).toBeInTheDocument()
-    expect(screen.getByText('待同步')).toBeInTheDocument()
+    expect(screen.getByText('待同步')).toHaveClass('status-tag', 'ant-tag-warning')
     expect(screen.getByText('高')).toBeInTheDocument()
   })
 

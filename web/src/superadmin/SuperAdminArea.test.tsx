@@ -31,7 +31,8 @@ describe('TenantsPage', () => {
     )
     expect(await screen.findByText('Acme 组织')).toBeInTheDocument()
     expect(screen.getByText('Beta 组织')).toBeInTheDocument()
-    expect(document.body.textContent).toContain('已停用')
+    expect(screen.getByText('正常')).toHaveClass('status-tag', 'ant-tag-success')
+    expect(screen.getByText('已停用')).toHaveClass('status-tag', 'ant-tag-default')
     expect(document.body.textContent).not.toContain('租户')
     expect(document.body.textContent).not.toContain('公司')
     expect(document.body.textContent).not.toContain('企业')
@@ -95,6 +96,42 @@ describe('TenantDetailPage', () => {
     await user.click(screen.getByRole('button', { name: /开通组织管理员/ }))
     await waitFor(() => expect(provision).toHaveBeenCalledWith(1, 'new-admin'))
     expect(await screen.findByText(/INITIAL-PASS-01/)).toBeInTheDocument()
+  })
+
+  it('renders member roles and invite states with shared status tags', async () => {
+    vi.spyOn(portalApi, 'superListTenantMembers').mockResolvedValue({
+      members: [
+        { user_id: 11, username: 'admin', role: 'tenant_admin', created_at: '2026-09-01T00:00:00Z' },
+        { user_id: 12, username: 'member', role: 'member', created_at: '2026-09-02T00:00:00Z' },
+      ],
+    })
+    const future = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    const past = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    vi.spyOn(portalApi, 'superListInviteCodes').mockResolvedValue({
+      invite_codes: [
+        { id: 1, role: 'member', expires_at: future, max_uses: 1, used_count: 0, revoked_at: null, created_by: 9, created_at: '2026-09-01T00:00:00Z' },
+        { id: 2, role: 'member', expires_at: future, max_uses: 1, used_count: 0, revoked_at: '2026-09-03T00:00:00Z', created_by: 9, created_at: '2026-09-01T00:00:00Z' },
+        { id: 3, role: 'member', expires_at: past, max_uses: 1, used_count: 0, revoked_at: null, created_by: 9, created_at: '2026-09-01T00:00:00Z' },
+        { id: 4, role: 'member', expires_at: future, max_uses: 1, used_count: 1, revoked_at: null, created_by: 9, created_at: '2026-09-01T00:00:00Z' },
+      ],
+    })
+    vi.spyOn(portalApi, 'superListRunnerAssignments').mockResolvedValue({ runner_assignments: [] })
+
+    render(
+      <MemoryRouter initialEntries={['/super-admin/tenants/1']}>
+        <Routes>
+          <Route path="/super-admin/tenants/:id" element={<TenantDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('admin')).toBeInTheDocument()
+    expect(screen.getByText('组织管理员')).toHaveClass('status-tag', 'ant-tag-processing')
+    expect(screen.getByText('成员')).toHaveClass('status-tag', 'ant-tag-default')
+    expect(screen.getByText('可用')).toHaveClass('status-tag', 'ant-tag-success')
+    expect(screen.getByText('已吊销')).toHaveClass('status-tag', 'ant-tag-error')
+    expect(screen.getByText('已过期')).toHaveClass('status-tag', 'ant-tag-warning')
+    expect(screen.getByText('已用尽')).toHaveClass('status-tag', 'ant-tag-warning')
   })
 })
 

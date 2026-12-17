@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd'
+import { Button, Form, Input, Modal, Popconfirm, Select, Space, Table } from 'antd'
 import { CheckOutlined, PlusOutlined, StopOutlined, SyncOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 
@@ -7,18 +7,19 @@ import { adminApi } from '../api/client'
 import type { RegisteredRepository, Requirement } from '../api/types'
 import { ErrorState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
+import { StatusTag } from '../components/StatusTag'
 import { useCanWrite } from '../app/workspaceSession'
 import { uiText, useAppLocale } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { displayRequestError } from '../i18n/requestError'
 import { feedback } from '../ui/feedback'
 
-const statusMeta: Record<Requirement['status'], { labelKey: string; color: string }> = {
-  queued: { labelKey: 'integrations:requirements.statusQueued', color: 'warning' },
-  published: { labelKey: 'integrations:requirements.statusPublished', color: 'processing' },
-  done: { labelKey: 'integrations:requirements.statusDone', color: 'green' },
-  failed: { labelKey: 'integrations:requirements.statusFailed', color: 'red' },
-  cancelled: { labelKey: 'integrations:requirements.statusCancelled', color: 'default' },
+const statusLabelKeys: Record<Requirement['status'], string> = {
+  queued: 'integrations:requirements.statusQueued',
+  published: 'integrations:requirements.statusPublished',
+  done: 'integrations:requirements.statusDone',
+  failed: 'integrations:requirements.statusFailed',
+  cancelled: 'integrations:requirements.statusCancelled',
 }
 
 const priorityKeys: Record<string, string> = {
@@ -146,7 +147,7 @@ export function RequirementsPage() {
         pagination={{ className: 'table-pagination', current: page, pageSize: 20, total, showSizeChanger: false, onChange: (nextPage) => void load(nextPage) }}
         columns={[
           { title: t('integrations:requirements.columnRequirement'), width: 260, render: (_, requirement) => <div><strong>{requirement.title}</strong><small className="table-secondary">{requirement.description}</small></div> },
-          { title: t('integrations:requirements.columnStatus'), width: 100, render: (_, requirement) => <Tag color={statusMeta[requirement.status].color}>{t(statusMeta[requirement.status].labelKey)}</Tag> },
+          { title: t('integrations:requirements.columnStatus'), width: 100, render: (_, requirement) => <StatusTag status={requirement.status} label={t(statusLabelKeys[requirement.status])} /> },
           { title: t('integrations:requirements.columnPriority'), width: 80, render: (_, requirement) => priorityKeys[requirement.priority] ? t(priorityKeys[requirement.priority]) : '—' },
           { title: t('integrations:requirements.columnRepo'), width: 160, dataIndex: 'repository_id' },
           { title: 'Issue', width: 90, render: (_, requirement) => requirement.issue_url ? <a href={requirement.issue_url} target="_blank" rel="noreferrer">#{requirement.issue_iid}</a> : '—' },

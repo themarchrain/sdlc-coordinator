@@ -1,4 +1,4 @@
-import { Button, Form, Input, Modal, Popconfirm, Space, Table, Tag } from 'antd'
+import { Button, Form, Input, Modal, Popconfirm, Space, Table } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 
 import { portalApi, type PortalTenantSummary } from '../api/portal'
 import { PageHeading } from '../components/PageHeading'
+import { StatusTag } from '../components/StatusTag'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
 import { feedback } from '../ui/feedback'
@@ -100,7 +101,7 @@ export function TenantsPage() {
               dataIndex: 'status',
               width: 100,
               render: (status: string) => (
-                <Tag color={status === 'active' ? 'green' : 'red'}>{status === 'active' ? t('superadmin:tenants.active') : t('superadmin:tenants.disabled')}</Tag>
+                <StatusTag status={status} label={status === 'active' ? t('superadmin:tenants.active') : t('superadmin:tenants.disabled')} />
               ),
             },
             { title: t('superadmin:tenants.memberCount'), dataIndex: 'member_count', width: 90 },

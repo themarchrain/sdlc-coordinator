@@ -1,10 +1,11 @@
-import { Table, Tag } from 'antd'
+import { Table } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { portalApi, type PortalTenantSummary } from '../api/portal'
 import { PageHeading } from '../components/PageHeading'
 import { EmptyState, ErrorState, LoadingState } from '../components/PageState'
+import { StatusTag } from '../components/StatusTag'
 import { formatDateTime } from '../i18n/format'
 import { useAppLocale } from '../i18n'
 
@@ -70,7 +71,7 @@ export function SuperAdminOverviewPage() {
                     dataIndex: 'status',
                     width: 100,
                     render: (status: string) => (
-                      <Tag color={status === 'active' ? 'green' : 'red'}>{status === 'active' ? t('superadmin:overview.active') : t('superadmin:overview.disabled')}</Tag>
+                      <StatusTag status={status} label={status === 'active' ? t('superadmin:overview.active') : t('superadmin:overview.disabled')} />
                     ),
                   },
                   { title: t('superadmin:overview.created'), dataIndex: 'created_at', render: (value: string) => formatDateTime(value, locale) },

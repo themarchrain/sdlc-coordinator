@@ -1,4 +1,4 @@
-import { Button, Form, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd'
+import { Button, Form, Input, Modal, Popconfirm, Space, Table, Typography } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +10,7 @@ import {
   type PortalRunnerAssignment,
 } from '../api/portal'
 import { PageHeading } from '../components/PageHeading'
+import { StatusTag } from '../components/StatusTag'
 import { uiText, useAppLocale } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { displayRequestError } from '../i18n/requestError'
@@ -141,9 +142,10 @@ export function TenantDetailPage() {
               dataIndex: 'role',
               width: 140,
               render: (role: string) => (
-                <Tag color={role === 'tenant_admin' ? 'blue' : 'default'}>
-                  {role === 'tenant_admin' ? t('superadmin:detail.roleAdmin') : t('superadmin:detail.roleMember')}
-                </Tag>
+                <StatusTag
+                  status={role}
+                  label={role === 'tenant_admin' ? t('superadmin:detail.roleAdmin') : t('superadmin:detail.roleMember')}
+                />
               ),
             },
             { title: t('superadmin:detail.joined'), dataIndex: 'created_at', width: 180, render: (value: string) => formatDateTime(value, locale) },
@@ -180,10 +182,10 @@ export function TenantDetailPage() {
               key: 'state',
               width: 100,
               render: (_, record) => {
-                if (record.revoked_at) return <Tag color="red">{t('superadmin:detail.revoked')}</Tag>
-                if (new Date(record.expires_at).getTime() < Date.now()) return <Tag color="orange">{t('superadmin:detail.expired')}</Tag>
-                if (record.used_count >= record.max_uses) return <Tag color="orange">{t('superadmin:detail.exhausted')}</Tag>
-                return <Tag color="green">{t('superadmin:detail.available')}</Tag>
+                if (record.revoked_at) return <StatusTag status="revoked" label={t('superadmin:detail.revoked')} />
+                if (new Date(record.expires_at).getTime() < Date.now()) return <StatusTag status="expired" label={t('superadmin:detail.expired')} />
+                if (record.used_count >= record.max_uses) return <StatusTag status="exhausted" label={t('superadmin:detail.exhausted')} />
+                return <StatusTag status="available" label={t('superadmin:detail.available')} />
               },
             },
             { title: t('superadmin:detail.usage'), key: 'usage', width: 150, render: (_, record) => t('superadmin:detail.usageValue', { used: record.used_count, max: record.max_uses }) },
