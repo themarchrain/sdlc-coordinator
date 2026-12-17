@@ -5,7 +5,7 @@ import { PlusOutlined } from '@ant-design/icons'
 
 import { adminApi } from '../api/client'
 import type { RegisteredRepository, RepositoryCreateInput, RepositoryPatchInput } from '../api/types'
-import { ErrorState, LoadingState } from '../components/PageState'
+import { ErrorState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { StatusTag } from '../components/StatusTag'
 import { TermHint } from '../components/TermHint'
@@ -58,14 +58,17 @@ export function RepositoriesPage() {
     <div>
       <PageHeading eyebrow={t('integrations:repositories.headingEyebrow')} title={t('integrations:repositories.headingTitle')} action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>{t('integrations:repositories.create')}</Button>} />
       <section className="surface-panel table-panel">
-        {repositories.loading ? <LoadingState /> : repositories.error ? <ErrorState error={repositories.error} onRetry={repositories.reload} /> : (
-          <Table<RegisteredRepository>
+        {repositories.error && !repositories.data ? <ErrorState error={repositories.error} onRetry={repositories.reload} /> : (
+          <>
+            {repositories.error ? <div className="mb-3"><ErrorState error={repositories.error} onRetry={repositories.reload} /></div> : null}
+            <Table<RegisteredRepository>
             className="admin-table admin-table--wide"
             rowKey="repository_id"
             size="middle"
             tableLayout="fixed"
             scroll={{ x: 1300 }}
             pagination={false}
+            loading={repositories.loading}
             dataSource={repositories.data?.items ?? []}
             columns={[
               { title: t('integrations:repositories.columnRepo'), width: 280, render: (_, row) => <div><strong>{row.display_name}</strong><small className="table-secondary mono">{row.path_with_namespace}</small></div> },
@@ -111,7 +114,8 @@ export function RepositoriesPage() {
               } },
               { title: t('integrations:repositories.columnLastError'), dataIndex: 'last_configuration_error', width: 260, ellipsis: true, render: (value: string) => <span className={value ? 'error-copy' : 'muted-copy'}>{value || '—'}</span> },
             ]}
-          />
+            />
+          </>
         )}
       </section>
       {editing ? <RepositoryForm repository={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); repositories.reload() }} /> : null}

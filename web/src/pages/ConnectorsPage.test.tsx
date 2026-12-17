@@ -30,6 +30,14 @@ function mockList(items: Connector[]) {
 }
 
 describe('ConnectorsPage', () => {
+  it('keeps the table mounted with a spinner on first load', async () => {
+    vi.spyOn(adminApi, 'listConnectors').mockImplementationOnce(() => new Promise(() => {}))
+    render(<ConnectorsPage />)
+    await waitFor(() => expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument())
+    expect(document.querySelector('.state-box')).toBeNull()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+  })
+
   it('shows 连接器实例 and not 状态源连接器', async () => {
     mockList([connector()])
     render(<ConnectorsPage />)

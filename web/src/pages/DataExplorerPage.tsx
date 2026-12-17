@@ -215,7 +215,7 @@ export function DataExplorerPage() {
         </Form>
       </section>
       <section className="surface-panel table-panel">
-        {data.loading && !data.data ? <LoadingState /> : data.error && !data.data ? <ErrorState error={data.error} onRetry={data.reload} /> : (
+        {data.error && !data.data ? <ErrorState error={data.error} onRetry={data.reload} /> : (
           <>
             {data.error ? <div className="mb-3"><ErrorState error={data.error} onRetry={data.reload} /></div> : null}
             <Table

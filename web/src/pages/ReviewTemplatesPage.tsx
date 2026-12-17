@@ -302,13 +302,16 @@ export function ReviewTemplatesPage() {
         action={<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>{t('reviewTemplates:newTemplate')}</Button>}
       />
       <section className="surface-panel table-panel">
-        {templates.loading ? <LoadingState /> : templates.error ? <ErrorState error={templates.error} onRetry={templates.reload} /> : (
-          <Table<ReviewTemplateSummary>
+        {templates.error && !templates.data ? <ErrorState error={templates.error} onRetry={templates.reload} /> : (
+          <>
+            {templates.error ? <div className="mb-3"><ErrorState error={templates.error} onRetry={templates.reload} /></div> : null}
+            <Table<ReviewTemplateSummary>
             rowKey="template_id"
             size="middle"
             tableLayout="fixed"
             scroll={{ x: 1080 }}
             pagination={false}
+            loading={templates.loading}
             dataSource={templates.data?.items ?? []}
             columns={[
               {
@@ -337,7 +340,8 @@ export function ReviewTemplatesPage() {
                 </Space>,
               },
             ]}
-          />
+            />
+          </>
         )}
       </section>
 

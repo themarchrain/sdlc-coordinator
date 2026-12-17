@@ -76,7 +76,7 @@ export function TasksPage() {
       </section>
 
       <section className="surface-panel table-panel">
-        {tasks.loading && !tasks.data ? <LoadingState /> : tasks.error && !tasks.data ? <ErrorState error={tasks.error} onRetry={tasks.reload} /> : (
+        {tasks.error && !tasks.data ? <ErrorState error={tasks.error} onRetry={tasks.reload} /> : (
           <>
             {tasks.error ? <div className="mb-3"><ErrorState error={tasks.error} onRetry={tasks.reload} /></div> : null}
             <Table<TaskSummary>

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import { adminApi } from '../api/client'
 import type { Connector } from '../api/types'
-import { ErrorState, LoadingState } from '../components/PageState'
+import { ErrorState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { StatusTag } from '../components/StatusTag'
 import { ConnectorConfigurationModal } from '../components/ConnectorConfigurationModal'
@@ -70,7 +70,7 @@ export function ConnectorsPage() {
     <div>
       <PageHeading eyebrow={t('integrations:connectors.headingEyebrow')} title={t('integrations:connectors.headingTitle')} action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>{t('integrations:connectors.register')}</Button>} />
       <section className="surface-panel table-panel">
-        {connectors.loading && !connectors.data ? <LoadingState /> : connectors.error && !connectors.data ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : (
+        {connectors.error && !connectors.data ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : (
           <>
             {connectors.error ? <div className="mb-3"><ErrorState error={connectors.error} onRetry={connectors.reload} /></div> : null}
             <Table<Connector>

@@ -120,6 +120,50 @@ describe('PeoplePage', () => {
     })
   })
 
+  it('keeps old rows while loading a new people page', async () => {
+    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listPeople>>) => void) | undefined
+    const list = vi.spyOn(adminApi, 'listPeople')
+      .mockResolvedValueOnce({
+        items: [{ person_id: 'person-1', display_name: 'Alice', email: 'user@example.com', enabled: true, identities: [], created_at: '', updated_at: '' }],
+        page: 1, page_size: 20, total: 41,
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+    render(<MemoryRouter><PeoplePage /></MemoryRouter>)
+
+    expect(await screen.findByText('Alice')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('2'))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('Alice')).toBeInTheDocument()
+    expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+
+    await act(async () => {
+      resolveSecond?.({
+        items: [{ person_id: 'person-2', display_name: 'Bob', email: 'bob@example.com', enabled: true, identities: [], created_at: '', updated_at: '' }],
+        page: 2, page_size: 20, total: 41,
+      })
+    })
+    expect(await screen.findByText('Bob')).toBeInTheDocument()
+    expect(screen.queryByText('Alice')).not.toBeInTheDocument()
+  })
+
+  it('keeps old rows and shows an error when loading the next people page fails', async () => {
+    const list = vi.spyOn(adminApi, 'listPeople')
+      .mockResolvedValueOnce({
+        items: [{ person_id: 'person-1', display_name: 'Alice', email: 'user@example.com', enabled: true, identities: [], created_at: '', updated_at: '' }],
+        page: 1, page_size: 20, total: 41,
+      })
+      .mockRejectedValueOnce(new Error('人员翻页失败'))
+    render(<MemoryRouter><PeoplePage /></MemoryRouter>)
+
+    expect(await screen.findByText('Alice')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('2'))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    expect(screen.getByText('Alice')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeInTheDocument()
+  })
+
   it('clears a prior candidate while a new GitLab lookup is in flight', async () => {
     vi.spyOn(adminApi, 'listPeople').mockResolvedValue({ items: [], page: 1, page_size: 20, total: 0 })
     let resolveSecond: ((value: never) => void) | undefined

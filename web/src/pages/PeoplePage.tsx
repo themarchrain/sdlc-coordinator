@@ -72,7 +72,10 @@ export function PeoplePage() {
         <Space.Compact><Input value={query} allowClear placeholder={t('configuration:people.searchPlaceholder')} onChange={(event) => setQuery(event.target.value)} onPressEnter={runSearch} /><Button icon={<SearchOutlined />} onClick={runSearch}>{t('configuration:people.search')}</Button></Space.Compact>
         <Space>{returnTo ? <Button onClick={() => navigate(returnTo)}>{t('configuration:people.backToConfig')}</Button> : null}<Button icon={<SyncOutlined />} onClick={() => setBatchLookupOpen(true)}>{t('configuration:people.batchLookup')}</Button><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>{t('configuration:people.create')}</Button></Space>
       </div>
-      {people.error ? <ErrorState error={people.error} onRetry={people.reload} /> : <Table<Person>
+      {people.error && !people.data ? <ErrorState error={people.error} onRetry={people.reload} /> : (
+        <>
+          {people.error ? <div className="mb-3"><ErrorState error={people.error} onRetry={people.reload} /></div> : null}
+          <Table<Person>
         size="small"
         className="admin-table"
         tableLayout="fixed"
@@ -88,7 +91,9 @@ export function PeoplePage() {
           { title: t('configuration:people.updatedAt'), width: 180, dataIndex: 'updated_at', render: (value: string) => value ? formatDateTime(value, locale) : '—' },
           { title: t('configuration:people.actions'), width: 150, render: (_, person) => <Space><Button type="text" icon={<EditOutlined />} onClick={() => setEditing(person)}>{t('configuration:people.edit')}</Button><Popconfirm title={t('configuration:people.deleteConfirm')} description={t('configuration:people.deleteDescription')} okText={t('configuration:people.delete')} cancelText={t('configuration:people.cancel')} onConfirm={() => remove(person)}><Button type="text" danger icon={<DeleteOutlined />}>{t('configuration:people.delete')}</Button></Popconfirm></Space> },
         ]}
-      />}
+          />
+        </>
+      )}
     </section>
     {editing ? <PersonEditor person={editing} onClose={() => setEditing(undefined)} onSaved={async () => { setEditing(undefined); people.reload() }} /> : null}
     <BatchIdentityLookupModal open={batchLookupOpen} onClose={() => setBatchLookupOpen(false)} onSaved={async () => { people.reload() }} />

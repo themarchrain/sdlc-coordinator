@@ -185,6 +185,41 @@ describe('RequirementsPage', () => {
     expect(table.style.tableLayout).toBe('fixed')
   })
 
+  it('keeps the table and old rows while loading a new page', async () => {
+    let resolveSecond: ((value: Awaited<ReturnType<typeof adminApi.listRequirements>>) => void) | undefined
+    mockedApi.listRequirements.mockReset()
+    mockedApi.listRequirements
+      .mockResolvedValueOnce({ items: [requirement], page: 1, page_size: 20, total: 41 })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+    const { container } = renderPage()
+    expect(await screen.findByText('支付回调幂等')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('2'))
+    await waitFor(() => expect(mockedApi.listRequirements).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('支付回调幂等')).toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+    expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
+
+    await act(async () => {
+      resolveSecond?.({ items: [{ ...requirement, requirement_id: 'req_2', title: '第二页需求' }], page: 2, page_size: 20, total: 41 })
+    })
+    expect(await screen.findByText('第二页需求')).toBeInTheDocument()
+    expect(screen.queryByText('支付回调幂等')).not.toBeInTheDocument()
+  })
+
+  it('keeps old rows and shows an error when loading the next page fails', async () => {
+    mockedApi.listRequirements.mockReset()
+    mockedApi.listRequirements
+      .mockResolvedValueOnce({ items: [requirement], page: 1, page_size: 20, total: 41 })
+      .mockRejectedValueOnce(new Error('需求翻页失败'))
+    renderPage()
+    expect(await screen.findByText('支付回调幂等')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('2'))
+    await waitFor(() => expect(mockedApi.listRequirements).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    expect(screen.getByText('支付回调幂等')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeInTheDocument()
+  })
+
   it('hides write actions for organization members', async () => {
     const { container } = render(
       <MemoryRouter>

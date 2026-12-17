@@ -89,7 +89,8 @@ describe('DataExplorerPage', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: '通知与副作用' }))
     await waitFor(() => expect(listEntities).toHaveBeenLastCalledWith('effects', expect.anything()))
     expect(screen.queryByText('task-1')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('正在加载')).toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+    expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument()
 
     await act(async () => {
       rejectSecond?.(new Error('实体查询失败'))

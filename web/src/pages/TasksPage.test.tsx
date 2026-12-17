@@ -12,6 +12,14 @@ import { TasksPage } from './TasksPage'
 afterEach(() => vi.restoreAllMocks())
 
 describe('TasksPage', () => {
+  it('keeps the table mounted with a spinner on first load', async () => {
+    vi.spyOn(adminApi, 'listTasks').mockImplementationOnce(() => new Promise(() => {}))
+    renderTasks()
+    await waitFor(() => expect(document.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument())
+    expect(document.querySelector('.state-box')).toBeNull()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+  })
+
   it('supports filtering interrupted tasks from the URL', async () => {
     const listTasks = vi.spyOn(adminApi, 'listTasks').mockResolvedValue({ items: [], page: 1, page_size: 20, total: 0 })
     renderTasks('/tasks?status=interrupted')

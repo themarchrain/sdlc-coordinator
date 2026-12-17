@@ -321,6 +321,40 @@ describe('ReviewTemplatesPage', () => {
     expect(screen.queryByText(/以下内容会插入提示词/)).not.toBeInTheDocument()
   })
 
+  it('keeps the table mounted with a spinner on first load', async () => {
+    vi.spyOn(adminApi, 'listReviewTemplates').mockImplementationOnce(() => new Promise(() => {}))
+    render(<MemoryRouter><ReviewTemplatesPage /></MemoryRouter>)
+    await waitFor(() => expect(document.querySelector('.table-panel .ant-spin-spinning')).toBeInTheDocument())
+    expect(document.querySelector('.state-box')).toBeNull()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+  })
+
+  it('keeps old rows and shows an error when refreshing the list after archive fails', async () => {
+    let rejectSecond: ((reason: Error) => void) | undefined
+    const list = vi.spyOn(adminApi, 'listReviewTemplates')
+      .mockResolvedValueOnce({ items: summaries })
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectSecond = reject }))
+    vi.spyOn(adminApi, 'reviewTemplateRepositories').mockResolvedValue({ items: [] })
+    vi.spyOn(adminApi, 'archiveReviewTemplate').mockResolvedValue(tenantDetail)
+    render(<MemoryRouter><ReviewTemplatesPage /></MemoryRouter>)
+
+    const row = (await screen.findByText('Go 服务审查')).closest('tr')!
+    fireEvent.click(within(row).getByRole('button', { name: /归\s*档/ }))
+    await screen.findByText(/当前有 3 个仓库挂载此模板/)
+    fireEvent.click(screen.getByRole('button', { name: '确认归档' }))
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('Go 服务审查')).toBeInTheDocument()
+    await waitFor(() => expect(document.querySelector('.table-panel .ant-spin-spinning')).toBeInTheDocument())
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+
+    await act(async () => {
+      rejectSecond?.(new Error('模板刷新失败'))
+    })
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    expect(screen.getByText('Go 服务审查')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeInTheDocument()
+  })
+
   it('stacks the pointer preview above the editor when opened from the editor', async () => {
     renderPage()
     vi.spyOn(adminApi, 'getReviewTemplate').mockResolvedValue(tenantDetail)

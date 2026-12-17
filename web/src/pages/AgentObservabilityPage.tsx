@@ -71,7 +71,7 @@ export function AgentObservabilityPage() {
     </section>
 
     <section className="surface-panel table-panel">
-      {executions.loading && !executions.data ? <LoadingState /> : executions.error && !executions.data ? <ErrorState error={executions.error} onRetry={executions.reload} /> : (
+      {executions.error && !executions.data ? <ErrorState error={executions.error} onRetry={executions.reload} /> : (
         <>
           {executions.error ? <div className="mb-3"><ErrorState error={executions.error} onRetry={executions.reload} /></div> : null}
           <Table<AgentExecution>

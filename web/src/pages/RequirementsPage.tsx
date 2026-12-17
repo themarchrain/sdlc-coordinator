@@ -146,7 +146,10 @@ export function RequirementsPage() {
           </Space>
         </div>
       ) : null}
-      {requirements.error ? <ErrorState error={requirements.error} onRetry={requirements.reload} /> : <Table<Requirement>
+      {requirements.error && !requirements.data ? <ErrorState error={requirements.error} onRetry={requirements.reload} /> : (
+        <>
+          {requirements.error ? <div className="mb-3"><ErrorState error={requirements.error} onRetry={requirements.reload} /></div> : null}
+          <Table<Requirement>
         size="small"
         className="admin-table"
         tableLayout="fixed"
@@ -178,7 +181,9 @@ export function RequirementsPage() {
             },
           }] : []),
         ]}
-      />}
+          />
+        </>
+      )}
     </section>
     <Modal
       open={editorOpen}

@@ -33,6 +33,15 @@ describe('AgentObservabilityPage', () => {
     })
   })
 
+  it('keeps the execution table mounted with a spinner on first load', async () => {
+    vi.mocked(adminApi.listAgentExecutions).mockReset()
+    vi.mocked(adminApi.listAgentExecutions).mockImplementationOnce(() => new Promise(() => {}))
+    const { container } = render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
+    await waitFor(() => expect(container.querySelector('.admin-table .ant-spin-spinning')).toBeInTheDocument())
+    await waitFor(() => expect(container.querySelector('.state-box')).toBeNull())
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+  })
+
   it('renders cross-provider summary with a provider filter defaulting to all', async () => {
     render(<MemoryRouter><AgentObservabilityPage /></MemoryRouter>)
 
