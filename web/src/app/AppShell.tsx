@@ -18,7 +18,7 @@ import {
   SettingOutlined,
   TeamOutlined,
 } from '@ant-design/icons'
-import { NavLink, useSearchParams } from 'react-router-dom'
+import { NavLink, useLocation, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AppearanceDrawerButton } from '../components/AppearanceDrawer'
 import { BrandIcon } from '../components/BrandIcon'
@@ -26,6 +26,7 @@ import { PageHeadingHostContext } from '../components/PageHeading'
 import { RepositorySwitcher } from '../components/RepositorySwitcher'
 import { SidebarAccountMenu } from './SidebarAccountMenu'
 import { useReviewTemplatesEnabled } from './configurationStatus'
+import { supportsRepositoryScope } from './repositoryScope'
 import { useWorkspaceSession } from './workspaceSession'
 
 const SIDEBAR_MIN_WIDTH = 232
@@ -137,6 +138,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const roomRef = useRef<HTMLDivElement | null>(null)
   const [pageHeadingHost, setPageHeadingHost] = useState<HTMLDivElement | null>(null)
   const [searchParams] = useSearchParams()
+  const location = useLocation()
   const repositoryID = searchParams.get('repository_id')
   const { role, superAdmin } = useWorkspaceSession()
   const { t } = useTranslation()
@@ -230,6 +232,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const shellStyle = collapsed || !sidebarResized ? undefined : ({ '--sidebar-w': `${sidebarWidth}px` } as CSSProperties)
+  const showRepositorySwitcher = supportsRepositoryScope(location.pathname, role)
 
   return (
     <div ref={roomRef} className={`control-room${collapsed ? ' control-room--collapsed' : ''}${resizing ? ' control-room--resizing' : ''}`} style={shellStyle}>
@@ -307,7 +310,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="context-heading-slot" ref={setPageHeadingHost} />
           {/* 外观主题入口：本地浏览器偏好，对所有登录角色开放（含无 /settings 路由的成员）。 */}
           <AppearanceDrawerButton />
-          <RepositorySwitcher />
+          {showRepositorySwitcher ? <RepositorySwitcher /> : null}
         </header>
         <PageHeadingHostContext.Provider value={pageHeadingHost}>
           <main className="workspace-canvas">{children}</main>

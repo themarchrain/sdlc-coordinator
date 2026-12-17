@@ -199,12 +199,53 @@ describe('AppShell', () => {
     expect(screen.queryByRole('link', { name: /系统配置/ })).not.toBeInTheDocument()
   })
 
-  it('defaults the top-bar switcher to 全部仓库', async () => {
+  it('shows the top-bar switcher on repository-aware pages', async () => {
     mockRepositories()
-    render(<MemoryRouter><AppShell><div>内容</div></AppShell></MemoryRouter>)
+    render(
+      <MemoryRouter initialEntries={['/tasks']}>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
 
     expect(await screen.findByText('全部仓库')).toBeInTheDocument()
     expect(screen.getByText('仓库：')).toBeInTheDocument()
+  })
+
+  it('shows the overview switcher only for tenant admins', async () => {
+    mockRepositories()
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/']}>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('全部仓库')).toBeInTheDocument()
+    unmount()
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <WorkspaceSessionProvider value={memberWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.queryByText('仓库：')).not.toBeInTheDocument()
+  })
+
+  it('hides the top-bar switcher on pages that do not consume repository_id', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter initialEntries={['/operations']}>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    expect(container.querySelector('.repository-switcher')).not.toBeInTheDocument()
   })
 
   it('exposes the person directory as a workspace', () => {
