@@ -224,7 +224,7 @@
 
 /* ── 导航：白色大写标记漂浮于黑暗（「'MENU' label: white text… uppercase」）；激活 = 金 ── */
 [data-theme="lamborghini"] .workspace-nav a { color: var(--mute); font-weight: 400; text-transform: uppercase; letter-spacing: .04em; }
-[data-theme="lamborghini"] .workspace-nav a[aria-current="page"] { background: transparent; }
+[data-theme="lamborghini"] .workspace-nav a[aria-current="page"] { background: rgba(255, 192, 0, .1); }
 [data-theme="lamborghini"] .workspace-nav a[aria-current="page"] .anticon { color: var(--primary); }
 
 /* ── brand-mark：三杆 12° 斜切（LamboType 斜切终端 → skewX(-12deg)）、金/白/灰、方角 ── */

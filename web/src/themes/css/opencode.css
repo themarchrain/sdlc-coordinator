@@ -217,7 +217,7 @@
 [data-theme="opencode"] .context-heading-slot .page-heading__eyebrow { color: var(--ink); font-family: var(--font-mono); font-size: 15px; font-weight: 700; line-height: 1.5; letter-spacing: 0; }
 
 /* ── 导航：当前项 = 透明底 + 墨字 + 2px ash 下划线（button-tab-active 规格字面） ── */
-[data-theme="opencode"] .workspace-nav a[aria-current="page"] { color: var(--ink); background: transparent; box-shadow: inset 0 -2px 0 #9a9898; }
+[data-theme="opencode"] .workspace-nav a[aria-current="page"] { color: var(--ink); background: var(--overlay-medium); }
 [data-theme="opencode"] .workspace-nav a[aria-current="page"] .anticon { color: var(--ink); }
 
 /* ── brand-mark 重绘：像素块 ASCII 字标 —— 三根墨色像素条直角裸排

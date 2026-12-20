@@ -226,7 +226,7 @@
 
 /* ── 侧栏：当前项 = 墨字 + 墨左缘条，无底色填充（primary-nav 激活 = 下划线无填充的等价物） ── */
 [data-theme="nike"] .workspace-nav a { border-radius: 0; }
-[data-theme="nike"] .workspace-nav a[aria-current="page"] { color: var(--ink); background: transparent; font-weight: 500; }
+[data-theme="nike"] .workspace-nav a[aria-current="page"] { color: var(--ink); background: var(--primary-veil); font-weight: 500; }
 [data-theme="nike"] .workspace-nav a[aria-current="page"] .anticon { color: var(--ink); }
 
 /* ── brand-mark 重绘：三根前倾（skewX）墨条 + 上升高度 38/68/100%，

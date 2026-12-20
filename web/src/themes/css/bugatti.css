@@ -253,7 +253,7 @@
   text-transform: uppercase;
   letter-spacing: .15em;
 }
-[data-theme="bugatti"] .workspace-nav a[aria-current="page"] { color: #ffffff; background: transparent; }
+[data-theme="bugatti"] .workspace-nav a[aria-current="page"] { color: #ffffff; background: var(--primary-veil); }
 [data-theme="bugatti"] .workspace-nav a[aria-current="page"] .anticon { color: #ffffff; }
 
 /* ── 表头：caption-uppercase 语汇（Monospace 大写、muted、无粗体） ── */

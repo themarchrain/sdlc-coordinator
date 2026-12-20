@@ -227,17 +227,15 @@ a:hover { color: var(--link-hover); }
   border-left-width: 1px; border-left-style: solid; border-left-color: var(--hairline);
 }
 .nav-group-links[data-open="false"] { display: none; }
-.workspace-nav { display: grid; align-content: start; gap: 10px; flex: 1 1 auto; min-height: 0; margin-left: -4px; padding-left: 4px; padding-block: 6px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
+.workspace-nav { display: grid; align-content: start; gap: 10px; flex: 1 1 auto; min-height: 0; padding-block: 6px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
 .workspace-nav::-webkit-scrollbar { width: 6px; }
 .workspace-nav::-webkit-scrollbar-thumb { border-radius: 6px; background: var(--hairline-strong); }
 .workspace-nav::-webkit-scrollbar-track { background: transparent; }
 .workspace-nav a { position: relative; display: flex; align-items: center; gap: 11px; padding: 11px 12px; border-radius: 10px; color: var(--body); font-size: 14px; transition: background .16s ease, color .16s ease; }
 .control-room .control-sidebar .workspace-nav a { border-radius: 10px; }
 .workspace-nav a .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.workspace-nav a::before { content: ""; position: absolute; left: -4px; width: 3px; height: 0; border-radius: 0 2px 2px 0; background: var(--nav-indicator); transition: height .16s ease; }
 .workspace-nav a:hover { color: var(--ink); background: var(--overlay-soft); }
 .workspace-nav a[aria-current="page"] { color: var(--primary); background: var(--primary-veil); }
-.workspace-nav a[aria-current="page"]::before { height: 24px; }
 .workspace-nav .anticon { color: var(--mute); font-size: 16px; }
 .workspace-nav a[aria-current="page"] .anticon { color: var(--primary); }
 .control-room--collapsed .nav-group-links { margin-left: 0; margin-right: 0; padding-left: 0; border-left: 0; }
@@ -624,7 +622,7 @@ button.error-clamp { padding: 0; border: 0; background: none; font: inherit; tex
   .workspace-nav .nav-group-toggle { display: none; }
   .workspace-nav .nav-group-links,
   .workspace-nav .nav-group-links[data-open="false"] { display: flex; gap: 6px; margin-left: 0; margin-right: 0; padding-left: 0; border-left: 0; }
-  .workspace-nav .nav-caption, .workspace-nav a::before { display: none; }
+  .workspace-nav .nav-caption { display: none; }
   .workspace-nav a { flex: 0 0 auto; padding: 8px 10px; font-size: 12px; }
   .control-stage { min-width: 0; }
   .context-bar { position: static; min-height: 52px; height: auto; padding: 8px 16px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto; column-gap: 12px; }
