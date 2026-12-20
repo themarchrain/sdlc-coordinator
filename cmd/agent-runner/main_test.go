@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	stdlog "log"
 	"net"
 	"net/http"
@@ -243,6 +244,56 @@ func TestNewServerWiresHTTPErrorLogIntoLogger(t *testing.T) {
 	}
 	if entries[0].ContextMap()["source"] != "http_server" {
 		t.Fatalf("unexpected source field: %#v", entries[0].ContextMap())
+	}
+}
+
+func TestWarnQuarantinedWorkspacesReportsNonEmptyDirectory(t *testing.T) {
+	core, logs := observer.New(zapcore.WarnLevel)
+	workspaceRoot := t.TempDir()
+	quarantineRoot := filepath.Join(workspaceRoot, "quarantine")
+	if err := os.MkdirAll(quarantineRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"run-a-1", "run-b-2"} {
+		if err := os.Mkdir(filepath.Join(quarantineRoot, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	warnQuarantinedWorkspaces(zap.New(core), workspaceRoot)
+
+	entries := logs.FilterLevelExact(zapcore.WarnLevel).All()
+	if len(entries) != 1 || entries[0].Message != "quarantined run workspaces require review" {
+		t.Fatalf("expected one quarantine warning, got %#v", logs.All())
+	}
+	context := entries[0].ContextMap()
+	if context["path"] != quarantineRoot || fmt.Sprint(context["count"]) != "2" {
+		t.Fatalf("unexpected quarantine warning context: %#v", context)
+	}
+	for _, name := range []string{"run-a-1", "run-b-2"} {
+		if !strings.Contains(fmt.Sprint(context["entries"]), name) {
+			t.Fatalf("quarantine warning entries %v do not contain %q", context["entries"], name)
+		}
+	}
+}
+
+func TestWarnQuarantinedWorkspacesStaysQuietForMissingOrEmptyDirectory(t *testing.T) {
+	for _, name := range []string{"missing", "empty"} {
+		t.Run(name, func(t *testing.T) {
+			core, logs := observer.New(zapcore.WarnLevel)
+			workspaceRoot := t.TempDir()
+			if name == "empty" {
+				if err := os.Mkdir(filepath.Join(workspaceRoot, "quarantine"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			warnQuarantinedWorkspaces(zap.New(core), workspaceRoot)
+
+			if entries := logs.All(); len(entries) != 0 {
+				t.Fatalf("expected no quarantine warning, got %#v", entries)
+			}
+		})
 	}
 }
 

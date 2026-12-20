@@ -128,6 +128,7 @@ func run(ctx context.Context, stop func()) int {
 		logger.Error("initialize runner workspace operations failed", zap.Error(err))
 		return 1
 	}
+	warnQuarantinedWorkspaces(logger, config.WorkspaceRoot)
 	if authorize == nil {
 		logger.Warn("agent runner authorization channel is not configured: commit/push/cleanup will be refused")
 	}
@@ -166,6 +167,28 @@ func run(ctx context.Context, stop func()) int {
 	workspaceOps.WaitIdle(shutdownCtx)
 	service.Shutdown(shutdownCtx)
 	return exitCode
+}
+
+func warnQuarantinedWorkspaces(logger *zap.Logger, workspaceRoot string) {
+	quarantineRoot := filepath.Join(workspaceRoot, "quarantine")
+	entries, err := os.ReadDir(quarantineRoot)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			logger.Warn("inspect quarantined run workspaces failed", zap.String("path", quarantineRoot), zap.Error(err))
+		}
+		return
+	}
+	if len(entries) == 0 {
+		return
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	logger.Warn("quarantined run workspaces require review",
+		zap.String("path", quarantineRoot),
+		zap.Int("count", len(entries)),
+		zap.Strings("entries", names))
 }
 
 // newServer 组装 HTTP 服务:ErrorLog 固定接入实例 logger 的局部适配,不重定向
