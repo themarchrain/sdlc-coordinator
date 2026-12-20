@@ -172,6 +172,98 @@ func TestMCPDeliveryWhileAgentOwnsWorkspace(t *testing.T) {
 	runDeliveryGit(t, origin, "rev-parse", "refs/heads/delivery")
 }
 
+func TestShareWorkspaceRejectsForeignOwnedFile(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("workspace access must be requested by Runner")
+	}
+	base, err := os.MkdirTemp("", "share-foreign-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	if err := os.Chmod(base, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(executable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper := filepath.Join(base, "launcher")
+	if err := os.WriteFile(helper, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	report := filepath.Join(base, "report")
+	if err := os.WriteFile(report, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(report, runnerUID, runnerGID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(workspaceAccessLockPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(filepath.Dir(workspaceAccessLockPath), runnerUID, runnerGID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Dir(workspaceAccessLockPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	workspaceRoot := filepath.Join(base, "workspaces")
+	runRoot := filepath.Join(workspaceRoot, "runs", "run-foreign")
+	repo := filepath.Join(runRoot, "repo")
+	agentFile := filepath.Join(repo, "agent-file")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{workspaceRoot, filepath.Join(workspaceRoot, "runs"), runRoot, repo} {
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(runRoot, "workspace-manifest.json"), []byte(`{"run_id":"run-foreign"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(agentFile, []byte("agent"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := chownTree(workspaceRoot, runnerUID, runnerGID); err != nil {
+		t.Fatal(err)
+	}
+	if err := chownTree(runRoot, agentUID, agentGID); err != nil {
+		t.Fatal(err)
+	}
+	foreign := filepath.Join(repo, "index")
+	if err := os.WriteFile(foreign, []byte("foreign"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	command := exec.Command(helper, "-test.run=^TestDeliveryProcessHelper$")
+	command.Env = append(os.Environ(), "SDLC_DELIVERY_HELPER=share-report", "SDLC_DELIVERY_ROOT="+runRoot, "SDLC_DELIVERY_REPORT="+report)
+	command.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: runnerUID, Gid: runnerGID}}
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("workspace access probe: %v: %s", err, output)
+	}
+	reason, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(reason), "untrusted owner 0:0") {
+		t.Fatalf("workspace access rejection = %q, want the untrusted owner 0:0", reason)
+	}
+	assertOwner(t, agentFile, agentUID, agentGID)
+	if modeOf(t, agentFile) != 0o600 {
+		t.Fatal("rejected workspace access changed an Agent file")
+	}
+	assertOwner(t, foreign, 0, 0)
+	if modeOf(t, foreign) != 0o600 {
+		t.Fatal("rejected workspace access changed the foreign file")
+	}
+}
+
 func TestDeliveryProcessHelper(t *testing.T) {
 	mode := os.Getenv("SDLC_DELIVERY_HELPER")
 	if mode == "" {
@@ -182,6 +274,14 @@ func TestDeliveryProcessHelper(t *testing.T) {
 	case "share":
 		os.Args = []string{"launcher", "--share-workspace", filepath.Dir(filepath.Dir(root)), root}
 		main()
+	case "share-report":
+		err := shareRunWorkspace(filepath.Dir(filepath.Dir(root)), root)
+		if err == nil {
+			err = fmt.Errorf("workspace access was granted")
+		}
+		if writeErr := os.WriteFile(os.Getenv("SDLC_DELIVERY_REPORT"), []byte(err.Error()+"\n"), 0o600); writeErr != nil {
+			t.Fatal(writeErr)
+		}
 	case "probe", "deliver":
 		if _, err := os.ReadFile(filepath.Join(root, "workspace-manifest.json")); err != nil {
 			t.Fatalf("Runner cannot read manifest while Agent waits for MCP: %v", err)

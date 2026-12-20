@@ -18,11 +18,12 @@ import (
 )
 
 const (
-	runnerUID        = 10001
-	runnerGID        = 10001
-	agentUID         = 10002
-	agentGID         = 10002
-	agentRunLockPath = "/app/runner-data/operations/agent-cli.lock"
+	runnerUID         = 10001
+	runnerGID         = 10001
+	agentUID          = 10002
+	agentGID          = 10002
+	agentRunLockPath  = "/app/runner-data/operations/agent-cli.lock"
+	quarantineDirName = "quarantine"
 )
 
 var allowedBinaries = []string{
@@ -348,6 +349,9 @@ func recoverRunWorkspaceTrees(workspaceRoot string) error {
 	if !ok {
 		return errors.New("workspace root for recovery has an unsupported file identity")
 	}
+	if err := inspectQuarantineRoot(workspaceRoot, workspaceStat.Dev); err != nil {
+		return fmt.Errorf("quarantine directory for recovery: %w", err)
+	}
 	runsRoot := filepath.Join(workspaceRoot, "runs")
 	runsInfo, err := os.Lstat(runsRoot)
 	if errors.Is(err, os.ErrNotExist) {
@@ -370,7 +374,6 @@ func recoverRunWorkspaceTrees(workspaceRoot string) error {
 	if err != nil {
 		return fmt.Errorf("read runs directory for recovery: %w", err)
 	}
-	var paths []recoveryEntry
 	for _, entry := range entries {
 		runRoot := filepath.Join(runsRoot, entry.Name())
 		info, err := os.Lstat(runRoot)
@@ -380,16 +383,109 @@ func recoverRunWorkspaceTrees(workspaceRoot string) error {
 		if !info.IsDir() {
 			return fmt.Errorf("run workspace %q must be a real directory", entry.Name())
 		}
-		workspacePaths, err := inspectRunWorkspaceTree(runRoot, runsStat.Dev)
-		if err != nil {
-			return fmt.Errorf("recover run workspace %q: %w", entry.Name(), err)
+	}
+
+	quarantined := 0
+	for _, entry := range entries {
+		runRoot := filepath.Join(runsRoot, entry.Name())
+		workspacePaths, inspectErr := inspectRunWorkspaceTree(runRoot, runsStat.Dev)
+		if inspectErr == nil {
+			inspectErr = requireHardLinksInsideWorkspace(workspacePaths)
 		}
-		paths = append(paths, workspacePaths...)
+		if inspectErr != nil {
+			if _, err := quarantineRunWorkspace(workspaceRoot, runRoot, entry.Name(), inspectErr.Error(), workspaceStat.Dev); err != nil {
+				return fmt.Errorf("recover run workspace %q after %d run(s) quarantined: %w", entry.Name(), quarantined, err)
+			}
+			quarantined++
+			continue
+		}
+		if err := restoreRunnerWorkspaceOwnership(workspacePaths); err != nil {
+			return fmt.Errorf("recover run workspace %q after %d run(s) quarantined: ownership restore: %w", entry.Name(), quarantined, err)
+		}
 	}
-	if err := requireHardLinksInsideWorkspace(paths); err != nil {
-		return err
+	return nil
+}
+
+func inspectQuarantineRoot(workspaceRoot string, workspaceDev uint64) error {
+	quarantineRoot := filepath.Join(workspaceRoot, quarantineDirName)
+	info, err := os.Lstat(quarantineRoot)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
-	return restoreRunnerWorkspaceOwnership(paths)
+	if err != nil {
+		return fmt.Errorf("inspect quarantine directory: %w", err)
+	}
+	if !info.IsDir() {
+		return errors.New("quarantine directory must be a real directory")
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || stat.Dev != workspaceDev {
+		return errors.New("quarantine directory is on an unexpected filesystem")
+	}
+	if int(stat.Uid) != runnerUID || int(stat.Gid) != runnerGID {
+		return fmt.Errorf("quarantine directory must be owned by Runner %d:%d", runnerUID, runnerGID)
+	}
+	if info.Mode().Perm() != 0o700 {
+		return fmt.Errorf("quarantine directory must have mode 0700, got %04o", info.Mode().Perm())
+	}
+	if info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 {
+		return errors.New("quarantine directory must not have setuid, setgid, or sticky bits")
+	}
+	return nil
+}
+
+func ensureQuarantineRoot(workspaceRoot string, workspaceDev uint64) (string, error) {
+	quarantineRoot := filepath.Join(workspaceRoot, quarantineDirName)
+	if _, err := os.Lstat(quarantineRoot); err == nil {
+		return quarantineRoot, inspectQuarantineRoot(workspaceRoot, workspaceDev)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("inspect quarantine directory: %w", err)
+	}
+	staging, err := os.MkdirTemp(workspaceRoot, ".quarantine-")
+	if err != nil {
+		return "", fmt.Errorf("create quarantine directory: %w", err)
+	}
+	defer os.RemoveAll(staging)
+	if err := os.Chown(staging, runnerUID, runnerGID); err != nil {
+		return "", fmt.Errorf("own quarantine directory: %w", err)
+	}
+	if err := os.Chmod(staging, 0o700); err != nil {
+		return "", fmt.Errorf("secure quarantine directory: %w", err)
+	}
+	if err := os.Rename(staging, quarantineRoot); err != nil {
+		return "", fmt.Errorf("publish quarantine directory: %w", err)
+	}
+	return quarantineRoot, inspectQuarantineRoot(workspaceRoot, workspaceDev)
+}
+
+func quarantineRunWorkspace(workspaceRoot, runRoot, runName, reason string, workspaceDev uint64) (string, error) {
+	quarantineRoot, err := ensureQuarantineRoot(workspaceRoot, workspaceDev)
+	if err != nil {
+		return "", fmt.Errorf("prepare quarantine directory: %w", err)
+	}
+	target, err := nextQuarantineTarget(quarantineRoot, runName, time.Now().UnixNano())
+	if err != nil {
+		return "", fmt.Errorf("choose quarantine target: %w", err)
+	}
+	if err := os.Rename(runRoot, target); err != nil {
+		return "", fmt.Errorf("move run workspace to quarantine: %w", err)
+	}
+	fmt.Fprintf(os.Stderr, "quarantined run workspace run_id=%q source=%q target=%q reason=%q\n", runName, runRoot, target, reason)
+	return target, nil
+}
+
+func nextQuarantineTarget(quarantineRoot, runName string, stamp int64) (string, error) {
+	target := filepath.Join(quarantineRoot, fmt.Sprintf("%s-%d", runName, stamp))
+	for suffix := 1; ; suffix++ {
+		_, err := os.Lstat(target)
+		if errors.Is(err, os.ErrNotExist) {
+			return target, nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("inspect quarantine target: %w", err)
+		}
+		target = filepath.Join(quarantineRoot, fmt.Sprintf("%s-%d-%d", runName, stamp, suffix))
+	}
 }
 
 type recoveryEntry struct {

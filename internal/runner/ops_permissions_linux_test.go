@@ -369,6 +369,43 @@ func TestNewWorkspaceOpsRejectsUnsafeExistingRunRoots(t *testing.T) {
 	})
 }
 
+func TestNewWorkspaceOpsIgnoresQuarantineEntries(t *testing.T) {
+	t.Setenv(cliIsolationEnv, testCLILauncherPath)
+	dataRoot := t.TempDir()
+	workspaceRoot := filepath.Join(dataRoot, "workspaces")
+	quarantineRoot := filepath.Join(workspaceRoot, "quarantine")
+	unsafeRun := filepath.Join(quarantineRoot, "unsafe-run")
+	if err := os.MkdirAll(unsafeRun, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(quarantineRoot, "loose-file"), []byte("quarantined"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{quarantineRoot, unsafeRun} {
+		if err := os.Chmod(path, 0o777); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if os.Geteuid() == 0 {
+		if err := os.Chown(unsafeRun, 10002, 10002); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := NewWorkspaceOps(WorkspaceOpsConfig{DataRoot: dataRoot, WorkspaceRoot: workspaceRoot}); err != nil {
+		t.Fatalf("quarantined entries must not block startup: %v", err)
+	}
+	for path, want := range map[string]os.FileMode{quarantineRoot: 0o777, unsafeRun: 0o777} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Fatalf("%s mode = %04o, want unchanged %04o", path, got, want)
+		}
+	}
+}
+
 func TestNewWorkspaceOpsPreservesLegacySharedRunRoots(t *testing.T) {
 	t.Setenv(cliIsolationEnv, "")
 	dataRoot := t.TempDir()

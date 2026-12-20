@@ -138,6 +138,8 @@ Additional deployment documentation:
 - [Gitea 仓库集成（中文）](./docs/gitea-repository-integration.zh-CN.md)
 - [Review Templates (English)](./docs/review-templates.en.md)
 - [审查模板（中文）](./docs/review-templates.zh-CN.md)
+- [Runner Workspace Recovery and Quarantine (English)](./docs/runner-workspace-recovery.en.md)
+- [Runner 工作区恢复与隔离（中文）](./docs/runner-workspace-recovery.zh-CN.md)
 - [Multi-instance deployment](./deploy/multi-instance/README.md)
 - [Agent Runner runtime directory](./deploy/agent-runner-runtime/README.md)
 
