@@ -226,7 +226,7 @@
 [data-theme="together"] .codex-metric > strong { font-weight: 500; letter-spacing: -.4px; }
 
 /* ── 导航：激活 = 左缘黑指示条 + 500 字重、不叠底（ex-app-shell-row 原文） ── */
-[data-theme="together"] .workspace-nav a[aria-current="page"] { font-weight: 500; }
+[data-theme="together"] .workspace-nav a[aria-current="page"] { background: var(--overlay-medium); font-weight: 500; }
 
 /* ── brand-mark：方角三柱（1px 内圆角呼应 4px 正典）；角标隐藏 ── */
 [data-theme="together"] .brand-mark span { border-radius: 1px; }

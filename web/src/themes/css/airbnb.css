@@ -186,7 +186,7 @@
 [data-theme="airbnb"] .context-heading-slot .page-heading__eyebrow { font-family: inherit; font-size: 15px; font-weight: 650; line-height: 1.2; letter-spacing: 0; text-transform: none; }
 
 /* ── 导航：激活 = 墨字 600 + 墨下划线（product-tab-active 规格），hover = Soft 微填充 ── */
-[data-theme="airbnb"] .workspace-nav a[aria-current="page"] { color: var(--ink); background: transparent; font-weight: 600; }
+[data-theme="airbnb"] .workspace-nav a[aria-current="page"] { color: var(--ink); background: rgba(0, 0, 0, .06); font-weight: 600; }
 [data-theme="airbnb"] .workspace-nav a[aria-current="page"] .anticon { color: var(--ink); }
 
 /* ── brand-mark：圆形白球内三根墨药丸条（icon-button-outline 语汇；圆角走 --radius-brand 9999px） ── */

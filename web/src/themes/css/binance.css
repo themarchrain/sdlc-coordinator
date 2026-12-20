@@ -221,7 +221,7 @@
 
 /* ── 导航：nav-link 14px/500 语汇（正文灰白）；激活 = 白 600 + 黄指示条 ── */
 [data-theme="binance"] .workspace-nav a { color: var(--mute); font-weight: 500; }
-[data-theme="binance"] .workspace-nav a[aria-current="page"] { color: #ffffff; font-weight: 600; background: transparent; }
+[data-theme="binance"] .workspace-nav a[aria-current="page"] { color: #ffffff; font-weight: 600; background: var(--primary-veil); }
 [data-theme="binance"] .workspace-nav a[aria-current="page"] .anticon { color: #fcd535; }
 
 /* ── brand-mark：#1e2329 码块框内三根黄色码条（wordmark 抽象），2px 微圆角 ── */

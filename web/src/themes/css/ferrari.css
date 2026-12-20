@@ -219,7 +219,7 @@
 
 /* ── 导航：nav-link 大写 0.65px 字距 600；激活 = 白字无底色，红只留指示条 ── */
 [data-theme="ferrari"] .workspace-nav a { color: var(--mute); font-weight: 600; letter-spacing: .65px; text-transform: uppercase; }
-[data-theme="ferrari"] .workspace-nav a[aria-current="page"] { color: #ffffff; background: transparent; }
+[data-theme="ferrari"] .workspace-nav a[aria-current="page"] { color: #ffffff; background: var(--primary-veil); }
 [data-theme="ferrari"] .workspace-nav a[aria-current="page"] .anticon { color: #ffffff; }
 
 /* ── brand-mark：锐角铭牌 + 三根 Rosso 系方头条（Cavallino 红的合法场景） ── */

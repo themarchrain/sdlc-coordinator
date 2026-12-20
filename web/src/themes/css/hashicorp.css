@@ -195,7 +195,7 @@
 
 /* ── 导航：次级 #b2b6bd / 激活 = 白 600 无底色（chrome 单色纪律；规格 body-sm 500） ── */
 [data-theme="hashicorp"] .workspace-nav a { color: var(--mute); }
-[data-theme="hashicorp"] .workspace-nav a[aria-current="page"] { color: #ffffff; background: transparent; font-weight: 600; }
+[data-theme="hashicorp"] .workspace-nav a[aria-current="page"] { color: #ffffff; background: var(--primary-veil); font-weight: 600; }
 [data-theme="hashicorp"] .workspace-nav a[aria-current="page"] .anticon { color: #ffffff; }
 
 /* ── brand-mark：surface-2 铭牌 + 白→灰三连条（logomark 单色；瓦片圆角走 --radius-brand） ── */

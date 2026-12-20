@@ -178,7 +178,7 @@
 [data-theme="nvidia"] .nav-group-title::before { background: rgba(255, 255, 255, .1); }
 [data-theme="nvidia"] .workspace-nav a { color: rgba(255, 255, 255, .72); }
 [data-theme="nvidia"] .workspace-nav a:hover { color: #ffffff; background: rgba(255, 255, 255, .08); }
-[data-theme="nvidia"] .workspace-nav a[aria-current="page"] { color: #76b900; background: transparent; }
+[data-theme="nvidia"] .workspace-nav a[aria-current="page"] { color: #76b900; background: rgba(118, 185, 0, .14); }
 [data-theme="nvidia"] .workspace-nav a[aria-current="page"] .anticon { color: #76b900; }
 [data-theme="nvidia"] .workspace-nav .anticon { color: rgba(255, 255, 255, .5); }
 [data-theme="nvidia"] .collapse-toggle { color: rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .06); }

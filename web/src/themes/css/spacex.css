@@ -220,7 +220,7 @@
 /* ── 导航：nav overlay 语汇 —— 未激活 = 冷灰全大写宽字距，激活 = 白字 700 无底色 ── */
 [data-theme="spacex"] .workspace-nav a { color: var(--mute); font-weight: 400; letter-spacing: .08em; text-transform: uppercase; }
 [data-theme="spacex"] .workspace-nav a:hover { color: #ffffff; }
-[data-theme="spacex"] .workspace-nav a[aria-current="page"] { color: #ffffff; background: transparent; font-weight: 700; }
+[data-theme="spacex"] .workspace-nav a[aria-current="page"] { color: #ffffff; background: rgba(255, 255, 255, .1); font-weight: 700; }
 [data-theme="spacex"] .workspace-nav a[aria-current="page"] .anticon { color: #ffffff; }
 
 /* ── brand-mark：无框无点无光影，三根白方条重排为「发射上升轨迹」

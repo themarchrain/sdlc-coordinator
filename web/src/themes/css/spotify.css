@@ -209,7 +209,7 @@
 
 /* ── 导航：未激活 = 银 400，激活 = 白 700 无底色；绿只留指示条 ── */
 [data-theme="spotify"] .workspace-nav a { color: var(--mute); }
-[data-theme="spotify"] .workspace-nav a[aria-current="page"] { color: #ffffff; background: transparent; font-weight: 700; }
+[data-theme="spotify"] .workspace-nav a[aria-current="page"] { color: #ffffff; background: rgba(29, 185, 84, .12); font-weight: 700; }
 [data-theme="spotify"] .workspace-nav a[aria-current="page"] .anticon { color: #ffffff; }
 
 /* ── brand-mark：#1f1f1f 圆形播放键内三根绿色均衡器条（三 span 重绘） ── */
