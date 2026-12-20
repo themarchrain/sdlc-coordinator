@@ -136,6 +136,8 @@ sequenceDiagram
 - [Gitea Repository Integration (English)](./docs/gitea-repository-integration.en.md)
 - [审查模板（中文）](./docs/review-templates.zh-CN.md)
 - [Review Templates (English)](./docs/review-templates.en.md)
+- [Runner 工作区恢复与隔离（中文）](./docs/runner-workspace-recovery.zh-CN.md)
+- [Runner Workspace Recovery and Quarantine (English)](./docs/runner-workspace-recovery.en.md)
 - [多实例部署说明](./deploy/multi-instance/README.md)
 - [Agent Runner 投放目录](./deploy/agent-runner-runtime/README.md)
 
