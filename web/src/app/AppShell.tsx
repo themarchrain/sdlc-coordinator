@@ -1,5 +1,5 @@
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { useState } from 'react'
 import {
   ApiOutlined,
   AppstoreOutlined,
@@ -28,11 +28,6 @@ import { SidebarAccountMenu } from './SidebarAccountMenu'
 import { useReviewTemplatesEnabled } from './configurationStatus'
 import { supportsRepositoryScope } from './repositoryScope'
 import { useWorkspaceSession } from './workspaceSession'
-
-const SIDEBAR_MIN_WIDTH = 232
-const SIDEBAR_MAX_WIDTH = 420
-const SIDEBAR_STEP = 16
-const DEFAULT_SIDEBAR_WIDTH = 236
 
 const workspaces = [
   { to: '/', labelKey: 'shell:nav.overview', icon: <AppstoreOutlined />, end: true },
@@ -71,16 +66,6 @@ type NavGroupKey = 'workspace' | 'agents' | 'admin'
 function withRepository(path: string, repositoryID: string | null) {
   if (!repositoryID) return path
   return `${path}?repository_id=${encodeURIComponent(repositoryID)}`
-}
-
-function clampSidebarWidth(width: number) {
-  return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width))
-}
-
-function readSidebarWidth(element: HTMLElement | null, fallback: number) {
-  if (!element) return fallback
-  const value = Number.parseFloat(getComputedStyle(element).getPropertyValue('--sidebar-w'))
-  return Number.isFinite(value) ? value : fallback
 }
 
 function NavigationGroup({
@@ -131,11 +116,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     agents: false,
     admin: false,
   })
-  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH)
-  const [sidebarResized, setSidebarResized] = useState(false)
-  const [resizing, setResizing] = useState(false)
-  const stopResizeRef = useRef<(() => void) | null>(null)
-  const roomRef = useRef<HTMLDivElement | null>(null)
   const [pageHeadingHost, setPageHeadingHost] = useState<HTMLDivElement | null>(null)
   const [searchParams] = useSearchParams()
   const location = useLocation()
@@ -172,70 +152,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         ]
   const agentItems: NavEntry[] = superAdminSolo ? [] : agentWorkspaces
 
-  useEffect(() => () => stopResizeRef.current?.(), [])
-
   const groupOpen = (key: NavGroupKey) => collapsed || !closedGroups[key]
   const toggleGroup = (key: NavGroupKey) => setClosedGroups((groups) => ({ ...groups, [key]: !groups[key] }))
 
-  const applySidebarWidth = (width: number) => {
-    setSidebarResized(true)
-    setSidebarWidth(clampSidebarWidth(width))
-  }
-
-  const beginResize = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return
-    event.preventDefault()
-    stopResizeRef.current?.()
-    const startX = event.clientX
-    const startWidth = readSidebarWidth(roomRef.current, sidebarWidth)
-    setResizing(true)
-    const handleMove = (moveEvent: MouseEvent) => {
-      if (moveEvent.buttons === 0) {
-        stop()
-        return
-      }
-      applySidebarWidth(startWidth + moveEvent.clientX - startX)
-    }
-    const stop = () => {
-      setResizing(false)
-      window.removeEventListener('mousemove', handleMove)
-      window.removeEventListener('mouseup', stop)
-      window.removeEventListener('blur', stop)
-      stopResizeRef.current = null
-    }
-    stopResizeRef.current = stop
-    window.addEventListener('mousemove', handleMove)
-    window.addEventListener('mouseup', stop)
-    window.addEventListener('blur', stop)
-  }
-
-  const resizeWithKeyboard = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    let width: number | undefined
-    switch (event.key) {
-      case 'ArrowLeft':
-        width = sidebarWidth - SIDEBAR_STEP
-        break
-      case 'ArrowRight':
-        width = sidebarWidth + SIDEBAR_STEP
-        break
-      case 'Home':
-        width = SIDEBAR_MIN_WIDTH
-        break
-      case 'End':
-        width = SIDEBAR_MAX_WIDTH
-        break
-      default:
-        return
-    }
-    event.preventDefault()
-    applySidebarWidth(width)
-  }
-
-  const shellStyle = collapsed || !sidebarResized ? undefined : ({ '--sidebar-w': `${sidebarWidth}px` } as CSSProperties)
   const showRepositorySwitcher = supportsRepositoryScope(location.pathname, role)
 
   return (
-    <div ref={roomRef} className={`control-room${collapsed ? ' control-room--collapsed' : ''}${resizing ? ' control-room--resizing' : ''}`} style={shellStyle}>
+    <div className={`control-room${collapsed ? ' control-room--collapsed' : ''}`}>
       <aside className="control-sidebar">
         <header className="brand-block">
           <BrandIcon />
@@ -275,22 +198,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             />
           ) : null}
         </nav>
-
-        {collapsed ? null : (
-          <div
-            className="sidebar-resize-handle"
-            role="separator"
-            tabIndex={0}
-            aria-orientation="vertical"
-            aria-label={t('shell:resize.aria')}
-            aria-valuemin={SIDEBAR_MIN_WIDTH}
-            aria-valuemax={SIDEBAR_MAX_WIDTH}
-            aria-valuenow={sidebarWidth}
-            aria-valuetext={`${sidebarWidth}px`}
-            onMouseDown={beginResize}
-            onKeyDown={resizeWithKeyboard}
-          />
-        )}
 
         {/* 账号菜单：所有进入外壳的身份共用；置于折叠按钮上方，窄屏随栅格上移到品牌行。 */}
         <SidebarAccountMenu collapsed={collapsed} />

@@ -181,7 +181,7 @@ a { color: var(--link); text-decoration: none; }
 a:hover { color: var(--link-hover); }
 :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 
-.control-room { min-height: 100vh; display: grid; --sidebar-w: 236px; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
+.control-room { min-height: 100vh; display: grid; --sidebar-w: 232px; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
 .control-room--collapsed { --sidebar-w: 64px; }
 .control-sidebar {
   position: fixed; inset: 0 auto 0 0; z-index: 10; width: var(--sidebar-w);
@@ -197,12 +197,6 @@ a:hover { color: var(--link-hover); }
   transition: color .16s ease, background .16s ease;
 }
 .collapse-toggle:hover { color: var(--primary); background: var(--overlay-medium); }
-.sidebar-resize-handle { position: absolute; top: 0; right: -4px; bottom: 0; z-index: 12; width: 8px; cursor: col-resize; }
-.sidebar-resize-handle::after { content: ""; position: absolute; top: 0; right: 3px; bottom: 0; width: 2px; background: transparent; transition: background .16s ease; }
-.sidebar-resize-handle:hover::after,
-.control-room--resizing .sidebar-resize-handle::after { background: var(--primary); opacity: .45; }
-.control-room--resizing { user-select: none; }
-.control-room--resizing .control-sidebar { transition: none; }
 .control-room--collapsed .brand-block { padding: 0; justify-content: center; }
 .control-room--collapsed .brand-block > div:last-child,
 .control-room--collapsed .nav-group-toggle { display: none; }
@@ -610,7 +604,7 @@ button.error-clamp { padding: 0; border: 0; background: none; font: inherit; tex
 	  .codex-metric:nth-child(even) { border-right: 0; }
 	  .codex-token-ledger { grid-template-columns: 1fr; gap: 8px; }
   .control-room { display: block; }
-  .collapse-toggle, .sidebar-resize-handle { display: none; }
+  .collapse-toggle { display: none; }
   /* 窄屏：侧栏转顶部区域，账号区上移到品牌行同一列右端；导航横向滚动时
      账号区不在导航容器内，不会被裁剪。 */
   .control-sidebar { position: static; width: 100%; padding: 14px 16px 10px; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand account" "nav nav"; align-items: center; }
