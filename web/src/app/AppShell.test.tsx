@@ -444,6 +444,60 @@ describe('AppShell', () => {
     expect(room.style.getPropertyValue('--sidebar-w')).toBe('')
   })
 
+  it('indents nested navigation links with a hairline guide line', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    const links = container.querySelector('.nav-group-links') as HTMLElement
+    const style = window.getComputedStyle(links)
+    expect(style.marginLeft).toBe('12px')
+    expect(style.marginRight).toBe('12px')
+    expect(style.paddingLeft).toBe('11px')
+    expect(style.borderLeftWidth).toBe('1px')
+  })
+
+  it('resets nested indentation in the collapsed rail', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '折叠侧边栏' }))
+    const links = container.querySelector('.nav-group-links') as HTMLElement
+    const style = window.getComputedStyle(links)
+    expect(style.marginLeft).toBe('0px')
+    expect(style.marginRight).toBe('0px')
+    expect(style.paddingLeft).toBe('0px')
+    expect(style.borderLeftWidth).toBe('0px')
+  })
+
+  it('keeps navigation labels on a single line with ellipsis', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    const label = container.querySelector('.nav-group-links a .nav-label') as HTMLElement
+    const style = window.getComputedStyle(label)
+    expect(style.whiteSpace).toBe('nowrap')
+    expect(style.textOverflow).toBe('ellipsis')
+    expect(style.overflow).toBe('hidden')
+  })
+
   it('aligns the page heading and canvas with the sidebar edge', async () => {
     mockRepositories()
     const { container } = render(
