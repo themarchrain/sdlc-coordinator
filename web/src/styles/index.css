@@ -231,7 +231,8 @@ a:hover { color: var(--link-hover); }
 .workspace-nav::-webkit-scrollbar { width: 6px; }
 .workspace-nav::-webkit-scrollbar-thumb { border-radius: 6px; background: var(--hairline-strong); }
 .workspace-nav::-webkit-scrollbar-track { background: transparent; }
-.workspace-nav a { position: relative; display: flex; align-items: center; gap: 11px; padding: 11px 12px; border-radius: var(--radius-lg); color: var(--body); font-size: 14px; transition: background .16s ease, color .16s ease; }
+.workspace-nav a { position: relative; display: flex; align-items: center; gap: 11px; padding: 11px 12px; border-radius: 10px; color: var(--body); font-size: 14px; transition: background .16s ease, color .16s ease; }
+.control-room .control-sidebar .workspace-nav a { border-radius: 10px; }
 .workspace-nav a .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-nav a::before { content: ""; position: absolute; left: -4px; width: 3px; height: 0; border-radius: 0 2px 2px 0; background: var(--nav-indicator); transition: height .16s ease; }
 .workspace-nav a:hover { color: var(--ink); background: var(--overlay-soft); }

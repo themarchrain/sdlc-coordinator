@@ -498,6 +498,23 @@ describe('AppShell', () => {
     expect(style.overflow).toBe('hidden')
   })
 
+  it('gives navigation links a uniform 10px capsule radius', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter>
+        <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+          <AppShell><div>内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+
+    const links = container.querySelectorAll('.workspace-nav a')
+    expect(links.length).toBeGreaterThan(0)
+    for (const link of links) {
+      expect(window.getComputedStyle(link).borderRadius).toBe('10px')
+    }
+  })
+
   it('aligns the page heading and canvas with the sidebar edge', async () => {
     mockRepositories()
     const { container } = render(
