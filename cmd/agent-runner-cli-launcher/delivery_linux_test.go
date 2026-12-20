@@ -176,6 +176,9 @@ func TestShareWorkspaceRejectsForeignOwnedFile(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("workspace access must be requested by Runner")
 	}
+	if _, err := exec.LookPath("setcap"); err != nil {
+		t.Skip("setcap is required for the isolated workspace access test")
+	}
 	base, err := os.MkdirTemp("", "share-foreign-")
 	if err != nil {
 		t.Fatal(err)
@@ -195,6 +198,9 @@ func TestShareWorkspaceRejectsForeignOwnedFile(t *testing.T) {
 	helper := filepath.Join(base, "launcher")
 	if err := os.WriteFile(helper, data, 0o755); err != nil {
 		t.Fatal(err)
+	}
+	if output, err := exec.Command("setcap", "cap_chown,cap_dac_override,cap_fowner,cap_kill,cap_setgid,cap_setuid=ep", helper).CombinedOutput(); err != nil {
+		t.Fatalf("set launcher capabilities: %v: %s", err, output)
 	}
 	report := filepath.Join(base, "report")
 	if err := os.WriteFile(report, nil, 0o600); err != nil {
