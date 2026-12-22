@@ -18,17 +18,20 @@ Claude 投放子目录形态与 Codex 相同：已解压的树（含 `bin/`）�
 
 ## 可选子目录：`claude/`（musl 变体为唯一投放形态）
 
-claude 二进制**必须投放 musl 变体**（npm 平台包 `@anthropic-ai/claude-code-linux-x64-musl`，当前钉 **2.1.236** 实测版），**禁止**经 npm 默认安装/下载路径拿 glibc 主包形态。
+claude 二进制**必须投放 musl 变体**（npm 平台包 `@anthropic-ai/claude-code-linux-x64-musl`，当前钉 **2.1.351** 实测版），**禁止**经 npm 默认安装/下载路径拿 glibc 主包形态。
+
+`2.1.351` 的 npm 包解压后可执行文件位于 `package/claude`（不含 `bin/` 层级），投放时需落到 `deploy/agent-runner-runtime/claude/bin/claude`；不要把原始 npm `.tgz` 直接放进 `claude/`。
 
 **获取步骤（部署机）**：
 
 ```bash
 cd "$(mktemp -d)"
-npm pack @anthropic-ai/claude-code-linux-x64-musl@2.1.236   # 注意 -musl 后缀；默认路径给的是 glibc 变体
-tar -xzf anthropic-ai-claude-code-linux-x64-musl-2.1.236.tgz
-mkdir -p <repo>/deploy/agent-runner-runtime/claude
-cp -a package/bin <repo>/deploy/agent-runner-runtime/claude/bin   # 树形投放（含 bin/claude）
-<repo>/deploy/agent-runner-runtime/claude/bin/claude --version    # 构建期同款校验，出真实版本号
+npm pack @anthropic-ai/claude-code-linux-x64-musl@2.1.351   # 注意 -musl 后缀；默认路径给的是 glibc 变体
+tar -xzf anthropic-ai-claude-code-linux-x64-musl-2.1.351.tgz
+mkdir -p <repo>/deploy/agent-runner-runtime/claude/bin
+cp package/claude <repo>/deploy/agent-runner-runtime/claude/bin/claude
+chmod 0755 <repo>/deploy/agent-runner-runtime/claude/bin/claude
+<repo>/deploy/agent-runner-runtime/claude/bin/claude --version    # 期望输出 2.1.351 (Claude Code)
 ```
 
 **投放后验证（必做）**：interpreter 检查必须是 musl loader——
@@ -39,7 +42,7 @@ file deploy/agent-runner-runtime/claude/bin/claude
 # 错误: interpreter /lib64/ld-linux-x86-64.so.2  ← glibc 变体，重新按上面步骤获取
 ```
 
-**易错点**：glibc 变体在 alpine 底座上经 gcompat 运行会在 `__pthread_key_create` 符号处崩（exit 127）——构建期只告警不阻断，运行期必炸。不要用「glibc + gcompat 兜底」的旧结论投放 claude。
+**构建期校验**：`/opt/claude/bin/claude` 不存在时跳过并打印提示；一旦存在（含符号链接），镜像构建会校验可执行权限并以 `su-exec agent /opt/claude/bin/claude --version` 验证，失败直接中断构建。glibc 变体在 alpine 底座上运行会在符号解析处失败（exit 127），不要投放 glibc 变体。
 
 ## 必投子目录：`pi/`（npm 安装树 tar）
 

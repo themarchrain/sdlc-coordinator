@@ -64,6 +64,10 @@ materialize() {
 
 materialize codex-package /opt/codex 1
 materialize claude /opt/claude 0
+if [ -e /opt/claude/claude ] && [ ! -e /opt/claude/bin/claude ] && [ ! -L /opt/claude/bin/claude ]; then
+	echo "invalid claude layout: found /opt/claude/claude without /opt/claude/bin/claude; stage package/claude at claude/bin/claude" >&2
+	exit 1
+fi
 materialize pi /opt/pi 1
 
 for name in codex claude pi; do

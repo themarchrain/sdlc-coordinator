@@ -201,6 +201,37 @@ func TestClaudeStreamSurfacesSubmitToolUse(t *testing.T) {
 	}
 }
 
+func TestClaudeStreamSurfacesPrefixedSubmitToolUse(t *testing.T) {
+	for _, name := range []string{
+		"mcp__coordinator__submit_reviewer_result",
+		"mcp__coordinator__submit_developer_result",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var events []capturedProviderEvent
+			parser := &streamParser{emit: func(eventType string, payload map[string]any) {
+				events = append(events, capturedProviderEvent{eventType: eventType, payload: payload})
+			}}
+			line := []byte(`{"type":"assistant","message":{"model":"m","content":[{"type":"tool_use","id":"toolu_mcp_1","name":"` + name + `","input":{"task_id":"t"}}]}}`)
+			if err := parser.consume(line); err != nil {
+				t.Fatalf("consume: %v", err)
+			}
+			found := false
+			for _, event := range events {
+				if event.eventType == "claude_progress" &&
+					event.payload["item_type"] == "mcp_tool_call" &&
+					event.payload["tool"] == name &&
+					event.payload["status"] == "in_progress" &&
+					event.payload["tool_use_id"] == "toolu_mcp_1" {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("prefixed submit tool_use %q was not surfaced: %#v", name, events)
+			}
+		})
+	}
+}
+
 func TestClaudeStreamIgnoresNonSubmitToolUse(t *testing.T) {
 	var events []capturedProviderEvent
 	parser := &streamParser{emit: func(eventType string, payload map[string]any) {
