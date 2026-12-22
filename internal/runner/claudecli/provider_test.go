@@ -565,19 +565,19 @@ func TestProviderDefersDiagnosticsUntilCommandReturns(t *testing.T) {
 	}
 }
 
-func TestProviderHandlesClaude21351StreamEvents(t *testing.T) {
+func TestProviderHandlesClaude21354StreamEvents(t *testing.T) {
 	root := t.TempDir()
 	writeClaudeTestFile(t, root, "prompt.md", "review")
 	writeClaudeTestFile(t, root, "schema.json", `{"type":"object","required":["verdict"],"properties":{"verdict":{"type":"string"}}}`)
 	command := &fakeCommandRunner{lines: [][]byte{
-		[]byte(`{"type":"system","subtype":"init","session_id":"session-21351","model":"model-alpha","permissionMode":"bypassPermissions","claude_code_version":"2.1.351"}`),
-		[]byte(`{"type":"system","subtype":"ui_invalidate","session_id":"session-21351"}`),
-		[]byte(`{"type":"assistant","message":{"model":"model-alpha","usage":{"input_tokens":10,"output_tokens":5},"content":[{"type":"tool_use","id":"toolu_21351","name":"mcp__coordinator__submit_reviewer_result","input":{"verdict":"approved"}}]}}`),
-		[]byte(`{"type":"result","subtype":"success","session_id":"session-21351","is_error":false,"duration_ms":900,"num_turns":2,"structured_output":{"verdict":"approved"}}`),
+		[]byte(`{"type":"system","subtype":"init","session_id":"session-21354","model":"model-alpha","permissionMode":"bypassPermissions","claude_code_version":"2.1.354"}`),
+		[]byte(`{"type":"system","subtype":"ui_invalidate","session_id":"session-21354"}`),
+		[]byte(`{"type":"assistant","message":{"model":"model-alpha","usage":{"input_tokens":10,"output_tokens":5},"content":[{"type":"tool_use","id":"toolu_21354","name":"mcp__coordinator__submit_reviewer_result","input":{"verdict":"approved"}}]}}`),
+		[]byte(`{"type":"result","subtype":"success","session_id":"session-21354","is_error":false,"duration_ms":900,"num_turns":2,"structured_output":{"verdict":"approved"}}`),
 	}}
 	var events []capturedProviderEvent
 	result, err := newProvider("claude", command).Execute(context.Background(), runner.ProviderRequest{
-		ExecutionID: "run-21351", TaskID: "task-21351", Role: "ReviewerWorker", WorkspacePath: root,
+		ExecutionID: "run-21354", TaskID: "task-21354", Role: "ReviewerWorker", WorkspacePath: root,
 		PromptFile: "prompt.md", SchemaFile: "schema.json",
 		Provider: runner.ProviderConfig{Name: "claude-cli", Model: "model-alpha"},
 	}, func(eventType string, payload map[string]any) {
@@ -598,10 +598,10 @@ func TestProviderHandlesClaude21351StreamEvents(t *testing.T) {
 			t.Fatalf("event[%d].eventType = %q, want %q", index, events[index].eventType, wantType)
 		}
 	}
-	if events[0].payload["claude_code_version"] != "2.1.351" {
+	if events[0].payload["claude_code_version"] != "2.1.354" {
 		t.Fatalf("unexpected version in claude_session: %#v", events[0].payload)
 	}
-	if events[2].payload["tool"] != "mcp__coordinator__submit_reviewer_result" || events[2].payload["tool_use_id"] != "toolu_21351" {
+	if events[2].payload["tool"] != "mcp__coordinator__submit_reviewer_result" || events[2].payload["tool_use_id"] != "toolu_21354" {
 		t.Fatalf("unexpected claude_progress payload: %#v", events[2].payload)
 	}
 }

@@ -62,12 +62,20 @@ materialize() {
 	echo "optional component ${name} is empty, skipping"
 }
 
+validate_claude_layout() {
+	root="$1"
+	if [ ! -e "${root}/bin/claude" ] && [ ! -L "${root}/bin/claude" ]; then
+		if [ -e "${root}/claude" ] || [ -L "${root}/claude" ] || [ -e "${root}/package/claude" ] || [ -L "${root}/package/claude" ]; then
+			echo "invalid claude layout under ${root}: found claude or package/claude without bin/claude; stage package/claude at claude/bin/claude" >&2
+			exit 1
+		fi
+	fi
+}
+
 materialize codex-package /opt/codex 1
+validate_claude_layout "${vendor_root}/claude"
 materialize claude /opt/claude 0
-if [ -e /opt/claude/claude ] && [ ! -e /opt/claude/bin/claude ] && [ ! -L /opt/claude/bin/claude ]; then
-	echo "invalid claude layout: found /opt/claude/claude without /opt/claude/bin/claude; stage package/claude at claude/bin/claude" >&2
-	exit 1
-fi
+validate_claude_layout /opt/claude
 materialize pi /opt/pi 1
 
 for name in codex claude pi; do
