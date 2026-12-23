@@ -73,11 +73,14 @@ func TestProviderBuildsIsolatedInvocation(t *testing.T) {
 	}
 	environment := environmentMap(command.spec.Env)
 	for name, want := range map[string]string{
-		"PI_API_KEY": "sk-test", "PI_OFFLINE": "1", "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY": "0",
+		"PI_API_KEY": "sk-test", "PI_OFFLINE": "1", "PI_SKIP_VERSION_CHECK": "1",
 	} {
 		if environment[name] != want {
 			t.Fatalf("child %s = %q, want %q", name, environment[name], want)
 		}
+	}
+	if _, exists := environment["PI_TELEMETRY"]; exists {
+		t.Fatalf("deprecated PI_TELEMETRY must not be injected: %#v", environment)
 	}
 	if environment[agentDirEnv] == "" {
 		t.Fatalf("PI_CODING_AGENT_DIR missing: %#v", environment)

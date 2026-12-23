@@ -191,14 +191,17 @@ type ExecutionUsage = { input: number; cached: number; output: number; cost?: nu
 // claude 口径与汇总页一致：缓存读/写在 Anthropic 语义里与 input_tokens
 // 互斥，折入输入总数使「其中缓存」呈子集关系；codex 的 input 已含缓存。
 function executionUsage(events: AgentExecutionEvent[]): ExecutionUsage | undefined {
-  // pi 的 pi_usage 是逐条 assistant 消息的用量（带工具回合时会多次出现），
-  // 口径是 OpenAI 语义：input 已含缓存读；cost 只在模型配了价格时才有值。
+  // pi 的 pi_usage 是逐条 assistant 消息的用量（带工具回合时会多次出现）。
+  // 三种协议下 input 均已扣除缓存（与 cacheRead、cacheWrite 互斥），
+  // 折入输入总数以与汇总页的其中缓存子集口径一致；cost 仅在有价格时累计。
   const piTurnEvents = events.filter((event) => event.type === 'pi_usage')
   if (piTurnEvents.length) {
     return piTurnEvents.reduce<ExecutionUsage>((total, event) => {
       const usage = isRecord(event.payload.usage) ? event.payload.usage : {}
-      total.input += toNumber(usage.input)
-      total.cached += toNumber(usage.cacheRead)
+      const cacheRead = toNumber(usage.cacheRead)
+      const cacheWrite = toNumber(usage.cacheWrite)
+      total.input += toNumber(usage.input) + cacheRead + cacheWrite
+      total.cached += cacheRead
       total.output += toNumber(usage.output)
       const cost = isRecord(usage.cost) ? toNumber(usage.cost.total) : 0
       if (cost > 0) total.cost = (total.cost ?? 0) + cost

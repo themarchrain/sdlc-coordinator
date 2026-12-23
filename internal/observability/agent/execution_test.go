@@ -161,6 +161,55 @@ func TestExecutionQueryPrefersTerminalClaudeResultUsage(t *testing.T) {
 	}
 }
 
+func TestExecutionQuerySummarizesPiUsageAndMixesWithOtherProviders(t *testing.T) {
+	db := newExecutionQueryTestDB(t)
+	started := time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)
+	finished := started.Add(40 * time.Second)
+	entities := []any{
+		&model.Task{TaskID: "task-pi", DedupeKey: "task-pi", Type: "review_mr", Role: "ReviewerWorker", TargetRepo: "group/pi", Status: model.TaskStatusSucceeded},
+		&model.Run{RunID: "run-pi", TaskID: "task-pi", WorkerRole: "ReviewerWorker", Status: model.RunStatusSucceeded, StartedAt: &started, CompletedAt: &finished},
+		&model.AgentExecution{RunID: "run-pi", ExecutionID: "run-pi", Provider: "pi-cli", ProviderModel: "gpt-alpha", Status: model.AgentExecutionStatusSucceeded, RequestHash: "hash-pi", StartedAt: &started, FinishedAt: &finished},
+		&model.AgentExecutionEvent{ExecutionID: "run-pi", RunID: "run-pi", Provider: "pi-cli", Seq: 1, Type: "pi_session", OccurredAt: started, PayloadJSON: `{"session_id":"pi-1"}`},
+		&model.AgentExecutionEvent{ExecutionID: "run-pi", RunID: "run-pi", Provider: "pi-cli", Seq: 2, Type: "pi_usage", OccurredAt: started, PayloadJSON: `{"stop_reason":"toolUse","usage":{"input":90,"output":40,"cacheRead":30,"cacheWrite":10,"totalTokens":170}}`},
+		&model.AgentExecutionEvent{ExecutionID: "run-pi", RunID: "run-pi", Provider: "pi-cli", Seq: 3, Type: "pi_usage", OccurredAt: finished, PayloadJSON: `{"stop_reason":"stop","usage":{"input":100,"output":20,"cacheRead":70,"cacheWrite":0,"totalTokens":190}}`},
+		&model.Task{TaskID: "task-codex", DedupeKey: "task-codex", Type: "review_mr", Role: "ReviewerWorker", TargetRepo: "group/codex", Status: model.TaskStatusSucceeded},
+		&model.Run{RunID: "run-codex", TaskID: "task-codex", WorkerRole: "ReviewerWorker", Status: model.RunStatusSucceeded, StartedAt: &started, CompletedAt: &finished},
+		&model.AgentExecution{RunID: "run-codex", ExecutionID: "run-codex", Provider: "codex-cli", ProviderModel: "gpt-alpha", Status: model.AgentExecutionStatusSucceeded, RequestHash: "hash-codex", StartedAt: &started, FinishedAt: &finished},
+		&model.AgentExecutionEvent{ExecutionID: "run-codex", RunID: "run-codex", Provider: "codex-cli", Seq: 1, Type: "codex_usage", OccurredAt: finished, PayloadJSON: `{"input_tokens":100,"cached_input_tokens":50,"output_tokens":30}`},
+		&model.Task{TaskID: "task-claude", DedupeKey: "task-claude", Type: "review_mr", Role: "ReviewerWorker", TargetRepo: "group/claude", Status: model.TaskStatusSucceeded},
+		&model.Run{RunID: "run-claude", TaskID: "task-claude", WorkerRole: "ReviewerWorker", Status: model.RunStatusSucceeded, StartedAt: &started, CompletedAt: &finished},
+		&model.AgentExecution{RunID: "run-claude", ExecutionID: "run-claude", Provider: "claude-cli", ProviderModel: "claude-alpha", Status: model.AgentExecutionStatusSucceeded, RequestHash: "hash-claude", StartedAt: &started, FinishedAt: &finished},
+		&model.AgentExecutionEvent{ExecutionID: "run-claude", RunID: "run-claude", Provider: "claude-cli", Seq: 1, Type: "claude_usage", OccurredAt: started, PayloadJSON: `{"usage":{"input_tokens":0,"output_tokens":0}}`},
+		&model.AgentExecutionEvent{ExecutionID: "run-claude", RunID: "run-claude", Provider: "claude-cli", Seq: 2, Type: "claude_result", OccurredAt: finished, PayloadJSON: `{"subtype":"success","usage":{"input_tokens":200,"cache_read_input_tokens":100,"cache_creation_input_tokens":20,"output_tokens":40}}`},
+	}
+	for _, entity := range entities {
+		if err := db.Create(entity).Error; err != nil {
+			t.Fatalf("seed %T: %v", entity, err)
+		}
+	}
+
+	piSummary, err := NewQuery(db).ExecutionSummary(context.Background(), ExecutionFilter{Provider: "pi-cli"})
+	if err != nil {
+		t.Fatalf("pi summary: %v", err)
+	}
+	// turn 1: input=90+30+10=130, cached=30, output=40; turn 2: input=100+70=170, cached=70, output=20
+	if piSummary.InputTokens != 300 || piSummary.CachedInputTokens != 100 || piSummary.OutputTokens != 60 || piSummary.TurnCount != 2 {
+		t.Fatalf("unexpected pi summary: %#v", piSummary)
+	}
+	if piSummary.CacheHitRatio == nil || *piSummary.CacheHitRatio < 0.333 || *piSummary.CacheHitRatio > 0.334 {
+		t.Fatalf("unexpected pi cache ratio: %#v", piSummary.CacheHitRatio)
+	}
+
+	allSummary, err := NewQuery(db).ExecutionSummary(context.Background(), ExecutionFilter{})
+	if err != nil {
+		t.Fatalf("all summary: %v", err)
+	}
+	// pi 300/100/60 (2 turns) + codex 100/50/30 (1 turn) + claude result 320/100/40 (1 turn from claude_usage)
+	if allSummary.InputTokens != 720 || allSummary.CachedInputTokens != 250 || allSummary.OutputTokens != 130 || allSummary.TurnCount != 4 {
+		t.Fatalf("unexpected mixed summary: %#v", allSummary)
+	}
+}
+
 func newExecutionQueryTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")

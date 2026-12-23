@@ -11,19 +11,28 @@ import (
 	"sdlc-coordinator/internal/runner"
 )
 
-// httpStatusPrefix 是 pi 透传网关错误时加在前面的三位状态码前缀。
-var httpStatusPrefix = regexp.MustCompile(`^(\d{3}):\s*`)
+// httpStatusPrefixes 匹配 pi 透传不同协议网关错误时附带的三位状态码前缀:
+// 通用 "429: "、Anthropic "400 "、Responses "coordinator API error (400): "。
+var httpStatusPrefixes = []*regexp.Regexp{
+	regexp.MustCompile(`^(\d{3}):\s*`),
+	regexp.MustCompile(`^(\d{3})\s+`),
+	regexp.MustCompile(`^.+?API error\s*\((\d{3})\):\s*`),
+}
+
+func stripHTTPStatusPrefix(raw string) (string, string) {
+	for _, pattern := range httpStatusPrefixes {
+		if match := pattern.FindStringSubmatch(raw); match != nil {
+			return match[1], strings.TrimSpace(raw[len(match[0]):])
+		}
+	}
+	return "", raw
+}
 
 // classifyProviderError 把 pi 报告的失败文本归一成共享失败词表的 code 与
-// 可读消息:先剥状态码前缀,再按 error 对象或顶层信封解包,最后按 code、
+// 可读消息:先剥状态码前缀,再按 error 对象或顶层信封解包,最后按已知 code、
 // 状态码、稳定错误前缀的顺序映射。
 func classifyProviderError(raw string) (string, string) {
-	trimmed := strings.TrimSpace(raw)
-	status := ""
-	if match := httpStatusPrefix.FindStringSubmatch(trimmed); match != nil {
-		status = match[1]
-		trimmed = strings.TrimSpace(trimmed[len(match[0]):])
-	}
+	status, trimmed := stripHTTPStatusPrefix(strings.TrimSpace(raw))
 	extracted := runner.ExtractProviderError(map[string]any{"message": trimmed})
 	rawCode := strings.TrimSpace(extracted.Code)
 	message := strings.TrimSpace(extracted.Message)
@@ -50,21 +59,14 @@ func classifyProviderError(raw string) (string, string) {
 		message = trimmed
 	}
 	if rawCode != "" {
-		return providerFailureCode(rawCode), message
+		if info, ok := runner.ProviderCodeInfo(rawCode); ok {
+			return info.Code, message
+		}
 	}
 	if code := statusFailureCode(status); code != "" {
 		return code, message
 	}
 	return messageFailureCode(trimmed), message
-}
-
-// providerFailureCode 把网关与上游厂商的 code 别名映射到共享失败词表。
-// 未识别的 code 归入 provider_failed,保持未知分类。
-func providerFailureCode(rawCode string) string {
-	if info, ok := runner.ProviderCodeInfo(rawCode); ok {
-		return info.Code
-	}
-	return failure.CodeProviderFailed
 }
 
 // statusFailureCode 映射残缺的 HTTP 状态码证据:没有结构化信封时,状态码
@@ -79,7 +81,7 @@ func statusFailureCode(status string) string {
 		return failure.CodePermissionDenied
 	case "408", "504":
 		return failure.CodeConnectionFailed
-	case "404", "409", "413", "422":
+	case "400", "404", "409", "413", "422":
 		return failure.CodeInvalidRequest
 	case "429":
 		return failure.CodeProviderRateLimited

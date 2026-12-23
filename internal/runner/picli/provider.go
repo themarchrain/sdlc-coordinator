@@ -67,7 +67,7 @@ func (p *Provider) Execute(ctx context.Context, request runner.ProviderRequest, 
 	environment := allowedBaseEnvironment(os.Environ())
 	environment = append(environment, providerEnv...)
 	environment = append(environment,
-		"PI_OFFLINE=1", "PI_SKIP_VERSION_CHECK=1", "PI_TELEMETRY=0",
+		"PI_OFFLINE=1", "PI_SKIP_VERSION_CHECK=1",
 	)
 
 	// pi 的 --tools 同时过滤内置工具与 MCP 工具,结果工具必须列进去,
