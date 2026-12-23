@@ -72,7 +72,7 @@ docker run --rm --entrypoint /opt/pi/node_modules/@earendil-works/pi-coding-agen
 
 二选一：**已经解压好的树**（含 `bin/`、`codex-package.json`、`codex-path/`、`codex-resources/`），或 **一个** tar（`.tar` / `.tar.gz` / `.tar.xz`）。不要只丢单个 `codex` 文件。
 
-版本基线 **0.148.0 及以上**（协调器的 codex 调用参数对 0.148.0 与 0.150+ 双向兼容，`exec -` 已移到选项末尾）。投放后在部署机记录 `codex --version` 实际值；构建期会跑同一校验，失败即构建失败。
+版本基线 **0.180.0 及以上**（`rust-v0.180.0`；`codexcli` 已采用 `--no-subagents`、`--web-search disabled` 与 `--effort` 专用参数，要求 Codex `0.180.0+`）。官方发布包为 `codex-package-x86_64-unknown-linux-musl.tar.gz`（GitHub Releases `openai/codex` `rust-v0.180.0`），tar 约 191MB，解压约 493MB；`bin/` 内含 `codex`、`codex-code-mode-host`、`codex-exec-server`。投放后在部署机记录 `codex --version` 实际值；构建期会跑同一校验，失败即构建失败。
 
 ## 放置示例（在部署机、仓库根）
 

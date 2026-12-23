@@ -52,9 +52,8 @@ func TestProviderBuildsIsolatedResponsesCommandAndReturnsStructuredOutput(t *tes
 	for _, required := range []string{
 		"exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules",
 		"--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check",
-		"--output-last-message", "-C", workspaceRoot, "-m", "model-alpha",
+		"--no-subagents", "--output-last-message", "-C", workspaceRoot, "-m", "model-alpha",
 		`model_provider="coordinator_provider"`, `model_providers.coordinator_provider.wire_api="responses"`,
-		`model_reasoning_effort="high"`,
 	} {
 		if !containsArgument(command.spec.Args, required) {
 			t.Fatalf("missing argument %q in %#v", required, command.spec.Args)
@@ -78,9 +77,16 @@ func TestProviderBuildsIsolatedResponsesCommandAndReturnsStructuredOutput(t *tes
 			t.Fatalf("Codex plugin feature %q was not disabled: %#v", feature, command.spec.Args)
 		}
 	}
-	for _, setting := range []string{`agents.enabled=false`, `web_search="disabled"`} {
-		if !containsArgumentPair(command.spec.Args, "-c", setting) {
-			t.Fatalf("Codex runtime setting %q was not applied: %#v", setting, command.spec.Args)
+	for _, pair := range [][2]string{{"--web-search", "disabled"}, {"--effort", "high"}} {
+		if !containsArgumentPair(command.spec.Args, pair[0], pair[1]) {
+			t.Fatalf("Codex flag pair %s %s was not applied: %#v", pair[0], pair[1], command.spec.Args)
+		}
+	}
+	for _, arg := range command.spec.Args {
+		for _, deprecated := range []string{"agents.enabled=", "web_search=", "model_reasoning_effort="} {
+			if strings.Contains(arg, deprecated) {
+				t.Fatalf("deprecated -c setting %q must not be passed: %#v", deprecated, command.spec.Args)
+			}
 		}
 	}
 	joinedArgs := strings.Join(command.spec.Args, " ")
@@ -705,5 +711,121 @@ func TestProviderReadsErrorTypeWithoutCode(t *testing.T) {
 	}
 	if got := failure.Classify(info); got != failure.ClassificationFatal {
 		t.Fatalf("Classify() = %q, want fatal", got)
+	}
+}
+
+func TestProviderClassifiesTurnFailedStatusMessages(t *testing.T) {
+	tests := []struct {
+		name           string
+		eventLine      string
+		wantEventCode  string
+		wantInfoCode   string
+		wantClass      failure.Classification
+		wantSubstr     string
+		wantSecretFree bool
+	}{
+		{
+			name:          "400 structured code",
+			eventLine:     `{"type":"turn.failed","error":{"code":"invalid_request_error","message":"bad schema"}}`,
+			wantEventCode: "invalid_request_error",
+			wantInfoCode:  failure.CodeInvalidRequest,
+			wantClass:     failure.ClassificationFatal,
+			wantSubstr:    "bad schema",
+		},
+		{
+			name:           "401 unauthorized redacted",
+			eventLine:      `{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized: invalid key api-secret"}}`,
+			wantEventCode:  failure.CodeInvalidCredentials,
+			wantInfoCode:   failure.CodeInvalidCredentials,
+			wantClass:      failure.ClassificationPrerequisite,
+			wantSubstr:     "[REDACTED]",
+			wantSecretFree: true,
+		},
+		{
+			name:          "429 rate limited",
+			eventLine:     `{"type":"turn.failed","error":{"message":"exceeded retry limit, last status: 429 Too Many Requests. Try again at 12:00"}}`,
+			wantEventCode: failure.CodeProviderRateLimited,
+			wantInfoCode:  failure.CodeProviderRateLimited,
+			wantClass:     failure.ClassificationTransient,
+			wantSubstr:    "429 Too Many Requests",
+		},
+		{
+			name:          "500 high demand curly apostrophe",
+			eventLine:     "{\"type\":\"turn.failed\",\"error\":{\"message\":\"We\u2019re currently experiencing high demand, which may cause temporary errors.\"}}",
+			wantEventCode: failure.CodeProviderUnavailable,
+			wantInfoCode:  failure.CodeProviderUnavailable,
+			wantClass:     failure.ClassificationTransient,
+			wantSubstr:    "experiencing high demand",
+		},
+		{
+			name:          "500 high demand straight apostrophe",
+			eventLine:     `{"type":"turn.failed","error":{"message":"We're currently experiencing high demand, which may cause temporary errors."}}`,
+			wantEventCode: failure.CodeProviderUnavailable,
+			wantInfoCode:  failure.CodeProviderUnavailable,
+			wantClass:     failure.ClassificationTransient,
+			wantSubstr:    "experiencing high demand",
+		},
+		{
+			name:          "503 service unavailable",
+			eventLine:     `{"type":"turn.failed","error":{"message":"unexpected status 503 Service Unavailable: upstream down"}}`,
+			wantEventCode: failure.CodeProviderUnavailable,
+			wantInfoCode:  failure.CodeProviderUnavailable,
+			wantClass:     failure.ClassificationTransient,
+			wantSubstr:    "upstream down",
+		},
+		{
+			name:          "unknown vendor code falls back to status message",
+			eventLine:     `{"type":"turn.failed","error":{"code":"vendor_unknown","message":"unexpected status 503 Service Unavailable"}}`,
+			wantEventCode: failure.CodeProviderUnavailable,
+			wantInfoCode:  failure.CodeProviderUnavailable,
+			wantClass:     failure.ClassificationTransient,
+			wantSubstr:    "503 Service Unavailable",
+		},
+		{
+			name:          "loose numbers do not trigger status mapping",
+			eventLine:     `{"type":"turn.failed","error":{"message":"failed after 429ms on line 500"}}`,
+			wantEventCode: "",
+			wantInfoCode:  "",
+			wantClass:     failure.ClassificationUnknown,
+			wantSubstr:    "429ms",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeCodexTestFile(t, root, "prompt.md", "review")
+			writeCodexTestFile(t, root, "schema.json", `{"type":"object","properties":{},"required":[],"additionalProperties":false}`)
+			var events []capturedProviderEvent
+			_, err := newProvider("codex", &fakeCommandRunner{
+				lines: [][]byte{[]byte(test.eventLine)},
+				err:   errors.New("exit status 1"),
+			}).Execute(context.Background(), runner.ProviderRequest{
+				ExecutionID: "run-status", TaskID: "task-status", Role: "ReviewerWorker", WorkspacePath: root,
+				PromptFile: "prompt.md", SchemaFile: "schema.json",
+				Provider: runner.ProviderConfig{Name: "codex-cli", APIKey: "api-secret"},
+			}, func(eventType string, payload map[string]any) {
+				events = append(events, capturedProviderEvent{eventType: eventType, payload: payload})
+			})
+			if err == nil || !strings.Contains(err.Error(), test.wantSubstr) {
+				t.Fatalf("expected error containing %q, got %v", test.wantSubstr, err)
+			}
+			if test.wantSecretFree && strings.Contains(err.Error(), "api-secret") {
+				t.Fatalf("error leaked api-secret: %v", err)
+			}
+			if len(events) != 1 || events[0].eventType != "codex_error" {
+				t.Fatalf("unexpected events: %#v", events)
+			}
+			gotEventCode, _ := events[0].payload["error_code"].(string)
+			if gotEventCode != test.wantEventCode {
+				t.Fatalf("codex_error error_code = %q, want %q (payload=%#v)", gotEventCode, test.wantEventCode, events[0].payload)
+			}
+			info := runner.FailureInfo(err)
+			if info == nil || info.Code != test.wantInfoCode || info.Stage != failure.StageProvider || info.Source != failure.SourceProvider {
+				t.Fatalf("unexpected failure info: %#v (want code %q)", info, test.wantInfoCode)
+			}
+			if got := failure.Classify(info); got != test.wantClass {
+				t.Fatalf("Classify() = %q, want %q", got, test.wantClass)
+			}
+		})
 	}
 }
