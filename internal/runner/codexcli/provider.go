@@ -107,8 +107,8 @@ func (p *Provider) Execute(ctx context.Context, request runner.ProviderRequest, 
 		"--color", "never",
 		"--disable", "plugins", "--disable", "recommended_plugins",
 		"--disable", "remote_plugin", "--disable", "plugin_sharing",
-		"-c", `agents.enabled=false`,
-		"-c", `web_search="disabled"`,
+		"--no-subagents",
+		"--web-search", "disabled",
 		"--output-last-message", finalPath,
 		"-C", request.WorkspacePath,
 		"-c", `model_provider="` + providerName + `"`,
@@ -125,7 +125,7 @@ func (p *Provider) Execute(ctx context.Context, request runner.ProviderRequest, 
 		args = append(args, "-m", model)
 	}
 	if effort := strings.TrimSpace(request.Provider.Effort); effort != "" {
-		args = append(args, "-c", `model_reasoning_effort=`+strconv.Quote(effort))
+		args = append(args, "--effort", effort)
 	}
 	if request.ResultSubmission != nil {
 		// 生产形态带 --ignore-user-config，config.toml 的 MCP 被屏蔽，-c 覆盖是
@@ -453,11 +453,24 @@ func (p *eventParser) deliveryMarker() json.RawMessage {
 	return runner.NewDeliveryMarker(p.taskID, p.runID)
 }
 
+var codexStatusPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)unexpected status (\d{3})\b`),
+	regexp.MustCompile(`(?i)last status:\s*(\d{3})\b`),
+}
+
 func (p *eventParser) failurePayload(event map[string]any) map[string]any {
 	extracted := runner.ExtractProviderError(event)
 	payload := map[string]any{}
-	if extracted.Code != "" {
-		payload["error_code"] = extracted.Code
+	code := extracted.Code
+	if code == "" {
+		code = inferCodexErrorCode(extracted.Message)
+	} else if _, known := runner.ProviderCodeInfo(code); !known {
+		if inferred := inferCodexErrorCode(extracted.Message); inferred != "" {
+			code = inferred
+		}
+	}
+	if code != "" {
+		payload["error_code"] = code
 	}
 	if extracted.Message != "" {
 		payload["message"] = redactProviderError(extracted.Message, p.provider, p.channel)
@@ -465,22 +478,43 @@ func (p *eventParser) failurePayload(event map[string]any) map[string]any {
 	return payload
 }
 
-func embeddedProviderError(message string) (string, string) {
-	var envelope struct {
-		Error struct {
-			Code    string `json:"code"`
-			Type    string `json:"type"`
-			Message string `json:"message"`
-		} `json:"error"`
+// inferCodexErrorCode 仅在结构化 error.code 缺失或未命中共享词表时，从
+// turn.failed 的稳定状态码前缀与高负载提示中回推分类。
+func inferCodexErrorCode(message string) string {
+	for _, pattern := range codexStatusPatterns {
+		if match := pattern.FindStringSubmatch(message); match != nil {
+			if code := statusFailureCode(match[1]); code != "" {
+				return code
+			}
+		}
 	}
-	if json.Unmarshal([]byte(strings.TrimSpace(message)), &envelope) != nil || strings.TrimSpace(envelope.Error.Message) == "" {
-		return "", ""
+	if strings.Contains(strings.ToLower(message), "experiencing high demand") {
+		return failure.CodeProviderUnavailable
 	}
-	code := strings.TrimSpace(envelope.Error.Code)
-	if code == "" {
-		code = strings.TrimSpace(envelope.Error.Type)
+	return ""
+}
+
+func statusFailureCode(status string) string {
+	switch status {
+	case "401":
+		return failure.CodeInvalidCredentials
+	case "402":
+		return failure.CodeInsufficientQuota
+	case "403":
+		return failure.CodePermissionDenied
+	case "408", "504":
+		return failure.CodeConnectionFailed
+	case "400", "404", "409", "413", "422":
+		return failure.CodeInvalidRequest
+	case "429":
+		return failure.CodeProviderRateLimited
+	case "500", "502", "503":
+		return failure.CodeProviderUnavailable
+	case "529":
+		return failure.CodeProviderOverloaded
+	default:
+		return ""
 	}
-	return code, strings.TrimSpace(envelope.Error.Message)
 }
 
 func stringValue(source map[string]any, name string) string {
