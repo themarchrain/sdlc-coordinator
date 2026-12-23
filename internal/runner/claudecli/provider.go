@@ -102,13 +102,13 @@ func (p *Provider) Execute(ctx context.Context, request runner.ProviderRequest, 
 		}
 		// 非零退出时 CLI 仍可能先输出结构化的失败结果：类型化的失败码决定
 		// 恢复分类，不能因为进程退出码丢掉它。
-		if parser.terminalError != nil {
-			return nil, parser.terminalError
+		if terminalErr := parser.finalizeError(); terminalErr != nil {
+			return nil, terminalErr
 		}
 		return nil, fmt.Errorf("run claude cli: %w", err)
 	}
-	if parser.terminalError != nil {
-		return nil, parser.terminalError
+	if terminalErr := parser.finalizeError(); terminalErr != nil {
+		return nil, terminalErr
 	}
 	if len(parser.structuredOutput) == 0 {
 		return nil, errors.New("claude stream ended without terminal result")
@@ -117,12 +117,13 @@ func (p *Provider) Execute(ctx context.Context, request runner.ProviderRequest, 
 }
 
 type streamParser struct {
-	emit             runner.EmitFunc
-	provider         runner.ProviderConfig
-	channel          *runner.ResultSubmissionChannel
-	workspacePath    string
-	structuredOutput json.RawMessage
-	terminalError    error
+	emit              runner.EmitFunc
+	provider          runner.ProviderConfig
+	channel           *runner.ResultSubmissionChannel
+	workspacePath     string
+	structuredOutput  json.RawMessage
+	terminalError     error
+	invalidResultLine []byte
 }
 
 // writeMCPConfig materializes the coordinator MCP server definition for the
@@ -175,7 +176,7 @@ func (p *streamParser) consume(line []byte) error {
 		}
 		p.emitEvent("claude_usage", payload)
 		for _, block := range contentBlocks(message) {
-			if name := stringValue(block, "name"); strings.HasPrefix(name, "submit_") {
+			if name := stringValue(block, "name"); isSubmitToolName(name) {
 				p.emitEvent("claude_progress", map[string]any{
 					"item_type": "mcp_tool_call", "tool": name,
 					"status": "in_progress", "tool_use_id": stringValue(block, "id"),
@@ -205,24 +206,46 @@ func (p *streamParser) consume(line []byte) error {
 			if message != "" {
 				errorPayload["message"] = message
 				p.emitEvent("claude_error", errorPayload)
+				p.invalidResultLine = nil
 				p.terminalError = providerResultFailure(event, subtype, message)
 				return nil
 			}
 			p.emitEvent("claude_error", errorPayload)
+			p.invalidResultLine = nil
 			p.terminalError = providerResultFailure(event, subtype, "")
 			return nil
 		}
 		structured, exists := event["structured_output"]
 		if !exists || structured == nil {
-			p.terminalError = p.missingStructuredOutputError(line)
+			p.recordInvalidResult(line)
 			return nil
 		}
 		raw, err := json.Marshal(structured)
 		if err != nil || !json.Valid(raw) {
-			p.terminalError = p.missingStructuredOutputError(line)
+			p.recordInvalidResult(line)
 			return nil
 		}
 		p.structuredOutput = raw
+	}
+	return nil
+}
+
+func isSubmitToolName(name string) bool {
+	return strings.HasPrefix(name, "submit_") || strings.HasPrefix(name, "mcp__coordinator__submit_")
+}
+
+// 延后到 command.Run 返回后再落盘诊断文件，确保 launcher 已将工作区属主交还 runner。
+func (p *streamParser) recordInvalidResult(line []byte) {
+	p.terminalError = nil
+	p.invalidResultLine = append([]byte(nil), line...)
+}
+
+func (p *streamParser) finalizeError() error {
+	if p.terminalError != nil {
+		return p.terminalError
+	}
+	if len(p.invalidResultLine) > 0 {
+		return p.missingStructuredOutputError(p.invalidResultLine)
 	}
 	return nil
 }

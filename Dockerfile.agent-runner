@@ -99,7 +99,7 @@ RUN chmod 0755 /app/agent-runner /usr/local/bin/agent-runner-entrypoint /usr/loc
     && su-exec runner /bin/true \
     && su-exec runner /usr/local/bin/agent-runner-cli-launcher --check \
     && su-exec agent /bin/sh -c '! test -x /usr/local/bin/agent-runner-cli-launcher' \
-    && if [ -x /opt/claude/bin/claude ]; then /opt/claude/bin/claude --version || echo "WARNING: claude present but failed to run"; else echo "claude: not vendored, skipped"; fi \
+    && if [ -e /opt/claude/bin/claude ] || [ -L /opt/claude/bin/claude ]; then test -x /opt/claude/bin/claude && su-exec agent /opt/claude/bin/claude --version; else echo "claude: not vendored, skipped"; fi \
     && toolcheck_home=$(mktemp -d) \
     && chown agent:agent "$toolcheck_home" \
     && su-exec agent env HOME="$toolcheck_home" /usr/local/bin/check-runner-toolchains \

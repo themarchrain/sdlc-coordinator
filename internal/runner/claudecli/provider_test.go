@@ -516,3 +516,176 @@ func TestProviderKeepsAgentConfigInsideTheRunWorkspace(t *testing.T) {
 		t.Fatalf("claude runtime root must be removed after the run: %v", err)
 	}
 }
+
+func TestProviderDefersDiagnosticsUntilCommandReturns(t *testing.T) {
+	tests := []struct {
+		name       string
+		commandErr error
+	}{
+		{name: "zero exit"},
+		{name: "nonzero exit", commandErr: errors.New("exit status 1")},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeClaudeTestFile(t, root, "prompt.md", "review")
+			writeClaudeTestFile(t, root, "schema.json", `{"type":"object"}`)
+			diagnosticsPath := filepath.Join(root, diagnosticsDirectoryName, "claude-result.json")
+			existedDuringRun := false
+			command := &deferredCheckCommandRunner{
+				lines: [][]byte{
+					[]byte(`{"type":"result","is_error":false,"result":"plain text with sk-ant-secret-123"}`),
+				},
+				err: test.commandErr,
+				afterLines: func() {
+					if _, err := os.Stat(filepath.Join(root, diagnosticsDirectoryName)); err == nil {
+						existedDuringRun = true
+					}
+				},
+			}
+			_, err := newProvider("claude", command).Execute(context.Background(), runner.ProviderRequest{
+				ExecutionID: "run-deferred", TaskID: "task-deferred", Role: "ReviewerWorker", WorkspacePath: root,
+				PromptFile: "prompt.md", SchemaFile: "schema.json",
+				Provider: runner.ProviderConfig{Name: "claude-cli", APIKey: "sk-ant-secret-123"},
+			}, func(string, map[string]any) {})
+			if existedDuringRun {
+				t.Fatal("diagnostics directory was written before command.Run returned")
+			}
+			if err == nil || !strings.Contains(err.Error(), "diagnostics saved to") {
+				t.Fatalf("expected missing structured_output diagnostics error, got %v", err)
+			}
+			raw, readErr := os.ReadFile(diagnosticsPath)
+			if readErr != nil {
+				t.Fatalf("expected diagnostics file after command.Run returned: %v", readErr)
+			}
+			if strings.Contains(string(raw), "sk-ant-secret-123") || !strings.Contains(string(raw), "[REDACTED]") {
+				t.Fatalf("diagnostics file was not redacted: %s", raw)
+			}
+		})
+	}
+}
+
+func TestProviderHandlesClaude21354StreamEvents(t *testing.T) {
+	root := t.TempDir()
+	writeClaudeTestFile(t, root, "prompt.md", "review")
+	writeClaudeTestFile(t, root, "schema.json", `{"type":"object","required":["verdict"],"properties":{"verdict":{"type":"string"}}}`)
+	command := &fakeCommandRunner{lines: [][]byte{
+		[]byte(`{"type":"system","subtype":"init","session_id":"session-21354","model":"model-alpha","permissionMode":"bypassPermissions","claude_code_version":"2.1.354"}`),
+		[]byte(`{"type":"system","subtype":"ui_invalidate","session_id":"session-21354"}`),
+		[]byte(`{"type":"assistant","message":{"model":"model-alpha","usage":{"input_tokens":10,"output_tokens":5},"content":[{"type":"tool_use","id":"toolu_21354","name":"mcp__coordinator__submit_reviewer_result","input":{"verdict":"approved"}}]}}`),
+		[]byte(`{"type":"result","subtype":"success","session_id":"session-21354","is_error":false,"duration_ms":900,"num_turns":2,"structured_output":{"verdict":"approved"}}`),
+	}}
+	var events []capturedProviderEvent
+	result, err := newProvider("claude", command).Execute(context.Background(), runner.ProviderRequest{
+		ExecutionID: "run-21354", TaskID: "task-21354", Role: "ReviewerWorker", WorkspacePath: root,
+		PromptFile: "prompt.md", SchemaFile: "schema.json",
+		Provider: runner.ProviderConfig{Name: "claude-cli", Model: "model-alpha"},
+	}, func(eventType string, payload map[string]any) {
+		events = append(events, capturedProviderEvent{eventType: eventType, payload: payload})
+	})
+	if err != nil {
+		t.Fatalf("execute provider: %v", err)
+	}
+	if string(result) != `{"verdict":"approved"}` {
+		t.Fatalf("unexpected structured output: %s", result)
+	}
+	wantTypes := []string{"claude_session", "claude_usage", "claude_progress", "claude_result"}
+	if len(events) != len(wantTypes) {
+		t.Fatalf("unexpected event count: got %#v, want %v", events, wantTypes)
+	}
+	for index, wantType := range wantTypes {
+		if events[index].eventType != wantType {
+			t.Fatalf("event[%d].eventType = %q, want %q", index, events[index].eventType, wantType)
+		}
+	}
+	if events[0].payload["claude_code_version"] != "2.1.354" {
+		t.Fatalf("unexpected version in claude_session: %#v", events[0].payload)
+	}
+	if events[2].payload["tool"] != "mcp__coordinator__submit_reviewer_result" || events[2].payload["tool_use_id"] != "toolu_21354" {
+		t.Fatalf("unexpected claude_progress payload: %#v", events[2].payload)
+	}
+}
+
+func TestProviderHandlesClaude21351APIErrorResult(t *testing.T) {
+	tests := []struct {
+		name       string
+		line       string
+		wantCode   string
+		wantClass  failure.Classification
+		wantSubstr string
+	}{
+		{
+			name:       "top-level api_error_type 400",
+			line:       `{"type":"result","subtype":"success","is_error":true,"api_error_status":400,"api_error_type":"invalid_request_error","result":"API Error: 400 bad request for sk-ant-secret-123"}`,
+			wantCode:   "",
+			wantClass:  failure.ClassificationUnknown,
+			wantSubstr: "API Error: 400 bad request for [REDACTED]",
+		},
+		{
+			name:       "error object invalid_request_error 400",
+			line:       `{"type":"result","subtype":"error_during_execution","is_error":true,"error":{"type":"invalid_request_error"},"result":"API Error: 400 bad request"}`,
+			wantCode:   failure.CodeInvalidRequest,
+			wantClass:  failure.ClassificationFatal,
+			wantSubstr: "API Error: 400 bad request",
+		},
+		{
+			name:       "error object authentication_error 401",
+			line:       `{"type":"result","subtype":"error_during_execution","is_error":true,"error":{"type":"authentication_error"},"result":"API Error: 401 unauthorized"}`,
+			wantCode:   failure.CodeInvalidCredentials,
+			wantClass:  failure.ClassificationPrerequisite,
+			wantSubstr: "API Error: 401 unauthorized",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeClaudeTestFile(t, root, "prompt.md", "review")
+			writeClaudeTestFile(t, root, "schema.json", `{"type":"object"}`)
+			var events []capturedProviderEvent
+			_, err := newProvider("claude", &fakeCommandRunner{
+				lines: [][]byte{[]byte(test.line)},
+				err:   errors.New("exit status 1"),
+			}).Execute(context.Background(), runner.ProviderRequest{
+				ExecutionID: "run-api-error", TaskID: "task-api-error", Role: "ReviewerWorker", WorkspacePath: root,
+				PromptFile: "prompt.md", SchemaFile: "schema.json",
+				Provider: runner.ProviderConfig{Name: "claude-cli", APIKey: "sk-ant-secret-123"},
+			}, func(eventType string, payload map[string]any) {
+				events = append(events, capturedProviderEvent{eventType: eventType, payload: payload})
+			})
+			if err == nil || !strings.Contains(err.Error(), test.wantSubstr) {
+				t.Fatalf("expected error containing %q, got %v", test.wantSubstr, err)
+			}
+			if strings.Contains(err.Error(), "sk-ant-secret-123") {
+				t.Fatalf("error leaked secret: %v", err)
+			}
+			info := runner.FailureInfo(err)
+			if info == nil || info.Stage != failure.StageProvider || info.Source != failure.SourceProvider || info.Code != test.wantCode {
+				t.Fatalf("unexpected failure info: %#v (want code %q)", info, test.wantCode)
+			}
+			if got := failure.Classify(info); got != test.wantClass {
+				t.Fatalf("Classify() = %q, want %q", got, test.wantClass)
+			}
+			if len(events) != 2 || events[0].eventType != "claude_result" || events[1].eventType != "claude_error" {
+				t.Fatalf("unexpected events: %#v", events)
+			}
+		})
+	}
+}
+
+type deferredCheckCommandRunner struct {
+	lines      [][]byte
+	err        error
+	afterLines func()
+}
+
+func (r *deferredCheckCommandRunner) Run(_ context.Context, _ commandSpec, onLine func([]byte) error) error {
+	for _, line := range r.lines {
+		if err := onLine(line); err != nil {
+			return err
+		}
+	}
+	if r.afterLines != nil {
+		r.afterLines()
+	}
+	return r.err
+}
