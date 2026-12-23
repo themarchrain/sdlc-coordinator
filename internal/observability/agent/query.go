@@ -193,9 +193,9 @@ func (q *Query) GetExecution(ctx context.Context, executionID string) (*Executio
 	return &ExecutionDetail{ExecutionRecord: item, Events: events, Stop: stop, CanStop: allowed}, nil
 }
 
-// usageEventTypes covers per-turn usage events for both providers:
-// codex_usage is flat, claude_usage nests the usage object (see usageTotals).
-var usageEventTypes = []string{"codex_usage", "claude_usage"}
+// usageEventTypes covers per-turn usage events for all providers:
+// codex_usage is flat, claude_usage and pi_usage nest the usage object (see usageTotals).
+var usageEventTypes = []string{"codex_usage", "claude_usage", "pi_usage"}
 
 // claudeResultEventType 终态事件携带整个会话的累计 usage。部分兼容中转不在
 // 流式中间消息上回报 usage(每条 claude_usage 都是零),真值只出现在这里。
@@ -247,19 +247,34 @@ func accumulateUsage(events []model.AgentExecutionEvent) (input, cached, output,
 }
 
 // usageTotals reads one usage event payload. Claude usage follows Anthropic
-// semantics (cache reads/creations are disjoint from input_tokens) while the
-// summary presents cached tokens as a subset of input ("其中缓存"), so they
-// fold into the input total; codex usage is OpenAI-shaped with cached tokens
+// semantics (cache reads/creations are disjoint from input_tokens), and Pi
+// usage deducts cacheRead/cacheWrite from input across all three protocols;
+// both fold cache fields into the input total so cached tokens stay a subset
+// of input ("其中缓存"). Codex usage is OpenAI-shaped with cached tokens
 // already inside input_tokens.
 func usageTotals(payload map[string]any) (input, cached, output int64) {
 	source := payload
 	if usage, ok := payload["usage"].(map[string]any); ok {
 		source = usage
+		if _, hasInputTokens := source["input_tokens"]; !hasInputTokens && hasAnyKey(source, "input", "output", "cacheRead", "cacheWrite") {
+			cacheRead := number(source["cacheRead"])
+			cacheWrite := number(source["cacheWrite"])
+			return number(source["input"]) + cacheRead + cacheWrite, cacheRead, number(source["output"])
+		}
 		cacheRead := number(source["cache_read_input_tokens"])
 		cacheCreation := number(source["cache_creation_input_tokens"])
 		return number(source["input_tokens"]) + cacheRead + cacheCreation, cacheRead + number(source["cached_input_tokens"]), number(source["output_tokens"])
 	}
 	return number(source["input_tokens"]), number(source["cached_input_tokens"]), number(source["output_tokens"])
+}
+
+func hasAnyKey(source map[string]any, keys ...string) bool {
+	for _, key := range keys {
+		if _, exists := source[key]; exists {
+			return true
+		}
+	}
+	return false
 }
 
 func executionJoin(db *gorm.DB) *gorm.DB {

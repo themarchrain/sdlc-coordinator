@@ -103,3 +103,51 @@ func TestClassifyProviderErrorMapsPIConnectionPrefix(t *testing.T) {
 		t.Fatalf("classifyProviderError() message = %q", message)
 	}
 }
+
+func TestClassifyProviderErrorHandlesAnthropicAndResponsesPrefixes(t *testing.T) {
+	tests := []struct {
+		name        string
+		raw         string
+		wantCode    string
+		wantMessage string
+	}{
+		{
+			name:        "anthropic 400",
+			raw:         `400 {"error":{"code":"invalid_request_error","message":"bad anthropic request","type":"invalid_request_error"},"type":"error"}`,
+			wantCode:    failure.CodeInvalidRequest,
+			wantMessage: "bad anthropic request",
+		},
+		{
+			name:        "anthropic 500 with unknown code falls back to status",
+			raw:         `500 {"error":{"code":"api_error","message":"anthropic server failed","type":"api_error"},"type":"error"}`,
+			wantCode:    failure.CodeProviderUnavailable,
+			wantMessage: "anthropic server failed",
+		},
+		{
+			name:        "responses 400",
+			raw:         `coordinator API error (400): {"code":"invalid_request_error","message":"bad responses request","type":"invalid_request_error"}`,
+			wantCode:    failure.CodeInvalidRequest,
+			wantMessage: "bad responses request",
+		},
+		{
+			name:        "responses 500 with unknown code falls back to status",
+			raw:         `coordinator API error (500): {"code":"server_error","message":"responses server failed","type":"server_error"}`,
+			wantCode:    failure.CodeProviderUnavailable,
+			wantMessage: "responses server failed",
+		},
+		{
+			name:        "status 400 plain message",
+			raw:         `400 bad request`,
+			wantCode:    failure.CodeInvalidRequest,
+			wantMessage: "bad request",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			code, message := classifyProviderError(test.raw)
+			if code != test.wantCode || message != test.wantMessage {
+				t.Fatalf("classifyProviderError(%q) = (%q, %q), want (%q, %q)", test.raw, code, message, test.wantCode, test.wantMessage)
+			}
+		})
+	}
+}
