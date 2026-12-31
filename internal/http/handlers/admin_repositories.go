@@ -80,6 +80,7 @@ type createRepositoryBody struct {
 	CodeHostIssueLabels []string `json:"codehost_issue_labels"`
 	ReviewerMentions    string   `json:"reviewer_mentions"`
 	VerifyCommand       string   `json:"verify_command"`
+	TesterDisabled      bool     `json:"tester_disabled"`
 	GitAuthorName       string   `json:"git_author_name"`
 	GitAuthorEmail      string   `json:"git_author_email"`
 	ReviewTemplateID    string   `json:"review_template_id"`
@@ -96,6 +97,7 @@ type patchRepositoryBody struct {
 	CodeHostIssueLabels *[]string `json:"codehost_issue_labels"`
 	ReviewerMentions    *string   `json:"reviewer_mentions"`
 	VerifyCommand       *string   `json:"verify_command"`
+	TesterDisabled      *bool     `json:"tester_disabled"`
 	GitAuthorName       *string   `json:"git_author_name"`
 	GitAuthorEmail      *string   `json:"git_author_email"`
 	ReviewTemplateID    *string   `json:"review_template_id"`
@@ -130,6 +132,7 @@ func (handler *AdminRepositoryHandler) Create(c *gin.Context) {
 		CodeHostIssueLabels: body.CodeHostIssueLabels,
 		ReviewerMentions:    body.ReviewerMentions,
 		VerifyCommand:       body.VerifyCommand,
+		TesterDisabled:      body.TesterDisabled,
 		GitAuthorName:       body.GitAuthorName,
 		GitAuthorEmail:      body.GitAuthorEmail,
 		ReviewTemplateID:    body.ReviewTemplateID,
@@ -166,6 +169,7 @@ func (handler *AdminRepositoryHandler) Patch(c *gin.Context) {
 		CodeHostIssueLabels: body.CodeHostIssueLabels,
 		ReviewerMentions:    body.ReviewerMentions,
 		VerifyCommand:       body.VerifyCommand,
+		TesterDisabled:      body.TesterDisabled,
 		GitAuthorName:       body.GitAuthorName,
 		GitAuthorEmail:      body.GitAuthorEmail,
 		ReviewTemplateID:    body.ReviewTemplateID,
@@ -218,6 +222,7 @@ func repositoryResponse(c *gin.Context, view registeredrepo.View) gin.H {
 		"status":                    view.Status,
 		"last_configuration_error":  view.LastConfigurationError,
 		"verify_command":            view.VerifyCommand,
+		"tester_disabled":           view.TesterDisabled,
 		"git_author_name":           view.GitAuthorName,
 		"git_author_email":          view.GitAuthorEmail,
 	}

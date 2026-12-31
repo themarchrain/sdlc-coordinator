@@ -354,6 +354,7 @@ export interface RegisteredRepository {
   status: string
   last_configuration_error: string
   verify_command?: string
+  tester_disabled?: boolean
   git_author_name?: string
   git_author_email?: string
   review_template_id?: string
@@ -370,6 +371,7 @@ export interface RepositoryCreateInput {
   codehost_issue_labels?: string[]
   reviewer_mentions?: string
   verify_command?: string
+  tester_disabled?: boolean
   git_author_name?: string
   git_author_email?: string
   review_template_id?: string
@@ -386,6 +388,7 @@ export interface RepositoryPatchInput {
   codehost_issue_labels?: string[]
   reviewer_mentions?: string
   verify_command?: string
+  tester_disabled?: boolean
   git_author_name?: string
   git_author_email?: string
   review_template_id?: string

@@ -323,3 +323,78 @@ describe('RepositoriesPage git identity', () => {
     expect(within(dialog).getByLabelText('提交作者邮箱')).toBeDisabled()
   })
 })
+
+describe('RepositoriesPage tester switch', () => {
+  it('keeps automatic verification enabled by default on create', async () => {
+    renderPage([])
+    const create = vi.spyOn(adminApi, 'createRepository').mockResolvedValue(repositories[0])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByLabelText('平台地址')).toHaveValue('https://gitea.example.com'))
+    expect(within(dialog).getByRole('switch', { name: /自动验证/ })).toBeChecked()
+    expect(within(dialog).getByLabelText('验证命令')).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'Gitea 仓' } })
+    fireEvent.change(within(dialog).getByLabelText('仓库路径'), { target: { value: 'group/gitea-repo' } })
+    fireEvent.change(within(dialog).getByLabelText('访问令牌'), { target: { value: 'token-input' } })
+    fireEvent.change(within(dialog).getByLabelText('Webhook Secret'), { target: { value: 'hook-secret' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ tester_disabled: false })))
+  })
+
+  it('hides the verification command when automatic verification is disabled on create', async () => {
+    renderPage([])
+    const create = vi.spyOn(adminApi, 'createRepository').mockResolvedValue(repositories[0])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByLabelText('平台地址')).toHaveValue('https://gitea.example.com'))
+    fireEvent.click(within(dialog).getByRole('switch', { name: /自动验证/ }))
+    expect(within(dialog).queryByLabelText('验证命令')).not.toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'Gitea 仓' } })
+    fireEvent.change(within(dialog).getByLabelText('仓库路径'), { target: { value: 'group/gitea-repo' } })
+    fireEvent.change(within(dialog).getByLabelText('访问令牌'), { target: { value: 'token-input' } })
+    fireEvent.change(within(dialog).getByLabelText('Webhook Secret'), { target: { value: 'hook-secret' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ tester_disabled: true })))
+  })
+
+  it('hides the verification command and omits it from patch when disabled on edit', async () => {
+    renderPage()
+    const patch = vi.spyOn(adminApi, 'patchRepository').mockResolvedValue(repositories[0])
+
+    const row = await screen.findByText('Coordinator').then((node) => node.closest('tr')!)
+    fireEvent.click(within(row).getByRole('button', { name: '编辑仓库' }))
+
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByLabelText('验证命令')).toHaveValue('go test ./...'))
+    fireEvent.click(within(dialog).getByRole('switch', { name: /自动验证/ }))
+    expect(within(dialog).queryByLabelText('验证命令')).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('repo_a', expect.objectContaining({ tester_disabled: true })))
+    const payload = patch.mock.calls[0][1]
+    expect(payload).not.toHaveProperty('verify_command')
+  })
+
+  it('shows the stored verification command again when re-enabling on edit', async () => {
+    const repo = { ...repositories[0], tester_disabled: true }
+    renderPage([repo])
+
+    const row = await screen.findByText('Coordinator').then((node) => node.closest('tr')!)
+    fireEvent.click(within(row).getByRole('button', { name: '编辑仓库' }))
+
+    const dialog = await screen.findByRole('dialog')
+    const toggle = within(dialog).getByRole('switch', { name: /自动验证/ })
+    expect(toggle).not.toBeChecked()
+    expect(within(dialog).queryByLabelText('验证命令')).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    await waitFor(() => expect(within(dialog).getByLabelText('验证命令')).toHaveValue('go test ./...'))
+    fireEvent.click(toggle)
+    expect(within(dialog).queryByLabelText('验证命令')).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    await waitFor(() => expect(within(dialog).getByLabelText('验证命令')).toHaveValue('go test ./...'))
+  })
+})

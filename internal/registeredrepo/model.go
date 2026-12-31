@@ -49,6 +49,9 @@ type RegisteredRepository struct {
 	// VerifyCommand 是仓库级声明的验证命令下限,验证任务派发时并进处方;
 	// 空=仓库未声明下限,验证只复放开发者记录的命令。
 	VerifyCommand string `gorm:"column:verify_command;type:text"`
+	// TesterDisabled 为 true 时，该仓库在 Reviewer approved 后不再派生新的
+	// TesterWorker 验证任务；仅对后续审查结果生效，不影响已在途/待派发验证任务。
+	TesterDisabled bool `gorm:"column:tester_disabled;not null;default:false"`
 	// ReviewTemplateID 是仓库挂载的审查模板 ID(空=未挂载)。模板资产在
 	// 租户库,挂载关系只记 ID,不按名称或 slug 关联。
 	ReviewTemplateID string `gorm:"column:review_template_id;index;size:64"`

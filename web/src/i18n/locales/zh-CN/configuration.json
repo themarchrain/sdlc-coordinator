@@ -245,7 +245,7 @@
       "baseUrlHint": "此处的平台与地址作为新增仓库表单的默认值；每个仓库可在仓库管理中单独指定。",
       "autoMerge": "自动合并",
       "autoMergeHintTitle": "自动合并",
-      "autoMergeHint": "开启后，审查与验证证据全绿的 MR 由系统自动合并；缺一环即回落人工。默认关闭。",
+      "autoMergeHint": "开启后，审查与验证证据全绿的 MR 由系统自动合并；缺一环即回落人工。默认关闭。关闭了自动验证（Tester）的仓库因缺少验证证据，不会触发自动合并。",
       "capabilitiesFailedTitle": "系统能力加载失败",
       "capabilitiesFailedDescription": "无法读取系统当前支持的 CLI 列表；执行 CLI 暂不可修改，请刷新页面后重试。",
       "runner": "执行 CLI",

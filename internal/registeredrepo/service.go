@@ -85,6 +85,7 @@ type CreateRequest struct {
 	CodeHostIssueLabels []string
 	ReviewerMentions    string
 	VerifyCommand       string
+	TesterDisabled      bool
 	GitAuthorName       string
 	GitAuthorEmail      string
 	// ReviewTemplateID 为空表示不挂载；非空必须在同一事务内通过挂载校验。
@@ -102,6 +103,7 @@ type PatchRequest struct {
 	CodeHostIssueLabels *[]string
 	ReviewerMentions    *string
 	VerifyCommand       *string
+	TesterDisabled      *bool
 	// GitAuthorName/GitAuthorEmail 双指针成对语义:双方都 nil=保持,双方都给
 	// =设置(值可空=清除),只给一侧=配置面误操作,显式拒绝。
 	GitAuthorName  *string
@@ -124,6 +126,7 @@ type View struct {
 	CodeHostIssueLabels     []string
 	LastConfigurationError  string
 	VerifyCommand           string
+	TesterDisabled          bool
 	GitAuthorName           string
 	GitAuthorEmail          string
 	ReviewTemplateID        string
@@ -147,6 +150,7 @@ func ViewFrom(repo *RegisteredRepository) View {
 		CodeHostIssueLabels:     decodeLabels(repo.CodeHostIssueLabels),
 		LastConfigurationError:  repo.LastConfigurationError,
 		VerifyCommand:           repo.VerifyCommand,
+		TesterDisabled:          repo.TesterDisabled,
 		GitAuthorName:           repo.GitAuthorName,
 		GitAuthorEmail:          repo.GitAuthorEmail,
 		ReviewTemplateID:        repo.ReviewTemplateID,
@@ -417,6 +421,7 @@ func (s *Service) Create(ctx context.Context, request CreateRequest) (*View, err
 		CodeHostIssueLabels: encodeLabels(request.CodeHostIssueLabels),
 		ReviewerMentions:    request.ReviewerMentions,
 		VerifyCommand:       verifyCommand,
+		TesterDisabled:      request.TesterDisabled,
 		GitAuthorName:       authorName,
 		GitAuthorEmail:      authorEmail,
 		ReviewTemplateID:    strings.TrimSpace(request.ReviewTemplateID),
@@ -625,6 +630,9 @@ func (s *Service) Patch(ctx context.Context, repositoryID string, request PatchR
 			return nil, normErr
 		}
 		repo.VerifyCommand = normalized
+	}
+	if request.TesterDisabled != nil {
+		repo.TesterDisabled = *request.TesterDisabled
 	}
 	// 提交身份只在停用态可变更:启用/配置中的仓改身份先显式拒绝,避免在途
 	// 交付的提交身份与配置面认知漂移。原值原样回传不算变更,不触发本门槛。

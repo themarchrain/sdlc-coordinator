@@ -394,3 +394,114 @@ func TestAdminRepositoriesVerifyCommandRoundTrip(t *testing.T) {
 		t.Fatalf("overlong command must be rejected 422, got %d: %s", rejected.Code, rejected.Body.String())
 	}
 }
+
+func TestAdminRepositoriesTesterDisabledRoundTrip(t *testing.T) {
+	router := newRepositoryRouter(t, nil)
+	created := performAdminRepositoryJSON(t, router, http.MethodPost, "/api/admin/repositories", map[string]any{
+		"display_name": "Coordinator", "path_with_namespace": "group/coordinator", "provider": "gitlab",
+		"base_url": "https://gitlab.example.com", "token": "repo-token-value", "token_scope_attested": true,
+		"webhook_secret": "repo-hook-secret", "verify_command": "go test ./...",
+	})
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create %d %s", created.Code, created.Body.String())
+	}
+	var repository struct {
+		RepositoryID   string `json:"repository_id"`
+		TesterDisabled *bool  `json:"tester_disabled"`
+		VerifyCommand  string `json:"verify_command"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &repository); err != nil {
+		t.Fatal(err)
+	}
+	if repository.TesterDisabled == nil || *repository.TesterDisabled {
+		t.Fatalf("created repository must default tester_disabled to false, got %#v", repository.TesterDisabled)
+	}
+
+	patched := performAdminRepositoryJSON(t, router, http.MethodPatch, "/api/admin/repositories/"+repository.RepositoryID, map[string]any{
+		"tester_disabled": true,
+	})
+	if patched.Code != http.StatusOK {
+		t.Fatalf("patch %d %s", patched.Code, patched.Body.String())
+	}
+	var patchedRepository struct {
+		TesterDisabled bool   `json:"tester_disabled"`
+		VerifyCommand  string `json:"verify_command"`
+	}
+	if err := json.Unmarshal(patched.Body.Bytes(), &patchedRepository); err != nil {
+		t.Fatal(err)
+	}
+	if !patchedRepository.TesterDisabled || patchedRepository.VerifyCommand != "go test ./..." {
+		t.Fatalf("tester_disabled patch must preserve verify_command: %+v", patchedRepository)
+	}
+
+	renamed := performAdminRepositoryJSON(t, router, http.MethodPatch, "/api/admin/repositories/"+repository.RepositoryID, map[string]any{
+		"display_name": "Renamed Coordinator",
+	})
+	if renamed.Code != http.StatusOK {
+		t.Fatalf("rename %d %s", renamed.Code, renamed.Body.String())
+	}
+	if err := json.Unmarshal(renamed.Body.Bytes(), &patchedRepository); err != nil {
+		t.Fatal(err)
+	}
+	if !patchedRepository.TesterDisabled || patchedRepository.VerifyCommand != "go test ./..." {
+		t.Fatalf("patch without tester_disabled must keep the stored flag: %+v", patchedRepository)
+	}
+
+	fetched := performAdminRepositoryJSON(t, router, http.MethodGet, "/api/admin/repositories/"+repository.RepositoryID, nil)
+	if fetched.Code != http.StatusOK {
+		t.Fatalf("get %d %s", fetched.Code, fetched.Body.String())
+	}
+	var fetchedRepository struct {
+		TesterDisabled bool `json:"tester_disabled"`
+	}
+	if err := json.Unmarshal(fetched.Body.Bytes(), &fetchedRepository); err != nil {
+		t.Fatal(err)
+	}
+	if !fetchedRepository.TesterDisabled {
+		t.Fatal("GET repository must echo tester_disabled")
+	}
+
+	explicit := performAdminRepositoryJSON(t, router, http.MethodPost, "/api/admin/repositories", map[string]any{
+		"display_name": "Disabled", "path_with_namespace": "group/disabled", "provider": "gitlab",
+		"base_url": "https://gitlab.example.com", "token": "repo-token-value", "token_scope_attested": true,
+		"webhook_secret": "repo-hook-secret", "tester_disabled": true,
+	})
+	if explicit.Code != http.StatusCreated {
+		t.Fatalf("create explicit %d %s", explicit.Code, explicit.Body.String())
+	}
+	var explicitRepository struct {
+		TesterDisabled bool `json:"tester_disabled"`
+	}
+	if err := json.Unmarshal(explicit.Body.Bytes(), &explicitRepository); err != nil {
+		t.Fatal(err)
+	}
+	if !explicitRepository.TesterDisabled {
+		t.Fatal("POST repository must persist tester_disabled")
+	}
+
+	listed := performAdminRepositoryJSON(t, router, http.MethodGet, "/api/admin/repositories", nil)
+	if listed.Code != http.StatusOK {
+		t.Fatalf("list %d %s", listed.Code, listed.Body.String())
+	}
+	var listing struct {
+		Items []struct {
+			RepositoryID   string `json:"repository_id"`
+			TesterDisabled *bool  `json:"tester_disabled"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(listed.Body.Bytes(), &listing); err != nil {
+		t.Fatal(err)
+	}
+	foundDisabled := false
+	for _, item := range listing.Items {
+		if item.TesterDisabled == nil {
+			t.Fatalf("list item %s must include tester_disabled", item.RepositoryID)
+		}
+		if item.RepositoryID == repository.RepositoryID && *item.TesterDisabled {
+			foundDisabled = true
+		}
+	}
+	if !foundDisabled {
+		t.Fatalf("list must reflect the patched tester_disabled flag: %+v", listing.Items)
+	}
+}
