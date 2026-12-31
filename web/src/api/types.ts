@@ -550,6 +550,8 @@ export interface ConfigurationCapabilities {
   pi_model?: string
 }
 
+export type RunnerEffortOption = '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+
 export interface TenantConfigurationConfig {
   codehost: {
     provider: 'gitlab' | 'gitea' | 'github'
@@ -572,7 +574,12 @@ export interface TenantConfigurationConfig {
   }
   runner: {
     provider: '' | 'codex-cli' | 'claude-cli' | 'pi-cli'
-    effort: '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+    effort: RunnerEffortOption
+    role_efforts?: {
+      developer: RunnerEffortOption
+      reviewer: RunnerEffortOption
+      tester: RunnerEffortOption
+    }
     task_timeout: string
   }
 }

@@ -198,10 +198,17 @@ func tenantReviewerMentionsProvider(provider *orgconfig.Provider, logger *zap.Lo
 }
 
 // tenantRunnerProviderLookup 产出执行选择（CLI/推理强度/单任务超时）的
-// 动态来源（审查/开发派发时现取）；未配置的字段返回零值（调用方回落
+// 动态来源（审查/开发派发预检时现取）：未配置的字段返回零值（调用方回落
 // 系统默认值）。超时坏值（保存链已按 1 分钟到 4 小时校验，只可能是历史
 // 脏数据）记日志并按未配置处理。
 func tenantRunnerProviderLookup(provider *orgconfig.Provider, logger *zap.Logger, tenantID uint) func(context.Context) orchestrator.RunnerSelection {
+	return tenantRunnerProviderLookupForRole(provider, logger, tenantID, "")
+}
+
+// tenantRunnerProviderLookupForRole 产出指定 Agent 角色执行选择的动态来源
+// （派发时现取）：推理强度优先取角色专用值，空串回落组织级通用值；其余
+// 字段与通用执行选择一致。
+func tenantRunnerProviderLookupForRole(provider *orgconfig.Provider, logger *zap.Logger, tenantID uint, role string) func(context.Context) orchestrator.RunnerSelection {
 	return func(ctx context.Context) orchestrator.RunnerSelection {
 		config, err := provider.Get(ctx)
 		if err != nil && logger != nil {
@@ -209,7 +216,7 @@ func tenantRunnerProviderLookup(provider *orgconfig.Provider, logger *zap.Logger
 		}
 		selection := orchestrator.RunnerSelection{
 			Provider: strings.TrimSpace(config.Runner.Provider),
-			Effort:   strings.TrimSpace(config.Runner.Effort),
+			Effort:   config.Runner.EffortForRole(role),
 		}
 		if raw := strings.TrimSpace(config.Runner.TaskTimeout); raw != "" {
 			if value, parseErr := time.ParseDuration(raw); parseErr == nil {

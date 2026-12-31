@@ -35,6 +35,24 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
+async function selectOption(comboboxName: string, optionLabel: string) {
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: comboboxName }))
+  await waitFor(() => {
+    const option = Array.from(document.querySelectorAll('.ant-select-item-option')).find((element) =>
+      element.textContent?.trim() === optionLabel
+      && !element.closest('.ant-select-dropdown')?.classList.contains('ant-select-dropdown-hidden'))
+    expect(option).toBeTruthy()
+    fireEvent.click(option as HTMLElement)
+  })
+}
+
+function clearSelect(comboboxName: string) {
+  const select = screen.getByRole('combobox', { name: comboboxName }).closest('.ant-select') as HTMLElement
+  const clear = select.querySelector('.ant-select-clear') as HTMLElement
+  expect(clear).toBeTruthy()
+  fireEvent.mouseDown(clear)
+}
+
 beforeEach(() => {
   vi.spyOn(adminApi, 'listPeople').mockResolvedValue({
     items: [
@@ -333,7 +351,7 @@ describe('OrgConfigurationPage', () => {
       expected_revision: 3,
       config: expect.objectContaining({
         // effort/超时无表单改动时空值原样往返（跟随系统默认）。
-        runner: { provider: 'codex-cli', effort: '', task_timeout: '' },
+        runner: { provider: 'codex-cli', effort: '', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '' },
       }),
     }))
     // antd message 门户跨测试残留,用 All 变体容忍先前用例的未过期提示。
@@ -357,7 +375,7 @@ describe('OrgConfigurationPage', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
       config: expect.objectContaining({
-        runner: { provider: '', effort: '', task_timeout: '45m' },
+        runner: { provider: '', effort: '', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '45m' },
       }),
     }))
   })
@@ -381,7 +399,7 @@ describe('OrgConfigurationPage', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
       config: expect.objectContaining({
-        runner: { provider: '', effort: 'xhigh', task_timeout: '' },
+        runner: { provider: '', effort: 'xhigh', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '' },
       }),
     }))
   })
@@ -432,7 +450,7 @@ describe('OrgConfigurationPage', () => {
       await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
       expect(update).toHaveBeenCalledWith(expect.objectContaining({
         config: expect.objectContaining({
-          runner: { provider, effort: '', task_timeout: '' },
+          runner: { provider, effort: '', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '' },
         }),
       }))
     })
@@ -461,7 +479,7 @@ describe('OrgConfigurationPage', () => {
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      config: expect.objectContaining({ runner: { provider: 'claude-cli', effort: '', task_timeout: '' } }),
+      config: expect.objectContaining({ runner: { provider: 'claude-cli', effort: '', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '' } }),
     }))
   })
 
@@ -497,7 +515,7 @@ describe('OrgConfigurationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      config: expect.objectContaining({ runner: { provider: '', effort: '', task_timeout: '' } }),
+      config: expect.objectContaining({ runner: { provider: '', effort: '', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '' } }),
     }))
   })
 
@@ -632,5 +650,121 @@ describe('OrgConfigurationPage', () => {
 
     expect(await screen.findByText(/必须是完整的 http 或 https 地址/)).toBeInTheDocument()
     expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads a configuration without role efforts as unchanged', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    const validate = vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
+
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+
+    for (const label of ['开发推理强度', '审查推理强度', '验证推理强度']) {
+      const select = screen.getByRole('combobox', { name: label }).closest('.ant-select') as HTMLElement
+      expect(within(select).getByText('跟随组织默认')).toBeInTheDocument()
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
+
+    expect(await screen.findByText('没有需要保存的改动')).toBeInTheDocument()
+    expect(validate).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('saves distinct per-role efforts selected on the first step', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
+
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+
+    await selectOption('开发推理强度', 'high')
+    await selectOption('审查推理强度', 'xhigh')
+    await selectOption('验证推理强度', 'low')
+
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({
+      config: expect.objectContaining({
+        runner: {
+          provider: '',
+          effort: '',
+          role_efforts: { developer: 'high', reviewer: 'xhigh', tester: 'low' },
+          task_timeout: '',
+        },
+      }),
+    }))
+  })
+
+  it('clears a role effort back to the org default on save', async () => {
+    const withRoleEfforts: TenantConfigurationView = {
+      ...view,
+      config: {
+        ...view.config,
+        runner: {
+          provider: '',
+          effort: 'medium',
+          role_efforts: { developer: 'high', reviewer: 'xhigh', tester: 'low' },
+          task_timeout: '',
+        },
+      },
+    }
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(withRoleEfforts)
+    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...withRoleEfforts, revision: 4 })
+
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+
+    clearSelect('开发推理强度')
+
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({
+      config: expect.objectContaining({
+        runner: {
+          provider: '',
+          effort: 'medium',
+          role_efforts: { developer: '', reviewer: 'xhigh', tester: 'low' },
+          task_timeout: '',
+        },
+      }),
+    }))
+  })
+
+  it('shows per-role efforts in the summary with org default fallback', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue({
+      ...view,
+      config: {
+        ...view.config,
+        runner: {
+          provider: '',
+          effort: '',
+          role_efforts: { developer: 'high', reviewer: '', tester: 'max' },
+          task_timeout: '',
+        },
+      },
+    })
+
+    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
+    await screen.findByText('保存启用')
+
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+
+    const grid = document.querySelector('.configuration-summary-grid') as HTMLElement
+    expect(within(grid).getByText('开发推理强度').closest('div')!.querySelector('strong')).toHaveTextContent('high')
+    expect(within(grid).getByText('审查推理强度').closest('div')!.querySelector('strong')).toHaveTextContent('跟随组织默认（实际通用档位或跟随系统默认）')
+    expect(within(grid).getByText('验证推理强度').closest('div')!.querySelector('strong')).toHaveTextContent('max')
   })
 })
