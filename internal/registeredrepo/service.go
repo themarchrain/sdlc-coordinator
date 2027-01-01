@@ -53,6 +53,8 @@ var (
 	// ErrReviewTemplateMountChanged 表示仓行挂载在本次读取后被并发修改；
 	// 整行保存会回滚并发结果，调用方必须刷新后重试。
 	ErrReviewTemplateMountChanged = errors.New("review_template_mount_changed")
+	// ErrLabelSyncFailed 表示启用前检查或创建远端必需标签失败；仓库保持原状态。
+	ErrLabelSyncFailed = errors.New("label_sync_failed")
 )
 
 // NormalizeProvider/ValidProvider 是 provider 的统一规范与枚举;仓行、事件
@@ -219,6 +221,10 @@ type Service struct {
 	httpClient   *http.Client
 	activity     ActivityChecker
 	probeFactory func(provider string) ProjectProbe
+	// labelEnsurerFactory 按 provider 构造启用前的必需标签同步实现。
+	labelEnsurerFactory func(provider string) LabelEnsurer
+	// requiredLabels 为空时使用包级 RequiredLabels；测试/扩展可注入自定义集合。
+	requiredLabels []LabelSpec
 	// routeIndex 是 repo_route_index 写穿端口；nil = 不写穿
 	//（平台级装配/存量回填路径）。写穿失败不阻塞注册，由低频对账兜底修正。
 	routeIndex    RouteIndexSync
@@ -360,11 +366,28 @@ func NewService(store *Store, httpClient *http.Client, activity ActivityChecker)
 		httpClient = http.DefaultClient
 	}
 	return &Service{
-		store:        store,
-		httpClient:   httpClient,
-		activity:     activity,
-		probeFactory: func(provider string) ProjectProbe { return NewProviderProbe(provider, httpClient) },
+		store:               store,
+		httpClient:          httpClient,
+		activity:            activity,
+		probeFactory:        func(provider string) ProjectProbe { return NewProviderProbe(provider, httpClient) },
+		labelEnsurerFactory: func(provider string) LabelEnsurer { return NewLabelEnsurer(provider, httpClient) },
 	}
+}
+
+// WithLabelEnsurerFactory 注入标签同步工厂（测试替身用），默认按 provider 分派三平台实现。
+func (s *Service) WithLabelEnsurerFactory(factory func(provider string) LabelEnsurer) *Service {
+	if s != nil {
+		s.labelEnsurerFactory = factory
+	}
+	return s
+}
+
+// WithRequiredLabels 注入自定义必需标签集合（测试/扩展用）；未注入时使用 RequiredLabels。
+func (s *Service) WithRequiredLabels(specs []LabelSpec) *Service {
+	if s != nil {
+		s.requiredLabels = specs
+	}
+	return s
 }
 
 // WithProbeFactory 注入探针工厂(测试替身用),默认按 provider 分派三平台探针。
@@ -477,38 +500,72 @@ func (s *Service) List(ctx context.Context) ([]View, error) {
 	return views, nil
 }
 
-func (s *Service) Enable(ctx context.Context, repositoryID string) (*View, error) {
+func (s *Service) Enable(ctx context.Context, repositoryID string) (*View, *LabelSyncResult, error) {
 	repo, err := s.store.Get(ctx, repositoryID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrNotFound
+			return nil, nil, ErrNotFound
 		}
-		return nil, err
+		return nil, nil, err
 	}
 	if strings.TrimSpace(repo.Token) == "" {
-		return nil, ErrTokenNotAttested
+		return nil, nil, ErrTokenNotAttested
 	}
 	if requiresTokenScopeAttestation(repo.Provider) && !repo.TokenScopeAttested {
-		return nil, ErrTokenNotAttested
+		return nil, nil, ErrTokenNotAttested
 	}
 	if strings.TrimSpace(repo.WebhookSecret) == "" {
-		return nil, ErrWebhookSecretRequired
+		return nil, nil, ErrWebhookSecretRequired
 	}
 	if NormalizeProvider(repo.Provider) == "" || strings.TrimSpace(repo.BaseURL) == "" {
-		return nil, ErrPlatformIdentityRequired
+		return nil, nil, ErrPlatformIdentityRequired
 	}
 	if err := s.refreshIdentity(ctx, repo); err != nil {
 		view := ViewFrom(repo)
-		return &view, err
+		return &view, nil, err
 	}
-	// 每仓 clone Token 保存在仓库行本身。身份探活通过即启用。
+	labelSync, err := s.ensureRequiredLabels(ctx, repo)
+	if err != nil {
+		message := redactToken(err.Error(), repo.Token)
+		repo.LastConfigurationError = message
+		_ = s.store.UpdateExcludingMount(ctx, repo)
+		view := ViewFrom(repo)
+		return &view, nil, fmt.Errorf("%w: %s", ErrLabelSyncFailed, message)
+	}
+	// 每仓 clone Token 保存在仓库行本身。身份探活与必需标签均通过即启用。
 	repo.Status = StatusEnabled
 	repo.LastConfigurationError = ""
 	if err := s.store.UpdateExcludingMount(ctx, repo); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	view := ViewFrom(repo)
-	return &view, nil
+	return &view, &labelSync, nil
+}
+
+func (s *Service) ensureRequiredLabels(ctx context.Context, repo *RegisteredRepository) (LabelSyncResult, error) {
+	empty := emptyLabelSyncResult()
+	if s.labelEnsurerFactory == nil {
+		return empty, fmt.Errorf("label ensurer is not configured")
+	}
+	ensurer := s.labelEnsurerFactory(repo.Provider)
+	if ensurer == nil {
+		return empty, fmt.Errorf("label ensurer is not configured for provider %q", repo.Provider)
+	}
+	specs := RequiredLabels
+	if s.requiredLabels != nil {
+		specs = s.requiredLabels
+	}
+	result, err := ensurer.EnsureLabels(ctx, repo.BaseURL, repo.Token, repo.PathWithNamespace, specs)
+	if err != nil {
+		return empty, err
+	}
+	if result.Created == nil {
+		result.Created = []string{}
+	}
+	if result.Existing == nil {
+		result.Existing = []string{}
+	}
+	return result, nil
 }
 
 func (s *Service) Get(ctx context.Context, repositoryID string) (*View, error) {

@@ -360,6 +360,15 @@ export interface RegisteredRepository {
   review_template_id?: string
 }
 
+export interface LabelSyncResult {
+  created: string[]
+  existing: string[]
+}
+
+export interface EnableRepositoryResponse extends RegisteredRepository {
+  label_sync?: LabelSyncResult
+}
+
 export interface RepositoryCreateInput {
   display_name: string
   path_with_namespace: string

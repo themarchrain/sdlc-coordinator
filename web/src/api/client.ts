@@ -33,6 +33,7 @@ import type {
   IdentityLookupResult,
   Query,
   RegisteredRepository,
+  EnableRepositoryResponse,
   RepositoryCreateInput,
   RepositoryPatchInput,
   Requirement,
@@ -213,7 +214,7 @@ export const adminApi = {
   disableRepository: (repositoryID: string) =>
     request<RegisteredRepository>(`/api/admin/repositories/${encodeURIComponent(repositoryID)}/disable`, { method: 'POST' }),
   enableRepository: (repositoryID: string) =>
-    request<RegisteredRepository>(`/api/admin/repositories/${encodeURIComponent(repositoryID)}/enable`, { method: 'POST' }),
+    request<EnableRepositoryResponse>(`/api/admin/repositories/${encodeURIComponent(repositoryID)}/enable`, { method: 'POST' }),
 
   listReviewTemplates: (signal?: AbortSignal) => request<{ items: ReviewTemplateSummary[] }>('/api/admin/review-templates', { signal }),
   getReviewTemplate: (templateID: string, signal?: AbortSignal) =>

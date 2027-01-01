@@ -27,8 +27,24 @@ export function RepositoriesPage() {
   const enable = async (repo: RegisteredRepository) => {
     setBusyID(repo.repository_id)
     try {
-      await adminApi.enableRepository(repo.repository_id)
-      feedback.message.success(uiText('integrations:repositories.enabled'))
+      const response = await adminApi.enableRepository(repo.repository_id)
+      const created = response.label_sync?.created ?? []
+      const existing = response.label_sync?.existing ?? []
+      const separator = uiText('integrations:repositories.labelListSeparator')
+      const createdNames = created.join(separator)
+      if (created.length > 0 && existing.length === 0) {
+        feedback.message.success(uiText('integrations:repositories.enabledLabelsCreated', { createdCount: created.length, createdNames }))
+      } else if (created.length > 0 && existing.length > 0) {
+        feedback.message.success(uiText('integrations:repositories.enabledLabelsCreatedWithExisting', {
+          createdCount: created.length,
+          createdNames,
+          existingCount: existing.length,
+        }))
+      } else if (created.length === 0 && existing.length > 0) {
+        feedback.message.success(uiText('integrations:repositories.enabledLabelsExisting'))
+      } else {
+        feedback.message.success(uiText('integrations:repositories.enabled'))
+      }
       repositories.reload()
     } catch (error) {
       feedback.message.error(displayRequestError(error, 'integrations:repositories.enableFailed'))
