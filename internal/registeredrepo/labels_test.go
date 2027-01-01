@@ -247,15 +247,18 @@ func TestGiteaLabelEnsurerPaginatesAndSkipsCreateWhenFoundLater(t *testing.T) {
 		if r.URL.Query().Get("limit") != "50" {
 			t.Errorf("limit = %q, want 50", r.URL.Query().Get("limit"))
 		}
-		if page == "1" {
+		switch page {
+		case "1":
 			labels := make([]map[string]string, 0, 50)
 			for i := 0; i < 50; i++ {
 				labels = append(labels, map[string]string{"name": fmt.Sprintf("existing-%d", i)})
 			}
 			_ = json.NewEncoder(w).Encode(labels)
-			return
+		case "2":
+			_, _ = w.Write([]byte(`[{"name":"reviewer-agent"}]`))
+		default:
+			_, _ = w.Write([]byte(`[]`))
 		}
-		_, _ = w.Write([]byte(`[{"name":"reviewer-agent"}]`))
 	}))
 	defer server.Close()
 
@@ -263,7 +266,7 @@ func TestGiteaLabelEnsurerPaginatesAndSkipsCreateWhenFoundLater(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ensure labels: %v", err)
 	}
-	if len(pages) != 2 || pages[0] != "1" || pages[1] != "2" {
+	if len(pages) != 3 || pages[0] != "1" || pages[1] != "2" || pages[2] != "3" {
 		t.Fatalf("pages = %#v", pages)
 	}
 	if posts != 0 {
@@ -333,6 +336,176 @@ func TestGiteaLabelEnsurerTreatsDuplicateCreateStatusesAsExisting(t *testing.T) 
 				t.Fatalf("result = %#v", result)
 			}
 		})
+	}
+}
+
+func TestGitLabLabelEnsurerRejectsNonDuplicateCreateFailures(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnprocessableEntity} {
+		t.Run(fmt.Sprintf("status_%d", status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write([]byte(`[]`))
+					return
+				}
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"message":"color is invalid"}`))
+			}))
+			defer server.Close()
+
+			result, err := NewLabelEnsurer("gitlab", server.Client()).EnsureLabels(context.Background(), server.URL, "token", "group/repo", RequiredLabels[:1])
+			if err == nil {
+				t.Fatal("non-duplicate create failure must abort label sync")
+			}
+			if len(result.Existing) != 0 || len(result.Created) != 0 {
+				t.Fatalf("result = %#v, want empty", result)
+			}
+		})
+	}
+}
+
+func TestEnableBlockedWhenGitLabCreateFailsWithValidationError(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnprocessableEntity} {
+		t.Run(fmt.Sprintf("status_%d", status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("PRIVATE-TOKEN") != "super-secret-token" {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				if r.Method == http.MethodGet {
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write([]byte(`[]`))
+					return
+				}
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"message":"Validation failed"}`))
+			}))
+			defer server.Close()
+
+			svc, _ := newServiceWithProbe(t)
+			svc.WithLabelEnsurerFactory(func(provider string) LabelEnsurer {
+				return NewLabelEnsurer(provider, server.Client())
+			})
+			repo := seedEnableCandidate(t, svc, StatusDisabled)
+			repo.BaseURL = server.URL
+			if err := svc.store.UpdateExcludingMount(context.Background(), repo); err != nil {
+				t.Fatalf("update base url: %v", err)
+			}
+
+			view, labelSync, err := svc.Enable(context.Background(), repo.RepositoryID)
+			if !errors.Is(err, ErrLabelSyncFailed) {
+				t.Fatalf("err = %v, want ErrLabelSyncFailed", err)
+			}
+			if labelSync != nil {
+				t.Fatalf("label sync = %#v, want nil", labelSync)
+			}
+			if view == nil || view.Status != StatusDisabled {
+				t.Fatalf("view = %#v, want disabled", view)
+			}
+			stored, getErr := svc.store.Get(context.Background(), repo.RepositoryID)
+			if getErr != nil {
+				t.Fatal(getErr)
+			}
+			if stored.Status != StatusDisabled {
+				t.Fatalf("stored status = %q, want disabled", stored.Status)
+			}
+		})
+	}
+}
+
+func TestGiteaLabelEnsurerRejectsNonDuplicateCreateFailures(t *testing.T) {
+	for _, status := range []int{http.StatusUnprocessableEntity, http.StatusConflict} {
+		t.Run(fmt.Sprintf("status_%d", status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write([]byte(`[]`))
+					return
+				}
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"message":"Validation failed"}`))
+			}))
+			defer server.Close()
+
+			result, err := NewLabelEnsurer("gitea", server.Client()).EnsureLabels(context.Background(), server.URL, "token", "group/repo", RequiredLabels[:1])
+			if err == nil {
+				t.Fatal("non-duplicate create failure must abort label sync")
+			}
+			if len(result.Existing) != 0 || len(result.Created) != 0 {
+				t.Fatalf("result = %#v, want empty", result)
+			}
+		})
+	}
+}
+
+func TestGiteaLabelEnsurerPaginatesWhenServerCapsPageSizeBelowLimit(t *testing.T) {
+	var posts int
+	var pages []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "token repo-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodPost {
+			posts++
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		page := r.URL.Query().Get("page")
+		pages = append(pages, page)
+		// 模拟实例强制分页上限为 2（远小于请求 limit=50）。
+		switch page {
+		case "1":
+			_, _ = w.Write([]byte(`[{"name":"alpha"},{"name":"beta"}]`))
+		case "2":
+			_, _ = w.Write([]byte(`[{"name":"gamma"},{"name":"delta"}]`))
+		case "3":
+			_, _ = w.Write([]byte(`[{"name":"reviewer-agent"}]`))
+		default:
+			_, _ = w.Write([]byte(`[]`))
+		}
+	}))
+	defer server.Close()
+
+	result, err := NewLabelEnsurer("gitea", server.Client()).EnsureLabels(context.Background(), server.URL, "repo-token", "group/repo", []LabelSpec{RequiredLabels[1]})
+	if err != nil {
+		t.Fatalf("ensure labels: %v", err)
+	}
+	if posts != 0 {
+		t.Fatalf("post count = %d, want 0", posts)
+	}
+	if len(pages) != 4 || pages[0] != "1" || pages[1] != "2" || pages[2] != "3" || pages[3] != "4" {
+		t.Fatalf("pages = %#v", pages)
+	}
+	if len(result.Existing) != 1 || result.Existing[0] != "reviewer-agent" || len(result.Created) != 0 {
+		t.Fatalf("result = %#v", result)
+	}
+}
+
+func TestGiteaLabelEnsurerStopsAtXTotalCount(t *testing.T) {
+	var pages []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page := r.URL.Query().Get("page")
+		pages = append(pages, page)
+		w.Header().Set("X-Total-Count", "3")
+		switch page {
+		case "1":
+			_, _ = w.Write([]byte(`[{"name":"alpha"},{"name":"beta"}]`))
+		default:
+			_, _ = w.Write([]byte(`[{"name":"reviewer-agent"}]`))
+		}
+	}))
+	defer server.Close()
+
+	result, err := NewLabelEnsurer("gitea", server.Client()).EnsureLabels(context.Background(), server.URL, "token", "group/repo", []LabelSpec{RequiredLabels[1]})
+	if err != nil {
+		t.Fatalf("ensure labels: %v", err)
+	}
+	if len(pages) != 2 {
+		t.Fatalf("pages = %#v, want 2 pages before total reached", pages)
+	}
+	if len(result.Existing) != 1 || result.Existing[0] != "reviewer-agent" {
+		t.Fatalf("result = %#v", result)
 	}
 }
 
