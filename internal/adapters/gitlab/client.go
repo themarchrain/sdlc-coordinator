@@ -14,6 +14,8 @@ import (
 	"sdlc-coordinator/internal/adapters/codehost"
 )
 
+const maxErrorResponseBodyBytes = 64 * 1024
+
 type Client struct {
 	baseURL    string
 	token      string
@@ -66,6 +68,7 @@ type StatusError struct {
 	Status     string
 	StatusCode int
 	Body       string
+	Truncated  bool
 }
 
 func (e *StatusError) Error() string {
@@ -122,15 +125,139 @@ func (c *Client) CreateMergeRequest(ctx context.Context, projectID string, req c
 	return &mr, nil
 }
 
+type gitLabMergeRequestResponse struct {
+	IID                 int    `json:"iid"`
+	WebURL              string `json:"web_url"`
+	SourceBranch        string `json:"source_branch"`
+	TargetBranch        string `json:"target_branch"`
+	HeadSHA             string `json:"sha"`
+	State               string `json:"state"`
+	MergeCommitSHA      string `json:"merge_commit_sha"`
+	SquashCommitSHA     string `json:"squash_commit_sha"`
+	HasConflicts        bool   `json:"has_conflicts"`
+	DetailedMergeStatus string `json:"detailed_merge_status"`
+	MergeStatus         string `json:"merge_status"`
+}
+
+func (raw *gitLabMergeRequestResponse) commitSHA() string {
+	if sha := strings.TrimSpace(raw.MergeCommitSHA); sha != "" {
+		return sha
+	}
+	return strings.TrimSpace(raw.SquashCommitSHA)
+}
+
+func (raw *gitLabMergeRequestResponse) mergeRequest() *codehost.MergeRequest {
+	state := codehost.NormalizeMergeRequestState(raw.State, false)
+	return &codehost.MergeRequest{
+		IID:            raw.IID,
+		WebURL:         raw.WebURL,
+		SourceBranch:   raw.SourceBranch,
+		TargetBranch:   raw.TargetBranch,
+		HeadSHA:        strings.TrimSpace(raw.HeadSHA),
+		State:          state,
+		Merged:         state == codehost.MergeRequestStateMerged,
+		MergeCommitSHA: raw.commitSHA(),
+	}
+}
+
 // GetMergeRequest 读取 MR 详情(分支与 HEAD);repo 传 project id 或
 // path-with-namespace,与 github/gitea 客户端同名方法形态一致。
 func (c *Client) GetMergeRequest(ctx context.Context, repo string, mrIID int) (*codehost.MergeRequest, error) {
-	var mergeRequest codehost.MergeRequest
-	if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/api/v4/projects/%s/merge_requests/%d", url.PathEscape(repo), mrIID), nil, &mergeRequest); err != nil {
-		return nil, err
+	var raw gitLabMergeRequestResponse
+	if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/api/v4/projects/%s/merge_requests/%d", url.PathEscape(repo), mrIID), nil, &raw); err != nil {
+		return nil, mapMergeStatusError(err)
 	}
-	mergeRequest.State = codehost.NormalizeMergeRequestState(string(mergeRequest.State), mergeRequest.Merged)
-	return &mergeRequest, nil
+	return raw.mergeRequest(), nil
+}
+
+var _ codehost.MergeRequestMerger = (*Client)(nil)
+
+func mapMergeStatusError(err error) error {
+	if codehost.IsTransientRejection(err) || codehost.IsAmbiguousError(err) {
+		return err
+	}
+	var status *StatusError
+	if !errors.As(err, &status) {
+		return err
+	}
+	switch {
+	case status.StatusCode == http.StatusConflict:
+		return fmt.Errorf("%w: %s", codehost.ErrMergeHeadMismatch, status.Error())
+	case status.StatusCode >= http.StatusBadRequest && status.StatusCode < http.StatusInternalServerError:
+		return fmt.Errorf("%w: %s", codehost.ErrMergeRejected, status.Error())
+	}
+	return err
+}
+
+func (c *Client) MergePullRequest(ctx context.Context, repo string, mrIID int, req codehost.MergePullRequestRequest) (*codehost.MergePullRequestResult, error) {
+	headSHA := strings.TrimSpace(req.ExpectedHeadSHA)
+	if headSHA == "" {
+		return nil, fmt.Errorf("gitlab merge request expected head sha is required")
+	}
+	method := strings.ToLower(strings.TrimSpace(req.MergeMethod))
+	if method != "" && method != "merge" && method != "squash" {
+		return nil, fmt.Errorf("gitlab merge request merge method %q is not supported", req.MergeMethod)
+	}
+	payload := map[string]any{
+		"sha":                         headSHA,
+		"should_remove_source_branch": false,
+	}
+	messageKey := "merge_commit_message"
+	if method == "squash" {
+		payload["squash"] = true
+		messageKey = "squash_commit_message"
+	}
+	hasTitle := strings.TrimSpace(req.CommitTitle) != ""
+	hasMessage := strings.TrimSpace(req.CommitMessage) != ""
+	switch {
+	case hasTitle && hasMessage:
+		payload[messageKey] = req.CommitTitle + "\n\n" + req.CommitMessage
+	case hasTitle:
+		payload[messageKey] = req.CommitTitle
+	case hasMessage:
+		payload[messageKey] = req.CommitMessage
+	}
+
+	var raw gitLabMergeRequestResponse
+	path := fmt.Sprintf("/api/v4/projects/%s/merge_requests/%d/merge", url.PathEscape(repo), mrIID)
+	if err := c.doJSON(ctx, http.MethodPut, path, payload, &raw); err != nil {
+		if conflictErr := c.classifyMergeConflict(ctx, repo, mrIID, err); conflictErr != nil {
+			return nil, conflictErr
+		}
+		return nil, mapMergeStatusError(err)
+	}
+	state := codehost.NormalizeMergeRequestState(raw.State, false)
+	return &codehost.MergePullRequestResult{
+		Merged:          state == codehost.MergeRequestStateMerged,
+		MergedCommitSHA: raw.commitSHA(),
+	}, nil
+}
+
+// classifyMergeConflict 仅在平台拒绝信号能确认目标分支冲突时返回哨兵。
+// GitLab 的 405/406/422 也覆盖草稿、检查未完成、审批未满足与 need_rebase,
+// 必须回读实时 MR 确认为开放态且存在内容冲突才能判定为冲突。
+func (c *Client) classifyMergeConflict(ctx context.Context, repo string, mrIID int, err error) error {
+	var status *StatusError
+	if !errors.As(err, &status) || status.Truncated {
+		return nil
+	}
+	switch status.StatusCode {
+	case http.StatusMethodNotAllowed, http.StatusNotAcceptable, http.StatusUnprocessableEntity:
+	default:
+		return nil
+	}
+	var raw gitLabMergeRequestResponse
+	path := fmt.Sprintf("/api/v4/projects/%s/merge_requests/%d?with_merge_status_recheck=true", url.PathEscape(repo), mrIID)
+	if readErr := c.doJSON(ctx, http.MethodGet, path, nil, &raw); readErr != nil {
+		return nil
+	}
+	if codehost.NormalizeMergeRequestState(raw.State, false) != codehost.MergeRequestStateOpen {
+		return nil
+	}
+	if !raw.HasConflicts && !strings.EqualFold(strings.TrimSpace(raw.DetailedMergeStatus), "conflict") {
+		return nil
+	}
+	return fmt.Errorf("%w: %s", codehost.ErrMergeConflict, status.Error())
 }
 
 func (c *Client) CreateIssueNote(ctx context.Context, projectID string, issueIID int, req codehost.CreateNoteRequest) (*codehost.Note, error) {
@@ -212,28 +339,29 @@ func (c *Client) doJSON(ctx context.Context, method, path string, in any, out an
 	defer resp.Body.Close()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		err := fmt.Errorf("gitlab %s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(data)))
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorResponseBodyBytes+1))
+		truncated := len(data) > maxErrorResponseBodyBytes
+		if truncated {
+			data = data[:maxErrorResponseBodyBytes]
+		}
+		body := strings.TrimSpace(string(data))
+		err := fmt.Errorf("gitlab %s %s: %s: %s", method, path, resp.Status, body)
+		statusErr := &StatusError{
+			Method:     method,
+			Path:       path,
+			Status:     resp.Status,
+			StatusCode: resp.StatusCode,
+			Body:       body,
+			Truncated:  truncated,
+		}
 		if resp.StatusCode >= http.StatusInternalServerError {
 			return codehost.NewAmbiguousError(err)
 		}
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusRequestTimeout {
-			return codehost.NewTransientRejection(&StatusError{
-				Method:     method,
-				Path:       path,
-				Status:     resp.Status,
-				StatusCode: resp.StatusCode,
-				Body:       strings.TrimSpace(string(data)),
-			})
+			return codehost.NewTransientRejection(statusErr)
 		}
 		if resp.StatusCode >= http.StatusBadRequest && resp.StatusCode < http.StatusInternalServerError {
-			return &StatusError{
-				Method:     method,
-				Path:       path,
-				Status:     resp.Status,
-				StatusCode: resp.StatusCode,
-				Body:       strings.TrimSpace(string(data)),
-			}
+			return statusErr
 		}
 		return err
 	}

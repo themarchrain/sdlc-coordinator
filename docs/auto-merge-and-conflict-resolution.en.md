@@ -42,7 +42,7 @@ Platform error classification:
 
 - GitHub: a 405 from `PUT pulls/{n}/merge` with message `Pull Request is not mergeable` or containing `merge conflict` maps to `ErrMergeConflict` only when a live pull request read reports `mergeable_state = dirty`. Branch protection, draft state, `unknown`, and read failures stay platform rejections.
 - Gitea: a 409 structured `MergeError` body maps to `ErrMergeConflict` only when it carries conflict output evidence. Unrelated histories and empty structured outputs map to platform rejection; `head out of date` stays a head mismatch; 405 `Please try again later` stays retryable.
-- GitLab: `MergePullRequest` is not implemented, so the gate falls back because the platform exposes no merge capability.
+- GitLab: `PUT .../merge` carries the `sha` head assertion, leaves the source branch in place, and does not enable `merge_when_pipeline_succeeds`. A `409` maps to a head mismatch. For `405`, `406`, or `422` with an untruncated error body, the client re-reads `GET .../merge_requests/:iid?with_merge_status_recheck=true` and maps to `ErrMergeConflict` only when the MR is `opened` with `has_conflicts` true or `detailed_merge_status` equal to `conflict`; `need_rebase`, pipeline failures, unsatisfied approvals, draft state, `checking`, `unchecked`, and read-back failures remain platform rejections.
 
 On `ErrMergeConflict`, the gate:
 
