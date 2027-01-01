@@ -127,6 +127,7 @@ type ArtifactRepository interface {
 type MergeGateAuditRepository interface {
 	Create(context.Context, *model.MergeGateAudit) error
 	GetByTaskID(context.Context, string) (*model.MergeGateAudit, error)
+	CountByMergeRequestDecision(context.Context, string, int, string) (int, error)
 }
 
 // VerificationArtifactReader 是验证处方的只读窄端口:按 (task, kind, name)

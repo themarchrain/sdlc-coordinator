@@ -37,3 +37,14 @@ func (r *MergeGateAuditRepository) GetByTaskID(ctx context.Context, taskID strin
 	}
 	return &audit, nil
 }
+
+func (r *MergeGateAuditRepository) CountByMergeRequestDecision(ctx context.Context, repositoryID string, mergeRequestIID int, decision string) (int, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&model.MergeGateAudit{}).
+		Where("repository_id = ?", repositoryID).
+		Where(&model.MergeGateAudit{MergeRequestIID: mergeRequestIID, Decision: decision}).
+		Count(&count).Error; err != nil {
+		return 0, fmt.Errorf("count merge gate audits by merge request decision: %w", err)
+	}
+	return int(count), nil
+}
