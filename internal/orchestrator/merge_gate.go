@@ -452,7 +452,9 @@ func (o *Orchestrator) resolveGateMergeConflict(ctx context.Context, task *model
 			result.Reasons = append(result.Reasons, fmt.Sprintf("platform reported a merge conflict but conflict resolution task is not claimable: %v", err))
 			return result
 		}
-		if errors.Is(err, ErrMergeRequestNotManaged) || errors.Is(err, model.ErrTaskObjectNotOpen) || errors.Is(err, model.ErrMergeRequestReworkRequesterUnauthorized) {
+		if errors.Is(err, ErrMergeRequestNotManaged) || errors.Is(err, ErrMergeRequestReworkInvalid) ||
+			errors.Is(err, model.ErrTaskObjectNotOpen) || errors.Is(err, model.ErrTaskObjectUnavailable) ||
+			errors.Is(err, model.ErrMergeRequestReworkRequesterUnauthorized) {
 			result.Decision = MergeGateDecisionFallback
 			result.Reasons = append(result.Reasons, fmt.Sprintf("platform reported a merge conflict but conflict resolution dispatch was rejected: %v", err))
 			return result

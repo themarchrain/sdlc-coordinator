@@ -14,6 +14,8 @@ import (
 
 var ErrMergeRequestNotManaged = model.ErrMergeRequestNotManaged
 
+var ErrMergeRequestReworkInvalid = errors.New("merge request rework request invalid")
+
 const mergeGateReworkTriggerSource = "merge_gate"
 
 func normalizedReworkTriggerSource(request model.MergeRequestReworkRequest) string {
@@ -198,14 +200,14 @@ func validateMergeRequestReworkRequest(request model.MergeRequestReworkRequest) 
 		"resume context":    request.ResumeContext,
 	} {
 		if strings.TrimSpace(value) == "" {
-			return fmt.Errorf("merge request rework %s is required", name)
+			return fmt.Errorf("%w: merge request rework %s is required", ErrMergeRequestReworkInvalid, name)
 		}
 	}
 	if request.MergeRequestIID <= 0 {
-		return errors.New("merge request rework iid is required")
+		return fmt.Errorf("%w: merge request rework iid is required", ErrMergeRequestReworkInvalid)
 	}
 	if request.NoteID <= 0 && normalizedReworkTriggerSource(request) != mergeGateReworkTriggerSource {
-		return errors.New("merge request rework note id is required")
+		return fmt.Errorf("%w: merge request rework note id is required", ErrMergeRequestReworkInvalid)
 	}
 	return nil
 }
@@ -255,7 +257,7 @@ func mergeRequestReworkContext(origin *model.Task, request model.MergeRequestRew
 	if origin != nil {
 		originIssue, err := originIssueContext(origin)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("%w: %v", ErrMergeRequestReworkInvalid, err)
 		}
 		contextValue["origin_issue"] = originIssue
 	}

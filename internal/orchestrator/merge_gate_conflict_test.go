@@ -327,6 +327,42 @@ func TestAutoMergeGateConflictResolutionFallsBackWhenMergeRequestClosed(t *testi
 	}
 }
 
+func TestAutoMergeGateConflictResolutionFallsBackWhenReworkContextInvalid(t *testing.T) {
+	ctx := context.Background()
+	f := newConflictGateFixture(t)
+	client := &fakeGateClient{liveHeadSHA: gateHeadSHA, mergeErr: conflictGateError()}
+	orch := f.orchestrator(client)
+	verifier := f.verifiedTask(t, ctx)
+	origin := &model.Task{
+		TaskID: "task-origin-develop", DedupeKey: "origin-develop", Type: "develop_from_issue", Role: "DeveloperWorker",
+		TargetRepo: "group/project", Status: model.TaskStatusSucceeded, ContextJSON: `{"project":{"path":"group/project"}}`,
+	}
+	if err := f.tasks.Create(ctx, origin); err != nil {
+		t.Fatalf("create origin task: %v", err)
+	}
+	if err := f.writebacks.Create(ctx, &model.Writeback{
+		TaskID: origin.TaskID, DedupeKey: "wb-create-mr", Kind: "create_merge_request",
+		ProjectID: "group/project", ExternalID: "12", Status: model.WritebackStatusSucceeded,
+	}); err != nil {
+		t.Fatalf("create merge request writeback: %v", err)
+	}
+
+	decisions, err := orch.RunAutoMergeGate(ctx, 5)
+	if err != nil {
+		t.Fatalf("gate: %v", err)
+	}
+	if len(decisions) != 1 || decisions[0].Decision != MergeGateDecisionFallback {
+		t.Fatalf("invalid rework context must fall back instead of looping, got %#v", decisions)
+	}
+	audit, err := f.audits.GetByTaskID(ctx, verifier.TaskID)
+	if err != nil || audit.Decision != MergeGateDecisionFallback {
+		t.Fatalf("invalid rework context must write fallback audit: %#v err=%v", audit, err)
+	}
+	if _, err := f.effects.GetByDedupeKey(ctx, "merge-gate-fallback-im:"+verifier.TaskID); err != nil {
+		t.Fatalf("invalid rework context fallback must notify human: %v", err)
+	}
+}
+
 func TestAutoMergeGateConflictResolutionRecheckFailureDefers(t *testing.T) {
 	ctx := context.Background()
 	f := newConflictGateFixture(t)
