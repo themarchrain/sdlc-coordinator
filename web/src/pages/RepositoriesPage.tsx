@@ -108,7 +108,6 @@ export function RepositoriesPage() {
                       confirmDisable(row)
                     }}
                   />
-                  {row.status === 'configuring' ? <Button onClick={() => confirmDisable(row)}>{t('integrations:repositories.disable')}</Button> : null}
                   <Button aria-label={t('integrations:repositories.editRepoAria')} onClick={() => setEditing(row)}>{t('integrations:repositories.edit')}</Button>
                 </Space>
               } },
@@ -308,12 +307,12 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
           </Form.Item>
         ) : null}
         <Form.Item name="git_author_name" label={<span>{t('integrations:repositories.gitAuthorName')}<TermHint title={t('integrations:repositories.gitAuthorHintTitle')} content={t('integrations:repositories.gitAuthorHint')} /></span>} rules={[{ max: 128, message: t('integrations:repositories.gitAuthorNameMax') }]}>
-          <Input maxLength={128} disabled={!creating && repository.status !== 'disabled'} />
+          <Input maxLength={128} disabled={!creating && repository.status === 'enabled'} />
         </Form.Item>
         <Form.Item name="git_author_email" label={t('integrations:repositories.gitAuthorEmail')} rules={[{ max: 254, message: t('integrations:repositories.gitAuthorEmailMax') }]}>
-          <Input className="mono" maxLength={254} disabled={!creating && repository.status !== 'disabled'} />
+          <Input className="mono" maxLength={254} disabled={!creating && repository.status === 'enabled'} />
         </Form.Item>
-        {!creating && repository.status !== 'disabled' ? <p className="form-note">{t('integrations:repositories.gitAuthorReadonly')}</p> : null}
+        {!creating && repository.status === 'enabled' ? <p className="form-note">{t('integrations:repositories.gitAuthorReadonly')}</p> : null}
       </Form>
     </Modal>
   )
