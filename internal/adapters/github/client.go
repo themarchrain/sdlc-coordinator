@@ -228,10 +228,8 @@ func (c *Client) classifyMergeConflict(ctx context.Context, owner, name string, 
 		return nil
 	}
 	message := githubStatusMessage(status)
-	if strings.Contains(strings.ToLower(message), "merge conflict") {
-		return fmt.Errorf("%w: %s", codehost.ErrMergeConflict, status.Message)
-	}
-	if !strings.EqualFold(strings.TrimSpace(message), "Pull Request is not mergeable") {
+	if !strings.EqualFold(strings.TrimSpace(message), "Pull Request is not mergeable") &&
+		!strings.Contains(strings.ToLower(message), "merge conflict") {
 		return nil
 	}
 	pr, readErr := c.getPullResponse(ctx, owner, name, mrIID)
