@@ -46,14 +46,19 @@ type MergeRequestLabelAdder interface {
 // 只能对新头部重新走证据链。
 var ErrMergeHeadMismatch = errors.New("merge head mismatch")
 
-// ErrMergeRejected 表示平台明确拒绝本次合并(保护规则未满足、冲突、无权限
-// 等):原因随错误携带,由调用方回落人工,系统不绕平台规则。
+// ErrMergeConflict 表示平台明确因目标分支合并冲突拒绝本次合并,调用方可
+// 据此转入自动解冲突任务;与普通平台拒绝分域,避免权限或保护规则被误判。
+var ErrMergeConflict = errors.New("merge conflict")
+
+// ErrMergeRejected 表示平台明确拒绝本次合并(保护规则未满足、无权限等):
+// 原因随错误携带,由调用方回落人工,系统不绕平台规则。
 var ErrMergeRejected = errors.New("merge request rejected")
 
 // MergeRequestMerger 执行 MR/PR 合并,是写回能力之外的可选能力接口(与
 // IssueStateReader/MergeRequestReader 同模式,不并入 Backend,避免破坏既有
-// 实现与 mock)。ExpectedHeadSHA 是合并时序的最后一道防线:调用时声明
-// 声明只合头部等于此 SHA 的 MR,头部漂移即被平台拒合。
+// 实现与 mock)。当前覆盖 GitHub 与 Gitea;GitLab 客户端尚未实现该接口。
+// ExpectedHeadSHA 是合并时序的最后一道防线:调用时声明只合头部等于此
+// SHA 的 MR,头部漂移即被平台拒合。
 type MergeRequestMerger interface {
 	MergePullRequest(ctx context.Context, repo string, mrIID int, request MergePullRequestRequest) (*MergePullRequestResult, error)
 }

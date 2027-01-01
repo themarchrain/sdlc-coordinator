@@ -238,8 +238,9 @@ func (c *Client) MergePullRequest(ctx context.Context, repo string, mrIID int, r
 	}, nil
 }
 
-// mapMergeStatusError 把确定拒绝映射为门禁哨兵:409 为头部失配,其余 4xx 为不可重试拒绝;
-// 408/429 保持可重试,5xx 与网络错误保持歧义;读与合两个入口共用此分类。
+// mapMergeStatusError 把确定拒绝映射为门禁哨兵:409 冲突体为合并冲突,
+// 其余 409 保持头部失配,其余 4xx 为不可重试拒绝;408/429 保持可重试,
+// 5xx 与网络错误保持歧义;读与合两个入口共用此分类。
 func mapMergeStatusError(err error) error {
 	if codehost.IsTransientRejection(err) {
 		return err
@@ -249,6 +250,8 @@ func mapMergeStatusError(err error) error {
 		return err
 	}
 	switch {
+	case status.StatusCode == http.StatusConflict && isGiteaMergeConflictBody(status):
+		return fmt.Errorf("%w: %s", codehost.ErrMergeConflict, status.Message)
 	case status.StatusCode == http.StatusConflict:
 		return fmt.Errorf("%w: %s", codehost.ErrMergeHeadMismatch, status.Message)
 	case status.StatusCode == http.StatusMethodNotAllowed && strings.Contains(status.Message, "Please try again later"):
@@ -258,6 +261,20 @@ func mapMergeStatusError(err error) error {
 		return fmt.Errorf("%w: %s", codehost.ErrMergeRejected, status.Message)
 	}
 	return err
+}
+
+// isGiteaMergeConflictBody 识别 Gitea 合并冲突错误体的 Go 结构 JSON:
+// ErrMergeConflicts / ErrRebaseConflicts / ErrMergeUnrelatedHistories 都带
+// Style 与 StdOut/StdErr 字段;APIError 的 {"message": ...} 不会命中。
+func isGiteaMergeConflictBody(status *StatusError) bool {
+	var payload map[string]json.RawMessage
+	if json.Unmarshal([]byte(strings.TrimSpace(status.Body)), &payload) != nil {
+		return false
+	}
+	_, hasStyle := payload["Style"]
+	_, hasStdOut := payload["StdOut"]
+	_, hasStdErr := payload["StdErr"]
+	return hasStyle && (hasStdOut || hasStdErr)
 }
 
 func splitRepo(repo string) (string, string, error) {
@@ -386,7 +403,8 @@ func (c *Client) doJSON(ctx context.Context, method, path string, in any, out an
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		err := &StatusError{StatusCode: resp.StatusCode, Message: fmt.Sprintf("gitea %s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(data)))}
+		body := strings.TrimSpace(string(data))
+		err := &StatusError{StatusCode: resp.StatusCode, Message: fmt.Sprintf("gitea %s %s: %s: %s", method, path, resp.Status, body), Body: body}
 		if resp.StatusCode >= http.StatusInternalServerError {
 			return codehost.NewAmbiguousError(err)
 		}
@@ -422,6 +440,7 @@ func isMutatingMethod(method string) bool {
 type StatusError struct {
 	StatusCode int
 	Message    string
+	Body       string
 }
 
 func (err *StatusError) Error() string { return err.Message }

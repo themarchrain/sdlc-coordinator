@@ -1,0 +1,63 @@
+package gitea
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"sdlc-coordinator/internal/adapters/codehost"
+)
+
+func TestClientMergePullRequestConflictBodyMapsToConflictSentinel(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{name: "merge conflict", body: `{"Style":"merge","StdOut":"a.go\n","StdErr":"","Err":null}`},
+		{name: "rebase conflict", body: `{"Style":"rebase","CommitSHA":"abc123","StdOut":"","StdErr":"CONFLICT","Err":null}`},
+		{name: "unrelated histories", body: `{"Style":"merge","StdOut":"","StdErr":"refusing to merge unrelated histories","Err":null}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			t.Cleanup(server.Close)
+
+			client := NewClient(server.URL, "test-token", WithHTTPClient(server.Client()))
+			_, err := client.MergePullRequest(context.Background(), "group/project", 12, codehost.MergePullRequestRequest{
+				ExpectedHeadSHA: "abc123",
+			})
+			if !errors.Is(err, codehost.ErrMergeConflict) {
+				t.Fatalf("gitea conflict body must map to conflict sentinel, got %v", err)
+			}
+			if errors.Is(err, codehost.ErrMergeHeadMismatch) || errors.Is(err, codehost.ErrMergeRejected) {
+				t.Fatalf("conflict must not carry a different merge sentinel: %v", err)
+			}
+		})
+	}
+}
+
+func TestClientMergePullRequestHeadOutOfDateStaysHeadMismatch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"message":"head out of date","url":"https://gitea.example/api/swagger"}`))
+	}))
+	t.Cleanup(server.Close)
+
+	client := NewClient(server.URL, "test-token", WithHTTPClient(server.Client()))
+	_, err := client.MergePullRequest(context.Background(), "group/project", 12, codehost.MergePullRequestRequest{
+		ExpectedHeadSHA: "abc123",
+	})
+	if !errors.Is(err, codehost.ErrMergeHeadMismatch) {
+		t.Fatalf("head out of date must stay head mismatch, got %v", err)
+	}
+	if errors.Is(err, codehost.ErrMergeConflict) {
+		t.Fatalf("head out of date must not map to conflict, got %v", err)
+	}
+}
