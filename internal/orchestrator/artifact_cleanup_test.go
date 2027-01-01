@@ -61,6 +61,50 @@ func TestTickPurgesFullySucceededExpiredArtifacts(t *testing.T) {
 	}
 }
 
+func TestTickPurgesControlledMergeRunWithoutAgentExecution(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	fixture := newArtifactCleanupFixture(t, root)
+	completed := fixture.now.Add(-8 * 24 * time.Hour)
+	runID := "run-controlled-clean"
+	task := &model.Task{
+		TaskID: "task-controlled-clean", DedupeKey: "dedupe-controlled-clean",
+		Type: model.TaskTypeReworkMergeRequest, Role: "DeveloperWorker",
+		Status: model.TaskStatusWaitingMerge, CurrentRunID: &runID,
+	}
+	if err := fixture.tasks.Create(ctx, task); err != nil {
+		t.Fatalf("create controlled merge task: %v", err)
+	}
+	run := &model.Run{
+		RunID: runID, TaskID: task.TaskID, WorkerRole: "DeveloperWorker",
+		Status: model.RunStatusSucceeded, CompletedAt: &completed,
+	}
+	if err := fixture.runs.Create(ctx, run); err != nil {
+		t.Fatalf("create controlled merge run: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "runs", runID, "repo"), 0o755); err != nil {
+		t.Fatalf("create controlled merge workspace: %v", err)
+	}
+
+	result, err := fixture.orch.Tick(ctx, TickRequest{})
+	if err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	if len(result.CleanedArtifacts) != 1 || !result.CleanedArtifacts[0].Purged || result.CleanedArtifacts[0].RunID != runID {
+		t.Fatalf("controlled merge run must be purged, got %#v", result.CleanedArtifacts)
+	}
+	if _, err := os.Stat(filepath.Join(root, "runs", runID)); !os.IsNotExist(err) {
+		t.Fatalf("controlled merge workspace still exists: %v", err)
+	}
+	if len(fixture.store.deleted) != 0 {
+		t.Fatalf("controlled merge must not call runner artifact delete: %#v", fixture.store.deleted)
+	}
+	stored, err := fixture.runs.GetByRunID(ctx, runID)
+	if err != nil || stored.ArtifactsPurgedAt == nil {
+		t.Fatalf("controlled merge purge marker missing: run=%#v err=%v", stored, err)
+	}
+}
+
 func TestTickSkipsAnomalousRunsDuringArtifactCleanup(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()

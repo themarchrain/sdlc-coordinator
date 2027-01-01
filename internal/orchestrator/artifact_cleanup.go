@@ -102,26 +102,26 @@ func (o *Orchestrator) pruneExpiredReviewSnapshots(ctx context.Context, now time
 func (o *Orchestrator) purgeSucceededRunArtifacts(ctx context.Context, run model.Run) ArtifactCleanupResult {
 	result := ArtifactCleanupResult{RunID: run.RunID}
 	execution, err := o.agentExecutions.GetByRunID(ctx, run.RunID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return result
-		}
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		result.Error = err.Error()
 		return result
 	}
-	result.ExecutionID = execution.ExecutionID
-	if !fullySucceededExecution(execution) {
-		return result
+	if execution != nil {
+		result.ExecutionID = execution.ExecutionID
+		if !fullySucceededExecution(execution) {
+			return result
+		}
 	}
 	submission, err := o.resultSubmissions.GetByRunID(ctx, run.RunID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return result
-		}
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		result.Error = err.Error()
 		return result
 	}
-	if submission.Status != model.ResultSubmissionStatusSucceeded || strings.TrimSpace(submission.ErrorMessage) != "" {
+	if execution != nil {
+		if submission == nil || submission.Status != model.ResultSubmissionStatusSucceeded || strings.TrimSpace(submission.ErrorMessage) != "" {
+			return result
+		}
+	} else if submission != nil {
 		return result
 	}
 	if o.writebacks != nil {
