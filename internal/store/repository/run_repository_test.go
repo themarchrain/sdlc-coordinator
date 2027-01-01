@@ -234,7 +234,7 @@ func TestRunRepositoryListsSucceededRunsForArtifactCleanupMySQL(t *testing.T) {
 
 func assertRunRepositoryListsSucceededRunsForArtifactCleanup(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	if err := store.Migrate(db, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}); err != nil {
+	if err := store.Migrate(db, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.DeveloperDeliveryCheckpoint{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	repo := NewRunRepository(db)
@@ -291,5 +291,103 @@ func assertRunRepositoryListsSucceededRunsForArtifactCleanup(t *testing.T, db *g
 	}
 	if len(got) != 2 || got[0].RunID != "run-old-success" || got[1].RunID != "run-stale-claim" {
 		t.Fatalf("expected unclaimed and stale-claimed successes, got %#v", got)
+	}
+}
+
+func TestRunRepositoryArtifactCleanupRequiresControlledMergeCheckpoint(t *testing.T) {
+	db, err := store.Open("file:artifact_cleanup_controlled_merge?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	assertRunRepositoryArtifactCleanupRequiresControlledMergeCheckpoint(t, db)
+}
+
+func TestRunRepositoryArtifactCleanupRequiresControlledMergeCheckpointMySQL(t *testing.T) {
+	admin := storetest.RequireMySQL(t)
+	assertRunRepositoryArtifactCleanupRequiresControlledMergeCheckpoint(t, storetest.OpenDatabase(t, admin, "artifact_cleanup_controlled_merge"))
+}
+
+func assertRunRepositoryArtifactCleanupRequiresControlledMergeCheckpoint(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	if err := store.Migrate(db, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.DeveloperDeliveryCheckpoint{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	repo := NewRunRepository(db)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	old := now.Add(-8 * 24 * time.Hour)
+	eligibleIDs := []string{"run-controlled-up-to-date", "run-controlled-clean"}
+	for _, runID := range eligibleIDs {
+		run := &model.Run{
+			RunID: runID, TaskID: "task-" + runID, WorkerRole: "DeveloperWorker",
+			Status: model.RunStatusSucceeded, CompletedAt: &old,
+		}
+		if err := repo.Create(ctx, run); err != nil {
+			t.Fatalf("create %s: %v", runID, err)
+		}
+		if err := db.Create(&model.DeveloperDeliveryCheckpoint{
+			TaskID: run.TaskID, RunID: runID, TaskType: model.TaskTypeReworkMergeRequest,
+			RepositoryURL: "https://gitlab.example/group/project.git", DeliveryBranch: "feature/existing",
+			BaselineSHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", MergeTargetSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		}).Error; err != nil {
+			t.Fatalf("create checkpoint %s: %v", runID, err)
+		}
+	}
+	ineligible := []*model.Run{
+		{RunID: "run-other-external", TaskID: "task-other-external", WorkerRole: "DeveloperWorker", Status: model.RunStatusSucceeded, ExternalSystem: "legacy-agent-server", CompletedAt: &old},
+		{RunID: "run-missing-projection", TaskID: "task-missing-projection", WorkerRole: "DeveloperWorker", Status: model.RunStatusSucceeded, CompletedAt: &old},
+		{RunID: "run-agent-without-projection", TaskID: "task-agent-without-projection", WorkerRole: "DeveloperWorker", Status: model.RunStatusSucceeded, ExternalSystem: "agent-runner", CompletedAt: &old},
+		{RunID: "run-checkpoint-without-merge-target", TaskID: "task-checkpoint-without-merge-target", WorkerRole: "DeveloperWorker", Status: model.RunStatusSucceeded, CompletedAt: &old},
+		{RunID: "run-checkpoint-wrong-role", TaskID: "task-checkpoint-wrong-role", WorkerRole: "ReviewerWorker", Status: model.RunStatusSucceeded, CompletedAt: &old},
+		{RunID: "run-checkpoint-with-execution", TaskID: "task-checkpoint-with-execution", WorkerRole: "DeveloperWorker", Status: model.RunStatusSucceeded, CompletedAt: &old},
+	}
+	for _, run := range ineligible {
+		if err := repo.Create(ctx, run); err != nil {
+			t.Fatalf("create %s: %v", run.RunID, err)
+		}
+	}
+	for _, checkpoint := range []*model.DeveloperDeliveryCheckpoint{
+		{
+			TaskID: "task-checkpoint-without-merge-target", RunID: "run-checkpoint-without-merge-target", TaskType: model.TaskTypeReworkMergeRequest,
+			RepositoryURL: "https://gitlab.example/group/project.git", DeliveryBranch: "feature/existing",
+			BaselineSHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		},
+		{
+			TaskID: "task-checkpoint-wrong-role", RunID: "run-checkpoint-wrong-role", TaskType: model.TaskTypeReworkMergeRequest,
+			RepositoryURL: "https://gitlab.example/group/project.git", DeliveryBranch: "feature/existing",
+			BaselineSHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", MergeTargetSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		},
+		{
+			TaskID: "task-checkpoint-with-execution", RunID: "run-checkpoint-with-execution", TaskType: model.TaskTypeReworkMergeRequest,
+			RepositoryURL: "https://gitlab.example/group/project.git", DeliveryBranch: "feature/existing",
+			BaselineSHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", MergeTargetSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		},
+	} {
+		if err := db.Create(checkpoint).Error; err != nil {
+			t.Fatalf("create checkpoint %s: %v", checkpoint.RunID, err)
+		}
+	}
+	if err := db.Create(&model.AgentExecution{
+		RunID: "run-checkpoint-with-execution", ExecutionID: "run-checkpoint-with-execution",
+		Provider: "codex-cli", Status: model.AgentExecutionStatusSucceeded, ResultHash: "result",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := repo.ListSucceededForArtifactCleanup(ctx, now.Add(-7*24*time.Hour), now.Add(-30*time.Minute), 20)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	gotIDs := make(map[string]bool, len(got))
+	for _, run := range got {
+		gotIDs[run.RunID] = true
+	}
+	if len(got) != len(eligibleIDs) {
+		t.Fatalf("expected only controlled merge runs, got %#v", got)
+	}
+	for _, runID := range eligibleIDs {
+		if !gotIDs[runID] {
+			t.Fatalf("controlled merge run %s missing from cleanup candidates: %#v", runID, got)
+		}
 	}
 }

@@ -354,6 +354,85 @@ func TestDeveloperPreparerRejectsSyncMismatchOnWorkspaceReuse(t *testing.T) {
 	}
 }
 
+func TestDeveloperFinalizerControlledMergeAllowsResolvedSetextHeadings(t *testing.T) {
+	origin, featureHead, targetHead := createControlledMergeOrigin(t)
+	root := t.TempDir()
+	request := workspace.DeveloperRequest{
+		WorkspaceRoot: root, TaskID: "task-resolved-setext", RunID: "run-resolved-setext",
+		TaskType: model.TaskTypeReworkMergeRequest, Project: "group/project", RepositoryURL: origin,
+		SourceBranch: "feature/review", TargetBranch: "master", DeliveryBranch: "feature/review",
+		ExpectedHeadSHA: featureHead, SyncTargetBranch: true,
+	}
+	manifest, err := workspace.NewDeveloperPreparer().Prepare(context.Background(), request)
+	if err != nil {
+		t.Fatalf("prepare conflicted merge workspace: %v", err)
+	}
+	repoRoot := filepath.Join(root, "runs", request.RunID, "repo")
+	resolved := "Release Notes\n=======\n\nDetails\n========\n\nresolved change\n"
+	if err := os.WriteFile(filepath.Join(repoRoot, "README.md"), []byte(resolved), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repoRoot, "add", "README.md")
+
+	commitRequest := commitRequestFor(request, "fix: resolve merge conflicts", featureHead)
+	commitRequest.MergeTargetSHA = targetHead
+	commitRequest.ConflictFiles = append([]string(nil), manifest.Repository.ConflictFiles...)
+	commit, err := workspace.NewDeveloperFinalizer().CommitDelivery(context.Background(), commitRequest)
+	if err != nil {
+		t.Fatalf("commit resolved conflict delivery: %v", err)
+	}
+	assertParents(t, repoRoot, commit.CommitSHA, featureHead, targetHead)
+	committed, err := os.ReadFile(filepath.Join(repoRoot, "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(committed) != resolved {
+		t.Fatalf("committed README = %q, want %q", committed, resolved)
+	}
+}
+
+func TestDeveloperFinalizerControlledMergeRejectsResidualConflictMarkers(t *testing.T) {
+	cases := []struct {
+		name     string
+		contents string
+	}{
+		{name: "complete conflict block", contents: "<<<<<<< HEAD\nfeature change\n=======\ntarget change\n>>>>>>> master\n"},
+		{name: "opening marker only", contents: "<<<<<<< HEAD\nfeature change\n"},
+		{name: "closing marker only", contents: "resolved change\n>>>>>>> master\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			origin, featureHead, targetHead := createControlledMergeOrigin(t)
+			root := t.TempDir()
+			request := workspace.DeveloperRequest{
+				WorkspaceRoot: root, TaskID: "task-residual-markers", RunID: "run-residual-markers",
+				TaskType: model.TaskTypeReworkMergeRequest, Project: "group/project", RepositoryURL: origin,
+				SourceBranch: "feature/review", TargetBranch: "master", DeliveryBranch: "feature/review",
+				ExpectedHeadSHA: featureHead, SyncTargetBranch: true,
+			}
+			manifest, err := workspace.NewDeveloperPreparer().Prepare(context.Background(), request)
+			if err != nil {
+				t.Fatalf("prepare conflicted merge workspace: %v", err)
+			}
+			repoRoot := filepath.Join(root, "runs", request.RunID, "repo")
+			if err := os.WriteFile(filepath.Join(repoRoot, "README.md"), []byte(tc.contents), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			runGit(t, repoRoot, "add", "README.md")
+
+			commitRequest := commitRequestFor(request, "fix: resolve merge conflicts", featureHead)
+			commitRequest.MergeTargetSHA = targetHead
+			commitRequest.ConflictFiles = append([]string(nil), manifest.Repository.ConflictFiles...)
+			if _, err := workspace.NewDeveloperFinalizer().CommitDelivery(context.Background(), commitRequest); !errors.Is(err, workspace.ErrWorkspaceConflict) {
+				t.Fatalf("residual conflict markers must be rejected, got %v", err)
+			}
+			if got := strings.TrimSpace(runGit(t, repoRoot, "rev-parse", "HEAD")); got != featureHead {
+				t.Fatalf("rejected conflict delivery must not move HEAD: %s", got)
+			}
+		})
+	}
+}
+
 func assertParents(t *testing.T, repoRoot, commitSHA, firstParent, secondParent string) {
 	t.Helper()
 	raw := strings.TrimSpace(runGit(t, repoRoot, "rev-list", "--parents", "-n", "1", commitSHA))

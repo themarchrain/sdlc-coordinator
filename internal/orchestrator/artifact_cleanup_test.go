@@ -82,6 +82,13 @@ func TestTickPurgesControlledMergeRunWithoutAgentExecution(t *testing.T) {
 	if err := fixture.runs.Create(ctx, run); err != nil {
 		t.Fatalf("create controlled merge run: %v", err)
 	}
+	if err := fixture.db.Create(&model.DeveloperDeliveryCheckpoint{
+		TaskID: task.TaskID, RunID: runID, TaskType: model.TaskTypeReworkMergeRequest,
+		RepositoryURL: "https://gitlab.example/group/project.git", DeliveryBranch: "feature/existing",
+		BaselineSHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", MergeTargetSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+	}).Error; err != nil {
+		t.Fatalf("create controlled merge checkpoint: %v", err)
+	}
 	if err := os.MkdirAll(filepath.Join(root, "runs", runID, "repo"), 0o755); err != nil {
 		t.Fatalf("create controlled merge workspace: %v", err)
 	}
@@ -262,7 +269,7 @@ func newArtifactCleanupFixture(t *testing.T, workspaceRoot string) artifactClean
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.RunReviewSkill{}); err != nil {
+	if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.RunReviewSkill{}, &model.DeveloperDeliveryCheckpoint{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	now := time.Date(2026, 8, 21, 12, 0, 0, 0, time.UTC)

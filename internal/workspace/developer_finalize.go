@@ -438,14 +438,31 @@ func (f *DeveloperFinalizer) filesWithConflictMarkers(repoRoot string, files []s
 		if err != nil {
 			return nil, err
 		}
-		for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
-			if strings.HasPrefix(line, "<<<<<<< ") || strings.HasPrefix(line, "=======") || strings.HasPrefix(line, ">>>>>>> ") {
-				marked = append(marked, rel)
-				break
-			}
+		if hasConflictMarkers(raw) {
+			marked = append(marked, rel)
 		}
 	}
 	return marked, nil
+}
+
+func hasConflictMarkers(raw []byte) bool {
+	inBlock := false
+	for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
+		if inBlock {
+			if strings.HasPrefix(line, ">>>>>>> ") || line == "=======" {
+				return true
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "<<<<<<< ") {
+			inBlock = true
+			continue
+		}
+		if strings.HasPrefix(line, ">>>>>>> ") {
+			return true
+		}
+	}
+	return inBlock
 }
 
 func (f *DeveloperFinalizer) verifyCommitParents(ctx context.Context, repoRoot, commitSHA string, expectedParents []string) error {
