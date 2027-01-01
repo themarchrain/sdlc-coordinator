@@ -52,6 +52,12 @@ type OrgConfigFormValues = TenantConfigurationUpdateRequest['config'] & {
 }
 
 const stepTitles = ['codehost', 'notification', 'summary'] as const
+const effortLevels = ['low', 'medium', 'high', 'xhigh', 'max']
+const roleEffortFields = [
+  { role: 'developer', labelKey: 'developerEffort' },
+  { role: 'reviewer', labelKey: 'reviewerEffort' },
+  { role: 'tester', labelKey: 'testerEffort' },
+] as const
 
 // OrgConfigurationPage 是组织管理员的组织段配置向导：代码仓库默认值、
 // 接续开发白名单、IM 通知与固定提醒人。保存即热生效，无需重启。
@@ -215,8 +221,16 @@ function CodeHostStep({ people, capabilities, capabilitiesFailed, onManagePeople
         />
       </Form.Item>
       <Form.Item name={['runner', 'effort']} label={<span>{t('configuration:org.codehost.effort')}<TermHint title={t('configuration:org.codehost.effortHintTitle')} content={t('configuration:org.codehost.effortHint')} /></span>}>
-        <Select aria-label={t('configuration:org.codehost.effort')} allowClear options={['low', 'medium', 'high', 'xhigh', 'max'].map((value) => ({ value, label: value }))} />
+        <Select aria-label={t('configuration:org.codehost.effort')} allowClear options={effortLevels.map((value) => ({ value, label: value }))} />
       </Form.Item>
+      {roleEffortFields.map(({ role, labelKey }) => {
+        const label = t(`configuration:org.codehost.${labelKey}`)
+        return (
+          <Form.Item key={role} name={['runner', 'role_efforts', role]} getValueProps={(value) => ({ value: value || undefined })} label={<span>{label}<TermHint title={label} content={t(`configuration:org.codehost.${role}EffortHint`)} /></span>}>
+            <Select aria-label={label} allowClear placeholder={t('configuration:org.codehost.roleEffortPlaceholder')} options={effortLevels.map((value) => ({ value, label: value }))} />
+          </Form.Item>
+        )
+      })}
       <Form.Item name={['runner', 'task_timeout_minutes']} label={t('configuration:org.codehost.timeout')} extra={t('configuration:org.codehost.timeoutExtra')}>
         <InputNumber aria-label={t('configuration:org.codehost.timeout')} min={1} max={240} precision={0} className="mono" placeholder={t('configuration:org.codehost.followDefault')} />
       </Form.Item>
@@ -271,6 +285,9 @@ function SummaryStep({ form, fieldErrors }: { form: FormInstance<OrgConfigFormVa
       <div><span>{t('configuration:org.summary.notification')}</span><strong>{imProviderLabel(values?.im?.provider)}</strong></div>
       <div><span>{t('configuration:org.summary.runner')}</span><strong><span className="agent-provider-label"><AgentIcon provider={values?.runner?.provider} />{agentProviderLabel(values?.runner?.provider) || t('configuration:org.summary.followDefault')}</span></strong></div>
       <div><span>{t('configuration:org.summary.effort')}</span><strong>{values?.runner?.effort || t('configuration:org.summary.followDefault')}</strong></div>
+      {roleEffortFields.map(({ role, labelKey }) => (
+        <div key={role}><span>{t(`configuration:org.summary.${labelKey}`)}</span><strong>{values?.runner?.role_efforts?.[role] || t('configuration:org.summary.followOrgDefaultWithFallback')}</strong></div>
+      ))}
       <div><span>{t('configuration:org.summary.timeout')}</span><strong>{values?.runner?.task_timeout_minutes ? t('configuration:org.summary.minutes', { minutes: values.runner.task_timeout_minutes }) : t('configuration:org.summary.followDefault')}</strong></div>
     </div>
     {Object.keys(fieldErrors).length > 0 ? <Alert type="error" showIcon message={t('configuration:org.summary.fieldErrorsTitle')} description={<ul>{Object.entries(fieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>{t('common:labelSeparator')}{detail}</li>)}</ul>} /> : null}
@@ -288,10 +305,21 @@ function SecretField({ name, clearName, label, configured, optional = false }: {
 }
 
 function toFormValues(view: TenantConfigurationView, people: Person[]): OrgConfigFormValues {
+  const roleEfforts = view.config.runner.role_efforts
   return {
     codehost: { ...view.config.codehost, rework_allowed_user_ids: view.config.codehost.rework_allowed_user_ids || [] },
     im: { ...view.config.im, reviewer_mentions: view.config.im.reviewer_mentions || [] },
-    runner: { provider: view.config.runner.provider || '', effort: view.config.runner.effort || '', task_timeout: view.config.runner.task_timeout || '', task_timeout_minutes: durationMinutes(view.config.runner.task_timeout) },
+    runner: {
+      provider: view.config.runner.provider || '',
+      effort: view.config.runner.effort || '',
+      role_efforts: {
+        developer: roleEfforts?.developer || '',
+        reviewer: roleEfforts?.reviewer || '',
+        tester: roleEfforts?.tester || '',
+      },
+      task_timeout: view.config.runner.task_timeout || '',
+      task_timeout_minutes: durationMinutes(view.config.runner.task_timeout),
+    },
     people: resolveTenantConfigurationPeople(view, people),
     secrets: {},
   }
@@ -316,6 +344,11 @@ function toUpdateRequest(values: OrgConfigFormValues, people: Person[], view: Te
       runner: {
         provider: values.runner?.provider ?? '',
         effort: values.runner?.effort ?? '',
+        role_efforts: {
+          developer: values.runner?.role_efforts?.developer ?? '',
+          reviewer: values.runner?.role_efforts?.reviewer ?? '',
+          tester: values.runner?.role_efforts?.tester ?? '',
+        },
         task_timeout: minutesToDuration(values.runner?.task_timeout_minutes),
       },
     },

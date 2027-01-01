@@ -280,10 +280,11 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	developerRunnerCoordinator.SetTenantRunnerRouter(tenantRunnerRouter)
 	testerRunnerCoordinator.SetTenantRunnerRouter(tenantRunnerRouter)
 	// 组织段执行选择（CLI 与推理强度）：引擎派发时现取（保存即热生效），
-	// 未配置的字段回落系统默认。
-	reviewerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
-	developerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
-	testerRunnerCoordinator.SetRunnerProviderLookup(runnerProviderLookup)
+	// 未配置的字段回落系统默认；推理强度按 Agent 角色取专用值，空串回落
+	// 组织级通用值。
+	reviewerRunnerCoordinator.SetRunnerProviderLookup(tenantRunnerProviderLookupForRole(orgConfig, shared.logger, tenantID, "ReviewerWorker"))
+	developerRunnerCoordinator.SetRunnerProviderLookup(tenantRunnerProviderLookupForRole(orgConfig, shared.logger, tenantID, "DeveloperWorker"))
+	testerRunnerCoordinator.SetRunnerProviderLookup(tenantRunnerProviderLookupForRole(orgConfig, shared.logger, tenantID, "TesterWorker"))
 	reviewerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)
 	developerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)
 	testerRunnerCoordinator.SetRunnerProviderResolver(providerResolver)

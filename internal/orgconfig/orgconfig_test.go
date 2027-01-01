@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"sdlc-coordinator/internal/configuration"
+	"sdlc-coordinator/internal/i18n"
 	"sdlc-coordinator/internal/store"
 
 	"gorm.io/gorm"
@@ -348,5 +349,124 @@ func TestAutoMergeEnabledRoundTrip(t *testing.T) {
 	})
 	if rolledBack.CodeHost.AutoMergeEnabled {
 		t.Fatalf("unsubmitted switch must fall back to off on full-payload saves: %+v", rolledBack)
+	}
+}
+
+func TestEffortForRolePrefersRoleValueThenCommonFallback(t *testing.T) {
+	config := RunnerConfig{
+		Effort: "medium",
+		RoleEfforts: RoleEffortConfig{
+			Developer: "high",
+			Reviewer:  "xhigh",
+			Tester:    "low",
+		},
+	}
+	for role, want := range map[string]string{
+		"DeveloperWorker": "high",
+		"ReviewerWorker":  "xhigh",
+		"TesterWorker":    "low",
+	} {
+		if got := config.EffortForRole(role); got != want {
+			t.Fatalf("EffortForRole(%s) = %q, want %q", role, got, want)
+		}
+	}
+
+	fallback := RunnerConfig{
+		Effort:      "medium",
+		RoleEfforts: RoleEffortConfig{Developer: " ", Reviewer: "high"},
+	}
+	for role, want := range map[string]string{
+		"DeveloperWorker": "medium",
+		"ReviewerWorker":  "high",
+		"TesterWorker":    "medium",
+		"UnknownWorker":   "medium",
+		"":                "medium",
+	} {
+		if got := fallback.EffortForRole(role); got != want {
+			t.Fatalf("EffortForRole(%s) = %q, want %q", role, got, want)
+		}
+	}
+
+	empty := RunnerConfig{}
+	for _, role := range []string{"DeveloperWorker", "ReviewerWorker", "TesterWorker", "UnknownWorker"} {
+		if got := empty.EffortForRole(role); got != "" {
+			t.Fatalf("EffortForRole(%s) = %q, want empty", role, got)
+		}
+	}
+}
+
+func TestValidateRunnerRoleEfforts(t *testing.T) {
+	base := Config{CodeHost: configuration.CodeHostConfig{Provider: "gitlab", BaseURL: "https://gitlab.example.com"}}
+	valid := []string{"", "low", "medium", "high", "xhigh", "max"}
+	for _, effort := range valid {
+		candidate := base
+		candidate.Runner.RoleEfforts = RoleEffortConfig{Developer: effort, Reviewer: effort, Tester: effort}
+		if errs := Validate(candidate); len(errs) != 0 {
+			t.Fatalf("role effort %q must pass, got %+v", effort, errs)
+		}
+	}
+
+	invalidKey := map[string]func(*RunnerConfig){
+		"runner.role_efforts.developer": func(r *RunnerConfig) { r.RoleEfforts.Developer = "ultracode" },
+		"runner.role_efforts.reviewer":  func(r *RunnerConfig) { r.RoleEfforts.Reviewer = "ultracode" },
+		"runner.role_efforts.tester":    func(r *RunnerConfig) { r.RoleEfforts.Tester = "ultracode" },
+	}
+	for key, mutate := range invalidKey {
+		candidate := base
+		mutate(&candidate.Runner)
+		errs := Validate(candidate)
+		if !errs.Has(key) {
+			t.Fatalf("invalid role effort must be rejected on %s, got %+v", key, errs)
+		}
+		if errs[key] != i18n.Text(i18n.ZhCN, i18n.KeyTenantValidationEffort) {
+			t.Fatalf("error message on %s = %q", key, errs[key])
+		}
+	}
+}
+
+func TestMergeAndMaskCarryRoleEfforts(t *testing.T) {
+	codeHost := configuration.EditableCodeHostConfig{Provider: "gitlab", BaseURL: "https://gitlab.example.com"}
+	current := Config{
+		CodeHost: configuration.CodeHostConfig{Provider: "gitlab", BaseURL: "https://gitlab.example.com"},
+		Runner: RunnerConfig{
+			Provider:    "claude-cli",
+			Effort:      "low",
+			RoleEfforts: RoleEffortConfig{Developer: "medium", Reviewer: "high", Tester: "max"},
+			TaskTimeout: "30m",
+		},
+	}
+	merged := Merge(current, UpdateRequest{Config: EditableConfig{
+		CodeHost: codeHost,
+		Runner: EditableRunnerConfig{
+			Provider:    "codex-cli",
+			Effort:      "medium",
+			RoleEfforts: RoleEffortConfig{Developer: "high", Reviewer: "xhigh", Tester: "low"},
+			TaskTimeout: "45m",
+		},
+	}})
+	if merged.Runner.RoleEfforts != (RoleEffortConfig{Developer: "high", Reviewer: "xhigh", Tester: "low"}) {
+		t.Fatalf("merge must take request role efforts, got %+v", merged.Runner.RoleEfforts)
+	}
+
+	view := Mask(merged)
+	if view.Config.Runner.RoleEfforts != (RoleEffortConfig{Developer: "high", Reviewer: "xhigh", Tester: "low"}) {
+		t.Fatalf("mask must carry role efforts, got %+v", view.Config.Runner.RoleEfforts)
+	}
+
+	cleared := Merge(current, UpdateRequest{Config: EditableConfig{CodeHost: codeHost}})
+	if cleared.Runner.RoleEfforts != (RoleEffortConfig{}) {
+		t.Fatalf("empty request role efforts must reset to empty, got %+v", cleared.Runner.RoleEfforts)
+	}
+}
+
+func TestLegacyPayloadWithoutRoleEffortsFallsBackToCommonEffort(t *testing.T) {
+	var config Config
+	if err := json.Unmarshal([]byte(`{"runner":{"provider":"codex-cli","effort":"high","task_timeout":"30m"}}`), &config); err != nil {
+		t.Fatalf("decode legacy payload: %v", err)
+	}
+	for _, role := range []string{"DeveloperWorker", "ReviewerWorker", "TesterWorker"} {
+		if got := config.Runner.EffortForRole(role); got != "high" {
+			t.Fatalf("legacy payload EffortForRole(%s) = %q, want high", role, got)
+		}
 	}
 }
