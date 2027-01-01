@@ -279,7 +279,6 @@
       "description": "Settings are written atomically to this organization's tenant database and take effect immediately without a restart or impact on other organizations.",
       "codehost": "Repositories",
       "notification": "IM notifications",
-      "effort": "Reasoning effort",
       "notFilled": "Not set",
       "agentSettingsLink": "Go to Agent Settings",
       "fieldErrorsTitle": "The following fields failed validation"

@@ -279,7 +279,6 @@
       "description": "配置原子写入本组织的租户库，保存后立即生效，不需要重启服务，也不影响其他组织。",
       "codehost": "代码仓库",
       "notification": "IM 通知",
-      "effort": "推理强度",
       "notFilled": "未填写",
       "agentSettingsLink": "前往智能体设置",
       "fieldErrorsTitle": "以下字段未通过校验"
