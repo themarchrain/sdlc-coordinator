@@ -1,12 +1,15 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, useLocation } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, useLocation, useSearchParams } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
-import type { AgentExecutionDetail, AgentExecutionSummary } from '../api/types'
+import type { AgentExecutionDetail, AgentExecutionEvent, AgentExecutionSummary, StopStatus } from '../api/types'
+import { WorkspaceSessionProvider, type WorkspaceSessionValue } from '../app/workspaceSession'
 import { DEFAULT_THEME } from '../themes/registry'
 import { AgentObservabilityPage, eventTypeColor } from './AgentObservabilityPage'
+
+const initialMatchMedia = window.matchMedia
 
 const summary: AgentExecutionSummary = {
   total_executions: 2, status_counts: { succeeded: 1, failed: 1 }, average_duration_seconds: 42,
@@ -18,6 +21,58 @@ const summary: AgentExecutionSummary = {
 function LocationProbe() {
   const location = useLocation()
   return <div data-testid="location-search">{location.search}</div>
+}
+
+function executionEvent(seq: number, type = 'claude_session', payload: Record<string, unknown> = { session_id: `session-${seq}` }): AgentExecutionEvent {
+  return { seq, type, occurred_at: '2026-08-19T09:00:00Z', payload }
+}
+
+function makeDetail(overrides: Partial<AgentExecutionDetail> = {}): AgentExecutionDetail {
+  return {
+    execution_id: 'run-live', run_id: 'run-live', task_id: 'task-live', task_type: 'review_mr', role: 'ReviewerWorker',
+    repository: 'group/repo', provider: 'claude-cli', status: 'running', model: 'claude-alpha', effort: 'high',
+    request_hash: 'hash', duration_seconds: 10, created_at: '2026-08-19T09:00:00Z',
+    events: [executionEvent(1)],
+    can_stop: true,
+    ...overrides,
+  }
+}
+
+function workspaceValue(tenantID: number, role: 'tenant_admin' | 'member' = 'tenant_admin'): WorkspaceSessionValue {
+  return {
+    session: {
+      user: { id: 1, username: 'tester', role, must_change_password: false },
+      scope: {
+        kind: 'tenant',
+        role,
+        tenant: { id: tenantID, slug: `tenant-${tenantID}`, display_name: `Tenant ${tenantID}`, status: 'active' },
+      },
+    },
+    role,
+    superAdmin: false,
+  }
+}
+
+function ExecutionSwitcher({ id }: { id: string }) {
+  const [, setSearchParams] = useSearchParams()
+  return <button type="button" onClick={() => setSearchParams({ execution_id: id })}>switch-to-{id}</button>
+}
+
+function pageTree(entry = '/agents?execution_id=run-live', workspace?: WorkspaceSessionValue) {
+  const content = <MemoryRouter initialEntries={[entry]}><AgentObservabilityPage /></MemoryRouter>
+  return workspace ? <WorkspaceSessionProvider value={workspace}>{content}</WorkspaceSessionProvider> : content
+}
+
+async function settle() {
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+}
+
+async function advance(ms: number) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+}
+
+async function flushPromises() {
+  await act(async () => { await Promise.resolve() })
 }
 
 describe('AgentObservabilityPage', () => {
@@ -93,7 +148,7 @@ describe('AgentObservabilityPage', () => {
     expect(trigger).toHaveFocus()
     await user.keyboard('{Enter}')
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
-    expect(adminApi.getAgentExecution).toHaveBeenCalledWith('run-claude')
+    expect(adminApi.getAgentExecution).toHaveBeenCalledWith('run-claude', expect.any(AbortSignal))
   })
 
   it('keeps old rows while a new page loads', async () => {
@@ -335,5 +390,437 @@ describe('AgentObservabilityPage', () => {
     expect(eventTypeColor('pi_usage', slots)).toBe(slots.usage)
     expect(eventTypeColor('claude_result', slots)).toBe(slots.info)
     expect(eventTypeColor('brand_new_event', slots)).toBe(slots.info)
+  })
+})
+
+describe('AgentExecutionDrawer live timeline', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    vi.spyOn(adminApi, 'agentExecutionSummary').mockResolvedValue(summary)
+    vi.spyOn(adminApi, 'listAgentExecutions').mockResolvedValue({ items: [], page: 1, page_size: 5, total: 0 })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    Reflect.deleteProperty(document, 'hidden')
+    window.matchMedia = initialMatchMedia
+  })
+
+  it('polls non-terminal executions every 2000ms without overlapping and stops at terminal state', async () => {
+    vi.useFakeTimers()
+    let resolveSecond!: (detail: AgentExecutionDetail) => void
+    let resolveThird!: (detail: AgentExecutionDetail) => void
+    const get = vi.spyOn(adminApi, 'getAgentExecution')
+      .mockResolvedValueOnce(makeDetail())
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveThird = resolve }))
+
+    render(pageTree())
+    await settle()
+
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(get.mock.calls[0][1]).toBeInstanceOf(AbortSignal)
+    expect(screen.getByText('执行中…')).toBeInTheDocument()
+    expect(document.querySelector('.agent-timeline-spinner')).toBeInTheDocument()
+
+    await advance(1999)
+    expect(get).toHaveBeenCalledTimes(1)
+    await advance(1)
+    expect(get).toHaveBeenCalledTimes(2)
+
+    await advance(5000)
+    expect(get).toHaveBeenCalledTimes(2)
+
+    await act(async () => { resolveSecond(makeDetail({ duration_seconds: 12, events: [executionEvent(1), executionEvent(2)] })) })
+    await settle()
+    expect(screen.getByText('#2')).toBeInTheDocument()
+    expect(screen.getByText('执行中…')).toBeInTheDocument()
+
+    await advance(1999)
+    expect(get).toHaveBeenCalledTimes(2)
+    await advance(1)
+    expect(get).toHaveBeenCalledTimes(3)
+
+    await act(async () => { resolveThird(makeDetail({ status: 'succeeded', duration_seconds: 20 })) })
+    await settle()
+    expect(screen.queryByText('执行中…')).not.toBeInTheDocument()
+    expect(document.querySelector('.agent-timeline-spinner')).toBeNull()
+    await advance(6000)
+    expect(get).toHaveBeenCalledTimes(3)
+  })
+
+  it('pauses polling while the document is hidden and immediately refreshes when visible again', async () => {
+    vi.useFakeTimers()
+    const get = vi.spyOn(adminApi, 'getAgentExecution').mockResolvedValue(makeDetail())
+
+    render(pageTree())
+    await settle()
+    expect(get).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await settle()
+    await advance(4000)
+    expect(get).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await settle()
+    expect(get).toHaveBeenCalledTimes(2)
+    await advance(1999)
+    expect(get).toHaveBeenCalledTimes(2)
+    await advance(1)
+    expect(get).toHaveBeenCalledTimes(3)
+  })
+
+  it('aborts the in-flight poll and stops polling when the drawer closes', async () => {
+    vi.useFakeTimers()
+    let resolveSecond!: (detail: AgentExecutionDetail) => void
+    const get = vi.spyOn(adminApi, 'getAgentExecution')
+      .mockResolvedValueOnce(makeDetail())
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+
+    render(pageTree())
+    await settle()
+    await advance(2000)
+    expect(get).toHaveBeenCalledTimes(2)
+    const signal = get.mock.calls[1][1] as AbortSignal
+    expect(signal.aborted).toBe(false)
+
+    fireEvent.click(document.querySelector('.ant-drawer-close') as HTMLElement)
+    await settle()
+    expect(signal.aborted).toBe(true)
+    await advance(4000)
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(resolveSecond).toBeTypeOf('function')
+  })
+
+  it('aborts the previous execution request and ignores stale responses when execution ID changes', async () => {
+    vi.useFakeTimers()
+    let resolveOld!: (detail: AgentExecutionDetail) => void
+    const get = vi.spyOn(adminApi, 'getAgentExecution').mockImplementation((id) => {
+      if (id === 'run-one') return new Promise((resolve) => { resolveOld = resolve })
+      return Promise.resolve(makeDetail({ execution_id: 'run-two', run_id: 'run-two', duration_seconds: 58, events: [executionEvent(10)] }))
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/agents?execution_id=run-one']}>
+        <AgentObservabilityPage />
+        <ExecutionSwitcher id="run-two" />
+      </MemoryRouter>,
+    )
+    await settle()
+    expect(get).toHaveBeenCalledTimes(1)
+    const oldSignal = get.mock.calls[0][1] as AbortSignal
+    expect(screen.getByLabelText('正在加载')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'switch-to-run-two' }))
+    await settle()
+    expect(oldSignal.aborted).toBe(true)
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('#10')).toBeInTheDocument()
+    expect(screen.getByText('58.0 秒')).toBeInTheDocument()
+
+    await act(async () => { resolveOld(makeDetail({ execution_id: 'run-one', duration_seconds: 1, events: [executionEvent(1)] })) })
+    await settle()
+    expect(screen.queryByText('#1')).not.toBeInTheDocument()
+    expect(screen.getByText('#10')).toBeInTheDocument()
+    expect(screen.getByText('58.0 秒')).toBeInTheDocument()
+  })
+
+  it('aborts the previous tenant request and ignores stale responses when tenant changes', async () => {
+    vi.useFakeTimers()
+    let resolveFirst!: (detail: AgentExecutionDetail) => void
+    const get = vi.spyOn(adminApi, 'getAgentExecution')
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+      .mockResolvedValueOnce(makeDetail({ duration_seconds: 55, events: [executionEvent(20)] }))
+
+    const view = render(pageTree('/agents?execution_id=run-live', workspaceValue(1)))
+    await settle()
+    expect(get).toHaveBeenCalledTimes(1)
+    const firstSignal = get.mock.calls[0][1] as AbortSignal
+
+    view.rerender(pageTree('/agents?execution_id=run-live', workspaceValue(2)))
+    await settle()
+    expect(firstSignal.aborted).toBe(true)
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('#20')).toBeInTheDocument()
+    expect(screen.getByText('55.0 秒')).toBeInTheDocument()
+
+    await act(async () => { resolveFirst(makeDetail({ duration_seconds: 3, events: [executionEvent(1)] })) })
+    await settle()
+    expect(screen.queryByText('#1')).not.toBeInTheDocument()
+    expect(screen.getByText('#20')).toBeInTheDocument()
+    expect(screen.getByText('55.0 秒')).toBeInTheDocument()
+  })
+
+  it('aborts the in-flight poll and refreshes immediately when manual reload follows a stop action', async () => {
+    vi.useFakeTimers()
+    const stopStatus: StopStatus = {
+      stop_id: 'stop-live', scope: 'execution_cleanup', task_id: 'task-live', run_id: 'run-live', execution_id: 'run-live',
+      task_status: 'running', delivery_status: 'waiting_exit', exit_confirmed: false, requested_by: 'tester', requested_at: '2026-08-19T09:01:00Z',
+    }
+    let resolvePoll!: (detail: AgentExecutionDetail) => void
+    const get = vi.spyOn(adminApi, 'getAgentExecution')
+      .mockResolvedValueOnce(makeDetail())
+      .mockImplementationOnce(() => new Promise((resolve) => { resolvePoll = resolve }))
+      .mockResolvedValueOnce(makeDetail({ can_stop: false, stop: stopStatus, duration_seconds: 30, events: [executionEvent(1), executionEvent(2)] }))
+    const stop = vi.spyOn(adminApi, 'stopTarget').mockResolvedValue(stopStatus)
+
+    render(pageTree('/agents?execution_id=run-live', workspaceValue(1)))
+    await settle()
+    expect(screen.getByRole('button', { name: /停\s*止/ })).toBeInTheDocument()
+
+    await advance(2000)
+    expect(get).toHaveBeenCalledTimes(2)
+    const pollSignal = get.mock.calls[1][1] as AbortSignal
+    expect(pollSignal.aborted).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: /停\s*止/ }))
+    await settle()
+    expect(stop).toHaveBeenCalledWith('execution', 'run-live')
+    expect(pollSignal.aborted).toBe(true)
+    expect(get).toHaveBeenCalledTimes(3)
+    expect(screen.getByText('#2')).toBeInTheDocument()
+
+    await act(async () => { resolvePoll(makeDetail({ duration_seconds: 999, events: [executionEvent(99)] })) })
+    await settle()
+    expect(screen.queryByText('#99')).not.toBeInTheDocument()
+    expect(screen.getByText('#2')).toBeInTheDocument()
+    expect(screen.getByText('30.0 秒')).toBeInTheDocument()
+  })
+
+  it('shows the error state when the initial load fails and retries on demand', async () => {
+    vi.useFakeTimers()
+    const get = vi.spyOn(adminApi, 'getAgentExecution')
+      .mockRejectedValueOnce(new Error('initial load failed'))
+      .mockResolvedValueOnce(makeDetail({ status: 'succeeded' }))
+
+    render(pageTree())
+    await settle()
+    expect(screen.getByText('数据加载失败')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重新加载' })).toBeInTheDocument()
+    expect(screen.queryByText('执行中…')).not.toBeInTheDocument()
+    await advance(4000)
+    expect(get).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    await settle()
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('#1')).toBeInTheDocument()
+  })
+
+  it('keeps the current snapshot and silently retries when a poll fails', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    const get = vi.spyOn(adminApi, 'getAgentExecution').mockImplementation(() => {
+      calls += 1
+      if (calls === 1) return Promise.resolve(makeDetail())
+      if (calls === 2) return Promise.reject(new Error('poll failed'))
+      return Promise.resolve(makeDetail({ duration_seconds: 21, events: [executionEvent(1), executionEvent(2)] }))
+    })
+
+    render(pageTree())
+    await settle()
+    expect(screen.getByText('#1')).toBeInTheDocument()
+
+    await advance(2000)
+    await settle()
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('#1')).toBeInTheDocument()
+    expect(screen.getByText('执行中…')).toBeInTheDocument()
+    expect(screen.queryByText('数据加载失败')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('正在加载')).not.toBeInTheDocument()
+
+    await advance(1999)
+    expect(get).toHaveBeenCalledTimes(2)
+    await advance(1)
+    await settle()
+    expect(get).toHaveBeenCalledTimes(3)
+    expect(screen.getByText('#2')).toBeInTheDocument()
+    expect(screen.getByText('21.0 秒')).toBeInTheDocument()
+  })
+
+  it('keeps event keys stable, animates only new seqs, and refreshes the header summary and controls', async () => {
+    vi.useFakeTimers()
+    const stopStatus: StopStatus = {
+      stop_id: 'stop-live', scope: 'execution_cleanup', task_id: 'task-live', run_id: 'run-live', execution_id: 'run-live',
+      task_status: 'running', delivery_status: 'waiting_exit', exit_confirmed: false, requested_by: 'stop-actor', requested_at: '2026-08-19T09:01:00Z',
+    }
+    const firstEvent = executionEvent(1, 'claude_usage', { usage: { input_tokens: 100, output_tokens: 20 } })
+    const secondEvent = executionEvent(2, 'claude_usage', { usage: { input_tokens: 50, output_tokens: 30 } })
+    const thirdEvent = executionEvent(3, 'claude_result', { total_cost_usd: 0.4567, usage: { input_tokens: 300, output_tokens: 100, cache_read_input_tokens: 40, cache_creation_input_tokens: 0 } })
+    const get = vi.spyOn(adminApi, 'getAgentExecution')
+      .mockResolvedValueOnce(makeDetail({ status: 'running', duration_seconds: 10, can_stop: true, stop: null, events: [firstEvent] }))
+      .mockResolvedValueOnce(makeDetail({ status: 'running', duration_seconds: 18, can_stop: true, stop: null, events: [firstEvent, secondEvent] }))
+      .mockResolvedValueOnce(makeDetail({ status: 'failed', duration_seconds: 25, error_code: 'runner_failed', can_stop: false, stop: stopStatus, events: [firstEvent, secondEvent, thirdEvent] }))
+
+    render(pageTree('/agents?execution_id=run-live', workspaceValue(1)))
+    await settle()
+
+    const drawer = screen.getByRole('dialog')
+    const row = (label: string) => within(drawer).getByText(label).closest('tr') as HTMLElement
+    const firstNode = within(drawer).getByText('#1').closest('.ant-timeline-item') as HTMLElement
+    expect(row('状态')).toHaveTextContent('running')
+    expect(row('耗时')).toHaveTextContent('10.0 秒')
+    expect(row('Token 消耗')).toHaveTextContent('输入 100 · 其中缓存 0 · 输出 20')
+    expect(row('估算费用')).toHaveTextContent('—')
+    expect(row('错误')).toHaveTextContent('—')
+    expect(within(drawer).getByRole('button', { name: /停\s*止/ })).toBeInTheDocument()
+    expect(within(drawer).getByText('执行中…')).toBeInTheDocument()
+    expect(firstNode.querySelector('.timeline-entry')).not.toHaveClass('timeline-entry--entering')
+
+    await advance(2000)
+    await settle()
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(row('耗时')).toHaveTextContent('18.0 秒')
+    expect(row('Token 消耗')).toHaveTextContent('输入 150 · 其中缓存 0 · 输出 50')
+    expect(row('估算费用')).toHaveTextContent('—')
+    expect(within(drawer).getByText('#1').closest('.ant-timeline-item')).toBe(firstNode)
+    expect(firstNode.querySelector('.timeline-entry')).not.toHaveClass('timeline-entry--entering')
+    const secondNode = within(drawer).getByText('#2').closest('.ant-timeline-item') as HTMLElement
+    expect(secondNode.querySelector('.timeline-entry')).toHaveClass('timeline-entry--entering')
+
+    await advance(2000)
+    await settle()
+    expect(get).toHaveBeenCalledTimes(3)
+    expect(row('状态')).toHaveTextContent('failed')
+    expect(row('耗时')).toHaveTextContent('25.0 秒')
+    expect(row('Token 消耗')).toHaveTextContent('输入 340 · 其中缓存 40 · 输出 100')
+    expect(row('估算费用')).toHaveTextContent('$0.4567')
+    expect(row('错误')).toHaveTextContent('runner_failed')
+    expect(within(drawer).getByText('stop-actor')).toBeInTheDocument()
+    expect(within(drawer).queryByRole('button', { name: /停\s*止/ })).not.toBeInTheDocument()
+    expect(within(drawer).queryByText('执行中…')).not.toBeInTheDocument()
+    expect(within(drawer).getByText('#1').closest('.ant-timeline-item')).toBe(firstNode)
+    expect(within(drawer).getByText('#2').closest('.ant-timeline-item')).toBe(secondNode)
+    expect(secondNode.querySelector('.timeline-entry')).not.toHaveClass('timeline-entry--entering')
+    expect(within(drawer).getByText('#3').closest('.timeline-entry')).toHaveClass('timeline-entry--entering')
+    const jumpButton = drawer.querySelector('.agent-jump-bottom')
+    expect(jumpButton).toHaveClass('agent-jump-bottom--terminal')
+    expect(jumpButton?.querySelector('.agent-jump-bottom__ring')).toBeInTheDocument()
+    await advance(4000)
+    expect(get).toHaveBeenCalledTimes(3)
+  })
+
+  it('auto-scrolls smoothly when new events arrive while within 60px of the bottom', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(adminApi, 'getAgentExecution')
+      .mockResolvedValueOnce(makeDetail())
+      .mockResolvedValueOnce(makeDetail({ events: [executionEvent(1), executionEvent(2)], duration_seconds: 12 }))
+
+    render(pageTree())
+    await settle()
+    const scroller = document.querySelector('.agent-drawer-scroll') as HTMLElement
+    expect(scroller).toBeInTheDocument()
+    Object.defineProperties(scroller, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 300 },
+      scrollTop: { configurable: true, writable: true, value: 700 },
+    })
+    const scrollTo = vi.fn()
+    Object.defineProperty(scroller, 'scrollTo', { configurable: true, writable: true, value: scrollTo })
+
+    await advance(2000)
+    await advance(16)
+    await settle()
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'smooth' })
+    expect(screen.queryByRole('button', { name: '回到最新事件' })).not.toBeInTheDocument()
+  })
+
+  it('does not steal the scroll position beyond 60px, shows a centered badge-less jump button, and jumps smoothly', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(adminApi, 'getAgentExecution')
+      .mockResolvedValueOnce(makeDetail())
+      .mockResolvedValueOnce(makeDetail({ events: [executionEvent(1), executionEvent(2)], duration_seconds: 12 }))
+
+    render(pageTree())
+    await settle()
+    const scroller = document.querySelector('.agent-drawer-scroll') as HTMLElement
+    let scrollTop = 500
+    Object.defineProperties(scroller, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 300 },
+      scrollTop: { configurable: true, get: () => scrollTop, set: (value: number) => { scrollTop = value } },
+    })
+    const scrollTo = vi.fn((options: ScrollToOptions) => { if (typeof options.top === 'number') scrollTop = options.top })
+    Object.defineProperty(scroller, 'scrollTo', { configurable: true, writable: true, value: scrollTo })
+
+    fireEvent.scroll(scroller)
+    const jump = screen.getByRole('button', { name: '回到最新事件' })
+    expect(jump).toHaveClass('agent-jump-bottom--visible')
+    expect(jump).toHaveClass('agent-jump-bottom')
+    expect(jump).not.toHaveClass('agent-jump-bottom--terminal')
+    expect(jump.querySelector('.agent-jump-bottom__ring')).toBeInTheDocument()
+    expect(jump).toHaveTextContent('')
+    expect(jump.querySelector('.ant-badge')).toBeNull()
+
+    await advance(2000)
+    await advance(16)
+    await settle()
+    expect(screen.getByText('#2')).toBeInTheDocument()
+    expect(scrollTo).not.toHaveBeenCalled()
+    expect(scrollTop).toBe(500)
+    expect(screen.getByRole('button', { name: '回到最新事件' })).toHaveClass('agent-jump-bottom--visible')
+
+    fireEvent.click(screen.getByRole('button', { name: '回到最新事件' }))
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'smooth' })
+    expect(screen.queryByRole('button', { name: '回到最新事件' })).not.toBeInTheDocument()
+  })
+
+  it('uses instant scrolling for the jump button when reduced motion is preferred', async () => {
+    vi.useFakeTimers()
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia
+    vi.spyOn(adminApi, 'getAgentExecution').mockResolvedValue(makeDetail())
+
+    render(pageTree())
+    await settle()
+    const scroller = document.querySelector('.agent-drawer-scroll') as HTMLElement
+    Object.defineProperties(scroller, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 300 },
+      scrollTop: { configurable: true, writable: true, value: 400 },
+    })
+    const scrollTo = vi.fn()
+    Object.defineProperty(scroller, 'scrollTo', { configurable: true, writable: true, value: scrollTo })
+
+    fireEvent.scroll(scroller)
+    fireEvent.click(screen.getByRole('button', { name: '回到最新事件' }))
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'auto' })
+  })
+
+  it('polls and shows the running state for dispatching executions', async () => {
+    vi.useFakeTimers()
+    const get = vi.spyOn(adminApi, 'getAgentExecution')
+      .mockResolvedValueOnce(makeDetail({ status: 'dispatching', events: [executionEvent(1)] }))
+      .mockResolvedValueOnce(makeDetail({ status: 'starting', events: [executionEvent(1), executionEvent(2)] }))
+
+    render(pageTree())
+    await settle()
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('执行中…')).toBeInTheDocument()
+    expect(document.querySelector('.agent-timeline-spinner')).toBeInTheDocument()
+
+    await advance(1999)
+    expect(get).toHaveBeenCalledTimes(1)
+    await advance(1)
+    await settle()
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('#2')).toBeInTheDocument()
+    expect(screen.getByText('执行中…')).toBeInTheDocument()
   })
 })
