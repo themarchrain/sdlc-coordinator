@@ -68,6 +68,10 @@ func (o *Orchestrator) DispatchReviewerTask(ctx context.Context, taskID string) 
 	if err := o.reviewerRunner.PreflightReviewBundle(ctx, task); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrReviewerDispatchDeferred, err)
 	}
+	ctx, err = withCapacityCandidate(ctx, task, o.reviewerRunner)
+	if err != nil {
+		return nil, err
+	}
 	run, task, err := o.startRunnerRun(ctx, task, o.reviewerRunnerSettings)
 	if err != nil {
 		return nil, err

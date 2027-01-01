@@ -58,6 +58,7 @@ type TaskRepository interface {
 	Claim(context.Context, string, string, time.Time) error
 	StartRunAtomic(context.Context, string, *model.Run, time.Time, time.Time) (*model.Task, error)
 	DeferRunnerDispatch(ctx context.Context, taskID, runID, reason string) error
+	DeferCapacityRejectedDispatch(ctx context.Context, taskID, runID, reason string) error
 	RenewActiveLease(context.Context, string, string, time.Time) error
 	HasActiveReviewerTaskForDedupePrefix(context.Context, string, string) (bool, error)
 	ListByDeliveryBranch(context.Context, string) ([]model.Task, error)
@@ -775,13 +776,25 @@ type RecoveryResult struct {
 }
 
 func (o *Orchestrator) handleRunnerStartError(ctx context.Context, task *model.Task, run *model.Run, cause error) error {
-	if !errors.Is(cause, ErrDispatchRevisionStale) {
-		o.recordDispatchFailure(ctx, task, run, cause)
+	if errors.Is(cause, ErrDispatchRevisionStale) {
+		if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
+			return fmt.Errorf("defer runner dispatch for run %s: %w", run.RunID, err)
+		}
 		return cause
 	}
-	if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
-		return fmt.Errorf("defer runner dispatch for run %s: %w", run.RunID, err)
+	if errors.Is(cause, ErrRunnerCapacityExhausted) || isRunnerCapacityExhausted(cause) {
+		if runnerCapacityErrorStage(cause) == "create" {
+			if err := o.tasks.DeferCapacityRejectedDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
+				return fmt.Errorf("defer capacity rejected dispatch for run %s: %w", run.RunID, err)
+			}
+			return cause
+		}
+		if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
+			return fmt.Errorf("defer runner dispatch for run %s: %w", run.RunID, err)
+		}
+		return cause
 	}
+	o.recordDispatchFailure(ctx, task, run, cause)
 	return cause
 }
 

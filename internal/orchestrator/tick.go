@@ -320,6 +320,11 @@ func (o *Orchestrator) Tick(ctx context.Context, req TickRequest) (*TickResult, 
 				remaining++
 				continue
 			}
+			// runner 池满员或容量探测全部失败属于可恢复等待：不记失败、
+			// 不消耗重试，同轮不再拿后续任务重复探测同一满池。
+			if errors.Is(err, ErrRunnerCapacityExhausted) || isRunnerCapacityExhausted(err) {
+				break
+			}
 			failed := DispatchTickResult{TaskID: task.TaskID, Error: err.Error()}
 			if current, getErr := o.tasks.GetByTaskID(ctx, task.TaskID); getErr == nil {
 				failed.Status = current.Status

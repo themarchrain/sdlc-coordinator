@@ -226,9 +226,13 @@ func (c *AgentRunnerCoordinator) resolveAndPinEndpoint(ctx context.Context, task
 	if c.router == nil {
 		return "", nil
 	}
-	attempt, err := c.attemptForTask(ctx, task)
-	if err != nil {
-		return "", err
+	attempt, ok := runnerCandidateAttempt(ctx)
+	if !ok {
+		var err error
+		attempt, err = c.attemptForTask(ctx, task)
+		if err != nil {
+			return "", err
+		}
 	}
 	endpoint := strings.TrimSpace(attempt.Endpoint)
 	if endpoint == "" {
@@ -254,7 +258,8 @@ var errDispatchOutcomeUnknown = errors.New("dispatch outcome unknown")
 func runnerCreateDefinitelyRejected(err error) bool {
 	return runnerHTTPStatus(err, http.StatusBadRequest) ||
 		runnerHTTPStatus(err, http.StatusUnprocessableEntity) ||
-		runnerAuthenticationRejected(err)
+		runnerAuthenticationRejected(err) ||
+		isRunnerCapacityExhausted(err)
 }
 
 // runnerAuthenticationRejected 报告错误是否为部署令牌鉴权失败：401/403 由
@@ -305,6 +310,9 @@ func (c *AgentRunnerCoordinator) createOnPool(ctx context.Context, attempt Runne
 		}
 		if createErr == nil {
 			return remote, attempt.Endpoint, true, nil
+		}
+		if isRunnerCapacityExhausted(createErr) {
+			return nil, "", true, capacityStageError("create", fmt.Errorf("create runner execution: %w", createErr))
 		}
 		if firstErr == nil {
 			firstErr = createErr
@@ -481,7 +489,11 @@ func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, ru
 		request.ResultSubmission = &runner.ResultSubmissionChannel{EndpointURL: c.ingressEndpoint, BearerToken: token}
 	}
 	if found {
-		return c.reconcileIntentWithRequest(ctx, existing, &request)
+		reconciled, reconcileErr := c.reconcileIntentWithRequest(ctx, existing, &request)
+		if reconcileErr != nil && isRunnerCapacityExhausted(reconcileErr) {
+			return nil, capacityStageError("create", reconcileErr)
+		}
+		return reconciled, reconcileErr
 	}
 	var attempt RunnerAttempt
 	if pinned := strings.TrimSpace(run.RunnerEndpoint); pinned != "" {
@@ -533,6 +545,9 @@ func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, ru
 			// 已受理返回意图行，不判失败、不重派新执行。
 			log.Printf("orchestrator: runner dispatch outcome unknown for run %s on %q: %v", run.RunID, intent.RunnerEndpoint, err)
 			return intent, nil
+		}
+		if isRunnerCapacityExhausted(err) {
+			return nil, capacityStageError("create", err)
 		}
 		c.settleIntentFailure(ctx, intent, err)
 		return nil, err

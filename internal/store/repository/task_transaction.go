@@ -188,6 +188,64 @@ func (r *TaskRepository) DeferRunnerDispatch(ctx context.Context, taskID, runID,
 	})
 }
 
+// DeferCapacityRejectedDispatch 回滚 Runner 因容量拒绝执行创建、且派发意图行
+// 仍为 dispatching 的本次派发；意图行已被并发推进时保持原状。
+func (r *TaskRepository) DeferCapacityRejectedDispatch(ctx context.Context, taskID, runID, reason string) error {
+	return withLockedTask(ctx, r.db, taskID, func(tx *gorm.DB, task *model.Task, now time.Time) error {
+		if task.Status != model.TaskStatusRunning || task.CurrentRunID == nil || *task.CurrentRunID != runID || task.AttemptCount <= 0 {
+			return nil
+		}
+		executionQuery := tx.Where("run_id = ?", runID)
+		if tx.Dialector.Name() == "mysql" {
+			executionQuery = executionQuery.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		var execution model.AgentExecution
+		if err := executionQuery.Take(&execution).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		if execution.Status != model.AgentExecutionStatusDispatching {
+			return nil
+		}
+		runQuery := tx.Where("run_id = ? AND task_id = ?", runID, taskID)
+		if tx.Dialector.Name() == "mysql" {
+			runQuery = runQuery.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		var run model.Run
+		if err := runQuery.First(&run).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		if run.Status != model.RunStatusRunning || run.RecoveryGeneration != task.RecoveryGeneration {
+			return nil
+		}
+		deleted := tx.Where("run_id = ? AND status = ?", runID, model.AgentExecutionStatusDispatching).Delete(&model.AgentExecution{})
+		if deleted.Error != nil {
+			return deleted.Error
+		}
+		if deleted.RowsAffected != 1 {
+			return nil
+		}
+		updatedRun := tx.Model(&model.Run{}).
+			Where("run_id = ? AND task_id = ? AND status = ? AND recovery_generation = ?", runID, taskID, model.RunStatusRunning, task.RecoveryGeneration).
+			Updates(map[string]any{"status": model.RunStatusInterrupted, "completed_at": now, "error_message": reason})
+		if updatedRun.Error != nil {
+			return updatedRun.Error
+		}
+		if updatedRun.RowsAffected == 0 {
+			return errors.New("runner dispatch is no longer running")
+		}
+		return tx.Model(task).Updates(map[string]any{
+			"status": model.TaskStatusRetryPending, "current_run_id": nil, "lease_until": nil,
+			"attempt_count": task.AttemptCount - 1, "updated_at": now,
+		}).Error
+	})
+}
+
 func withLockedCurrentRun(ctx context.Context, db *gorm.DB, runID string, apply func(*gorm.DB, *model.Run) error) error {
 	var target model.Run
 	if err := db.WithContext(ctx).Select("task_id").Where("run_id = ?", runID).First(&target).Error; err != nil {

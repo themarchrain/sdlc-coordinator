@@ -191,15 +191,22 @@ func (c *ReviewerRunnerCoordinator) Start(ctx context.Context, request ReviewerR
 	}
 	// 派发意图尚未收敛（dispatching）：工作区与任务包在上一次派发时已就绪，
 	// 跳过重准备直接进 Start 按原端点对账，避免覆盖在途 Agent 的工作区。
+	releaseCapacity := false
+	defer func() {
+		if releaseCapacity {
+			c.core.releaseRunnerCapacity(ctx, request.Run)
+		}
+	}()
 	if !found {
 		// 准备之前先解析并钉住 run 归属端点：准备、投递、执行、清理全链
 		// 按同一端点寻址。
 		if _, err := c.core.resolveAndPinEndpoint(ctx, request.Task, request.Run); err != nil {
 			return nil, err
 		}
+		releaseCapacity = true
 		manifest, err := c.preparer.Prepare(ctx, workspaceRequest)
 		if err != nil {
-			return nil, fmt.Errorf("prepare reviewer workspace: %w", err)
+			return nil, fmt.Errorf("prepare reviewer workspace: %w", capacityStageError("prepare", err))
 		}
 		if manifest == nil || manifest.Status != workspace.ManifestStatusReady || manifest.TaskID != request.Task.TaskID || manifest.RunID != request.Run.RunID || manifest.Role != "ReviewerWorker" {
 			return nil, errors.New("reviewer workspace manifest is not ready for current task and run")
@@ -222,10 +229,20 @@ func (c *ReviewerRunnerCoordinator) Start(ctx context.Context, request ReviewerR
 			return nil, fmt.Errorf("pin reviewer runner workspace path: %w", err)
 		}
 		request.Run.RunnerWorkspacePath = workspacePath
+	} else {
+		releaseCapacity = true
 	}
 
 	pinRunnerSelectionOnRun(ctx, c.runs, request.Run, providerConfig.Name, providerConfig.Effort, taskTimeout)
-	return c.core.Start(ctx, request.Task, request.Run, executionRequest)
+	execution, err := c.core.Start(ctx, request.Task, request.Run, executionRequest)
+	if err == nil {
+		releaseCapacity = false
+	}
+	return execution, err
+}
+
+func (c *ReviewerRunnerCoordinator) ProbeRunnerAttempt(ctx context.Context, task *model.Task) (RunnerAttempt, error) {
+	return c.core.probeRunnerCapacity(ctx, task)
 }
 
 func (c *ReviewerRunnerCoordinator) Reconcile(ctx context.Context, runID string) (*ReviewerRunnerReconcileResult, error) {

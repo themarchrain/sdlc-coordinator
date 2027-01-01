@@ -60,6 +60,10 @@ func TestTenantTickChecksPendingRunnerConfigurationBeforePreparing(t *testing.T)
 			}
 			remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.Method + " " + r.URL.Path {
+				case "GET /internal/capacity":
+					_ = json.NewEncoder(w).Encode(map[string]any{"busy": false, "state": "idle"})
+				case "POST /internal/capacity/release":
+					_ = json.NewEncoder(w).Encode(map[string]any{"released": true})
 				case "POST /internal/workspace/prepare":
 					var req workspaceproto.PrepareRequest
 					if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

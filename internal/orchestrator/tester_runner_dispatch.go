@@ -30,6 +30,10 @@ func (o *Orchestrator) DispatchTesterTask(ctx context.Context, taskID string) (*
 	if task.Status != model.TaskStatusPending && task.Status != model.TaskStatusRetryPending {
 		return nil, repository.ErrTaskNotClaimable
 	}
+	ctx, err = withCapacityCandidate(ctx, task, o.testerRunner)
+	if err != nil {
+		return nil, err
+	}
 	run, task, err := o.startRunnerRun(ctx, task, o.testerRunnerSettings)
 	if err != nil {
 		return nil, err
