@@ -301,6 +301,36 @@ func TestDeveloperRunnerStartConflictedMergeStartsAgentWithMergeContext(t *testi
 	}
 }
 
+func TestDispatchDeveloperControlledMergeReturnsCompletedSnapshotWithoutAgentProjection(t *testing.T) {
+	ctx := context.Background()
+	fixture, _, _ := newControlledMergeRunnerFixture(t, workspace.MergeStateUpToDate, nil)
+	fixture.task.Status = model.TaskStatusPending
+	fixture.task.CurrentRunID = nil
+	fixture.task.LeaseUntil = nil
+	if err := fixture.tasks.Update(ctx, fixture.task); err != nil {
+		t.Fatalf("reset task for dispatch: %v", err)
+	}
+	orch := New(fixture.tasks, fixture.runs, WithDeveloperRunner(fixture.coordinator, ReviewerRunnerSettings{ResolveRepository: stubRunnerRepository()}))
+
+	result, err := orch.DispatchDeveloperTask(ctx, fixture.task.TaskID)
+	if err != nil {
+		t.Fatalf("dispatch controlled merge: %v", err)
+	}
+	if result.Task.Status != model.TaskStatusWaitingMerge {
+		t.Fatalf("dispatch must return completed task snapshot, got %s", result.Task.Status)
+	}
+	if result.Run.Status != model.RunStatusSucceeded {
+		t.Fatalf("dispatch must return completed run snapshot, got %s", result.Run.Status)
+	}
+	storedRun, err := fixture.runs.GetByRunID(ctx, result.Run.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storedRun.ExternalSystem != "" {
+		t.Fatalf("controlled merge run must not carry agent runner projection: %#v", storedRun)
+	}
+}
+
 func TestNormalizeDeveloperWorkspaceRequestReadsSyncTargetBranch(t *testing.T) {
 	task := &model.Task{
 		TaskID: "task-sync-flag", Type: model.TaskTypeReworkMergeRequest,

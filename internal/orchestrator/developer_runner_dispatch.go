@@ -51,11 +51,23 @@ func (o *Orchestrator) DispatchDeveloperTask(ctx context.Context, taskID string)
 		o.recordDispatchFailure(ctx, task, run, err)
 		return nil, err
 	}
-	if _, err := o.developerRunner.Start(ctx, DeveloperRunnerStartRequest{
+	execution, err := o.developerRunner.Start(ctx, DeveloperRunnerStartRequest{
 		Task: task, Run: run, Workspace: workspaceRequest,
 		Provider: o.developerRunnerSettings.Provider, Timeout: o.developerRunnerSettings.TaskTimeout,
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, o.handleRunnerStartError(ctx, task, run, err)
+	}
+	if execution == nil {
+		completedRun, err := o.runs.GetByRunID(ctx, run.RunID)
+		if err != nil {
+			return nil, fmt.Errorf("reload controlled merge run: %w", err)
+		}
+		completedTask, err := o.tasks.GetByTaskID(ctx, task.TaskID)
+		if err != nil {
+			return nil, fmt.Errorf("reload controlled merge task: %w", err)
+		}
+		return &DispatchResult{Task: completedTask, Run: completedRun}, nil
 	}
 	if err := o.runs.UpdateDispatchProjection(ctx, run.RunID, run.ExternalSystem, run.ExternalID, run.InputJSON); err != nil {
 		return nil, err
