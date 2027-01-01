@@ -53,3 +53,61 @@ func TestBuildDeveloperRunnerPromptPreservesReworkContext(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildDeveloperRunnerPromptAddsControlledMergeConflictInstructions(t *testing.T) {
+	pkg := agent.TaskPackage{
+		TaskID: "task-rework-sync", RunID: "run-rework-sync", Type: model.TaskTypeReworkMergeRequest, Role: "DeveloperWorker",
+		Objective: "resolve merge conflicts", WorkspaceStrategy: agent.WorkspaceStrategyCoordinatorPrepared,
+		Delivery: &agent.DeliverySpec{Repo: "project", Branch: "feature/existing", BaseBranch: "master"},
+		Context: map[string]any{
+			"merge_request": map[string]any{"source_branch": "feature/existing", "target_branch": "master"},
+			"rework_request": map[string]any{
+				"context":            "resolve conflicts",
+				"sync_target_branch": true,
+				"merge_target_sha":   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+				"conflict_files":     []any{"README.md", "cmd/main.go"},
+			},
+		},
+	}
+	prompt, err := BuildDeveloperRunnerPrompt(pkg)
+	if err != nil {
+		t.Fatalf("build controlled merge prompt: %v", err)
+	}
+	for _, required := range []string{
+		"git merge --no-commit --no-ff origin/master",
+		"禁止执行 git pull、git merge、git rebase、git commit、git push",
+		"README.md",
+		"cmd/main.go",
+		"merge_target_sha",
+		"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		"<<<<<<<",
+		"=======",
+		">>>>>>>",
+		"rework_ready",
+		"insufficient_context",
+		"fix_failed",
+		"blocker_reason",
+	} {
+		if !strings.Contains(prompt, required) {
+			t.Fatalf("controlled merge prompt missing %q:\n%s", required, prompt)
+		}
+	}
+}
+
+func TestBuildDeveloperRunnerPromptOmitsControlledMergeInstructionsWithoutSync(t *testing.T) {
+	pkg := agent.TaskPackage{
+		TaskID: "task-rework-plain", RunID: "run-rework-plain", Type: model.TaskTypeReworkMergeRequest, Role: "DeveloperWorker",
+		Objective: "apply requested MR changes", WorkspaceStrategy: agent.WorkspaceStrategyCoordinatorPrepared,
+		Context: map[string]any{
+			"merge_request":  map[string]any{"source_branch": "feature/existing", "target_branch": "master"},
+			"rework_request": map[string]any{"context": "plain rework"},
+		},
+	}
+	prompt, err := BuildDeveloperRunnerPrompt(pkg)
+	if err != nil {
+		t.Fatalf("build plain rework prompt: %v", err)
+	}
+	if strings.Contains(prompt, "受控合并解冲突现场") || strings.Contains(prompt, "git merge --no-commit --no-ff") {
+		t.Fatalf("plain rework prompt must not carry controlled merge instructions: %s", prompt)
+	}
+}

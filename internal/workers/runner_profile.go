@@ -54,6 +54,7 @@ func BuildDeveloperRunnerPrompt(pkg agent.TaskPackage) (string, error) {
 	if pkg.Type == model.TaskTypeReworkMergeRequest {
 		instruction = developerRunnerReworkInstruction
 	}
+	instruction += developerControlledMergeInstructions(pkg)
 	return instruction +
 		"\n\n执行现场：\n" +
 		"- Coordinator 已准备当前工作区；当前目录中的 repo 与 workspace-manifest.json 是唯一 Git 事实来源。\n" +
@@ -84,6 +85,80 @@ const developerRunnerReworkInstruction = `你是 DeveloperWorker，本轮执行�
 - 修改完成且验证通过时只输出 outcome=rework_ready、summary、commit_message 和全部通过的 tests；不得输出 merge_request 或 defect。tests 至少一条、command 与 summary 必填且 passed=true；纯文档/配置改动也记录一项最小验证（如 "git diff --check"），空 tests 会被拒绝。
 - Git commit 和向原 source branch 的普通 push 由 Coordinator 完成；不得创建新 MR。
 - 不调用代码托管平台 API（GitLab / Gitea / GitHub），不负责 Comment、IM、审查或全局状态流转。`
+
+func developerControlledMergeInstructions(pkg agent.TaskPackage) string {
+	reworkRequest, _ := pkg.Context["rework_request"].(map[string]any)
+	syncTargetBranch, _ := reworkRequest["sync_target_branch"].(bool)
+	if !syncTargetBranch {
+		syncTargetBranch, _ = pkg.Context["sync_target_branch"].(bool)
+	}
+	if !syncTargetBranch {
+		return ""
+	}
+	mergeRequest, _ := pkg.Context["merge_request"].(map[string]any)
+	targetBranch := developerContextString(mergeRequest, reworkRequest, "target_branch")
+	if targetBranch == "" {
+		targetBranch = "target_branch"
+	}
+	mergeTargetSHA := developerContextString(reworkRequest, pkg.Context, "merge_target_sha")
+	if mergeTargetSHA == "" {
+		mergeTargetSHA = "见 workspace-manifest.json"
+	}
+	conflictFiles := developerContextStrings(reworkRequest, pkg.Context, "conflict_files")
+	conflictText := strings.Join(conflictFiles, "、")
+	if conflictText == "" {
+		conflictText = "workspace-manifest.json 中 conflict_files 列出的文件"
+	}
+	return "\n\n受控合并解冲突现场：\n" +
+		"- Coordinator 已执行 `git merge --no-commit --no-ff origin/" + targetBranch + "`（merge_target_sha: `" + mergeTargetSHA + "`）；禁止执行 git pull、git merge、git rebase、git commit、git push，也不得切换分支或改写历史。\n" +
+		"- 冲突文件（conflict_files）：" + conflictText + "。仅解决这些冲突文件，彻底移除 `<<<<<<<` / `=======` / `>>>>>>>` 冲突标记并保持两边有效逻辑，解决后仅用 `git add` 暂存这些文件，提交与推送由 Coordinator 完成。\n" +
+		"- 运行相关最小充分测试，输出 outcome = rework_ready、summary、commit_message 与全部 passed = true 的 tests；若无法判定两边意图，输出 insufficient_context 或 fix_failed 并写明 blocker_reason。"
+}
+
+func developerContextString(primary, fallback map[string]any, key string) string {
+	for _, source := range []map[string]any{primary, fallback} {
+		if source == nil {
+			continue
+		}
+		if value, ok := source[key].(string); ok && strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}
+
+func developerContextStrings(primary, fallback map[string]any, key string) []string {
+	for _, source := range []map[string]any{primary, fallback} {
+		if source == nil {
+			continue
+		}
+		switch values := source[key].(type) {
+		case []string:
+			result := make([]string, 0, len(values))
+			for _, value := range values {
+				if trimmed := strings.TrimSpace(value); trimmed != "" {
+					result = append(result, trimmed)
+				}
+			}
+			if len(result) > 0 {
+				return result
+			}
+		case []any:
+			result := make([]string, 0, len(values))
+			for _, value := range values {
+				if text, ok := value.(string); ok {
+					if trimmed := strings.TrimSpace(text); trimmed != "" {
+						result = append(result, trimmed)
+					}
+				}
+			}
+			if len(result) > 0 {
+				return result
+			}
+		}
+	}
+	return nil
+}
 
 func BuildReviewerRunnerPrompt(pkg agent.TaskPackage) (string, error) {
 	if pkg.Role != "ReviewerWorker" {
