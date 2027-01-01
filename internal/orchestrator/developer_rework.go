@@ -14,6 +14,16 @@ import (
 
 var ErrMergeRequestNotManaged = model.ErrMergeRequestNotManaged
 
+const mergeGateReworkTriggerSource = "merge_gate"
+
+func normalizedReworkTriggerSource(request model.MergeRequestReworkRequest) string {
+	triggerSource := strings.TrimSpace(request.TriggerSource)
+	if triggerSource == "" {
+		return "comment"
+	}
+	return triggerSource
+}
+
 func (o *Orchestrator) StartOrResumeMergeRequestRework(ctx context.Context, request model.MergeRequestReworkRequest) (*model.Task, error) {
 	if o.writebacks == nil {
 		return nil, ErrMergeRequestNotManaged
@@ -42,7 +52,7 @@ func (o *Orchestrator) StartOrResumeMergeRequestRework(ctx context.Context, requ
 			return nil, ErrMergeRequestNotManaged
 		}
 	}
-	if !request.RequesterPreAuthorized && !originIssueAssigneeAllowed(origin, request.RequesterID) {
+	if normalizedReworkTriggerSource(request) != mergeGateReworkTriggerSource && !request.RequesterPreAuthorized && !originIssueAssigneeAllowed(origin, request.RequesterID) {
 		return nil, model.ErrMergeRequestReworkRequesterUnauthorized
 	}
 
@@ -194,17 +204,14 @@ func validateMergeRequestReworkRequest(request model.MergeRequestReworkRequest) 
 	if request.MergeRequestIID <= 0 {
 		return errors.New("merge request rework iid is required")
 	}
-	if request.NoteID <= 0 {
+	if request.NoteID <= 0 && normalizedReworkTriggerSource(request) != mergeGateReworkTriggerSource {
 		return errors.New("merge request rework note id is required")
 	}
 	return nil
 }
 
 func mergeRequestReworkContext(origin *model.Task, request model.MergeRequestReworkRequest, latestReview *model.Writeback) (string, error) {
-	triggerSource := strings.TrimSpace(request.TriggerSource)
-	if triggerSource == "" {
-		triggerSource = "comment"
-	}
+	triggerSource := normalizedReworkTriggerSource(request)
 	contextValue := map[string]any{
 		"project": map[string]any{
 			"id":   request.ProjectID,

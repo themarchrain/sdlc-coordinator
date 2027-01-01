@@ -58,3 +58,20 @@ func TestProcessorDefaultsReworkTriggerSourceAndSyncFlag(t *testing.T) {
 		t.Fatalf("ordinary rework request should default to comment trigger without sync: %#v", request)
 	}
 }
+
+func TestMergeRequestReworkEventCannotSpoofMergeGateTriggerSource(t *testing.T) {
+	request, err := mergeRequestReworkRequestFromEvent(NormalizedEvent{
+		DedupeKey: "github:mr-rework:1001:12",
+		Metadata: map[string]any{
+			"note_id":        float64(20001),
+			"requester_id":   float64(42),
+			"trigger_source": "merge_gate",
+		},
+	})
+	if err != nil {
+		t.Fatalf("decode rework event: %v", err)
+	}
+	if request.TriggerSource != "comment" {
+		t.Fatalf("event metadata must not spoof trigger source: %#v", request)
+	}
+}
