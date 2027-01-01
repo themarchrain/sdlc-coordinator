@@ -381,6 +381,9 @@ func (n GitHubNormalizer) normalizeGitHubIssueComment(payload githubWebhookPaylo
 	if operationmarker.Contains(comment.Body) {
 		return ignoredNormalization("coordinator operation comment")
 	}
+	if commentStartsWithIgnore(comment.Body) {
+		return ignoredNormalization("comment starts with /ignore")
+	}
 	// resume 评论的请求者白名单:作者 ∪ 指派人 ∪ 平台白名单;无指派人降级为仅作者。
 	if comment.User == nil || comment.User.ID <= 0 {
 		return ignoredNormalization("comment author is required")
@@ -456,11 +459,14 @@ func (n GitHubNormalizer) normalizeGitHubPRComment(payload githubWebhookPayload)
 	if operationmarker.Contains(comment.Body) {
 		return ignoredNormalization("coordinator operation comment")
 	}
+	if commentStartsWithIgnore(comment.Body) {
+		return ignoredNormalization("comment starts with /ignore")
+	}
 	// 下游 rework 授权依赖 requester 身份;缺作者的评论既无法授权也不能 panic。
 	if comment.User == nil || comment.User.ID <= 0 {
 		return ignoredNormalization("comment author is required")
 	}
-	resumeContext, ok := parseGitLabComment(comment.Body)
+	resumeContext, slashCommand, conflict, ok := parseMergeRequestComment(comment.Body)
 	if !ok {
 		return ignoredNormalization("merge request comment context is required")
 	}
@@ -491,6 +497,22 @@ func (n GitHubNormalizer) normalizeGitHubPRComment(payload githubWebhookPayload)
 		return nil, err
 	}
 
+	metadata := map[string]any{
+		"note_id":                  int(comment.ID),
+		"note_url":                 strings.TrimSpace(comment.HTMLURL),
+		"resume_context":           resumeContext,
+		"requester_id":             int(comment.User.ID),
+		"requester_name":           githubDisplayName(comment.User),
+		"requester_username":       githubUserName(comment.User),
+		"requester_email":          strings.TrimSpace(githubUserEmail(comment.User)),
+		"requester_pre_authorized": githubReworkRequesterPreAuthorized(comment.User, issue, n.reworkAllowedUserIDs),
+		"assignee_ids":             githubUserIDs(issue.Assignees),
+	}
+	if conflict {
+		metadata["sync_target_branch"] = true
+		metadata["slash_command"] = slashCommand
+	}
+
 	return &NormalizationResult{Event: &NormalizedEvent{
 		Source:        "github",
 		Kind:          EventKindMergeRequestReworkRequested,
@@ -505,17 +527,7 @@ func (n GitHubNormalizer) normalizeGitHubPRComment(payload githubWebhookPayload)
 		Description:   issue.Body,
 		Version:       strconv.FormatInt(comment.ID, 10),
 		DedupeKey:     fmt.Sprintf("github:mr-rework:%s:%d", projectID, prNumber),
-		Metadata: map[string]any{
-			"note_id":                  int(comment.ID),
-			"note_url":                 strings.TrimSpace(comment.HTMLURL),
-			"resume_context":           resumeContext,
-			"requester_id":             int(comment.User.ID),
-			"requester_name":           githubDisplayName(comment.User),
-			"requester_username":       githubUserName(comment.User),
-			"requester_email":          strings.TrimSpace(githubUserEmail(comment.User)),
-			"requester_pre_authorized": githubReworkRequesterPreAuthorized(comment.User, issue, n.reworkAllowedUserIDs),
-			"assignee_ids":             githubUserIDs(issue.Assignees),
-		},
+		Metadata:      metadata,
 	}}, nil
 }
 
