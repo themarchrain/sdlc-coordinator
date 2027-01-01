@@ -112,7 +112,8 @@ func run(ctx context.Context, stop func()) int {
 		return 1
 	}
 
-	service, err := newService(config, logger)
+	slot := runner.NewExecutionSlot()
+	service, err := newService(config, logger, runner.WithExecutionSlot(slot))
 	if err != nil {
 		logger.Error("initialize agent runner failed", zap.Error(err))
 		return 1
@@ -122,7 +123,7 @@ func run(ctx context.Context, stop func()) int {
 		authorize = runner.NewHTTPAuthorizer(url, config.InternalToken, nil)
 	}
 	workspaceOps, err := runner.NewWorkspaceOps(runner.WorkspaceOpsConfig{
-		DataRoot: config.DataRoot, WorkspaceRoot: config.WorkspaceRoot, Authorize: authorize,
+		DataRoot: config.DataRoot, WorkspaceRoot: config.WorkspaceRoot, Authorize: authorize, ExecutionSlot: slot,
 	})
 	if err != nil {
 		logger.Error("initialize runner workspace operations failed", zap.Error(err))
@@ -214,10 +215,12 @@ func (w httpErrorLogWriter) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-func newService(config config, logger *zap.Logger) (*runner.Service, error) {
+func newService(config config, logger *zap.Logger, options ...runner.Option) (*runner.Service, error) {
+	serviceOptions := []runner.Option{runner.WithLogger(logger), runner.WithWorkspaceRoot(config.WorkspaceRoot)}
+	serviceOptions = append(serviceOptions, options...)
 	return runner.NewService(config.DataRoot, map[string]runner.Provider{
 		"claude-cli": claudecli.New(config.ClaudeBinary),
 		"codex-cli":  codexcli.New(config.CodexBinary),
 		"pi-cli":     picli.New(config.PiBinary),
-	}, runner.WithLogger(logger), runner.WithWorkspaceRoot(config.WorkspaceRoot))
+	}, serviceOptions...)
 }

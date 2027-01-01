@@ -804,13 +804,8 @@ func TestServiceShutdownCancelsActiveExecutionsAndWaits(t *testing.T) {
 		t.Fatalf("new service: %v", err)
 	}
 	first := sampleRequest()
-	second := sampleRequest()
-	second.ExecutionID = "run-shutdown-second"
-	second.TaskID = "task-shutdown-second"
-	for _, request := range []runner.CreateExecutionRequest{first, second} {
-		if _, err := service.Create(context.Background(), request); err != nil {
-			t.Fatalf("create execution: %v", err)
-		}
+	if _, err := service.Create(context.Background(), first); err != nil {
+		t.Fatalf("create execution: %v", err)
 	}
 	select {
 	case <-provider.started:
@@ -822,7 +817,6 @@ func TestServiceShutdownCancelsActiveExecutionsAndWaits(t *testing.T) {
 	defer cancel()
 	service.Shutdown(shutdownCtx)
 	waitForStatus(t, service, first.ExecutionID, runner.StatusCancelled)
-	waitForStatus(t, service, second.ExecutionID, runner.StatusCancelled)
 }
 
 func TestServiceShutdownReturnsWhenContextExpires(t *testing.T) {

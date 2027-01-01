@@ -17,6 +17,7 @@ type HTTPOption func(*httpOptions)
 
 type httpOptions struct {
 	workspaceOps  *WorkspaceOps
+	executionSlot *ExecutionSlot
 	internalToken string
 }
 

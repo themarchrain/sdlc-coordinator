@@ -77,6 +77,8 @@ type WorkspaceOpsConfig struct {
 	WorkspaceRoot string
 	// MaxInFlight 是并发接纳上限（默认 4）；满员时新操作未被接纳。
 	MaxInFlight int
+	// ExecutionSlot 是与执行面共享的进程内单槽位协调器；未注入时自建独立实例。
+	ExecutionSlot *ExecutionSlot
 	// Authorize 是当前授权确认（commit/push/cleanup 执行前调用，任何实例
 	// 基于共享库裁决）；nil 表示未配置——这些操作将被 fail-closed 拒绝。
 	Authorize func(context.Context, workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error)
@@ -91,6 +93,7 @@ type WorkspaceOps struct {
 	maxInFlight   int
 	inFlight      int
 	accepting     bool
+	slot          *ExecutionSlot
 	now           func() time.Time
 	runLocks      map[string]*sync.Mutex
 
@@ -134,11 +137,16 @@ func NewWorkspaceOps(config WorkspaceOpsConfig) (*WorkspaceOps, error) {
 			return nil, fmt.Errorf("secure runner workspaces: %w", err)
 		}
 	}
+	slot := config.ExecutionSlot
+	if slot == nil {
+		slot = NewExecutionSlot()
+	}
 	ops := &WorkspaceOps{
 		opsRoot:          opsRoot,
 		workspaceRoot:    workspaceRoot,
 		maxInFlight:      maxInFlight,
 		accepting:        true,
+		slot:             slot,
 		now:              time.Now,
 		runLocks:         map[string]*sync.Mutex{},
 		authorize:        config.Authorize,
@@ -683,18 +691,37 @@ func runWorkspaceOp[T any](ctx context.Context, o *WorkspaceOps, kind, operation
 		o.mu.Unlock()
 		return zero, false, ErrTooManyOperations
 	}
+	prepareKind := kind == workspaceproto.KindDeveloperPrepare || kind == workspaceproto.KindWorkspacePrepare
+	bundleKind := kind == workspaceproto.KindTaskBundle
+	if prepareKind {
+		if err := o.slot.reserve(runID); err != nil {
+			o.mu.Unlock()
+			return zero, false, err
+		}
+	} else if bundleKind {
+		o.slot.renewReservation(runID)
+	}
 	now := o.now().UTC()
 	record := &workspaceOperationRecord{
 		OperationID: operationID, Kind: kind, TenantID: tenantID, TaskID: taskID, RunID: runID,
 		PayloadHash: payloadHash, Status: workspaceOpStatusInFlight, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := o.writeRecordLocked(record); err != nil {
+		if prepareKind || bundleKind {
+			o.slot.releaseReservation(runID)
+		}
 		o.mu.Unlock()
 		return zero, false, err
 	}
 	o.inFlight++
 	o.mu.Unlock()
 
+	completed := false
+	defer func() {
+		if (prepareKind || bundleKind) && !completed {
+			o.slot.releaseReservation(runID)
+		}
+	}()
 	defer func() {
 		o.mu.Lock()
 		o.inFlight--
@@ -755,6 +782,7 @@ func runWorkspaceOp[T any](ctx context.Context, o *WorkspaceOps, kind, operation
 		// 校验兜底，不会产生第二笔提交）。
 		return zero, false, err
 	}
+	completed = true
 	return result, false, nil
 }
 
