@@ -470,3 +470,117 @@ func TestLegacyPayloadWithoutRoleEffortsFallsBackToCommonEffort(t *testing.T) {
 		}
 	}
 }
+
+func TestProviderForRolePrefersRoleValueThenCommonFallback(t *testing.T) {
+	config := RunnerConfig{
+		Provider: "codex-cli",
+		RoleProviders: RoleProviderConfig{
+			Developer: "claude-cli",
+			Reviewer:  "pi-cli",
+			Tester:    " codex-cli ",
+		},
+	}
+	for role, want := range map[string]string{
+		"DeveloperWorker": "claude-cli",
+		"ReviewerWorker":  "pi-cli",
+		"TesterWorker":    "codex-cli",
+	} {
+		if got := config.ProviderForRole(role); got != want {
+			t.Fatalf("ProviderForRole(%s) = %q, want %q", role, got, want)
+		}
+	}
+
+	fallback := RunnerConfig{
+		Provider:      " codex-cli ",
+		RoleProviders: RoleProviderConfig{Developer: " ", Reviewer: "claude-cli"},
+	}
+	for role, want := range map[string]string{
+		"DeveloperWorker": "codex-cli",
+		"ReviewerWorker":  "claude-cli",
+		"TesterWorker":    "codex-cli",
+		"UnknownWorker":   "codex-cli",
+		"":                "codex-cli",
+	} {
+		if got := fallback.ProviderForRole(role); got != want {
+			t.Fatalf("ProviderForRole(%s) = %q, want %q", role, got, want)
+		}
+	}
+
+	empty := RunnerConfig{}
+	for _, role := range []string{"DeveloperWorker", "ReviewerWorker", "TesterWorker", "UnknownWorker"} {
+		if got := empty.ProviderForRole(role); got != "" {
+			t.Fatalf("ProviderForRole(%s) = %q, want empty", role, got)
+		}
+	}
+}
+
+func TestValidateRunnerRoleProviders(t *testing.T) {
+	base := Config{CodeHost: configuration.CodeHostConfig{Provider: "gitlab", BaseURL: "https://gitlab.example.com"}}
+	for _, provider := range []string{"", "codex-cli", "claude-cli", "pi-cli"} {
+		candidate := base
+		candidate.Runner.RoleProviders = RoleProviderConfig{Developer: provider, Reviewer: provider, Tester: provider}
+		if errs := Validate(candidate); len(errs) != 0 {
+			t.Fatalf("role provider %q must pass, got %+v", provider, errs)
+		}
+	}
+
+	invalidKey := map[string]func(*RunnerConfig){
+		"runner.role_providers.developer": func(r *RunnerConfig) { r.RoleProviders.Developer = "cursor-cli" },
+		"runner.role_providers.reviewer":  func(r *RunnerConfig) { r.RoleProviders.Reviewer = "cursor-cli" },
+		"runner.role_providers.tester":    func(r *RunnerConfig) { r.RoleProviders.Tester = "cursor-cli" },
+	}
+	for key, mutate := range invalidKey {
+		candidate := base
+		mutate(&candidate.Runner)
+		errs := Validate(candidate)
+		if !errs.Has(key) {
+			t.Fatalf("invalid role provider must be rejected on %s, got %+v", key, errs)
+		}
+		if errs[key] != i18n.Text(i18n.ZhCN, i18n.KeyConfigurationValidationProviderInvalid) {
+			t.Fatalf("error message on %s = %q", key, errs[key])
+		}
+	}
+}
+
+func TestMergeAndMaskCarryRoleProviders(t *testing.T) {
+	codeHost := configuration.EditableCodeHostConfig{Provider: "gitlab", BaseURL: "https://gitlab.example.com"}
+	current := Config{
+		CodeHost: configuration.CodeHostConfig{Provider: "gitlab", BaseURL: "https://gitlab.example.com"},
+		Runner: RunnerConfig{
+			Provider:      "claude-cli",
+			RoleProviders: RoleProviderConfig{Developer: "codex-cli", Reviewer: "claude-cli", Tester: "pi-cli"},
+		},
+	}
+	merged := Merge(current, UpdateRequest{Config: EditableConfig{
+		CodeHost: codeHost,
+		Runner: EditableRunnerConfig{
+			Provider:      "codex-cli",
+			RoleProviders: RoleProviderConfig{Developer: "pi-cli", Reviewer: "codex-cli", Tester: "claude-cli"},
+		},
+	}})
+	if merged.Runner.RoleProviders != (RoleProviderConfig{Developer: "pi-cli", Reviewer: "codex-cli", Tester: "claude-cli"}) {
+		t.Fatalf("merge must take request role providers, got %+v", merged.Runner.RoleProviders)
+	}
+
+	view := Mask(merged)
+	if view.Config.Runner.RoleProviders != (RoleProviderConfig{Developer: "pi-cli", Reviewer: "codex-cli", Tester: "claude-cli"}) {
+		t.Fatalf("mask must carry role providers, got %+v", view.Config.Runner.RoleProviders)
+	}
+
+	cleared := Merge(current, UpdateRequest{Config: EditableConfig{CodeHost: codeHost}})
+	if cleared.Runner.RoleProviders != (RoleProviderConfig{}) {
+		t.Fatalf("empty request role providers must reset to empty, got %+v", cleared.Runner.RoleProviders)
+	}
+}
+
+func TestLegacyPayloadWithoutRoleProvidersFallsBackToCommonProvider(t *testing.T) {
+	var config Config
+	if err := json.Unmarshal([]byte(`{"runner":{"provider":"codex-cli","effort":"high","task_timeout":"30m"}}`), &config); err != nil {
+		t.Fatalf("decode legacy payload: %v", err)
+	}
+	for _, role := range []string{"DeveloperWorker", "ReviewerWorker", "TesterWorker"} {
+		if got := config.Runner.ProviderForRole(role); got != "codex-cli" {
+			t.Fatalf("legacy payload ProviderForRole(%s) = %q, want codex-cli", role, got)
+		}
+	}
+}

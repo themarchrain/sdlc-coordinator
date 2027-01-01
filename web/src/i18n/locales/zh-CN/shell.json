@@ -16,6 +16,7 @@
     "operations": "安全操作",
     "connectors": "连接器实例",
     "reviewTemplates": "审查模板",
+    "agentSettings": "智能体设置",
     "orgManagement": "组织管理",
     "systemOverview": "系统总览",
     "auditLog": "审计日志"

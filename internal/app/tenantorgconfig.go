@@ -215,7 +215,7 @@ func tenantRunnerProviderLookupForRole(provider *orgconfig.Provider, logger *zap
 			logger.Warn("load tenant runtime config for runner selection failed", zap.Uint("tenant_id", tenantID), zap.Error(err))
 		}
 		selection := orchestrator.RunnerSelection{
-			Provider: strings.TrimSpace(config.Runner.Provider),
+			Provider: config.Runner.ProviderForRole(role),
 			Effort:   config.Runner.EffortForRole(role),
 		}
 		if raw := strings.TrimSpace(config.Runner.TaskTimeout); raw != "" {

@@ -47,17 +47,45 @@ type RoleEffortConfig struct {
 	Tester    string `json:"tester"`
 }
 
+// RoleProviderConfig 是组织段按 Agent 角色覆盖的执行 CLI；空串表示回落
+// 到同级 RunnerConfig.Provider（再空则回落系统默认）。
+type RoleProviderConfig struct {
+	Developer string `json:"developer"`
+	Reviewer  string `json:"reviewer"`
+	Tester    string `json:"tester"`
+}
+
 // RunnerConfig 是组织段的执行选择：provider/effort 空串与 task_timeout
 // 空串均表示跟随系统默认；合法取值与系统段 agent_runner 同名字段一致
 // （CLI 为 codex-cli/claude-cli/pi-cli，推理强度为 low/medium/high/xhigh/max
 // 五档，单任务超时为 1 分钟到 4 小时的时长；可选集合由系统接入槽位派生）。
-// RoleEfforts 按 Agent 角色覆盖推理强度，空串跟随 Effort。
-// 字段独立解析：组织只设其一时，派发不覆盖另一个。
+// RoleEfforts 按 Agent 角色覆盖推理强度，空串跟随 Effort；RoleProviders
+// 按 Agent 角色覆盖执行 CLI，空串跟随 Provider。字段独立解析：组织只设其中
+// 一个时，派发不覆盖另一个。
 type RunnerConfig struct {
-	Provider    string           `json:"provider"`
-	Effort      string           `json:"effort"`
-	RoleEfforts RoleEffortConfig `json:"role_efforts"`
-	TaskTimeout string           `json:"task_timeout"`
+	Provider      string             `json:"provider"`
+	Effort        string             `json:"effort"`
+	RoleProviders RoleProviderConfig `json:"role_providers"`
+	RoleEfforts   RoleEffortConfig   `json:"role_efforts"`
+	TaskTimeout   string             `json:"task_timeout"`
+}
+
+// ProviderForRole 返回指定 Agent 角色的有效执行 CLI 配置：优先取角色专用
+// 值，空串或未识别角色回落到组织级通用 Provider（再空则交由调用方回落系统默认）。
+func (c RunnerConfig) ProviderForRole(role string) string {
+	var scoped string
+	switch strings.TrimSpace(role) {
+	case "DeveloperWorker":
+		scoped = strings.TrimSpace(c.RoleProviders.Developer)
+	case "ReviewerWorker":
+		scoped = strings.TrimSpace(c.RoleProviders.Reviewer)
+	case "TesterWorker":
+		scoped = strings.TrimSpace(c.RoleProviders.Tester)
+	}
+	if scoped != "" {
+		return scoped
+	}
+	return strings.TrimSpace(c.Provider)
 }
 
 // EffortForRole 返回指定 Agent 角色的有效推理强度配置：优先取角色专用
@@ -185,10 +213,11 @@ type EditableConfig struct {
 // EditableRunnerConfig 与 RunnerConfig 同形状（执行选择无密钥语义，
 // 编辑面直接读写原值）。
 type EditableRunnerConfig struct {
-	Provider    string           `json:"provider"`
-	Effort      string           `json:"effort"`
-	RoleEfforts RoleEffortConfig `json:"role_efforts"`
-	TaskTimeout string           `json:"task_timeout"`
+	Provider      string             `json:"provider"`
+	Effort        string             `json:"effort"`
+	RoleProviders RoleProviderConfig `json:"role_providers"`
+	RoleEfforts   RoleEffortConfig   `json:"role_efforts"`
+	TaskTimeout   string             `json:"task_timeout"`
 }
 
 type SecretChanges struct {
@@ -258,10 +287,18 @@ func ValidateForLocale(config Config, locale i18n.Locale) configuration.Validati
 		}
 	}
 	// 执行 CLI 选择可空(空=跟随系统默认),非空时合法值与系统段
-	// agent_runner.provider 规则一致。
-	runnerProvider := strings.TrimSpace(config.Runner.Provider)
-	if runnerProvider != "" && runnerProvider != "codex-cli" && runnerProvider != "claude-cli" && runnerProvider != "pi-cli" {
+	// agent_runner.provider 规则一致;角色覆盖走同一规则。
+	if !validateProvider(config.Runner.Provider) {
 		errs["runner.provider"] = i18n.Text(locale, i18n.KeyConfigurationValidationProviderInvalid)
+	}
+	if !validateProvider(config.Runner.RoleProviders.Developer) {
+		errs["runner.role_providers.developer"] = i18n.Text(locale, i18n.KeyConfigurationValidationProviderInvalid)
+	}
+	if !validateProvider(config.Runner.RoleProviders.Reviewer) {
+		errs["runner.role_providers.reviewer"] = i18n.Text(locale, i18n.KeyConfigurationValidationProviderInvalid)
+	}
+	if !validateProvider(config.Runner.RoleProviders.Tester) {
+		errs["runner.role_providers.tester"] = i18n.Text(locale, i18n.KeyConfigurationValidationProviderInvalid)
 	}
 	// 推理强度可空(空=跟随系统默认),非空时合法值与系统段
 	// agent_runner.effort 规则一致(五档);角色覆盖走同一规则。
@@ -313,10 +350,11 @@ func Merge(current Config, request UpdateRequest) Config {
 		},
 		// 执行选择无密钥语义,直接取提交值(空=跟随系统默认)。
 		Runner: RunnerConfig{
-			Provider:    request.Config.Runner.Provider,
-			Effort:      request.Config.Runner.Effort,
-			RoleEfforts: request.Config.Runner.RoleEfforts,
-			TaskTimeout: request.Config.Runner.TaskTimeout,
+			Provider:      request.Config.Runner.Provider,
+			Effort:        request.Config.Runner.Effort,
+			RoleProviders: request.Config.Runner.RoleProviders,
+			RoleEfforts:   request.Config.Runner.RoleEfforts,
+			TaskTimeout:   request.Config.Runner.TaskTimeout,
 		},
 	}
 	applySecretChange(&result.IM.Telegram.BotToken, request.Secrets.TelegramBotToken, request.Secrets.ClearTelegramBotToken)
@@ -356,16 +394,26 @@ func Mask(config Config) View {
 				ReviewerMentions: cloneStringSlice(config.IM.ReviewerMentions),
 			},
 			Runner: EditableRunnerConfig{
-				Provider:    config.Runner.Provider,
-				Effort:      config.Runner.Effort,
-				RoleEfforts: config.Runner.RoleEfforts,
-				TaskTimeout: config.Runner.TaskTimeout,
+				Provider:      config.Runner.Provider,
+				Effort:        config.Runner.Effort,
+				RoleProviders: config.Runner.RoleProviders,
+				RoleEfforts:   config.Runner.RoleEfforts,
+				TaskTimeout:   config.Runner.TaskTimeout,
 			},
 		},
 		Secrets: SecretStatus{
 			TelegramBotTokenConfigured: strings.TrimSpace(config.IM.Telegram.BotToken) != "",
 			FeishuSecretConfigured:     strings.TrimSpace(config.IM.Feishu.Secret) != "",
 		},
+	}
+}
+
+func validateProvider(value string) bool {
+	switch strings.TrimSpace(value) {
+	case "", "codex-cli", "claude-cli", "pi-cli":
+		return true
+	default:
+		return false
 	}
 }
 

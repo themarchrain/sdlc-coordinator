@@ -565,6 +565,7 @@ export interface ConfigurationCapabilities {
   pi_model?: string
 }
 
+export type RunnerProviderOption = '' | 'codex-cli' | 'claude-cli' | 'pi-cli'
 export type RunnerEffortOption = '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 export interface TenantConfigurationConfig {
@@ -588,8 +589,13 @@ export interface TenantConfigurationConfig {
     reviewer_mentions: string[]
   }
   runner: {
-    provider: '' | 'codex-cli' | 'claude-cli' | 'pi-cli'
+    provider: RunnerProviderOption
     effort: RunnerEffortOption
+    role_providers?: {
+      developer: RunnerProviderOption
+      reviewer: RunnerProviderOption
+      tester: RunnerProviderOption
+    }
     role_efforts?: {
       developer: RunnerEffortOption
       reviewer: RunnerEffortOption
