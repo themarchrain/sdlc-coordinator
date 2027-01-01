@@ -304,8 +304,10 @@ func (c *ResultChannelCoordinator) submitDeveloperResult(
 				TaskType: task.Type, RepositoryURL: workspaceRequest.RepositoryURL,
 				TargetBranch: workspaceRequest.TargetBranch, DeliveryBranch: workspaceRequest.DeliveryBranch,
 				CommitSHA: checkpoint.CommitSHA, BaselineSHA: checkpoint.BaselineSHA,
-				Credential:    workspaceRequest.Credential,
-				DeliveryOwner: deliveryLease.Owner, DeliveryGeneration: deliveryLease.Generation,
+				MergeTargetSHA: checkpoint.MergeTargetSHA,
+				ConflictFiles:  append([]string(nil), checkpoint.ConflictFiles...),
+				Credential:     workspaceRequest.Credential,
+				DeliveryOwner:  deliveryLease.Owner, DeliveryGeneration: deliveryLease.Generation,
 			})
 		} else {
 			// commit 与下方 push 共用外层 err:推送错误必须走 217 行的
@@ -317,7 +319,9 @@ func (c *ResultChannelCoordinator) submitDeveloperResult(
 				GitAuthorEmail: workspaceRequest.GitAuthorEmail,
 				TaskType:       task.Type, RepositoryURL: workspaceRequest.RepositoryURL,
 				TargetBranch: workspaceRequest.TargetBranch, DeliveryBranch: workspaceRequest.DeliveryBranch,
-				BaselineSHA: checkpoint.BaselineSHA,
+				BaselineSHA:    checkpoint.BaselineSHA,
+				MergeTargetSHA: checkpoint.MergeTargetSHA,
+				ConflictFiles:  append([]string(nil), checkpoint.ConflictFiles...),
 				// 执行权身份随行到 Runner 的授权确认：接管后旧持有者的
 				// 新请求被拒（已受理的固定操作仍可完成与回读）。
 				DeliveryOwner: deliveryLease.Owner, DeliveryGeneration: deliveryLease.Generation,
@@ -345,8 +349,10 @@ func (c *ResultChannelCoordinator) submitDeveloperResult(
 				TaskType: task.Type, RepositoryURL: workspaceRequest.RepositoryURL,
 				TargetBranch: workspaceRequest.TargetBranch, DeliveryBranch: workspaceRequest.DeliveryBranch,
 				CommitSHA: commit.CommitSHA, BaselineSHA: checkpoint.BaselineSHA,
-				Credential:    workspaceRequest.Credential,
-				DeliveryOwner: deliveryLease.Owner, DeliveryGeneration: deliveryLease.Generation,
+				MergeTargetSHA: checkpoint.MergeTargetSHA,
+				ConflictFiles:  append([]string(nil), checkpoint.ConflictFiles...),
+				Credential:     workspaceRequest.Credential,
+				DeliveryOwner:  deliveryLease.Owner, DeliveryGeneration: deliveryLease.Generation,
 			})
 		}
 		if err != nil {

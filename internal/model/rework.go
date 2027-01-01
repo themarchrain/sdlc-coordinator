@@ -40,6 +40,9 @@ type MergeRequestReworkRequest struct {
 	RequesterPreAuthorized  bool
 	AssigneeIDs             []int
 	ReviewerIDs             []int
+	SyncTargetBranch        bool
+	TriggerSource           string
+	SlashCommand            string
 }
 
 type MergeRequestLifecycleRequest struct {

@@ -119,15 +119,15 @@ func (c *DeveloperRunnerCoordinator) Start(ctx context.Context, request Develope
 	if err := c.validateDependencies(); err != nil {
 		return nil, err
 	}
-	if c.bundleSink == nil {
-		return nil, errors.New("runner task bundle publisher is required")
-	}
 	if err := validateDeveloperRunnerTask(request.Task, request.Run); err != nil {
 		return nil, err
 	}
 	workspaceRequest, err := normalizeDeveloperWorkspaceRequest(request)
 	if err != nil {
 		return nil, err
+	}
+	if c.bundleSink == nil && !workspaceRequest.SyncTargetBranch {
+		return nil, errors.New("runner task bundle publisher is required")
 	}
 	runRoot := strings.TrimSpace(request.Run.RunnerWorkspacePath)
 	// 组织段执行选择覆盖请求 Provider 的 Name/Effort 与派发超时（值拷贝，
@@ -165,14 +165,46 @@ func (c *DeveloperRunnerCoordinator) Start(ctx context.Context, request Develope
 		if manifest == nil || manifest.Status != workspace.ManifestStatusReady || manifest.TaskID != request.Task.TaskID || manifest.RunID != request.Run.RunID || manifest.Role != "DeveloperWorker" {
 			return nil, errors.New("developer workspace manifest is not ready for current task and run")
 		}
+		mergeState, err := controlledMergeState(workspaceRequest, manifest)
+		if err != nil {
+			return nil, err
+		}
+		mergeTargetSHA := strings.ToLower(strings.TrimSpace(manifest.Repository.MergeTargetSHA))
 		if err := c.checkpoints.RecordBaseline(ctx, &model.DeveloperDeliveryCheckpoint{
 			TaskID: request.Task.TaskID, RunID: request.Run.RunID, TaskType: request.Task.Type,
 			RepositoryURL: workspaceRequest.RepositoryURL, DeliveryBranch: workspaceRequest.DeliveryBranch,
-			BaselineSHA: strings.ToLower(strings.TrimSpace(manifest.Repository.InitialHeadSHA)),
+			BaselineSHA:    strings.ToLower(strings.TrimSpace(manifest.Repository.InitialHeadSHA)),
+			MergeTargetSHA: mergeTargetSHA,
+			ConflictFiles:  append([]string(nil), manifest.Repository.ConflictFiles...),
 		}); err != nil {
 			return nil, fmt.Errorf("record developer delivery baseline: %w", err)
 		}
-		bundle, err := workers.BuildDeveloperRunnerTaskBundle(request.Task, request.Run)
+		switch mergeState {
+		case workspace.MergeStateUpToDate:
+			if err := c.completeControlledMergeRun(ctx, request.Task, request.Run, "target branch is already merged into source branch", nil); err != nil {
+				return nil, err
+			}
+			return nil, nil
+		case workspace.MergeStateClean:
+			if err := c.deliverControlledCleanMerge(ctx, request.Task, request.Run, workspaceRequest, manifest); err != nil {
+				return nil, err
+			}
+			return nil, nil
+		}
+		if c.bundleSink == nil {
+			return nil, errors.New("runner task bundle publisher is required")
+		}
+		bundleTask := request.Task
+		if mergeState == workspace.MergeStateConflicted {
+			contextJSON, err := developerControlledMergeContextJSON(request.Task.ContextJSON, manifest.Repository)
+			if err != nil {
+				return nil, err
+			}
+			copy := *request.Task
+			copy.ContextJSON = contextJSON
+			bundleTask = &copy
+		}
+		bundle, err := workers.BuildDeveloperRunnerTaskBundle(bundleTask, request.Run)
 		if err != nil {
 			return nil, fmt.Errorf("build developer task bundle: %w", err)
 		}
@@ -191,6 +223,186 @@ func (c *DeveloperRunnerCoordinator) Start(ctx context.Context, request Develope
 	}
 	pinRunnerSelectionOnRun(ctx, c.runs, request.Run, providerConfig.Name, providerConfig.Effort, taskTimeout)
 	return c.core.Start(ctx, request.Task, request.Run, executionRequest)
+}
+
+func controlledMergeState(request workspace.DeveloperRequest, manifest *workspace.Manifest) (string, error) {
+	state := strings.ToLower(strings.TrimSpace(manifest.Repository.MergeState))
+	if state == "" {
+		if request.SyncTargetBranch {
+			return "", errors.New("controlled merge prepare did not report a merge state")
+		}
+		return "", nil
+	}
+	if !request.SyncTargetBranch {
+		return "", fmt.Errorf("workspace reported merge state %q without sync_target_branch", state)
+	}
+	switch state {
+	case workspace.MergeStateUpToDate, workspace.MergeStateClean, workspace.MergeStateConflicted:
+	default:
+		return "", fmt.Errorf("unsupported controlled merge state %q", state)
+	}
+	if strings.TrimSpace(manifest.Repository.MergeTargetSHA) == "" {
+		return "", errors.New("controlled merge prepare did not report merge target sha")
+	}
+	if state == workspace.MergeStateConflicted && len(manifest.Repository.ConflictFiles) == 0 {
+		return "", errors.New("conflicted controlled merge prepare did not report conflict files")
+	}
+	return state, nil
+}
+
+func developerControlledMergeContextJSON(raw string, repository workspace.RepositoryManifest) (string, error) {
+	contextValue := map[string]any{}
+	if strings.TrimSpace(raw) != "" {
+		if err := json.Unmarshal([]byte(raw), &contextValue); err != nil {
+			return "", fmt.Errorf("decode developer task context for controlled merge: %w", err)
+		}
+	}
+	reworkRequest, _ := contextValue["rework_request"].(map[string]any)
+	if reworkRequest == nil {
+		reworkRequest = map[string]any{}
+		contextValue["rework_request"] = reworkRequest
+	}
+	reworkRequest["sync_target_branch"] = true
+	reworkRequest["merge_target_sha"] = strings.ToLower(strings.TrimSpace(repository.MergeTargetSHA))
+	reworkRequest["conflict_files"] = append([]string(nil), repository.ConflictFiles...)
+	encoded, err := json.Marshal(contextValue)
+	if err != nil {
+		return "", fmt.Errorf("encode developer task context for controlled merge: %w", err)
+	}
+	return string(encoded), nil
+}
+
+func (c *DeveloperRunnerCoordinator) deliverControlledCleanMerge(ctx context.Context, task *model.Task, run *model.Run, request workspace.DeveloperRequest, manifest *workspace.Manifest) error {
+	finalizeCtx, cancel := context.WithTimeout(ctx, developerFinalizeTimeout)
+	defer cancel()
+	lease, won, err := c.channel.acquireDeliveryRight(finalizeCtx, run.RunID)
+	if err != nil {
+		return fmt.Errorf("acquire developer delivery right: %w", err)
+	}
+	if !won {
+		return errors.New("developer delivery is currently owned by another coordinator instance")
+	}
+	defer c.channel.releaseDeliveryRight(lease)
+	checkpoint, err := c.checkpoints.Load(finalizeCtx, run.RunID)
+	if err != nil {
+		return fmt.Errorf("load developer delivery checkpoint: %w", err)
+	}
+	if checkpoint == nil {
+		return errors.New("developer delivery baseline is not recorded for the run; redispatch the task")
+	}
+	if checkpoint.TaskID != task.TaskID || checkpoint.TaskType != task.Type ||
+		checkpoint.RepositoryURL != request.RepositoryURL || checkpoint.DeliveryBranch != request.DeliveryBranch {
+		return errors.New("developer delivery baseline does not match the current task and run")
+	}
+	if !strings.EqualFold(strings.TrimSpace(checkpoint.MergeTargetSHA), strings.TrimSpace(manifest.Repository.MergeTargetSHA)) {
+		return errors.New("developer delivery baseline merge target does not match the prepared workspace")
+	}
+	sourceBranch := strings.TrimSpace(request.SourceBranch)
+	if sourceBranch == "" {
+		sourceBranch = strings.TrimSpace(request.DeliveryBranch)
+	}
+	targetBranch := strings.TrimSpace(request.TargetBranch)
+	if targetBranch == "" {
+		targetBranch = strings.TrimSpace(manifest.Repository.TargetBranch)
+	}
+	var delivery *workspace.DeveloperDelivery
+	if checkpoint.CommitSHA != "" {
+		if !c.channel.verifyDeliveryRight(finalizeCtx, lease) {
+			return errors.New("developer delivery right was lost before push")
+		}
+		delivery, err = c.channel.pushAdmitted(finalizeCtx, workspace.DeveloperPushRequest{
+			TaskID: task.TaskID, RunID: run.RunID,
+			TaskType: task.Type, RepositoryURL: request.RepositoryURL,
+			TargetBranch: request.TargetBranch, DeliveryBranch: request.DeliveryBranch,
+			CommitSHA: checkpoint.CommitSHA, BaselineSHA: checkpoint.BaselineSHA,
+			MergeTargetSHA: checkpoint.MergeTargetSHA,
+			ConflictFiles:  append([]string(nil), checkpoint.ConflictFiles...),
+			Credential:     request.Credential,
+			DeliveryOwner:  lease.Owner, DeliveryGeneration: lease.Generation,
+		})
+	} else {
+		var commit *workspace.DeveloperCommitResult
+		commit, err = c.channel.commitAdmitted(finalizeCtx, workspace.DeveloperCommitRequest{
+			TaskID: task.TaskID, RunID: run.RunID,
+			CommitMessage: fmt.Sprintf("chore: merge %s into %s", targetBranch, sourceBranch),
+			GitAuthorName: request.GitAuthorName, GitAuthorEmail: request.GitAuthorEmail,
+			TaskType: task.Type, RepositoryURL: request.RepositoryURL,
+			TargetBranch: request.TargetBranch, DeliveryBranch: request.DeliveryBranch,
+			BaselineSHA: checkpoint.BaselineSHA, MergeTargetSHA: checkpoint.MergeTargetSHA,
+			ConflictFiles: append([]string(nil), checkpoint.ConflictFiles...),
+			DeliveryOwner: lease.Owner, DeliveryGeneration: lease.Generation,
+		})
+		if err != nil {
+			return fmt.Errorf("create developer git delivery: %w", err)
+		}
+		if err := c.checkpoints.RecordCommit(finalizeCtx, run.RunID, commit.CommitSHA); err != nil {
+			return fmt.Errorf("record developer delivery checkpoint: %w (the created commit will not be pushed)", err)
+		}
+		if !c.channel.verifyDeliveryRight(finalizeCtx, lease) {
+			return errors.New("developer delivery right was lost before push")
+		}
+		delivery, err = c.channel.pushAdmitted(finalizeCtx, workspace.DeveloperPushRequest{
+			TaskID: task.TaskID, RunID: run.RunID,
+			TaskType: task.Type, RepositoryURL: request.RepositoryURL,
+			TargetBranch: request.TargetBranch, DeliveryBranch: request.DeliveryBranch,
+			CommitSHA: commit.CommitSHA, BaselineSHA: checkpoint.BaselineSHA,
+			MergeTargetSHA: checkpoint.MergeTargetSHA,
+			ConflictFiles:  append([]string(nil), checkpoint.ConflictFiles...),
+			Credential:     request.Credential,
+			DeliveryOwner:  lease.Owner, DeliveryGeneration: lease.Generation,
+		})
+	}
+	if err != nil {
+		return fmt.Errorf("push developer git delivery: %w", err)
+	}
+	artifacts := map[string]any{
+		"commit_sha":       delivery.CommitSHA,
+		"changed_files":    delivery.ChangedFiles,
+		"diff":             delivery.DiffSummary,
+		"delivery_branch":  request.DeliveryBranch,
+		"merge_target_sha": checkpoint.MergeTargetSHA,
+	}
+	return c.completeControlledMergeRun(ctx, task, run, fmt.Sprintf("merged %s into %s without conflicts", targetBranch, sourceBranch), artifacts)
+}
+
+type developerControlledRunCompleter interface {
+	CompleteDeveloperControlledRun(ctx context.Context, taskID, runID, outputJSON string) (bool, error)
+}
+
+func (c *DeveloperRunnerCoordinator) completeControlledMergeRun(ctx context.Context, task *model.Task, run *model.Run, summary string, artifacts map[string]any) error {
+	canonical := results.CanonicalResult{
+		TaskID: task.TaskID, RunID: run.RunID, Status: results.StatusSucceeded,
+		Summary: summary, Artifacts: artifacts,
+	}
+	raw, err := json.Marshal(canonical)
+	if err != nil {
+		return fmt.Errorf("encode controlled merge evidence: %w", err)
+	}
+	if completer, ok := c.tasks.(developerControlledRunCompleter); ok {
+		completed, err := completer.CompleteDeveloperControlledRun(ctx, task.TaskID, run.RunID, string(raw))
+		if err != nil {
+			return fmt.Errorf("complete controlled merge run: %w", err)
+		}
+		if !completed {
+			return fmt.Errorf("controlled merge run %s is no longer current", run.RunID)
+		}
+		return nil
+	}
+	task.Status = model.TaskStatusWaitingMerge
+	task.LeaseUntil = nil
+	task.LastError = ""
+	if err := c.tasks.Update(ctx, task); err != nil {
+		return fmt.Errorf("complete controlled merge task: %w", err)
+	}
+	now := time.Now().UTC()
+	run.Status = model.RunStatusSucceeded
+	run.OutputJSON = string(raw)
+	run.ErrorMessage = ""
+	run.CompletedAt = &now
+	if err := c.runs.Update(ctx, run); err != nil {
+		return fmt.Errorf("complete controlled merge run: %w", err)
+	}
+	return nil
 }
 
 func (c *DeveloperRunnerCoordinator) deliverTaskBundle(ctx context.Context, task *model.Task, run *model.Run, bundle agent.TaskBundle) (string, error) {
@@ -293,6 +505,9 @@ func normalizeDeveloperWorkspaceRequest(request DeveloperRunnerStartRequest) (wo
 				TargetBranch    string `json:"target_branch"`
 				ExpectedHeadSHA string `json:"expected_head_sha"`
 			} `json:"merge_request"`
+			ReworkRequest struct {
+				SyncTargetBranch bool `json:"sync_target_branch"`
+			} `json:"rework_request"`
 		}
 		if err := json.Unmarshal([]byte(request.Task.ContextJSON), &contextValue); err != nil {
 			return workspace.DeveloperRequest{}, fmt.Errorf("decode developer rework context: %w", err)
@@ -306,6 +521,7 @@ func normalizeDeveloperWorkspaceRequest(request DeveloperRunnerStartRequest) (wo
 		if result.ExpectedHeadSHA == "" {
 			result.ExpectedHeadSHA = contextValue.MergeRequest.ExpectedHeadSHA
 		}
+		result.SyncTargetBranch = result.SyncTargetBranch || contextValue.ReworkRequest.SyncTargetBranch
 	}
 	return result, nil
 }

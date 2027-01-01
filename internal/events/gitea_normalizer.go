@@ -375,6 +375,9 @@ func (n GiteaNormalizer) normalizeGiteaIssueComment(payload giteaWebhookPayload)
 	if operationmarker.Contains(comment.Body) {
 		return ignoredNormalization("coordinator operation comment")
 	}
+	if commentStartsWithIgnore(comment.Body) {
+		return ignoredNormalization("comment starts with /ignore")
+	}
 	// resume 评论的请求者白名单:作者 ∪ 指派人 ∪ 平台白名单;无指派人降级为仅作者。
 	if comment.User == nil || comment.User.ID <= 0 {
 		return ignoredNormalization("comment author is required")
@@ -450,11 +453,14 @@ func (n GiteaNormalizer) normalizeGiteaPRComment(payload giteaWebhookPayload) (*
 	if operationmarker.Contains(comment.Body) {
 		return ignoredNormalization("coordinator operation comment")
 	}
+	if commentStartsWithIgnore(comment.Body) {
+		return ignoredNormalization("comment starts with /ignore")
+	}
 	// 下游 rework 授权依赖 requester 身份;缺作者的评论既无法授权也不能 panic。
 	if comment.User == nil || comment.User.ID <= 0 {
 		return ignoredNormalization("comment author is required")
 	}
-	resumeContext, ok := parseGitLabComment(comment.Body)
+	resumeContext, slashCommand, conflict, ok := parseMergeRequestComment(comment.Body)
 	if !ok {
 		return ignoredNormalization("merge request comment context is required")
 	}
@@ -504,6 +510,22 @@ func (n GiteaNormalizer) normalizeGiteaPRComment(payload giteaWebhookPayload) (*
 		targetBranch = strings.TrimSpace(pr.Base.Ref)
 	}
 
+	metadata := map[string]any{
+		"note_id":                  giteaInt(comment.ID),
+		"note_url":                 strings.TrimSpace(comment.HTMLURL),
+		"resume_context":           resumeContext,
+		"requester_id":             giteaInt(comment.User.ID),
+		"requester_name":           giteaDisplayName(comment.User),
+		"requester_username":       giteaUserName(comment.User),
+		"requester_email":          strings.TrimSpace(giteaUserEmail(comment.User)),
+		"requester_pre_authorized": giteaReworkRequesterPreAuthorized(comment.User, issue, n.reworkAllowedUserIDs),
+		"assignee_ids":             giteaUserIDs(issue.Assignees),
+	}
+	if conflict {
+		metadata["sync_target_branch"] = true
+		metadata["slash_command"] = slashCommand
+	}
+
 	return &NormalizationResult{Event: &NormalizedEvent{
 		Source:        "gitea",
 		Kind:          EventKindMergeRequestReworkRequested,
@@ -521,17 +543,7 @@ func (n GiteaNormalizer) normalizeGiteaPRComment(payload giteaWebhookPayload) (*
 		HeadSHA:       headSHA,
 		Version:       strconv.FormatInt(comment.ID, 10),
 		DedupeKey:     fmt.Sprintf("gitea:mr-rework:%s:%d", projectID, prNumber),
-		Metadata: map[string]any{
-			"note_id":                  giteaInt(comment.ID),
-			"note_url":                 strings.TrimSpace(comment.HTMLURL),
-			"resume_context":           resumeContext,
-			"requester_id":             giteaInt(comment.User.ID),
-			"requester_name":           giteaDisplayName(comment.User),
-			"requester_username":       giteaUserName(comment.User),
-			"requester_email":          strings.TrimSpace(giteaUserEmail(comment.User)),
-			"requester_pre_authorized": giteaReworkRequesterPreAuthorized(comment.User, issue, n.reworkAllowedUserIDs),
-			"assignee_ids":             giteaUserIDs(issue.Assignees),
-		},
+		Metadata:      metadata,
 	}}, nil
 }
 

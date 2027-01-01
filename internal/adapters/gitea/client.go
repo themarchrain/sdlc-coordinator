@@ -15,6 +15,8 @@ import (
 	"sdlc-coordinator/internal/adapters/codehost"
 )
 
+const maxErrorResponseBodyBytes = 64 * 1024
+
 type Client struct {
 	baseURL    string
 	token      string
@@ -238,8 +240,9 @@ func (c *Client) MergePullRequest(ctx context.Context, repo string, mrIID int, r
 	}, nil
 }
 
-// mapMergeStatusError 把确定拒绝映射为门禁哨兵:409 为头部失配,其余 4xx 为不可重试拒绝;
-// 408/429 保持可重试,5xx 与网络错误保持歧义;读与合两个入口共用此分类。
+// mapMergeStatusError 把确定拒绝映射为门禁哨兵:409 冲突体为合并冲突,
+// 其余 409 保持头部失配,其余 4xx 为不可重试拒绝;408/429 保持可重试,
+// 5xx 与网络错误保持歧义;读与合两个入口共用此分类。
 func mapMergeStatusError(err error) error {
 	if codehost.IsTransientRejection(err) {
 		return err
@@ -250,6 +253,15 @@ func mapMergeStatusError(err error) error {
 	}
 	switch {
 	case status.StatusCode == http.StatusConflict:
+		if status.Truncated {
+			return fmt.Errorf("%w: merge error response was truncated: %s", codehost.ErrMergeRejected, status.Message)
+		}
+		if stdout, stderr, ok := giteaStructuredMergeError(status); ok {
+			if isGiteaMergeConflictOutput(stdout, stderr) {
+				return fmt.Errorf("%w: %s", codehost.ErrMergeConflict, status.Message)
+			}
+			return fmt.Errorf("%w: %s", codehost.ErrMergeRejected, status.Message)
+		}
 		return fmt.Errorf("%w: %s", codehost.ErrMergeHeadMismatch, status.Message)
 	case status.StatusCode == http.StatusMethodNotAllowed && strings.Contains(status.Message, "Please try again later"):
 		// Gitea 在 PR checking 窗口对合并/读取返回 405,属可重试;其余 405 仍是确定拒绝。
@@ -258,6 +270,39 @@ func mapMergeStatusError(err error) error {
 		return fmt.Errorf("%w: %s", codehost.ErrMergeRejected, status.Message)
 	}
 	return err
+}
+
+// giteaStructuredMergeError 解析 Gitea MergeError 结构的 JSON 体:Style 与
+// StdOut/StdErr 字段同时存在才算结构化合并错误,APIError 的 {"message": ...}
+// 仍走 409 头部失配分类。
+func giteaStructuredMergeError(status *StatusError) (string, string, bool) {
+	var payload map[string]json.RawMessage
+	if json.Unmarshal([]byte(strings.TrimSpace(status.Body)), &payload) != nil {
+		return "", "", false
+	}
+	if _, hasStyle := payload["Style"]; !hasStyle {
+		return "", "", false
+	}
+	stdoutRaw, hasStdOut := payload["StdOut"]
+	stderrRaw, hasStdErr := payload["StdErr"]
+	if !hasStdOut && !hasStdErr {
+		return "", "", false
+	}
+	var stdout, stderr string
+	_ = json.Unmarshal(stdoutRaw, &stdout)
+	_ = json.Unmarshal(stderrRaw, &stderr)
+	return stdout, stderr, true
+}
+
+func isGiteaMergeConflictOutput(stdout, stderr string) bool {
+	combined := strings.ToLower(stdout + "\n" + stderr)
+	if strings.Contains(combined, "unrelated histories") {
+		return false
+	}
+	if strings.TrimSpace(stdout) != "" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(stderr), "conflict")
 }
 
 func splitRepo(repo string) (string, string, error) {
@@ -385,8 +430,13 @@ func (c *Client) doJSON(ctx context.Context, method, path string, in any, out an
 	defer resp.Body.Close()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		err := &StatusError{StatusCode: resp.StatusCode, Message: fmt.Sprintf("gitea %s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(data)))}
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorResponseBodyBytes+1))
+		truncated := len(data) > maxErrorResponseBodyBytes
+		if truncated {
+			data = data[:maxErrorResponseBodyBytes]
+		}
+		body := strings.TrimSpace(string(data))
+		err := &StatusError{StatusCode: resp.StatusCode, Message: fmt.Sprintf("gitea %s %s: %s: %s", method, path, resp.Status, body), Body: body, Truncated: truncated}
 		if resp.StatusCode >= http.StatusInternalServerError {
 			return codehost.NewAmbiguousError(err)
 		}
@@ -422,6 +472,8 @@ func isMutatingMethod(method string) bool {
 type StatusError struct {
 	StatusCode int
 	Message    string
+	Body       string
+	Truncated  bool
 }
 
 func (err *StatusError) Error() string { return err.Message }

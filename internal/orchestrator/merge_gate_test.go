@@ -63,7 +63,7 @@ func gateFixtureWithIDs(t *testing.T, ctx context.Context, tasks *storerepo.Task
 		TaskID: verifierTaskID, DedupeKey: fmt.Sprintf("verify:group/project:%d:%s", mergeRequestIID, gateHeadSHA), Type: "verify_merge_request", Role: "TesterWorker",
 		SourceRepo: "group/project", TargetRepo: "group/project", RepositoryID: &repositoryID, Status: model.TaskStatusSucceeded,
 		Objective: "verify", AcceptanceCriteria: "evidence",
-		ContextJSON: fmt.Sprintf(`{"parent_task_id":%q,"project":{"path":"group/project"},"merge_request":{"iid":%d,"head_sha":%q},"repos":[{"name":"project","branch":"feature/change","access":"readable"}]}`, reviewerTaskID, mergeRequestIID, gateHeadSHA),
+		ContextJSON: fmt.Sprintf(`{"parent_task_id":%q,"project":{"id":"1001","path":"group/project"},"merge_request":{"iid":%d,"url":"https://github.example/group/project/pull/%d","title":"Fix conflict","description":"Resolve merge conflict","source_branch":"feature/change","target_branch":"main","head_sha":%q},"repos":[{"name":"project","url":"https://github.example/group/project.git","branch":"feature/change","access":"readable"}]}`, reviewerTaskID, mergeRequestIID, mergeRequestIID, gateHeadSHA),
 	}
 	if err := tasks.Create(ctx, verifier); err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func gateFixtureWithIDs(t *testing.T, ctx context.Context, tasks *storerepo.Task
 		TaskID: reviewerTaskID, DedupeKey: "review:" + reviewerTaskID, Type: "review_mr", Role: "ReviewerWorker",
 		SourceRepo: "group/project", TargetRepo: "group/project", RepositoryID: &repositoryID, Status: model.TaskStatusSucceeded,
 		Objective: "review", AcceptanceCriteria: "verdict",
-		ContextJSON: fmt.Sprintf(`{"project":{"path":"group/project"},"merge_request":{"iid":%d,"head_sha":%q},"repos":[{"name":"project","branch":"feature/change","access":"readable"}]}`, mergeRequestIID, gateHeadSHA),
+		ContextJSON: fmt.Sprintf(`{"project":{"id":"1001","path":"group/project"},"merge_request":{"iid":%d,"url":"https://github.example/group/project/pull/%d","title":"Fix conflict","description":"Resolve merge conflict","source_branch":"feature/change","target_branch":"main","head_sha":%q},"repos":[{"name":"project","url":"https://github.example/group/project.git","branch":"feature/change","access":"readable"}]}`, mergeRequestIID, mergeRequestIID, gateHeadSHA),
 	}
 	if err := tasks.Create(ctx, parent); err != nil {
 		t.Fatal(err)
@@ -90,22 +90,33 @@ type fakeGateClient struct {
 	mergedAfterRead int
 	mergeCommitSHA  string
 	readErr         error
+	failReadAt      int
 	transientReads  int
 	mergeCalls      int
 	mergeReq        codehost.MergePullRequestRequest
 	mergeErr        error
 	reads           int
+	state           codehost.MergeRequestState
 }
 
 func (f *fakeGateClient) GetMergeRequest(context.Context, string, int) (*codehost.MergeRequest, error) {
 	f.reads++
-	if f.readErr != nil && (f.transientReads == 0 || f.reads <= f.transientReads) {
-		return nil, f.readErr
+	if f.readErr != nil {
+		if f.failReadAt > 0 && f.reads == f.failReadAt {
+			return nil, f.readErr
+		}
+		if f.failReadAt == 0 && (f.transientReads == 0 || f.reads <= f.transientReads) {
+			return nil, f.readErr
+		}
 	}
 	if f.mergedAfterRead > 0 && f.reads >= f.mergedAfterRead {
 		return &codehost.MergeRequest{IID: 12, HeadSHA: f.liveHeadSHA, Merged: true, MergeCommitSHA: f.mergeCommitSHA}, nil
 	}
-	return &codehost.MergeRequest{IID: 12, HeadSHA: f.liveHeadSHA}, nil
+	state := f.state
+	if state == "" {
+		state = codehost.MergeRequestStateOpen
+	}
+	return &codehost.MergeRequest{IID: 12, HeadSHA: f.liveHeadSHA, State: state}, nil
 }
 
 func (f *fakeGateClient) MergePullRequest(_ context.Context, _ string, _ int, request codehost.MergePullRequestRequest) (*codehost.MergePullRequestResult, error) {

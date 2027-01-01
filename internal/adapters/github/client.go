@@ -63,6 +63,7 @@ type pullResponse struct {
 	State          string        `json:"state"`
 	Merged         bool          `json:"merged"`
 	MergeCommitSHA string        `json:"merge_commit_sha"`
+	MergeableState string        `json:"mergeable_state"`
 	Head           pullBranchRef `json:"head"`
 	Base           pullBranchRef `json:"base"`
 }
@@ -154,8 +155,8 @@ func (c *Client) GetMergeRequest(ctx context.Context, repo string, mrIID int) (*
 	if err != nil {
 		return nil, err
 	}
-	var pr pullResponse
-	if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/pulls/%d", url.PathEscape(owner), url.PathEscape(name), mrIID), nil, &pr); err != nil {
+	pr, err := c.getPullResponse(ctx, owner, name, mrIID)
+	if err != nil {
 		return nil, mapMergeStatusError(err)
 	}
 	return &codehost.MergeRequest{
@@ -170,6 +171,14 @@ func (c *Client) GetMergeRequest(ctx context.Context, repo string, mrIID int) (*
 	}, nil
 }
 
+func (c *Client) getPullResponse(ctx context.Context, owner, name string, mrIID int) (*pullResponse, error) {
+	var pr pullResponse
+	if err := c.doJSON(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/%s/pulls/%d", url.PathEscape(owner), url.PathEscape(name), mrIID), nil, &pr); err != nil {
+		return nil, err
+	}
+	return &pr, nil
+}
+
 // mergeResponse 是 PUT pulls/{n}/merge 的响应体:merged 与最终 commit sha。
 type mergeResponse struct {
 	SHA     string `json:"sha"`
@@ -178,7 +187,8 @@ type mergeResponse struct {
 }
 
 // MergePullRequest 执行 PR 合并,sha 参数即头部断言:头部漂移平台返回 409,
-// 映射为 ErrMergeHeadMismatch;保护规则等明确拒绝(403/405/422)映射为
+// 映射为 ErrMergeHeadMismatch;405 且平台确认当前 PR 处于 dirty(冲突)时
+// 映射为 ErrMergeConflict;保护规则等明确拒绝(403/405/422)映射为
 // ErrMergeRejected 并携带平台原因——门禁层据此回落人工,不绕平台规则。
 func (c *Client) MergePullRequest(ctx context.Context, repo string, mrIID int, req codehost.MergePullRequestRequest) (*codehost.MergePullRequestResult, error) {
 	owner, name, err := splitRepo(repo)
@@ -201,9 +211,45 @@ func (c *Client) MergePullRequest(ctx context.Context, repo string, mrIID int, r
 	var merged mergeResponse
 	path := fmt.Sprintf("/repos/%s/%s/pulls/%d/merge", url.PathEscape(owner), url.PathEscape(name), mrIID)
 	if err := c.doJSON(ctx, http.MethodPut, path, payload, &merged); err != nil {
+		if conflictErr := c.classifyMergeConflict(ctx, owner, name, mrIID, err); conflictErr != nil {
+			return nil, conflictErr
+		}
 		return nil, mapMergeStatusError(err)
 	}
 	return &codehost.MergePullRequestResult{Merged: merged.Merged, MergedCommitSHA: strings.TrimSpace(merged.SHA)}, nil
+}
+
+// classifyMergeConflict 仅在平台拒绝信号能确认目标分支冲突时返回哨兵。
+// GitHub 的 405 "Pull Request is not mergeable" 同样覆盖草稿、检查未完成与
+// 保护规则未满足,必须回读 PR 的 mergeable_state 为 dirty 才能判定为冲突。
+func (c *Client) classifyMergeConflict(ctx context.Context, owner, name string, mrIID int, err error) error {
+	var status *StatusError
+	if !errors.As(err, &status) || status.StatusCode != http.StatusMethodNotAllowed {
+		return nil
+	}
+	message := githubStatusMessage(status)
+	if !strings.EqualFold(strings.TrimSpace(message), "Pull Request is not mergeable") &&
+		!strings.Contains(strings.ToLower(message), "merge conflict") {
+		return nil
+	}
+	pr, readErr := c.getPullResponse(ctx, owner, name, mrIID)
+	if readErr != nil {
+		return nil
+	}
+	if !strings.EqualFold(strings.TrimSpace(pr.MergeableState), "dirty") {
+		return nil
+	}
+	return fmt.Errorf("%w: %s", codehost.ErrMergeConflict, status.Message)
+}
+
+func githubStatusMessage(status *StatusError) string {
+	var payload struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(status.Body)), &payload) == nil {
+		return strings.TrimSpace(payload.Message)
+	}
+	return ""
 }
 
 // mapMergeStatusError 把确定性拒绝归到哨兵错误上:409=头部断言失配
@@ -296,9 +342,11 @@ func (c *Client) doJSON(ctx context.Context, method, path string, in any, out an
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		body := strings.TrimSpace(string(data))
 		err := &StatusError{
 			StatusCode:         resp.StatusCode,
-			Message:            fmt.Sprintf("github %s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(data))),
+			Message:            fmt.Sprintf("github %s %s: %s: %s", method, path, resp.Status, body),
+			Body:               body,
 			RetryAfter:         strings.TrimSpace(resp.Header.Get("Retry-After")),
 			RateLimitRemaining: strings.TrimSpace(resp.Header.Get("X-RateLimit-Remaining")),
 			RateLimitReset:     strings.TrimSpace(resp.Header.Get("X-RateLimit-Reset")),
@@ -352,6 +400,7 @@ func isMutatingMethod(method string) bool {
 type StatusError struct {
 	StatusCode         int
 	Message            string
+	Body               string
 	RetryAfter         string
 	RateLimitRemaining string
 	RateLimitReset     string

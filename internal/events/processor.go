@@ -406,6 +406,9 @@ func mergeRequestReworkRequestFromEvent(event NormalizedEvent) (model.MergeReque
 		AssigneeIDs:             gitLabAssigneeIDs(event.Metadata),
 		ReviewerIDs:             metadataIntSlice(event.Metadata, "reviewer_ids"),
 		Source:                  event.Source,
+		SyncTargetBranch:        metadataBool(event.Metadata, "sync_target_branch"),
+		TriggerSource:           "comment",
+		SlashCommand:            metadataString(event.Metadata, "slash_command"),
 	}, nil
 }
 

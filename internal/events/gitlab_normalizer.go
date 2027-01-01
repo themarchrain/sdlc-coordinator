@@ -199,7 +199,10 @@ func (n GitLabNormalizer) normalizeGitLabMergeRequestReworkNote(payload gitLabWe
 	if operationmarker.Contains(attr.Note) {
 		return ignoredNormalization("coordinator operation note")
 	}
-	resumeContext, ok := parseGitLabComment(attr.Note)
+	if commentStartsWithIgnore(attr.Note) {
+		return ignoredNormalization("comment starts with /ignore")
+	}
+	resumeContext, slashCommand, conflict, ok := parseMergeRequestComment(attr.Note)
 	if !ok {
 		return ignoredNormalization("merge request comment context is required")
 	}
@@ -238,6 +241,28 @@ func (n GitLabNormalizer) normalizeGitLabMergeRequestReworkNote(payload gitLabWe
 		return nil, err
 	}
 
+	metadata := map[string]any{
+		"note_id":                  attr.ID,
+		"note_url":                 strings.TrimSpace(attr.URL),
+		"note_type":                strings.TrimSpace(attr.Type),
+		"discussion_id":            strings.TrimSpace(attr.DiscussionID),
+		"resume_context":           strings.TrimSpace(resumeContext),
+		"requester_id":             payload.User.ID,
+		"requester_name":           strings.TrimSpace(payload.User.Name),
+		"requester_username":       strings.TrimSpace(payload.User.Username),
+		"requester_email":          strings.TrimSpace(payload.User.Email),
+		"author_id":                mr.AuthorID,
+		"assignee_ids":             append([]int(nil), mr.AssigneeIDs...),
+		"reviewer_ids":             append([]int(nil), mr.ReviewerIDs...),
+		"source_project_id":        mr.SourceProjectID,
+		"target_project_id":        mr.TargetProjectID,
+		"requester_pre_authorized": requesterPreAuthorized,
+	}
+	if conflict {
+		metadata["sync_target_branch"] = true
+		metadata["slash_command"] = slashCommand
+	}
+
 	return &NormalizationResult{Event: &NormalizedEvent{
 		Source:        "gitlab",
 		Kind:          EventKindMergeRequestReworkRequested,
@@ -255,23 +280,7 @@ func (n GitLabNormalizer) normalizeGitLabMergeRequestReworkNote(payload gitLabWe
 		HeadSHA:       strings.TrimSpace(mr.LastCommit.ID),
 		Version:       strconv.Itoa(attr.ID),
 		DedupeKey:     fmt.Sprintf("gitlab:mr-rework:%s:%d", projectID, mr.IID),
-		Metadata: map[string]any{
-			"note_id":                  attr.ID,
-			"note_url":                 strings.TrimSpace(attr.URL),
-			"note_type":                strings.TrimSpace(attr.Type),
-			"discussion_id":            strings.TrimSpace(attr.DiscussionID),
-			"resume_context":           strings.TrimSpace(resumeContext),
-			"requester_id":             payload.User.ID,
-			"requester_name":           strings.TrimSpace(payload.User.Name),
-			"requester_username":       strings.TrimSpace(payload.User.Username),
-			"requester_email":          strings.TrimSpace(payload.User.Email),
-			"author_id":                mr.AuthorID,
-			"assignee_ids":             append([]int(nil), mr.AssigneeIDs...),
-			"reviewer_ids":             append([]int(nil), mr.ReviewerIDs...),
-			"source_project_id":        mr.SourceProjectID,
-			"target_project_id":        mr.TargetProjectID,
-			"requester_pre_authorized": requesterPreAuthorized,
-		},
+		Metadata:      metadata,
 	}}, nil
 }
 
@@ -500,6 +509,9 @@ func (n GitLabNormalizer) normalizeGitLabIssueResumeNote(payload gitLabWebhookPa
 	if operationmarker.Contains(attr.Note) {
 		return ignoredNormalization("coordinator operation note")
 	}
+	if commentStartsWithIgnore(attr.Note) {
+		return ignoredNormalization("comment starts with /ignore")
+	}
 	// resume 评论的请求者白名单:作者 ∪ 指派人 ∪ 平台白名单;无指派人降级为仅作者。
 	allowed := resumeRequesterAllowed(payload.User.ID, issue.AuthorID, issue.AssigneeIDs, n.reworkAllowedUserIDs)
 	if !allowed {
@@ -564,27 +576,6 @@ func hasGitLabLabel(labels []gitLabLabel, expected string) bool {
 		}
 	}
 	return false
-}
-
-// parseGitLabComment 把整条评论作为 resume/rework 上下文。正文首个非空行
-// 恰为 "Developer Agent: resume" 时剥离该行，仅剩标记的评论
-// 由上层按空上下文拒绝。
-func parseGitLabComment(note string) (string, bool) {
-	note = strings.TrimSpace(strings.ReplaceAll(note, "\r\n", "\n"))
-	if note == "" {
-		return "", false
-	}
-	lines := strings.Split(note, "\n")
-	for index, line := range lines {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		if strings.TrimSpace(line) == "Developer Agent: resume" {
-			return strings.TrimSpace(strings.Join(lines[index+1:], "\n")), true
-		}
-		break
-	}
-	return note, true
 }
 
 func isOpenedGitLabState(state string) bool {

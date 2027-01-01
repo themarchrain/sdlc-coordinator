@@ -108,8 +108,8 @@ func (p *RemoteDeveloperPreparer) Prepare(ctx context.Context, request workspace
 		TaskType: request.TaskType, Project: request.Project,
 		RepositoryURL: request.RepositoryURL, SourceBranch: request.SourceBranch,
 		TargetBranch: request.TargetBranch, DeliveryBranch: request.DeliveryBranch,
-		ExpectedHeadSHA: request.ExpectedHeadSHA,
-		GitAuthorName:   request.GitAuthorName, GitAuthorEmail: request.GitAuthorEmail,
+		ExpectedHeadSHA: request.ExpectedHeadSHA, SyncTargetBranch: request.SyncTargetBranch,
+		GitAuthorName: request.GitAuthorName, GitAuthorEmail: request.GitAuthorEmail,
 		Credential: credentialPayload(request.Credential),
 	})
 	if err != nil {
@@ -186,8 +186,9 @@ func (w *RemoteWorkspace) CommitDelivery(ctx context.Context, request workspace.
 		TaskID: request.TaskID, RunID: request.RunID, TaskType: request.TaskType,
 		Message: request.CommitMessage, RepositoryURL: request.RepositoryURL,
 		TargetBranch: request.TargetBranch, DeliveryBranch: request.DeliveryBranch,
-		BaselineSHA: request.BaselineSHA,
-		AuthorName:  request.GitAuthorName, AuthorEmail: request.GitAuthorEmail,
+		BaselineSHA: request.BaselineSHA, MergeTargetSHA: request.MergeTargetSHA,
+		ConflictFiles: append([]string(nil), request.ConflictFiles...),
+		AuthorName:    request.GitAuthorName, AuthorEmail: request.GitAuthorEmail,
 		Owner: request.DeliveryOwner, Generation: request.DeliveryGeneration,
 	}
 	result, err := client.CommitWorkspace(ctx, commitRequest)
@@ -223,8 +224,10 @@ func (w *RemoteWorkspace) PushDelivery(ctx context.Context, request workspace.De
 		TaskID: request.TaskID, RunID: request.RunID, TaskType: request.TaskType,
 		RepositoryURL: request.RepositoryURL, TargetBranch: request.TargetBranch,
 		DeliveryBranch: request.DeliveryBranch, CommitSHA: request.CommitSHA, BaselineSHA: request.BaselineSHA,
-		Credential: credentialPayload(request.Credential),
-		Owner:      request.DeliveryOwner, Generation: request.DeliveryGeneration,
+		MergeTargetSHA: request.MergeTargetSHA,
+		ConflictFiles:  append([]string(nil), request.ConflictFiles...),
+		Credential:     credentialPayload(request.Credential),
+		Owner:          request.DeliveryOwner, Generation: request.DeliveryGeneration,
 	})
 	if err != nil {
 		return nil, err
@@ -262,7 +265,9 @@ func developerManifestFromPrepare(request workspace.DeveloperRequest, result *wo
 			Project: request.Project, Path: "repo", RepositoryURL: request.RepositoryURL,
 			InitialHeadSHA: result.BaselineSHA, DeliveryBranch: result.DeliveryBranch,
 			SourceBranch: request.SourceBranch, TargetBranch: request.TargetBranch,
-			HeadSHA: result.BaselineSHA,
+			HeadSHA:        result.BaselineSHA,
+			MergeTargetSHA: result.MergeTargetSHA, MergeState: result.MergeState,
+			ConflictFiles: append([]string(nil), result.ConflictFiles...),
 		},
 		PreparedAt: time.Now().UTC(),
 		// 独立文件系统下以 Runner 返回值为准：执行请求的 WorkspacePath 必须

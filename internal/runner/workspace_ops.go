@@ -248,8 +248,9 @@ func (o *WorkspaceOps) prepareDeveloperWorkspace(ctx context.Context, request wo
 		Project: request.Project, RepositoryURL: request.RepositoryURL,
 		SourceBranch: request.SourceBranch, TargetBranch: request.TargetBranch,
 		DeliveryBranch: request.DeliveryBranch, ExpectedHeadSHA: request.ExpectedHeadSHA,
-		Credential:    credentialOrNil(request.Credential),
-		GitAuthorName: request.GitAuthorName, GitAuthorEmail: request.GitAuthorEmail,
+		SyncTargetBranch: request.SyncTargetBranch,
+		Credential:       credentialOrNil(request.Credential),
+		GitAuthorName:    request.GitAuthorName, GitAuthorEmail: request.GitAuthorEmail,
 	}
 	manifest, err := o.prepareDeveloper.Prepare(ctx, requested)
 	if err != nil {
@@ -260,6 +261,9 @@ func (o *WorkspaceOps) prepareDeveloperWorkspace(ctx context.Context, request wo
 		WorkspacePath:  runRoot,
 		BaselineSHA:    strings.ToLower(strings.TrimSpace(manifest.Repository.InitialHeadSHA)),
 		DeliveryBranch: manifest.Repository.DeliveryBranch,
+		MergeTargetSHA: manifest.Repository.MergeTargetSHA,
+		MergeState:     manifest.Repository.MergeState,
+		ConflictFiles:  append([]string(nil), manifest.Repository.ConflictFiles...),
 	}, nil
 }
 
@@ -309,6 +313,8 @@ func (o *WorkspaceOps) CommitWorkspace(ctx context.Context, request workspacepro
 				CommitMessage: request.Message, GitAuthorName: request.AuthorName, GitAuthorEmail: request.AuthorEmail,
 				RepositoryURL: request.RepositoryURL, TargetBranch: request.TargetBranch,
 				DeliveryBranch: request.DeliveryBranch, BaselineSHA: request.BaselineSHA,
+				MergeTargetSHA: request.MergeTargetSHA,
+				ConflictFiles:  append([]string(nil), request.ConflictFiles...),
 			})
 			if err != nil {
 				return workspaceproto.CommitResult{}, err
@@ -333,7 +339,9 @@ func (o *WorkspaceOps) PushWorkspace(ctx context.Context, request workspaceproto
 				WorkspaceRoot: o.workspaceRoot, TaskID: request.TaskID, RunID: request.RunID, TaskType: request.TaskType,
 				RepositoryURL: request.RepositoryURL, TargetBranch: request.TargetBranch,
 				DeliveryBranch: request.DeliveryBranch, CommitSHA: request.CommitSHA, BaselineSHA: request.BaselineSHA,
-				Credential: credentialOrNil(request.Credential),
+				MergeTargetSHA: request.MergeTargetSHA,
+				ConflictFiles:  append([]string(nil), request.ConflictFiles...),
+				Credential:     credentialOrNil(request.Credential),
 			})
 			if err != nil {
 				return workspaceproto.PushResult{}, err

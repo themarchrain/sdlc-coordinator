@@ -23,14 +23,17 @@ import (
 // 机会)。确定性故障必须归 fallback:留在 skipped 会形成每轮重扫的静默死信
 // 队列,还会占满取数窗口饿死后续任务。
 const (
-	MergeGateDecisionMerged   = "merged"
-	MergeGateDecisionFallback = "fallback"
-	MergeGateDecisionSkipped  = "skipped"
+	MergeGateDecisionMerged                       = "merged"
+	MergeGateDecisionFallback                     = "fallback"
+	MergeGateDecisionSkipped                      = "skipped"
+	MergeGateDecisionConflictResolutionDispatched = "conflict_resolution_dispatched"
 )
 
 const (
-	mergeGateActorKind        = "auto_merge_gate"
-	mergeGateFallbackIMPrefix = "merge-gate-fallback-im:"
+	mergeGateActorKind                = "auto_merge_gate"
+	mergeGateFallbackIMPrefix         = "merge-gate-fallback-im:"
+	mergeGateConflictResumeContext    = "Resolve merge conflicts with the target branch and verify relevant tests."
+	maxAutoConflictResolutionAttempts = 2
 	// mergeGateLeaseScope/TTL 是门禁评估+合并的跨实例执行权范围:证据合取
 	// 评估无副作用可重做,但合并调用不可双发,故租约覆盖整个评估+合并。
 	mergeGateLeaseScope = "merge-gate:"
@@ -57,6 +60,26 @@ type gateEvaluation struct {
 	// fallback 发 IM 是重复触达甚至错误建议,不通知。
 	NotifyHuman bool
 	Transient   error
+}
+
+type gateTaskContext struct {
+	ParentTaskID string `json:"parent_task_id"`
+	Project      struct {
+		ID   string `json:"id"`
+		Path string `json:"path"`
+	} `json:"project"`
+	MergeRequest struct {
+		IID          int    `json:"iid"`
+		URL          string `json:"url"`
+		Title        string `json:"title"`
+		Description  string `json:"description"`
+		SourceBranch string `json:"source_branch"`
+		TargetBranch string `json:"target_branch"`
+		HeadSHA      string `json:"head_sha"`
+	} `json:"merge_request"`
+	Repos []struct {
+		URL string `json:"url"`
+	} `json:"repos"`
 }
 
 // RunAutoMergeGate 扫描已完成且从未被评估过的验证任务,逐个评估证据合取,
@@ -161,16 +184,7 @@ func DefaultMergeGateClientFactory(repo *registeredrepo.RegisteredRepository) (c
 // 类瞬时故障才返回 Transient 留待下轮。
 func (o *Orchestrator) evaluateAutoMergeGate(ctx context.Context, task *model.Task, lease model.WorkItemLease) gateEvaluation {
 	result := gateEvaluation{}
-	var taskContext struct {
-		ParentTaskID string `json:"parent_task_id"`
-		MergeRequest struct {
-			IID     int    `json:"iid"`
-			HeadSHA string `json:"head_sha"`
-		} `json:"merge_request"`
-		Project struct {
-			Path string `json:"path"`
-		} `json:"project"`
-	}
+	var taskContext gateTaskContext
 	if err := json.Unmarshal([]byte(task.ContextJSON), &taskContext); err != nil {
 		result.Decision = MergeGateDecisionFallback
 		result.Reasons = []string{fmt.Sprintf("verification context is unreadable: %v", err)}
@@ -328,6 +342,9 @@ func (o *Orchestrator) evaluateAutoMergeGate(ctx context.Context, task *model.Ta
 		ExpectedHeadSHA: result.HeadSHA,
 	})
 	if err != nil {
+		if errors.Is(err, codehost.ErrMergeConflict) {
+			return o.resolveGateMergeConflict(ctx, task, repoRow, taskContext, result, reader, admission, reviewerVerdict, reasons)
+		}
 		if isDeterministicRejection(err) {
 			// 拒绝先回读真相:合并可能已在更早的歧义轮次生效。
 			recheck, readErr := reader.GetMergeRequest(ctx, result.ProjectPath, result.MergeRequestIID)
@@ -371,11 +388,180 @@ func (o *Orchestrator) evaluateAutoMergeGate(ctx context.Context, task *model.Ta
 	return result
 }
 
-// isDeterministicRejection 判定平台侧确定性拒绝:门禁两个哨兵覆盖 409 头部
-// 断言失配与 4xx 家族(404 删除/401 凭据/403 保护规则等);5xx、429/408 与
-// 网络类走 Ambiguous/TransientRejection,不属于此类。
+func (o *Orchestrator) resolveGateMergeConflict(ctx context.Context, task *model.Task, repoRow *registeredrepo.RegisteredRepository, taskContext gateTaskContext, result gateEvaluation, reader codehost.MergeRequestReader, admission *model.ActionAdmission, reviewerVerdict string, reasons []string) gateEvaluation {
+	result.Reasons = append(result.Reasons, reasons...)
+	recheck, readErr := reader.GetMergeRequest(ctx, result.ProjectPath, result.MergeRequestIID)
+	if readErr == nil && recheck.Merged {
+		result.Decision = MergeGateDecisionMerged
+		result.MergedCommitSHA = strings.TrimSpace(recheck.MergeCommitSHA)
+		result.Reasons = append(result.Reasons, fmt.Sprintf("merge call reported a conflict but the platform reports the merge request merged at %s", result.MergedCommitSHA))
+		return result
+	}
+	if proofErr := o.confirmActionNotSent(ctx, admission); proofErr != nil {
+		result.Transient = proofErr
+		return result
+	}
+	if readErr != nil {
+		if isDeterministicRejection(readErr) {
+			result.Decision = MergeGateDecisionFallback
+			result.Reasons = append(result.Reasons, fmt.Sprintf("platform rejected the merge conflict recheck: %v", readErr))
+			return result
+		}
+		result.Transient = fmt.Errorf("recheck merge conflict state: %w", readErr)
+		return result
+	}
+	if strings.TrimSpace(recheck.HeadSHA) != result.HeadSHA {
+		result.Decision = MergeGateDecisionFallback
+		result.Reasons = append(result.Reasons, fmt.Sprintf("live head %q moved past evidence head %q after merge conflict", recheck.HeadSHA, result.HeadSHA))
+		return result
+	}
+	if recheck.State != codehost.MergeRequestStateOpen {
+		result.Decision = MergeGateDecisionFallback
+		result.Reasons = append(result.Reasons, fmt.Sprintf("live merge request state is %q after merge conflict, not open", recheck.State))
+		return result
+	}
+	dispatched, err := o.mergeAudits.CountByMergeRequestDecision(ctx, boundRepositoryID(task), result.MergeRequestIID, MergeGateDecisionConflictResolutionDispatched)
+	if err != nil {
+		result.Transient = fmt.Errorf("count conflict resolution dispatches: %w", err)
+		return result
+	}
+	if dispatched >= maxAutoConflictResolutionAttempts {
+		result.Decision = MergeGateDecisionFallback
+		result.Reasons = append(result.Reasons, fmt.Sprintf("merge conflict resolution reached the automatic attempt limit (%d)", maxAutoConflictResolutionAttempts))
+		return result
+	}
+	request, err := mergeGateConflictReworkRequest(task, repoRow, taskContext, result, recheck)
+	if err != nil {
+		result.Decision = MergeGateDecisionFallback
+		result.Reasons = append(result.Reasons, fmt.Sprintf("merge conflict resolution request unavailable: %v", err))
+		return result
+	}
+	dispatchedTask, err := o.StartOrResumeMergeRequestRework(ctx, request)
+	if err != nil {
+		if errors.Is(err, storerepo.ErrTaskNotClaimable) {
+			active, activeErr := o.conflictReworkTaskActive(ctx, request)
+			if activeErr != nil {
+				result.Transient = activeErr
+				return result
+			}
+			if active {
+				result.Transient = fmt.Errorf("platform reported a merge conflict; conflict resolution task is already active")
+				return result
+			}
+			result.Decision = MergeGateDecisionFallback
+			result.Reasons = append(result.Reasons, fmt.Sprintf("platform reported a merge conflict but conflict resolution task is not claimable: %v", err))
+			return result
+		}
+		if errors.Is(err, ErrMergeRequestNotManaged) || errors.Is(err, ErrMergeRequestReworkInvalid) ||
+			errors.Is(err, model.ErrTaskObjectNotOpen) || errors.Is(err, model.ErrTaskObjectUnavailable) ||
+			errors.Is(err, model.ErrMergeRequestReworkRequesterUnauthorized) {
+			result.Decision = MergeGateDecisionFallback
+			result.Reasons = append(result.Reasons, fmt.Sprintf("platform reported a merge conflict but conflict resolution dispatch was rejected: %v", err))
+			return result
+		}
+		result.Transient = fmt.Errorf("dispatch merge conflict resolution: %w", err)
+		return result
+	}
+	result.Decision = MergeGateDecisionConflictResolutionDispatched
+	result.Reasons = append(result.Reasons,
+		fmt.Sprintf("tester verdict passed at head %s", result.HeadSHA),
+		fmt.Sprintf("reviewer verdict %q at the same head", reviewerVerdict),
+		fmt.Sprintf("platform reported a merge conflict; dispatched conflict resolution task %s", dispatchedTask.TaskID),
+	)
+	return result
+}
+
+func (o *Orchestrator) conflictReworkTaskActive(ctx context.Context, request model.MergeRequestReworkRequest) (bool, error) {
+	existing, err := o.tasks.GetByDedupeKey(ctx, request.DedupeKey)
+	if err != nil {
+		if errors.Is(err, storerepo.ErrNotFound) {
+			return false, fmt.Errorf("conflict resolution task disappeared after busy result")
+		}
+		return false, fmt.Errorf("load conflict resolution task after busy result: %w", err)
+	}
+	if existing.Type != model.TaskTypeReworkMergeRequest || existing.Role != "DeveloperWorker" ||
+		normalizedReworkProjectPath(existing.TargetRepo) != normalizedReworkProjectPath(request.ProjectPath) {
+		return false, nil
+	}
+	switch existing.Status {
+	case model.TaskStatusPending, model.TaskStatusClaimed, model.TaskStatusRunning, model.TaskStatusFinalizing,
+		model.TaskStatusRetryPending, model.TaskStatusWaitingUpstream, model.TaskStatusWaitingMerge,
+		model.TaskStatusHumanRequired, model.TaskStatusBlocked:
+		return true, nil
+	default:
+		return false, nil
+	}
+}
+
+func mergeGateConflictReworkRequest(task *model.Task, repoRow *registeredrepo.RegisteredRepository, taskContext gateTaskContext, result gateEvaluation, live *codehost.MergeRequest) (model.MergeRequestReworkRequest, error) {
+	if repoRow == nil {
+		return model.MergeRequestReworkRequest{}, errors.New("repository row is required")
+	}
+	source := strings.ToLower(strings.TrimSpace(repoRow.Provider))
+	projectID := strings.TrimSpace(taskContext.Project.ID)
+	if projectID == "" {
+		projectID = strings.TrimSpace(repoRow.CodeHostProjectID)
+	}
+	projectPath := strings.TrimSpace(result.ProjectPath)
+	if projectPath == "" {
+		projectPath = strings.TrimSpace(taskContext.Project.Path)
+	}
+	sourceBranch := strings.TrimSpace(taskContext.MergeRequest.SourceBranch)
+	targetBranch := strings.TrimSpace(taskContext.MergeRequest.TargetBranch)
+	mergeRequestURL := strings.TrimSpace(taskContext.MergeRequest.URL)
+	if live != nil {
+		if sourceBranch == "" {
+			sourceBranch = strings.TrimSpace(live.SourceBranch)
+		}
+		if targetBranch == "" {
+			targetBranch = strings.TrimSpace(live.TargetBranch)
+		}
+		if mergeRequestURL == "" {
+			mergeRequestURL = strings.TrimSpace(live.WebURL)
+		}
+	}
+	repositoryURL := ""
+	if len(taskContext.Repos) > 0 {
+		repositoryURL = strings.TrimSpace(taskContext.Repos[0].URL)
+	}
+	if repositoryURL == "" {
+		repositoryURL = strings.TrimSpace(repoRow.CloneURL())
+	}
+	if source == "" || projectID == "" || projectPath == "" || repositoryURL == "" || mergeRequestURL == "" ||
+		sourceBranch == "" || targetBranch == "" || result.MergeRequestIID <= 0 || strings.TrimSpace(result.HeadSHA) == "" {
+		return model.MergeRequestReworkRequest{}, errors.New("verification task lacks merge request identity for conflict resolution")
+	}
+	var repositoryID *string
+	if value := boundRepositoryID(task); value != "" {
+		repositoryID = &value
+	} else if value := strings.TrimSpace(repoRow.RepositoryID); value != "" {
+		repositoryID = &value
+	}
+	return model.MergeRequestReworkRequest{
+		DedupeKey:               fmt.Sprintf("%s:mr-rework:%s:%d", source, projectID, result.MergeRequestIID),
+		Source:                  source,
+		ProjectID:               projectID,
+		ProjectPath:             projectPath,
+		RepositoryURL:           repositoryURL,
+		RepositoryID:            repositoryID,
+		MergeRequestIID:         result.MergeRequestIID,
+		MergeRequestURL:         mergeRequestURL,
+		MergeRequestTitle:       strings.TrimSpace(taskContext.MergeRequest.Title),
+		MergeRequestDescription: taskContext.MergeRequest.Description,
+		SourceBranch:            sourceBranch,
+		TargetBranch:            targetBranch,
+		ExpectedHeadSHA:         strings.TrimSpace(result.HeadSHA),
+		ResumeContext:           mergeGateConflictResumeContext,
+		SyncTargetBranch:        true,
+		TriggerSource:           mergeGateReworkTriggerSource,
+	}, nil
+}
+
+// isDeterministicRejection 判定平台侧确定性拒绝:门禁哨兵覆盖冲突、409
+// 头部断言失配与 4xx 家族(404 删除/401 凭据/403 保护规则等);5xx、
+// 429/408 与网络类走 Ambiguous/TransientRejection,不属于此类。
 func isDeterministicRejection(err error) bool {
-	return errors.Is(err, codehost.ErrMergeHeadMismatch) || errors.Is(err, codehost.ErrMergeRejected)
+	return errors.Is(err, codehost.ErrMergeConflict) || errors.Is(err, codehost.ErrMergeHeadMismatch) || errors.Is(err, codehost.ErrMergeRejected)
 }
 
 // gateArtifactValues 按名字读取至多两个 verdict/绑定 artifact 并解码

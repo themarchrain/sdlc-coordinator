@@ -14,8 +14,10 @@ type MergeGateAudit struct {
 	ProjectPath     string
 	MergeRequestIID int
 	HeadSHA         string
-	// Decision 取值 merged / fallback:merged=平台接受合并,fallback=任一
-	// 环缺失或平台拒绝而回落人工,原因逐项写在 ReasonsJSON。
+	// Decision 取值 merged / fallback / conflict_resolution_dispatched:
+	// merged=平台接受合并,fallback=任一环缺失或平台拒绝而回落人工,
+	// conflict_resolution_dispatched=合并冲突后自动派发解冲突任务,原因逐项
+	// 写在 ReasonsJSON。
 	Decision        string `gorm:"index;size:32"`
 	ReasonsJSON     string `gorm:"type:text"`
 	MergedCommitSHA string

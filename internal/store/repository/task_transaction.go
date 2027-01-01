@@ -98,6 +98,70 @@ func (r *TaskRepository) StartRunAtomic(ctx context.Context, taskID string, run 
 	return current, nil
 }
 
+// CompleteDeveloperControlledRun 原子完成无 AI 交付的受控合并 run：仅当任务
+// 仍处于 running 且 current_run_id 等于 runID、run 仍在途时，把任务推进到
+// waiting_merge，并把 run 置为 succeeded 与写回交付证据 JSON。
+func (r *TaskRepository) CompleteDeveloperControlledRun(ctx context.Context, taskID, runID, outputJSON string) (bool, error) {
+	completed := false
+	err := withLockedTask(ctx, r.db, taskID, func(tx *gorm.DB, task *model.Task, now time.Time) error {
+		if task.Status == model.TaskStatusInterrupted {
+			return ErrTaskInterrupted
+		}
+		if task.CurrentRunID == nil || *task.CurrentRunID != runID {
+			return nil
+		}
+		if task.Status == model.TaskStatusWaitingMerge {
+			var run model.Run
+			if err := tx.Where("run_id = ? AND task_id = ?", runID, taskID).First(&run).Error; err == nil && run.Status == model.RunStatusSucceeded {
+				completed = true
+			}
+			return nil
+		}
+		if task.Status != model.TaskStatusRunning {
+			return nil
+		}
+		query := tx.Where("run_id = ? AND task_id = ?", runID, taskID)
+		if tx.Dialector.Name() == "mysql" {
+			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		var run model.Run
+		if err := query.First(&run).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if run.Status != model.RunStatusPending && run.Status != model.RunStatusRunning && run.Status != model.RunStatusFinalizing {
+			return nil
+		}
+		if err := tx.Model(task).Updates(map[string]any{
+			"status":      model.TaskStatusWaitingMerge,
+			"lease_until": nil,
+			"last_error":  "",
+			"updated_at":  now,
+		}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&model.Run{}).
+			Where("run_id = ? AND task_id = ?", runID, taskID).
+			Updates(map[string]any{
+				"status":        model.RunStatusSucceeded,
+				"output_json":   outputJSON,
+				"error_message": "",
+				"completed_at":  now,
+				"updated_at":    now,
+			}).Error; err != nil {
+			return err
+		}
+		completed = true
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return completed, nil
+}
+
 func (r *TaskRepository) DeferRunnerDispatch(ctx context.Context, taskID, runID, reason string) error {
 	return withLockedTask(ctx, r.db, taskID, func(tx *gorm.DB, task *model.Task, now time.Time) error {
 		if task.Status != model.TaskStatusRunning || task.CurrentRunID == nil || *task.CurrentRunID != runID || task.AttemptCount <= 0 {
