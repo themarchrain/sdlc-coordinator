@@ -99,6 +99,7 @@ func TestAdminRepositoriesCreateArtifactRetentionHours(t *testing.T) {
 		wantValue  *int
 	}{
 		{name: "omitted", include: false, wantStatus: http.StatusCreated, wantValue: nil},
+		{name: "null", value: nil, include: true, wantStatus: http.StatusCreated, wantValue: nil},
 		{name: "minimum", value: 24, include: true, wantStatus: http.StatusCreated, wantValue: intPointer(24)},
 		{name: "days", value: 72, include: true, wantStatus: http.StatusCreated, wantValue: intPointer(72)},
 		{name: "maximum", value: 2160, include: true, wantStatus: http.StatusCreated, wantValue: intPointer(2160)},
