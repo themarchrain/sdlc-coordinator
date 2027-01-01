@@ -16,7 +16,7 @@ The gate merges only when all of the following hold:
 - The live pull request head on the platform still equals the evidence head `head_sha`; the repository state is re-read before the merge call.
 - The merge call asserts the expected head. On platform rejection or an uncertain result, the gate reads live state again: confirmed merged is audited as `merged`, and only a confirmed unsent action may fall back or retry.
 
-`merge_gate_audits` stores at most one row per verification task, with decision `merged`, `fallback`, or `conflict_resolution_dispatched` and detailed reasons. The audit is persisted first and external side effects follow. A `fallback` that qualifies for human notification materializes an IM effect.
+`merge_gate_audits` stores at most one row per verification task, with decision `merged`, `fallback`, or `conflict_resolution_dispatched` and detailed reasons. An `action_admissions` admission record is persisted before the merge call; the merge call itself, persistence of the IM effect for a `fallback` that qualifies for human notification, and dispatch of `StartOrResumeMergeRequestRework` for a conflict all happen before the terminal `merge_gate_audits` write, so a transient failure leaves no audit row and the next evaluation retries.
 
 ## Controlled Merge Delivery
 
@@ -30,7 +30,7 @@ The `sync_target_branch` mode reuses `rework_merge_request` tasks:
 The delivery checkpoint pins `BaselineSHA`, `MergeTargetSHA`, and the trusted `ConflictFiles` list. Delivery validation requires:
 
 - Commit parents are exactly `[BaselineSHA, MergeTargetSHA]`.
-- No unmerged index entries remain, and trusted conflict files contain no residual `<<<<<<<`, `=======`, or `>>>>>>>` markers.
+- No unmerged index entries remain, and trusted conflict files contain no residual conflict blocks or conflict boundary markers (a line starting with `<<<<<<< `, an exact `=======` line inside a conflict block, a line starting with `>>>>>>> `, or an unclosed conflict block); standalone `=======` or `=========` separator lines outside a conflict block are allowed.
 - `.git/MERGE_HEAD` matches the trusted merge target, commit message, author, and committer identity are verified, and the trusted run trailer is appended.
 - Push sends the fixed commit SHA and rejects remote drift instead of force pushing. Pushing the same SHA again is idempotent. If completion fails after a successful push, a new preparation recognizes a remote head that is exactly the `[ExpectedHeadSHA, TargetSHA]` two-parent merge commit and completes as already up to date.
 
@@ -69,6 +69,7 @@ Four equivalent conflict resolution aliases: `/fix-conflict`, `/fix-conflicts`, 
 
 ## Product Shape and Trade-offs
 
-- Only repositories with auto merge enabled automatically merge the target branch into the source branch and dispatch conflict resolution; other repositories trigger it manually with a pull request slash command, avoiding repeated merge commits and extra review/test triggers when automatic merging is not intended.
+- Only when auto merge is enabled for the organization and `tester` verification is not disabled for the repository does the auto-merge gate attempt a merge after verification completes and automatically dispatch conflict resolution on conflict; all other cases are triggered manually through a pull request slash command, avoiding repeated merge commits and extra review/test triggers when automatic merging is not intended.
 - Target branch pushes are not monitored. Repositories without auto merge can therefore accumulate conflicts after the target moves and require a manual slash command. This window keeps proactive triggers and behavioral complexity low.
 - After a merge commit is pushed, normal code review and tests still run from the platform synchronize event. Changes brought in from the target branch are included in the `C1..C2` incremental diff, which is a known boundary.
+- Skipping review for clean merge-only commits, multi-commit delivery, and repository-level workspace retention duration are not part of the current implementation.
