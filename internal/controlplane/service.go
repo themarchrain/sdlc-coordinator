@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	runnerendpoint "sdlc-coordinator/internal/runnerpool/endpoint"
+
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -64,6 +66,9 @@ type Service struct {
 	// 组织的同一事务内建目录建库并迁移，失败整体回滚登记行；nil = 无数据面
 	// 开通（当前形态，只落 db_locator 串）。
 	tenantProvisioner TenantProvisioner
+	// defaultRunnerEndpoint 是归一化后的默认保底 Runner 地址：空串跳过
+	// 跨组织默认地址重合校验。
+	defaultRunnerEndpoint string
 }
 
 // Repository 返回底层仓储：仅供装配与存量迁移等系统级路径使用；业务动作
@@ -81,6 +86,22 @@ type TenantProvisioner interface {
 // SetTenantProvisioner 注入数据面开通钩子（装配期调用）。
 func (service *Service) SetTenantProvisioner(provisioner TenantProvisioner) {
 	service.tenantProvisioner = provisioner
+}
+
+// SetDefaultRunnerEndpoint 注入默认保底 Runner 地址（装配期调用）；空串
+// 表示跳过保底地址跨组织重合校验。
+func (service *Service) SetDefaultRunnerEndpoint(endpoint string) {
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		service.defaultRunnerEndpoint = ""
+		return
+	}
+	normalized, err := runnerendpoint.Normalize(endpoint)
+	if err != nil {
+		service.defaultRunnerEndpoint = endpoint
+		return
+	}
+	service.defaultRunnerEndpoint = normalized
 }
 
 type Option func(*Service)
@@ -150,6 +171,14 @@ func (service *Service) CreateTenant(ctx context.Context, actor *Actor, input Te
 		}
 		if existing != nil {
 			return nil, ErrSlugTaken
+		}
+		if strings.TrimSpace(service.defaultRunnerEndpoint) != "" {
+			if err := service.repo(ctx).LockRunnerAssignmentValidation(ctx); err != nil {
+				return nil, err
+			}
+			if err := service.rejectCreateTenantDefaultEndpointConflict(ctx); err != nil {
+				return nil, err
+			}
 		}
 		tenant := &Tenant{
 			Slug: slug, DisplayName: displayName,

@@ -384,6 +384,27 @@ func (repository *Repository) ListAllRunnerAssignments(ctx context.Context) ([]R
 	return assignments, nil
 }
 
+// LockRunnerAssignmentValidation 在调用方事务内串行化租户与指派表的并发
+// 写入，供默认保底地址跨组织不变量校验使用。
+func (repository *Repository) LockRunnerAssignmentValidation(ctx context.Context) error {
+	db := repository.db.WithContext(ctx)
+	if db.Dialector.Name() == "sqlite" {
+		if err := db.Exec("UPDATE tenants SET id = id").Error; err != nil {
+			return fmt.Errorf("lock runner assignment validation: %w", err)
+		}
+		return nil
+	}
+	var tenants []Tenant
+	if err := db.Order("id ASC").Clauses(clause.Locking{Strength: "UPDATE"}).Find(&tenants).Error; err != nil {
+		return fmt.Errorf("lock tenants for runner assignment validation: %w", err)
+	}
+	var assignments []RunnerAssignment
+	if err := db.Order("id ASC").Clauses(clause.Locking{Strength: "UPDATE"}).Find(&assignments).Error; err != nil {
+		return fmt.Errorf("lock runner assignments for validation: %w", err)
+	}
+	return nil
+}
+
 // ReplaceRunnerAssignments 事务内整表替换。
 func (repository *Repository) ReplaceRunnerAssignments(ctx context.Context, tenantID uint, endpoints []string) error {
 	return repository.withLockedRunnerPoolCursor(ctx, tenantID, func(tx *gorm.DB, _ RunnerPoolCursor) error {

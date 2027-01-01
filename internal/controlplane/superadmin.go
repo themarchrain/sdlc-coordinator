@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
+	runnerendpoint "sdlc-coordinator/internal/runnerpool/endpoint"
 	"sdlc-coordinator/internal/store"
 
 	"golang.org/x/crypto/bcrypt"
@@ -263,22 +263,29 @@ func (service *Service) ReplaceRunnerAssignments(ctx context.Context, actor *Act
 	cleaned := make([]string, 0, len(endpoints))
 	seen := map[string]struct{}{}
 	for _, endpoint := range endpoints {
-		endpoint = strings.TrimSpace(endpoint)
-		parsed, err := url.Parse(endpoint)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		normalized, err := runnerendpoint.Normalize(endpoint)
+		if err != nil {
 			return ErrInvalidInput
 		}
-		if _, duplicate := seen[endpoint]; duplicate {
+		if _, duplicate := seen[normalized]; duplicate {
 			continue
 		}
-		seen[endpoint] = struct{}{}
-		cleaned = append(cleaned, endpoint)
+		seen[normalized] = struct{}{}
+		cleaned = append(cleaned, normalized)
 	}
 	if len(cleaned) > maxRunnerAssignments {
 		return ErrInvalidInput
 	}
 	err := service.inTx(ctx, func(ctx context.Context) error {
+		if strings.TrimSpace(service.defaultRunnerEndpoint) != "" {
+			if err := service.repo(ctx).LockRunnerAssignmentValidation(ctx); err != nil {
+				return err
+			}
+		}
 		if _, err := service.repo(ctx).GetTenant(ctx, tenantID); err != nil {
+			return err
+		}
+		if err := service.validateReplaceRunnerAssignmentsDefaultEndpoint(ctx, tenantID, cleaned); err != nil {
 			return err
 		}
 		if err := service.repo(ctx).ReplaceRunnerAssignments(ctx, tenantID, cleaned); err != nil {
@@ -293,6 +300,61 @@ func (service *Service) ReplaceRunnerAssignments(ctx context.Context, actor *Act
 		return fmt.Errorf("%w: %w", ErrRunnerEndpointAssigned, err)
 	}
 	return err
+}
+
+func (service *Service) validateReplaceRunnerAssignmentsDefaultEndpoint(ctx context.Context, tenantID uint, endpoints []string) error {
+	defaultEndpoint := strings.TrimSpace(service.defaultRunnerEndpoint)
+	if defaultEndpoint == "" {
+		return nil
+	}
+	rows, err := service.repo(ctx).ListAllRunnerAssignments(ctx)
+	if err != nil {
+		return err
+	}
+	summaries, err := service.repo(ctx).ListTenantSummaries(ctx)
+	if err != nil {
+		return err
+	}
+	knownTenants := make(map[uint]bool, len(summaries))
+	for _, summary := range summaries {
+		knownTenants[summary.ID] = true
+	}
+	shapes := make([]runnerendpoint.AssignmentShape, 0, len(rows)+len(endpoints))
+	for _, row := range rows {
+		if row.TenantID == tenantID {
+			continue
+		}
+		shapes = append(shapes, runnerendpoint.AssignmentShape{TenantID: row.TenantID, EndpointURL: row.EndpointURL})
+	}
+	for _, endpoint := range endpoints {
+		shapes = append(shapes, runnerendpoint.AssignmentShape{TenantID: tenantID, EndpointURL: endpoint})
+	}
+	if err := runnerendpoint.DefaultEndpointConflict(shapes, knownTenants, defaultEndpoint); err != nil {
+		return fmt.Errorf("%w: %w", ErrRunnerEndpointAssigned, err)
+	}
+	return nil
+}
+
+func (service *Service) rejectCreateTenantDefaultEndpointConflict(ctx context.Context) error {
+	defaultEndpoint := strings.TrimSpace(service.defaultRunnerEndpoint)
+	if defaultEndpoint == "" {
+		return nil
+	}
+	rows, err := service.repo(ctx).ListAllRunnerAssignments(ctx)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		normalized, err := runnerendpoint.Normalize(row.EndpointURL)
+		if err != nil {
+			continue
+		}
+		if normalized == defaultEndpoint {
+			return fmt.Errorf("%w: default runner endpoint %q is already explicitly assigned to tenant %d; remove it from that tenant or change AGENT_RUNNER_SERVICE_URL before creating a new tenant",
+				ErrRunnerEndpointAssigned, defaultEndpoint, row.TenantID)
+		}
+	}
+	return nil
 }
 
 // ListTenantInviteCodes 超管视角的组织邀请码列表（租户级吊销管理）。

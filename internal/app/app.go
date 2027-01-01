@@ -71,6 +71,14 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	if strings.TrimSpace(tenantDataDir) == "" {
 		tenantDataDir = config.DefaultTenantDataDir
 	}
+	defaultRunnerEndpoint := ""
+	if strings.TrimSpace(cfg.AgentRunner.ServiceURL) != "" {
+		normalized, err := runnerpool.NormalizeEndpointURL(cfg.AgentRunner.ServiceURL)
+		if err != nil {
+			return nil, fmt.Errorf("normalize default runner endpoint: %w", err)
+		}
+		defaultRunnerEndpoint = normalized
+	}
 	platformStore := &tenantdb.Store{DB: db}
 	tenantStores, err := newTenantResolver(db, cfg, platformStore, tenantDataDir)
 	if err != nil {
@@ -105,7 +113,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	// 逐库迁移（失败中止并列出失败租户）。
 	legacyMigrated, err := tenantmigration.Run(context.Background(), tenantmigration.Deps{
 		MainDB: db, ControlPlane: controlPlaneService.Repository(),
-		TenantsRoot: tenantDataDir, LegacyRunnerEndpoint: strings.TrimSpace(cfg.AgentRunner.ServiceURL),
+		TenantsRoot: tenantDataDir, LegacyRunnerEndpoint: defaultRunnerEndpoint,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("legacy tenant migration: %w", err)
@@ -114,18 +122,18 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 		logger.Info("legacy platform database copied into the default tenant (slug=tenant-one)")
 	}
 	controlPlaneService.SetTenantProvisioner(&tenantStoreProvisioner{resolver: tenantStores})
+	controlPlaneService.SetDefaultRunnerEndpoint(defaultRunnerEndpoint)
 	if err := migrateTenantStores(context.Background(), controlPlaneService, tenantStores); err != nil {
 		return nil, err
 	}
 	// 租户 runner 池：先对已存在的指派行做启动校验（fail-fast，空表放行）。
-	if err := validateRunnerAssignments(context.Background(), controlPlaneService); err != nil {
+	if err := validateRunnerAssignments(context.Background(), controlPlaneService, defaultRunnerEndpoint); err != nil {
 		return nil, err
 	}
 
 	// 引擎池：只装配租户引擎（各租户承接其仓行的全部写路径
 	// 事件→任务→派发→回传→写回）；路由索引未命中在验签层即 401，
 	// 不存在平台兜底引擎。
-	defaultRunnerEndpoint := strings.TrimRight(strings.TrimSpace(cfg.AgentRunner.ServiceURL), "/")
 	shared := engineShared{
 		cfg:             cfg,
 		logger:          logger,
@@ -424,8 +432,8 @@ func closeTenantHandle(handle *tenantdb.Store) {
 }
 
 // validateRunnerAssignments 在启动时校验控制面 runner 指派形态：同端点跨
-// 租户/孤儿租户/URL 非法任一命中即拒绝启动；空表放行。
-func validateRunnerAssignments(ctx context.Context, service *controlplane.Service) error {
+// 租户/孤儿租户/URL 非法/默认保底地址跨组织冲突任一命中即拒绝启动；空表放行。
+func validateRunnerAssignments(ctx context.Context, service *controlplane.Service, defaultRunnerEndpoint string) error {
 	rows, err := service.ListAllRunnerAssignments(ctx)
 	if err != nil {
 		return fmt.Errorf("load runner assignments: %w", err)
@@ -442,7 +450,7 @@ func validateRunnerAssignments(ctx context.Context, service *controlplane.Servic
 	for _, row := range rows {
 		shapes = append(shapes, runnerpool.AssignmentShape{TenantID: row.TenantID, EndpointURL: row.EndpointURL})
 	}
-	if err := runnerpool.ValidateAssignments(shapes, known); err != nil {
+	if err := runnerpool.ValidateAssignmentsWithDefault(shapes, known, defaultRunnerEndpoint); err != nil {
 		return fmt.Errorf("validate runner assignments: %w", err)
 	}
 	return nil
