@@ -48,7 +48,7 @@ func NormalizeDeveloperConflictFiles(files []string) ([]string, error) {
 	seen := make(map[string]struct{}, len(files))
 	normalized := make([]string, 0, len(files))
 	for _, raw := range files {
-		value := strings.TrimSpace(raw)
+		value := raw
 		if value == "" {
 			return nil, errors.New("developer delivery conflict files must not contain empty paths")
 		}

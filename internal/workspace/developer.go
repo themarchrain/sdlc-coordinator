@@ -284,14 +284,13 @@ func (p *DeveloperPreparer) isAlreadyPushedControlledMerge(ctx context.Context, 
 }
 
 func (p *DeveloperPreparer) mergeConflictFiles(ctx context.Context, repoRoot string) ([]string, error) {
-	raw, err := p.git.Run(ctx, repoRoot, nil, "diff", "--name-only", "--diff-filter=U")
+	raw, err := p.git.Run(ctx, repoRoot, nil, "diff", "-z", "--name-only", "--diff-filter=U")
 	if err != nil {
 		return nil, err
 	}
 	seen := map[string]struct{}{}
 	files := make([]string, 0)
-	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
-		value := strings.TrimSpace(line)
+	for _, value := range strings.Split(raw, "\x00") {
 		if value == "" {
 			continue
 		}

@@ -394,14 +394,13 @@ func (f *DeveloperFinalizer) rejectMergeHead(repoRoot string) error {
 }
 
 func (f *DeveloperFinalizer) unmergedFiles(ctx context.Context, repoRoot string) ([]string, error) {
-	raw, err := f.git.Run(ctx, repoRoot, nil, "diff", "--name-only", "--diff-filter=U")
+	raw, err := f.git.Run(ctx, repoRoot, nil, "diff", "-z", "--name-only", "--diff-filter=U")
 	if err != nil {
 		return nil, err
 	}
 	seen := map[string]struct{}{}
 	files := make([]string, 0)
-	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
-		value := strings.TrimSpace(line)
+	for _, value := range strings.Split(raw, "\x00") {
 		if value == "" {
 			continue
 		}
@@ -422,7 +421,6 @@ func (f *DeveloperFinalizer) filesWithConflictMarkers(repoRoot string, files []s
 		return nil, err
 	}
 	for _, rel := range files {
-		rel = strings.TrimSpace(rel)
 		if rel == "" {
 			continue
 		}
@@ -503,16 +501,15 @@ func (f *DeveloperFinalizer) verifyCommitIdentity(ctx context.Context, repoRoot,
 }
 
 func (f *DeveloperFinalizer) changedFiles(ctx context.Context, repoRoot string, diffArgs ...string) ([]string, error) {
-	args := append([]string{"diff"}, diffArgs...)
+	args := append([]string{"diff", "-z"}, diffArgs...)
 	args = append(args, "--name-only")
 	raw, err := f.git.Run(ctx, repoRoot, nil, args...)
 	if err != nil {
 		return nil, err
 	}
-	lines := strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n")
-	files := make([]string, 0, len(lines))
-	for _, line := range lines {
-		if value := strings.TrimSpace(line); value != "" {
+	files := make([]string, 0)
+	for _, value := range strings.Split(raw, "\x00") {
+		if value != "" {
 			files = append(files, value)
 		}
 	}

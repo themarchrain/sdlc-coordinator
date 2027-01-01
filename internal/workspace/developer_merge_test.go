@@ -752,3 +752,76 @@ func TestDeveloperPreparerRecoversAlreadyPushedControlledMerge(t *testing.T) {
 		t.Fatalf("wrong-parent remote merge must not be accepted as recovery, got %v", err)
 	}
 }
+
+func TestDeveloperPreparerControlledMergePreservesUnicodeAndSpaceConflictPaths(t *testing.T) {
+	origin, featureHead, targetHead := createUnicodeConflictOrigin(t)
+	root := t.TempDir()
+	request := workspace.DeveloperRequest{
+		WorkspaceRoot: root, TaskID: "task-unicode-conflict", RunID: "run-unicode-conflict",
+		TaskType: model.TaskTypeReworkMergeRequest, Project: "group/project", RepositoryURL: origin,
+		SourceBranch: "feature/review", TargetBranch: "master", DeliveryBranch: "feature/review",
+		ExpectedHeadSHA: featureHead, SyncTargetBranch: true,
+	}
+	manifest, err := workspace.NewDeveloperPreparer().Prepare(context.Background(), request)
+	if err != nil {
+		t.Fatalf("prepare unicode conflict workspace: %v", err)
+	}
+	want := "中文 冲突 (最终).md"
+	if manifest.Repository.MergeState != workspace.MergeStateConflicted ||
+		len(manifest.Repository.ConflictFiles) != 1 || manifest.Repository.ConflictFiles[0] != want {
+		t.Fatalf("conflict files = %#v, want [%s]", manifest.Repository.ConflictFiles, want)
+	}
+	repoRoot := filepath.Join(root, "runs", request.RunID, "repo")
+	if err := os.WriteFile(filepath.Join(repoRoot, want), []byte("resolved\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repoRoot, "add", want)
+	commitRequest := commitRequestFor(request, "fix: resolve unicode conflict", featureHead)
+	commitRequest.MergeTargetSHA = targetHead
+	commitRequest.ConflictFiles = append([]string(nil), manifest.Repository.ConflictFiles...)
+	commit, err := workspace.NewDeveloperFinalizer().CommitDelivery(context.Background(), commitRequest)
+	if err != nil {
+		t.Fatalf("commit unicode conflict resolution: %v", err)
+	}
+	assertParents(t, repoRoot, commit.CommitSHA, featureHead, targetHead)
+}
+
+func createUnicodeConflictOrigin(t *testing.T) (origin, featureHead, targetHead string) {
+	t.Helper()
+	const conflictFile = "中文 冲突 (最终).md"
+	root := t.TempDir()
+	seed := filepath.Join(root, "seed")
+	if err := os.MkdirAll(seed, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, seed, "init", "-b", "master")
+	runGit(t, seed, "config", "user.name", "Workspace Test")
+	runGit(t, seed, "config", "user.email", "workspace-test@example.com")
+	if err := os.WriteFile(filepath.Join(seed, conflictFile), []byte("base\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, seed, "add", conflictFile)
+	runGit(t, seed, "commit", "-m", "base")
+
+	runGit(t, seed, "checkout", "-b", "feature/review")
+	if err := os.WriteFile(filepath.Join(seed, conflictFile), []byte("feature\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, seed, "add", conflictFile)
+	runGit(t, seed, "commit", "-m", "feature change")
+	featureHead = strings.TrimSpace(runGit(t, seed, "rev-parse", "HEAD"))
+
+	runGit(t, seed, "checkout", "master")
+	if err := os.WriteFile(filepath.Join(seed, conflictFile), []byte("target\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, seed, "add", conflictFile)
+	runGit(t, seed, "commit", "-m", "target change")
+	targetHead = strings.TrimSpace(runGit(t, seed, "rev-parse", "HEAD"))
+
+	origin = filepath.Join(root, "origin.git")
+	runGit(t, root, "init", "--bare", origin)
+	runGit(t, seed, "remote", "add", "origin", origin)
+	runGit(t, seed, "push", "origin", "master", "feature/review")
+	return origin, featureHead, targetHead
+}
