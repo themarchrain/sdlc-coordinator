@@ -818,3 +818,103 @@ func TestRejectsOverlongVerifyCommand(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestCreateDefaultsTesterEnabled(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	view, err := svc.Create(context.Background(), validCreateRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.TesterDisabled {
+		t.Fatal("new repositories must keep tester verification enabled by default")
+	}
+	stored, err := svc.store.Get(context.Background(), view.RepositoryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.TesterDisabled {
+		t.Fatal("stored tester_disabled must default to false")
+	}
+}
+
+func TestCreatePersistsTesterDisabled(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	request := validCreateRequest()
+	request.TesterDisabled = true
+	view, err := svc.Create(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !view.TesterDisabled {
+		t.Fatal("view must echo tester_disabled")
+	}
+	stored, err := svc.store.Get(context.Background(), view.RepositoryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stored.TesterDisabled {
+		t.Fatal("stored tester_disabled must be true")
+	}
+}
+
+func TestPatchTogglesTesterDisabledOnEnabledRepository(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	request := validCreateRequest()
+	request.VerifyCommand = "go test ./..."
+	view, err := svc.Create(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := svc.store.Get(context.Background(), view.RepositoryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored.Status = StatusEnabled
+	if err := svc.store.Update(context.Background(), stored); err != nil {
+		t.Fatal(err)
+	}
+	disabled := true
+	patched, err := svc.Patch(context.Background(), view.RepositoryID, PatchRequest{TesterDisabled: &disabled})
+	if err != nil {
+		t.Fatalf("disabling tester on an enabled repository must succeed: %v", err)
+	}
+	if !patched.TesterDisabled || patched.Status != StatusEnabled {
+		t.Fatalf("patch must toggle tester_disabled while keeping the repository enabled: %+v", patched)
+	}
+	if patched.VerifyCommand != "go test ./..." {
+		t.Fatalf("tester switch must preserve verify_command, got %q", patched.VerifyCommand)
+	}
+	enabled := false
+	restored, err := svc.Patch(context.Background(), view.RepositoryID, PatchRequest{TesterDisabled: &enabled})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.TesterDisabled || restored.VerifyCommand != "go test ./..." || restored.Status != StatusEnabled {
+		t.Fatalf("re-enabling tester must restore the configured command: %+v", restored)
+	}
+}
+
+func TestPatchWithoutTesterDisabledKeepsCurrentValue(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	request := validCreateRequest()
+	request.TesterDisabled = true
+	view, err := svc.Create(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "Renamed"
+	patched, err := svc.Patch(context.Background(), view.RepositoryID, PatchRequest{DisplayName: &name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !patched.TesterDisabled {
+		t.Fatalf("patch without tester_disabled must keep the stored value: %+v", patched)
+	}
+	unchanged, err := svc.Patch(context.Background(), view.RepositoryID, PatchRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !unchanged.TesterDisabled {
+		t.Fatalf("empty patch must keep tester_disabled: %+v", unchanged)
+	}
+}

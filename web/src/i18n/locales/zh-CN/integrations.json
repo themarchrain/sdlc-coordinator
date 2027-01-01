@@ -69,6 +69,8 @@
     "webhookKeep": "留空表示保持已配置 secret",
     "confirmProjectToken": "请确认这是项目级 token",
     "projectTokenNote": "操作者确认这是该平台项目级（repository 级）token，不是用户/组/实例 token。",
+    "testerEnabledLabel": "自动验证（Tester）",
+    "testerEnabledHint": "关闭后，Reviewer 审查通过不再派生 Tester 自动验证任务；已创建或执行中的验证任务不受影响。启用组织级自动合并时，关闭验证的仓库不会自动合并。",
     "verifyLabel": "验证命令",
     "verifyHint": "自动验证任务会在 MR 工作区执行这条命令，并复放开发记录里登记的测试命令。留空表示本仓库未声明验证下限。",
     "verifyPlaceholder": "例如 go test ./...",

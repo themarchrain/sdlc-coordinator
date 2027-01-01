@@ -915,6 +915,11 @@ func (o *Orchestrator) ApplyCanonicalResult(ctx context.Context, payload results
 		return task, run, nil
 	}
 
+	payload, err = o.filterDisabledTesterNextTasks(ctx, task, payload)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	finalizer, atomicFinalization := o.tasks.(resultFinalizer)
 	if o.stops != nil && !atomicFinalization {
 		return nil, nil, errors.New("atomic result finalizer is required for task stops")
@@ -1010,6 +1015,53 @@ func (o *Orchestrator) ApplyCanonicalResult(ctx context.Context, payload results
 	}
 
 	return task, run, nil
+}
+
+func (o *Orchestrator) filterDisabledTesterNextTasks(ctx context.Context, task *model.Task, payload results.CanonicalResult) (results.CanonicalResult, error) {
+	if task == nil || task.Role != "ReviewerWorker" || len(payload.NextTasks) == 0 {
+		return payload, nil
+	}
+	hasTester := false
+	for _, next := range payload.NextTasks {
+		if next.Role == "TesterWorker" {
+			hasTester = true
+			break
+		}
+	}
+	if !hasTester {
+		return payload, nil
+	}
+	if o.repositoryLookup == nil || task.RepositoryID == nil {
+		return payload, nil
+	}
+	repositoryID := strings.TrimSpace(*task.RepositoryID)
+	if repositoryID == "" {
+		return payload, nil
+	}
+	repo, err := o.repositoryLookup.Get(ctx, repositoryID)
+	if err != nil {
+		return results.CanonicalResult{}, fmt.Errorf("lookup repository %s for tester switch: %w", repositoryID, err)
+	}
+	if repo == nil {
+		return results.CanonicalResult{}, fmt.Errorf("lookup repository %s for tester switch returned no repository", repositoryID)
+	}
+	if !repo.TesterDisabled {
+		return payload, nil
+	}
+	kept := make([]results.NextTaskIntent, 0, len(payload.NextTasks))
+	for _, next := range payload.NextTasks {
+		if next.Role == "TesterWorker" {
+			continue
+		}
+		kept = append(kept, next)
+	}
+	payload.NextTasks = kept
+	o.logger.Info("skip tester verification next tasks: repository disables tester",
+		zap.String("task_id", task.TaskID),
+		zap.String("run_id", payload.RunID),
+		zap.String("repository_id", repositoryID),
+	)
+	return payload, nil
 }
 
 func (o *Orchestrator) applyStaleRunResult(ctx context.Context, task *model.Task, run *model.Run, payload results.CanonicalResult) (*model.Task, *model.Run, error) {

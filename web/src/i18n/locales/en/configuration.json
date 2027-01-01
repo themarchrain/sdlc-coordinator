@@ -245,7 +245,7 @@
       "baseUrlHint": "This platform and URL are defaults for the new repository form; each repository can override them in Repositories.",
       "autoMerge": "Automatic merge",
       "autoMergeHintTitle": "Automatic merge",
-      "autoMergeHint": "When enabled, the system automatically merges MRs whose review and verification evidence are all green; if any link is missing, it falls back to manual merge. Off by default.",
+      "autoMergeHint": "When enabled, the system automatically merges MRs whose review and verification evidence are all green; if any link is missing, it falls back to manual merge. Off by default. Repositories that disable automatic verification (Tester) lack verification evidence and are not merged automatically.",
       "capabilitiesFailedTitle": "Failed to load system capabilities",
       "capabilitiesFailedDescription": "The CLI list supported by the system cannot be read; the execution CLI cannot be changed. Refresh the page and try again.",
       "runner": "Execution CLI",

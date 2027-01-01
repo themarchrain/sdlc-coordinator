@@ -161,7 +161,7 @@ async function validateBaseURL(_rule: unknown, value: string) {
 
 function RepositoryForm({ repository, onClose, onSaved }: { repository: RegisteredRepository | 'new'; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation()
-  const [form] = Form.useForm<RepositoryCreateInput>()
+  const [form] = Form.useForm<RepositoryCreateInput & { tester_enabled: boolean }>()
   const [saving, setSaving] = useState(false)
   const creating = repository === 'new'
   const configuration = useRemote(() => adminApi.tenantConfiguration(), [])
@@ -183,9 +183,10 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
     return options
   }, [templates.data, currentMount, t])
   const provider = Form.useWatch('provider', form) || 'gitlab'
+  const testerEnabled = Form.useWatch('tester_enabled', form) ?? (creating ? true : !repository.tester_disabled)
   const initialValues = creating
-    ? { display_name: '', path_with_namespace: '', provider: 'gitlab', base_url: '', token: '', token_scope_attested: false, webhook_secret: '', verify_command: '', git_author_name: '', git_author_email: '', review_template_id: '' }
-    : { display_name: repository.display_name, path_with_namespace: repository.path_with_namespace, provider: repository.provider, base_url: repository.base_url, token: '', token_scope_attested: false, webhook_secret: '', verify_command: repository.verify_command ?? '', git_author_name: repository.git_author_name ?? '', git_author_email: repository.git_author_email ?? '', review_template_id: currentMount }
+    ? { display_name: '', path_with_namespace: '', provider: 'gitlab', base_url: '', token: '', token_scope_attested: false, webhook_secret: '', tester_enabled: true, verify_command: '', git_author_name: '', git_author_email: '', review_template_id: '' }
+    : { display_name: repository.display_name, path_with_namespace: repository.path_with_namespace, provider: repository.provider, base_url: repository.base_url, token: '', token_scope_attested: false, webhook_secret: '', tester_enabled: !repository.tester_disabled, verify_command: repository.verify_command ?? '', git_author_name: repository.git_author_name ?? '', git_author_email: repository.git_author_email ?? '', review_template_id: currentMount }
 
   // 组织段 codehost 配置作为注册表单默认值:仅创建时注入,运行时不再消费。
   useEffect(() => {
@@ -202,7 +203,12 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
     setSaving(true)
     try {
       if (creating) {
-        await adminApi.createRepository(values)
+        const { tester_enabled, ...fields } = values
+        const input: RepositoryCreateInput = { ...fields, tester_disabled: !tester_enabled }
+        if (!tester_enabled) {
+          delete input.verify_command
+        }
+        await adminApi.createRepository(input)
         feedback.message.success(uiText('integrations:repositories.created'))
       } else {
         const patch: RepositoryPatchInput = {
@@ -210,6 +216,7 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
           path_with_namespace: values.path_with_namespace,
           provider: values.provider,
           base_url: values.base_url,
+          tester_disabled: !values.tester_enabled,
         }
         if (values.token) {
           patch.token = values.token
@@ -218,7 +225,9 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
         if (values.webhook_secret) {
           patch.webhook_secret = values.webhook_secret
         }
-        patch.verify_command = values.verify_command
+        if (values.tester_enabled) {
+          patch.verify_command = values.verify_command
+        }
         patch.git_author_name = values.git_author_name
         patch.git_author_email = values.git_author_email
         const nextMount = values.review_template_id ?? ''
@@ -290,9 +299,14 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
             </Checkbox>
           </Form.Item>
         )}
-        <Form.Item name="verify_command" label={<span>{t('integrations:repositories.verifyLabel')}<TermHint title={t('integrations:repositories.verifyLabel')} content={t('integrations:repositories.verifyHint')} /></span>}>
-          <Input className="mono" placeholder={t('integrations:repositories.verifyPlaceholder')} maxLength={512} />
+        <Form.Item name="tester_enabled" label={<span>{t('integrations:repositories.testerEnabledLabel')}<TermHint title={t('integrations:repositories.testerEnabledLabel')} content={t('integrations:repositories.testerEnabledHint')} /></span>} valuePropName="checked">
+          <Switch aria-label={t('integrations:repositories.testerEnabledLabel')} />
         </Form.Item>
+        {testerEnabled ? (
+          <Form.Item name="verify_command" preserve label={<span>{t('integrations:repositories.verifyLabel')}<TermHint title={t('integrations:repositories.verifyLabel')} content={t('integrations:repositories.verifyHint')} /></span>}>
+            <Input className="mono" placeholder={t('integrations:repositories.verifyPlaceholder')} maxLength={512} />
+          </Form.Item>
+        ) : null}
         <Form.Item name="git_author_name" label={<span>{t('integrations:repositories.gitAuthorName')}<TermHint title={t('integrations:repositories.gitAuthorHintTitle')} content={t('integrations:repositories.gitAuthorHint')} /></span>} rules={[{ max: 128, message: t('integrations:repositories.gitAuthorNameMax') }]}>
           <Input maxLength={128} disabled={!creating && repository.status !== 'disabled'} />
         </Form.Item>
