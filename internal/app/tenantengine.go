@@ -173,6 +173,7 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	deliveryFinalizer := remoteWorkspace
 	opts = append(opts, orchestrator.WithRunWorkspaceCleaner(remoteWorkspace))
 	opts = append(opts, orchestrator.WithArtifactRetention(artifactRetention(shared.hotSettings)))
+	opts = append(opts, orchestrator.WithRepoArtifactRetentions(repoStore.ListArtifactRetentions))
 	reviewerRunnerCoordinator := orchestrator.NewReviewerRunnerCoordinator(
 		taskRepo, runRepo, agentExecutionRepo, reviewerPreparer, shared.defaultRunner,
 		orchSubmitter,

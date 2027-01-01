@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
 	"sdlc-coordinator/internal/model"
+	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/store/repository"
 
 	"go.uber.org/zap"
@@ -40,18 +42,23 @@ func (o *Orchestrator) cleanupExpiredArtifacts(ctx context.Context) []ArtifactCl
 	if err != nil {
 		return []ArtifactCleanupResult{{Error: err.Error()}}
 	}
-	now := o.now().UTC()
-	runs, err := o.runs.ListSucceededForArtifactCleanup(ctx, now.Add(-retention), now.Add(-artifactPurgeLeaseWindow), artifactCleanupBatchSize)
+	repoRetentions, err := o.readRepoArtifactRetentions(ctx)
 	if err != nil {
 		return []ArtifactCleanupResult{{Error: err.Error()}}
 	}
-	results := make([]ArtifactCleanupResult, 0, len(runs))
+	now := o.now().UTC()
+	scope, warnings := buildArtifactRetentionScope(now, retention, repoRetentions)
+	results := append([]ArtifactCleanupResult(nil), warnings...)
+	runs, err := o.runs.ListSucceededForArtifactCleanup(ctx, scope, now.Add(-artifactPurgeLeaseWindow), artifactCleanupBatchSize)
+	if err != nil {
+		return append(results, ArtifactCleanupResult{Error: err.Error()})
+	}
 	for _, run := range runs {
 		result := o.purgeSucceededRunArtifacts(ctx, run)
 		results = append(results, result)
 	}
 	if stops, ok := o.stops.(stoppedArtifactCleanupPort); ok {
-		stopped, err := stops.ListCleanupReady(ctx, now.Add(-retention), now.Add(-artifactPurgeLeaseWindow), artifactCleanupBatchSize)
+		stopped, err := stops.ListCleanupReady(ctx, scope, now.Add(-artifactPurgeLeaseWindow), artifactCleanupBatchSize)
 		if err != nil {
 			return append(results, ArtifactCleanupResult{Error: err.Error()})
 		}
@@ -59,7 +66,7 @@ func (o *Orchestrator) cleanupExpiredArtifacts(ctx context.Context) []ArtifactCl
 			results = append(results, o.purgeStoppedRunArtifacts(ctx, stops, run))
 		}
 	}
-	if err := o.pruneExpiredReviewSnapshots(ctx, now, retention); err != nil {
+	if err := o.pruneExpiredReviewSnapshots(ctx, scope); err != nil {
 		results = append(results, ArtifactCleanupResult{Error: err.Error()})
 	}
 	return results
@@ -77,12 +84,60 @@ func (o *Orchestrator) readArtifactRetention(ctx context.Context) (time.Duration
 	return retention, nil
 }
 
+func (o *Orchestrator) readRepoArtifactRetentions(ctx context.Context) ([]registeredrepo.RepoArtifactRetention, error) {
+	if o.repoArtifactRetentions == nil {
+		return nil, nil
+	}
+	items, err := o.repoArtifactRetentions(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read repository artifact retentions: %w", err)
+	}
+	return items, nil
+}
+
+func buildArtifactRetentionScope(now time.Time, globalRetention time.Duration, overrides []registeredrepo.RepoArtifactRetention) (repository.ArtifactRetentionScope, []ArtifactCleanupResult) {
+	scope := repository.NewGlobalRetentionScope(now.Add(-globalRetention))
+	buckets := make(map[int][]string)
+	warnings := make([]ArtifactCleanupResult, 0)
+	for _, item := range overrides {
+		repositoryID := strings.TrimSpace(item.RepositoryID)
+		if repositoryID == "" {
+			continue
+		}
+		scope.ExcludedRepoIDs = append(scope.ExcludedRepoIDs, repositoryID)
+		if item.Hours < registeredrepo.MinArtifactRetentionHours || item.Hours > registeredrepo.MaxArtifactRetentionHours {
+			warnings = append(warnings, ArtifactCleanupResult{
+				Error: fmt.Sprintf("repository %s artifact retention hours %d out of range [%d, %d]",
+					repositoryID, item.Hours, registeredrepo.MinArtifactRetentionHours, registeredrepo.MaxArtifactRetentionHours),
+			})
+			continue
+		}
+		buckets[item.Hours] = append(buckets[item.Hours], repositoryID)
+	}
+	sort.Strings(scope.ExcludedRepoIDs)
+	hours := make([]int, 0, len(buckets))
+	for value := range buckets {
+		hours = append(hours, value)
+	}
+	sort.Ints(hours)
+	scope.Overrides = make([]repository.RepoRetentionCutoff, 0, len(hours))
+	for _, value := range hours {
+		ids := buckets[value]
+		sort.Strings(ids)
+		scope.Overrides = append(scope.Overrides, repository.RepoRetentionCutoff{
+			RepositoryIDs: ids,
+			Before:        now.Add(-time.Duration(value) * time.Hour),
+		})
+	}
+	return scope, warnings
+}
+
 // pruneExpiredReviewSnapshots 按保留期回收失败终态 run 的模板快照。这类 run
 // 不进任何产物清理候选，快照无人消费却按模板体量常驻；run 行与决定列保留，
 // 审计仍能看出该 run 用过哪个模板。快照是纯 DB 行删除且幂等，不需要清理归属
 // 哨兵，双实例同时执行最多各自删到同一批行。
-func (o *Orchestrator) pruneExpiredReviewSnapshots(ctx context.Context, now time.Time, retention time.Duration) error {
-	runIDs, err := o.runs.ListReviewSkillSnapshotsForRetention(ctx, now.Add(-retention), artifactCleanupBatchSize)
+func (o *Orchestrator) pruneExpiredReviewSnapshots(ctx context.Context, scope repository.ArtifactRetentionScope) error {
+	runIDs, err := o.runs.ListReviewSkillSnapshotsForRetention(ctx, scope, artifactCleanupBatchSize)
 	if err != nil {
 		return err
 	}
@@ -165,7 +220,7 @@ func (o *Orchestrator) purgeSucceededRunArtifacts(ctx context.Context, run model
 }
 
 type stoppedArtifactCleanupPort interface {
-	ListCleanupReady(context.Context, time.Time, time.Time, int) ([]model.Run, error)
+	ListCleanupReady(context.Context, repository.ArtifactRetentionScope, time.Time, int) ([]model.Run, error)
 	ClaimCleanup(context.Context, string, string, time.Time, time.Time) (bool, error)
 }
 

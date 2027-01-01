@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -55,6 +56,14 @@ var (
 	ErrReviewTemplateMountChanged = errors.New("review_template_mount_changed")
 	// ErrLabelSyncFailed 表示启用前检查或创建远端必需标签失败；仓库保持原状态。
 	ErrLabelSyncFailed = errors.New("label_sync_failed")
+	// ErrInvalidArtifactRetentionHours 表示仓库级产物保留时长不在 [24, 2160]
+	// 小时范围内。
+	ErrInvalidArtifactRetentionHours = errors.New("invalid_artifact_retention_hours")
+)
+
+const (
+	MinArtifactRetentionHours = 24
+	MaxArtifactRetentionHours = 2160
 )
 
 // NormalizeProvider/ValidProvider 是 provider 的统一规范与枚举;仓行、事件
@@ -78,21 +87,56 @@ func requiresTokenScopeAttestation(provider string) bool {
 }
 
 type CreateRequest struct {
-	DisplayName         string
-	PathWithNamespace   string
-	Provider            string
-	BaseURL             string
-	Token               string
-	TokenScopeAttested  bool
-	WebhookSecret       string
-	CodeHostIssueLabels []string
-	ReviewerMentions    string
-	VerifyCommand       string
-	TesterDisabled      bool
-	GitAuthorName       string
-	GitAuthorEmail      string
+	DisplayName            string
+	PathWithNamespace      string
+	Provider               string
+	BaseURL                string
+	Token                  string
+	TokenScopeAttested     bool
+	WebhookSecret          string
+	CodeHostIssueLabels    []string
+	ReviewerMentions       string
+	VerifyCommand          string
+	TesterDisabled         bool
+	ArtifactRetentionHours *int
+	GitAuthorName          string
+	GitAuthorEmail         string
 	// ReviewTemplateID 为空表示不挂载；非空必须在同一事务内通过挂载校验。
 	ReviewTemplateID string
+}
+
+// OptionalInt 区分字段省略、显式 null 与整数三种 JSON 取值。
+type OptionalInt struct {
+	Set   bool
+	Value *int
+}
+
+func (o *OptionalInt) UnmarshalJSON(data []byte) error {
+	raw := strings.TrimSpace(string(data))
+	if raw == "null" {
+		o.Set = true
+		o.Value = nil
+		return nil
+	}
+	digits := raw
+	if strings.HasPrefix(digits, "-") {
+		digits = digits[1:]
+	}
+	if digits == "" {
+		return fmt.Errorf("%w: artifact_retention_hours must be an integer or null", ErrInvalidArtifactRetentionHours)
+	}
+	for i := 0; i < len(digits); i++ {
+		if digits[i] < '0' || digits[i] > '9' {
+			return fmt.Errorf("%w: artifact_retention_hours must be an integer or null", ErrInvalidArtifactRetentionHours)
+		}
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil {
+		return fmt.Errorf("%w: artifact_retention_hours must be an integer or null", ErrInvalidArtifactRetentionHours)
+	}
+	o.Set = true
+	o.Value = &value
+	return nil
 }
 
 type PatchRequest struct {
@@ -107,6 +151,8 @@ type PatchRequest struct {
 	ReviewerMentions    *string
 	VerifyCommand       *string
 	TesterDisabled      *bool
+	// ArtifactRetentionHours 省略=保持原值，null=清空为跟随全局，整数=更新。
+	ArtifactRetentionHours OptionalInt
 	// GitAuthorName/GitAuthorEmail 双指针成对语义:双方都 nil=保持,双方都给
 	// =设置(值可空=清除),只给一侧=配置面误操作,显式拒绝。
 	GitAuthorName  *string
@@ -130,6 +176,7 @@ type View struct {
 	LastConfigurationError  string
 	VerifyCommand           string
 	TesterDisabled          bool
+	ArtifactRetentionHours  *int
 	GitAuthorName           string
 	GitAuthorEmail          string
 	ReviewTemplateID        string
@@ -154,6 +201,7 @@ func ViewFrom(repo *RegisteredRepository) View {
 		LastConfigurationError:  repo.LastConfigurationError,
 		VerifyCommand:           repo.VerifyCommand,
 		TesterDisabled:          repo.TesterDisabled,
+		ArtifactRetentionHours:  repo.ArtifactRetentionHours,
 		GitAuthorName:           repo.GitAuthorName,
 		GitAuthorEmail:          repo.GitAuthorEmail,
 		ReviewTemplateID:        repo.ReviewTemplateID,
@@ -168,6 +216,24 @@ func normalizeVerifyCommand(value string) (string, error) {
 		return "", ErrVerifyCommandTooLong
 	}
 	return trimmed, nil
+}
+
+func validateArtifactRetentionHours(hours *int) error {
+	if hours == nil {
+		return nil
+	}
+	if *hours < MinArtifactRetentionHours || *hours > MaxArtifactRetentionHours {
+		return ErrInvalidArtifactRetentionHours
+	}
+	return nil
+}
+
+func cloneIntPtr(value *int) *int {
+	if value == nil {
+		return nil
+	}
+	copied := *value
+	return &copied
 }
 
 const (
@@ -432,24 +498,28 @@ func (s *Service) Create(ctx context.Context, request CreateRequest) (*View, err
 	if err != nil {
 		return nil, err
 	}
+	if err := validateArtifactRetentionHours(request.ArtifactRetentionHours); err != nil {
+		return nil, err
+	}
 	// secret 摄入即去首尾空白:平台侧按原值计算签名,行内保存归一化值,
 	// 避免配置面误带空白导致运行期验签恒败。
 	repo := &RegisteredRepository{
-		DisplayName:         strings.TrimSpace(request.DisplayName),
-		PathWithNamespace:   path,
-		Provider:            provider,
-		BaseURL:             baseURL,
-		Token:               request.Token,
-		WebhookSecret:       strings.TrimSpace(request.WebhookSecret),
-		TokenScopeAttested:  request.TokenScopeAttested || !requiresTokenScopeAttestation(provider),
-		CodeHostIssueLabels: encodeLabels(request.CodeHostIssueLabels),
-		ReviewerMentions:    request.ReviewerMentions,
-		VerifyCommand:       verifyCommand,
-		TesterDisabled:      request.TesterDisabled,
-		GitAuthorName:       authorName,
-		GitAuthorEmail:      authorEmail,
-		ReviewTemplateID:    strings.TrimSpace(request.ReviewTemplateID),
-		Status:              StatusConfiguring,
+		DisplayName:            strings.TrimSpace(request.DisplayName),
+		PathWithNamespace:      path,
+		Provider:               provider,
+		BaseURL:                baseURL,
+		Token:                  request.Token,
+		WebhookSecret:          strings.TrimSpace(request.WebhookSecret),
+		TokenScopeAttested:     request.TokenScopeAttested || !requiresTokenScopeAttestation(provider),
+		CodeHostIssueLabels:    encodeLabels(request.CodeHostIssueLabels),
+		ReviewerMentions:       request.ReviewerMentions,
+		VerifyCommand:          verifyCommand,
+		TesterDisabled:         request.TesterDisabled,
+		ArtifactRetentionHours: cloneIntPtr(request.ArtifactRetentionHours),
+		GitAuthorName:          authorName,
+		GitAuthorEmail:         authorEmail,
+		ReviewTemplateID:       strings.TrimSpace(request.ReviewTemplateID),
+		Status:                 StatusConfiguring,
 	}
 	if repo.DisplayName == "" {
 		repo.DisplayName = path
@@ -691,6 +761,12 @@ func (s *Service) Patch(ctx context.Context, repositoryID string, request PatchR
 	}
 	if request.TesterDisabled != nil {
 		repo.TesterDisabled = *request.TesterDisabled
+	}
+	if request.ArtifactRetentionHours.Set {
+		if err := validateArtifactRetentionHours(request.ArtifactRetentionHours.Value); err != nil {
+			return nil, err
+		}
+		repo.ArtifactRetentionHours = cloneIntPtr(request.ArtifactRetentionHours.Value)
 	}
 	// 提交身份只在停用态可变更:启用/配置中的仓改身份先显式拒绝,避免在途
 	// 交付的提交身份与配置面认知漂移。原值原样回传不算变更,不触发本门槛。

@@ -234,7 +234,7 @@ func TestRunRepositoryListsSucceededRunsForArtifactCleanupMySQL(t *testing.T) {
 
 func assertRunRepositoryListsSucceededRunsForArtifactCleanup(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	if err := store.Migrate(db, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.DeveloperDeliveryCheckpoint{}); err != nil {
+	if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.DeveloperDeliveryCheckpoint{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	repo := NewRunRepository(db)
@@ -285,7 +285,7 @@ func assertRunRepositoryListsSucceededRunsForArtifactCleanup(t *testing.T, db *g
 			t.Fatal(err)
 		}
 	}
-	got, err := repo.ListSucceededForArtifactCleanup(ctx, now.Add(-7*24*time.Hour), now.Add(-30*time.Minute), 10)
+	got, err := repo.ListSucceededForArtifactCleanup(ctx, NewGlobalRetentionScope(now.Add(-7*24*time.Hour)), now.Add(-30*time.Minute), 10)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -309,7 +309,7 @@ func TestRunRepositoryArtifactCleanupRequiresControlledMergeCheckpointMySQL(t *t
 
 func assertRunRepositoryArtifactCleanupRequiresControlledMergeCheckpoint(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	if err := store.Migrate(db, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.DeveloperDeliveryCheckpoint{}); err != nil {
+	if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.DeveloperDeliveryCheckpoint{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	repo := NewRunRepository(db)
@@ -374,7 +374,7 @@ func assertRunRepositoryArtifactCleanupRequiresControlledMergeCheckpoint(t *test
 		t.Fatal(err)
 	}
 
-	got, err := repo.ListSucceededForArtifactCleanup(ctx, now.Add(-7*24*time.Hour), now.Add(-30*time.Minute), 20)
+	got, err := repo.ListSucceededForArtifactCleanup(ctx, NewGlobalRetentionScope(now.Add(-7*24*time.Hour)), now.Add(-30*time.Minute), 20)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}

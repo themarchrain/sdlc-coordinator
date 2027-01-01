@@ -48,7 +48,7 @@ func TestListReviewSkillSnapshotsForRetention(t *testing.T) {
 	seedSnapshotRun(t, db, "run-running", model.RunStatusRunning, nil, true)
 	seedSnapshotRun(t, db, "run-failed-old-no-snapshot", model.RunStatusFailed, &expired, false)
 
-	candidates, err := repo.ListReviewSkillSnapshotsForRetention(ctx, before, 10)
+	candidates, err := repo.ListReviewSkillSnapshotsForRetention(ctx, NewGlobalRetentionScope(before), 10)
 	if err != nil {
 		t.Fatalf("list retention candidates: %v", err)
 	}

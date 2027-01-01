@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Switch, Table, Tag } from 'antd'
+import { Alert, Button, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 
 import { adminApi } from '../api/client'
@@ -178,6 +178,7 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
   const { t } = useTranslation()
   const [form] = Form.useForm<RepositoryCreateInput & { tester_enabled: boolean }>()
   const [saving, setSaving] = useState(false)
+  const [retentionInputInvalid, setRetentionInputInvalid] = useState(false)
   const creating = repository === 'new'
   const configuration = useRemote(() => adminApi.tenantConfiguration(), [])
   const reviewTemplatesEnabled = useReviewTemplatesEnabled()
@@ -199,9 +200,17 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
   }, [templates.data, currentMount, t])
   const provider = Form.useWatch('provider', form) || 'gitlab'
   const testerEnabled = Form.useWatch('tester_enabled', form) ?? (creating ? true : !repository.tester_disabled)
+  const retentionValue = Form.useWatch('artifact_retention_hours', form)
+  let retentionDaysHint = ''
+  if (typeof retentionValue === 'number' && Number.isInteger(retentionValue) && retentionValue >= 24 && retentionValue <= 2160) {
+    const days = retentionValue / 24
+    retentionDaysHint = Number.isInteger(days)
+      ? t('integrations:repositories.retentionDaysHint', { hours: retentionValue, days })
+      : t('integrations:repositories.retentionDaysApproxHint', { hours: retentionValue, days: Number(days.toFixed(1)) })
+  }
   const initialValues = creating
-    ? { display_name: '', path_with_namespace: '', provider: 'gitlab', base_url: '', token: '', token_scope_attested: false, webhook_secret: '', tester_enabled: true, verify_command: '', git_author_name: '', git_author_email: '', review_template_id: '' }
-    : { display_name: repository.display_name, path_with_namespace: repository.path_with_namespace, provider: repository.provider, base_url: repository.base_url, token: '', token_scope_attested: false, webhook_secret: '', tester_enabled: !repository.tester_disabled, verify_command: repository.verify_command ?? '', git_author_name: repository.git_author_name ?? '', git_author_email: repository.git_author_email ?? '', review_template_id: currentMount }
+    ? { display_name: '', path_with_namespace: '', provider: 'gitlab', base_url: '', token: '', token_scope_attested: false, webhook_secret: '', tester_enabled: true, verify_command: '', artifact_retention_hours: null, git_author_name: '', git_author_email: '', review_template_id: '' }
+    : { display_name: repository.display_name, path_with_namespace: repository.path_with_namespace, provider: repository.provider, base_url: repository.base_url, token: '', token_scope_attested: false, webhook_secret: '', tester_enabled: !repository.tester_disabled, verify_command: repository.verify_command ?? '', artifact_retention_hours: repository.artifact_retention_hours ?? null, git_author_name: repository.git_author_name ?? '', git_author_email: repository.git_author_email ?? '', review_template_id: currentMount }
 
   // 组织段 codehost 配置作为注册表单默认值:仅创建时注入,运行时不再消费。
   useEffect(() => {
@@ -218,10 +227,13 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
     setSaving(true)
     try {
       if (creating) {
-        const { tester_enabled, ...fields } = values
+        const { tester_enabled, artifact_retention_hours, ...fields } = values
         const input: RepositoryCreateInput = { ...fields, tester_disabled: !tester_enabled }
         if (!tester_enabled) {
           delete input.verify_command
+        }
+        if (artifact_retention_hours !== undefined && artifact_retention_hours !== null) {
+          input.artifact_retention_hours = artifact_retention_hours
         }
         await adminApi.createRepository(input)
         feedback.message.success(uiText('integrations:repositories.created'))
@@ -242,6 +254,11 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
         }
         if (values.tester_enabled) {
           patch.verify_command = values.verify_command
+        }
+        const initialRetention = repository.artifact_retention_hours ?? null
+        const nextRetention = values.artifact_retention_hours ?? null
+        if (nextRetention !== initialRetention) {
+          patch.artifact_retention_hours = nextRetention
         }
         patch.git_author_name = values.git_author_name
         patch.git_author_email = values.git_author_email
@@ -322,6 +339,45 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
             <Input className="mono" placeholder={t('integrations:repositories.verifyPlaceholder')} maxLength={512} />
           </Form.Item>
         ) : null}
+        <Form.Item
+          name="artifact_retention_hours"
+          label={t('integrations:repositories.retentionLabel')}
+          validateStatus={retentionInputInvalid ? 'error' : undefined}
+          help={retentionInputInvalid ? t('integrations:repositories.retentionRange') : undefined}
+          rules={[{
+            validator: async (_, value) => {
+              if (value === null || value === undefined) {
+                return
+              }
+              if (typeof value !== 'number' || !Number.isInteger(value) || value < 24 || value > 2160) {
+                throw new Error(t('integrations:repositories.retentionRange'))
+              }
+            },
+          }]}
+          extra={<div>
+            <div>{t('integrations:repositories.retentionHint')}</div>
+            {retentionDaysHint ? <div>{retentionDaysHint}</div> : null}
+          </div>}
+        >
+          <InputNumber
+            min={24}
+            max={2160}
+            precision={0}
+            step={24}
+            style={{ width: '100%' }}
+            placeholder={t('integrations:repositories.retentionPlaceholder')}
+            onInput={(raw) => {
+              const trimmed = String(raw).trim()
+              if (trimmed === '') {
+                setRetentionInputInvalid(false)
+                return
+              }
+              const numeric = Number(trimmed)
+              setRetentionInputInvalid(!/^\d+$/.test(trimmed) || !Number.isInteger(numeric) || numeric < 24 || numeric > 2160)
+            }}
+            onChange={() => setRetentionInputInvalid(false)}
+          />
+        </Form.Item>
         <Form.Item name="git_author_name" label={<span>{t('integrations:repositories.gitAuthorName')}<TermHint title={t('integrations:repositories.gitAuthorHintTitle')} content={t('integrations:repositories.gitAuthorHint')} /></span>} rules={[{ max: 128, message: t('integrations:repositories.gitAuthorNameMax') }]}>
           <Input maxLength={128} disabled={!creating && repository.status === 'enabled'} />
         </Form.Item>

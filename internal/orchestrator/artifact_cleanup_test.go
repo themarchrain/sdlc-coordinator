@@ -263,7 +263,7 @@ type artifactCleanupFixture struct {
 	store       *recordingArtifactStore
 }
 
-func newArtifactCleanupFixture(t *testing.T, workspaceRoot string) artifactCleanupFixture {
+func newArtifactCleanupFixture(t *testing.T, workspaceRoot string, extraOpts ...Option) artifactCleanupFixture {
 	t.Helper()
 	db, err := store.Open(testDatabaseDSN(t))
 	if err != nil {
@@ -280,7 +280,7 @@ func newArtifactCleanupFixture(t *testing.T, workspaceRoot string) artifactClean
 	submissions := repository.NewResultSubmissionRepository(db)
 	writebacks := repository.NewWritebackRepository(db)
 	effects := repository.NewEffectRepository(db)
-	orch := New(tasks, runs,
+	opts := []Option{
 		WithResultSubmissionRepository(submissions),
 		WithWritebackRepository(writebacks),
 		WithEffectRepository(effects),
@@ -289,7 +289,9 @@ func newArtifactCleanupFixture(t *testing.T, workspaceRoot string) artifactClean
 		WithRunWorkspaceCleaner(fixtureRunnerWorkspace{root: workspaceRoot}),
 		WithReviewerRunner(&fakeReviewerRunnerCoordinator{}, ReviewerRunnerSettings{}),
 		WithClock(func() time.Time { return now }),
-	)
+	}
+	opts = append(opts, extraOpts...)
+	orch := New(tasks, runs, opts...)
 	return artifactCleanupFixture{
 		db:  db,
 		now: now, orch: orch, tasks: tasks, runs: runs, executions: executions,
@@ -299,10 +301,15 @@ func newArtifactCleanupFixture(t *testing.T, workspaceRoot string) artifactClean
 
 func seedFullySucceededRun(t *testing.T, ctx context.Context, fixture artifactCleanupFixture, workspaceRoot, runID string, completed time.Time) *model.Run {
 	t.Helper()
+	return seedFullySucceededRunInRepo(t, ctx, fixture, workspaceRoot, runID, completed, nil)
+}
+
+func seedFullySucceededRunInRepo(t *testing.T, ctx context.Context, fixture artifactCleanupFixture, workspaceRoot, runID string, completed time.Time, repositoryID *string) *model.Run {
+	t.Helper()
 	taskID := "task-" + runID
 	task := &model.Task{
 		TaskID: taskID, DedupeKey: "dedupe-" + runID, Type: "review_mr", Role: "ReviewerWorker",
-		Status: model.TaskStatusSucceeded, CurrentRunID: &runID,
+		Status: model.TaskStatusSucceeded, CurrentRunID: &runID, RepositoryID: repositoryID,
 	}
 	if err := fixture.tasks.Create(ctx, task); err != nil {
 		t.Fatalf("create task: %v", err)
@@ -349,7 +356,7 @@ func TestCleanupClaimRecoversAfterHolderExit(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	if err := store.Migrate(db, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.RunReviewSkill{}, &model.DeveloperDeliveryCheckpoint{}); err != nil {
+	if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.RunReviewSkill{}, &model.DeveloperDeliveryCheckpoint{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	ctx := context.Background()
@@ -388,7 +395,7 @@ func TestCleanupClaimRecoversAfterHolderExit(t *testing.T) {
 		Update("artifacts_purge_started_at", now.Add(-time.Hour)).Error; err != nil {
 		t.Fatalf("age purge sentinel: %v", err)
 	}
-	candidates, err := runs.ListSucceededForArtifactCleanup(ctx, now.Add(-7*24*time.Hour), now.Add(-30*time.Minute), 10)
+	candidates, err := runs.ListSucceededForArtifactCleanup(ctx, repository.NewGlobalRetentionScope(now.Add(-7*24*time.Hour)), now.Add(-30*time.Minute), 10)
 	if err != nil || len(candidates) != 1 || candidates[0].RunID != run.RunID {
 		t.Fatalf("stale claim must return to cleanup candidates: runs=%+v err=%v", candidates, err)
 	}
@@ -402,7 +409,7 @@ func TestCleanupClaimRecoversAfterHolderExit(t *testing.T) {
 	if completed, err := runs.CompleteArtifactsPurging(ctx, run.RunID, "claim-b", now); err != nil || !completed {
 		t.Fatalf("new holder complete: completed=%v err=%v", completed, err)
 	}
-	candidates, err = runs.ListSucceededForArtifactCleanup(ctx, now.Add(-7*24*time.Hour), now.Add(time.Hour), 10)
+	candidates, err = runs.ListSucceededForArtifactCleanup(ctx, repository.NewGlobalRetentionScope(now.Add(-7*24*time.Hour)), now.Add(time.Hour), 10)
 	if err != nil || len(candidates) != 0 {
 		t.Fatalf("completed purge must never return to cleanup candidates: runs=%+v err=%v", candidates, err)
 	}

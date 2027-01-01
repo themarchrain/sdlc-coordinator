@@ -135,7 +135,7 @@ func TestStoppedCleanupClaimMySQL(t *testing.T) {
 	}
 	ctx := context.Background()
 	repo := NewStopRepository(db)
-	candidates, err := repo.ListCleanupReady(ctx, now.Add(-7*24*time.Hour), now.Add(-time.Hour), 10)
+	candidates, err := repo.ListCleanupReady(ctx, NewGlobalRetentionScope(now.Add(-7*24*time.Hour)), now.Add(-time.Hour), 10)
 	if err != nil || len(candidates) != 1 {
 		t.Fatalf("candidates=%+v %v", candidates, err)
 	}
