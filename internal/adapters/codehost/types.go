@@ -56,7 +56,7 @@ var ErrMergeRejected = errors.New("merge request rejected")
 
 // MergeRequestMerger 执行 MR/PR 合并,是写回能力之外的可选能力接口(与
 // IssueStateReader/MergeRequestReader 同模式,不并入 Backend,避免破坏既有
-// 实现与 mock)。当前覆盖 GitHub 与 Gitea;GitLab 客户端尚未实现该接口。
+// 实现与 mock)。当前覆盖 GitHub、Gitea 与 GitLab。
 // ExpectedHeadSHA 是合并时序的最后一道防线:调用时声明只合头部等于此
 // SHA 的 MR,头部漂移即被平台拒合。
 type MergeRequestMerger interface {

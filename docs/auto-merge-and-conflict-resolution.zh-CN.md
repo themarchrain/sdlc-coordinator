@@ -42,7 +42,7 @@ Schema 版本 17 增加交付检查点的合并元数据。Coordinator 与 Runne
 
 - GitHub：`PUT pulls/{n}/merge` 返回 405，消息为 `Pull Request is not mergeable` 或包含 `merge conflict`，并且回读实时 PR 的 `mergeable_state` 为 `dirty` 时，才映射为 `ErrMergeConflict`；保护规则未满足、草稿、`unknown` 和读取失败保持平台拒绝。
 - Gitea：409 的结构化 `MergeError` 响应体需要带有冲突输出证据才映射为 `ErrMergeConflict`；无共同历史、空输出等结构化错误映射为平台拒绝；`head out of date` 保持头部失配；405 `Please try again later` 保持可重试。
-- GitLab：当前未实现 `MergePullRequest`，自动合并入口按平台缺少合并能力回落到人工。
+- GitLab：`PUT .../merge` 携带 `sha` 头部断言且不删除源分支，不启用 `merge_when_pipeline_succeeds`；`409` 映射为头部失配；`405`、`406`、`422` 且错误体未截断时，通过 `GET .../merge_requests/:iid?with_merge_status_recheck=true` 实时确认 MR 处于 `opened` 状态且 `has_conflicts` 为真或 `detailed_merge_status` 为 `conflict`，才映射为 `ErrMergeConflict`；`need_rebase`、管道失败、审批未满足、草稿、`checking`、`unchecked` 及回读失败均保持平台拒绝。
 
 `RunAutoMergeGate` 捕获 `ErrMergeConflict` 后执行：
 
