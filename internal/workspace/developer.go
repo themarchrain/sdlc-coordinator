@@ -72,7 +72,7 @@ func (p *DeveloperPreparer) Prepare(ctx context.Context, request DeveloperReques
 		return nil, err
 	}
 	// 提交身份不写进 Runner 可写的仓库本地 config(.git/config 改动不进
-	// git status);唯一生效点是 Coordinator commit 命令上的受信 -c 覆盖,
+	// git status);Coordinator 的 commit 与受控 merge 命令通过受信 -c 覆盖身份,
 	// 身份值随交付请求由编排层从注册仓行传入。
 	if _, err := p.git.Run(ctx, repoRoot, nil, "remote", "add", "origin", req.RepositoryURL); err != nil {
 		return nil, err
@@ -117,9 +117,12 @@ func (p *DeveloperPreparer) Prepare(ctx context.Context, request DeveloperReques
 	var conflictFiles []string
 	if req.TaskType == model.TaskTypeReworkMergeRequest && req.SyncTargetBranch {
 		mergeTargetSHA = targetSHA
+		authorName, authorEmail := resolveGitIdentity(req.GitAuthorName, req.GitAuthorEmail)
 		if _, err := p.git.Run(ctx, repoRoot, nil, "merge-base", "--is-ancestor", targetSHA, initialHead); err == nil {
 			mergeState = MergeStateUpToDate
-		} else if _, mergeErr := p.git.Run(ctx, repoRoot, nil, "merge", "--no-commit", "--no-ff", targetSHA); mergeErr != nil {
+		} else if _, mergeErr := p.git.Run(ctx, repoRoot, nil,
+			"-c", "user.name="+authorName, "-c", "user.email="+authorEmail,
+			"merge", "--no-commit", "--no-ff", targetSHA); mergeErr != nil {
 			files, listErr := p.mergeConflictFiles(ctx, repoRoot)
 			if listErr != nil {
 				_, _ = p.git.Run(ctx, repoRoot, nil, "merge", "--abort")

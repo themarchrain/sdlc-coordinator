@@ -42,6 +42,37 @@ func TestDeveloperPreparerControlledMergeUpToDate(t *testing.T) {
 	assertCommitCount(t, repoRoot, featureHead, 0)
 }
 
+func TestDeveloperPreparerControlledMergeUsesTrustedIdentityWithoutGlobalGitConfig(t *testing.T) {
+	origin, _, featureHead := createReviewOrigin(t)
+	targetHead := advanceTargetBranch(t, origin)
+	home := t.TempDir()
+	globalConfig := filepath.Join(home, "gitconfig")
+	if err := os.WriteFile(globalConfig, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("GIT_CONFIG_GLOBAL", globalConfig)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	root := t.TempDir()
+	request := workspace.DeveloperRequest{
+		WorkspaceRoot: root, TaskID: "task-trusted-identity", RunID: "run-trusted-identity",
+		TaskType: model.TaskTypeReworkMergeRequest, Project: "group/project", RepositoryURL: origin,
+		SourceBranch: "feature/review", TargetBranch: "master", DeliveryBranch: "feature/review",
+		ExpectedHeadSHA: featureHead, SyncTargetBranch: true,
+		GitAuthorName: "Release Bot", GitAuthorEmail: "bot@example.com",
+	}
+	manifest, err := workspace.NewDeveloperPreparer().Prepare(context.Background(), request)
+	if err != nil {
+		t.Fatalf("prepare clean merge without global git identity: %v", err)
+	}
+	if manifest.Repository.MergeTargetSHA != targetHead || manifest.Repository.MergeState != workspace.MergeStateClean {
+		t.Fatalf("unexpected clean merge manifest: %#v", manifest.Repository)
+	}
+}
+
 func TestDeveloperPreparerControlledMergeCleanKeepsMergeHeadAndCommitsDualParent(t *testing.T) {
 	origin, _, featureHead := createReviewOrigin(t)
 	targetHead := advanceTargetBranch(t, origin)
