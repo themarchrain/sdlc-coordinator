@@ -802,4 +802,25 @@ describe('AgentExecutionDrawer live timeline', () => {
     fireEvent.click(screen.getByRole('button', { name: '回到最新事件' }))
     expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'auto' })
   })
+
+  it('polls and shows the running state for dispatching executions', async () => {
+    vi.useFakeTimers()
+    const get = vi.spyOn(adminApi, 'getAgentExecution')
+      .mockResolvedValueOnce(makeDetail({ status: 'dispatching', events: [executionEvent(1)] }))
+      .mockResolvedValueOnce(makeDetail({ status: 'starting', events: [executionEvent(1), executionEvent(2)] }))
+
+    render(pageTree())
+    await settle()
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('执行中…')).toBeInTheDocument()
+    expect(document.querySelector('.agent-timeline-spinner')).toBeInTheDocument()
+
+    await advance(1999)
+    expect(get).toHaveBeenCalledTimes(1)
+    await advance(1)
+    await settle()
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('#2')).toBeInTheDocument()
+    expect(screen.getByText('执行中…')).toBeInTheDocument()
+  })
 })

@@ -27,7 +27,7 @@ const providers = ['codex-cli', 'claude-cli', 'pi-cli']
 const filterKeys = ['provider', 'status', 'role', 'task_id', 'run_id'] as const
 const POLL_INTERVAL_MS = 2000
 const BOTTOM_THRESHOLD_PX = 60
-const NON_TERMINAL_STATUSES = new Set(['accepted', 'starting', 'running'])
+const NON_TERMINAL_STATUSES = new Set(['accepted', 'starting', 'running', 'dispatching'])
 const LIVE_LOADING_ITEM_KEY = '__live_loading__'
 const SCROLL_GUARD_MS = 600
 
