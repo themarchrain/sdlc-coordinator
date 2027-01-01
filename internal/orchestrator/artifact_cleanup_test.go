@@ -349,7 +349,7 @@ func TestCleanupClaimRecoversAfterHolderExit(t *testing.T) {
 			_ = sqlDB.Close()
 		}
 	})
-	if err := store.Migrate(db, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.RunReviewSkill{}); err != nil {
+	if err := store.Migrate(db, &model.Run{}, &model.AgentExecution{}, &model.ResultSubmission{}, &model.Writeback{}, &model.Effect{}, &model.StopRequest{}, &model.RunReviewSkill{}, &model.DeveloperDeliveryCheckpoint{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	ctx := context.Background()
