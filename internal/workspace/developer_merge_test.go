@@ -586,3 +586,59 @@ func TestDeveloperFinalizerRejectsConflictFilesOutsideRepository(t *testing.T) {
 		t.Fatal("conflict file escaping the repository must be rejected")
 	}
 }
+
+func TestDeveloperPreparerRecoversAlreadyPushedControlledMerge(t *testing.T) {
+	origin, _, featureHead := createReviewOrigin(t)
+	targetHead := advanceTargetBranch(t, origin)
+	root := t.TempDir()
+	first := workspace.DeveloperRequest{
+		WorkspaceRoot: root, TaskID: "task-merge-recover", RunID: "run-merge-recover-1",
+		TaskType: model.TaskTypeReworkMergeRequest, Project: "group/project", RepositoryURL: origin,
+		SourceBranch: "feature/review", TargetBranch: "master", DeliveryBranch: "feature/review",
+		ExpectedHeadSHA: featureHead, SyncTargetBranch: true,
+	}
+	manifest, err := workspace.NewDeveloperPreparer().Prepare(context.Background(), first)
+	if err != nil {
+		t.Fatalf("prepare clean controlled merge: %v", err)
+	}
+	if manifest.Repository.MergeState != workspace.MergeStateClean || manifest.Repository.MergeTargetSHA != targetHead {
+		t.Fatalf("unexpected first manifest: %#v", manifest.Repository)
+	}
+	finalizer := workspace.NewDeveloperFinalizer()
+	commitRequest := commitRequestFor(first, "chore: merge master into feature/review", featureHead)
+	commitRequest.MergeTargetSHA = targetHead
+	commit, err := finalizer.CommitDelivery(context.Background(), commitRequest)
+	if err != nil {
+		t.Fatalf("commit clean merge: %v", err)
+	}
+	pushRequest := pushRequestFor(first, commit.CommitSHA, featureHead)
+	pushRequest.MergeTargetSHA = targetHead
+	if _, err := finalizer.PushDelivery(context.Background(), pushRequest); err != nil {
+		t.Fatalf("push clean merge: %v", err)
+	}
+
+	second := first
+	second.RunID = "run-merge-recover-2"
+	recovered, err := workspace.NewDeveloperPreparer().Prepare(context.Background(), second)
+	if err != nil {
+		t.Fatalf("reprepare after pushed clean merge must recover: %v", err)
+	}
+	if recovered.Repository.MergeState != workspace.MergeStateUpToDate ||
+		recovered.Repository.MergeTargetSHA != targetHead ||
+		recovered.Repository.InitialHeadSHA != commit.CommitSHA {
+		t.Fatalf("recovered manifest must report already merged target: %#v", recovered.Repository)
+	}
+	repoRoot := filepath.Join(root, "runs", second.RunID, "repo")
+	if got := strings.TrimSpace(runGit(t, repoRoot, "rev-parse", "HEAD")); got != commit.CommitSHA {
+		t.Fatalf("recovered workspace HEAD = %s, want %s", got, commit.CommitSHA)
+	}
+	assertCommitCount(t, repoRoot, commit.CommitSHA, 0)
+
+	wrongParent := strings.TrimSpace(runGit(t, repoRoot, "-c", "user.name=Drift", "-c", "user.email=drift@example.com", "commit-tree", commit.CommitSHA+"^{tree}", "-p", targetHead, "-p", featureHead, "-m", "wrong order"))
+	runGit(t, repoRoot, "push", "--force", origin, wrongParent+":refs/heads/feature/review")
+	third := first
+	third.RunID = "run-merge-recover-3"
+	if _, err := workspace.NewDeveloperPreparer().Prepare(context.Background(), third); !errors.Is(err, workspace.ErrHeadUnavailable) {
+		t.Fatalf("wrong-parent remote merge must not be accepted as recovery, got %v", err)
+	}
+}

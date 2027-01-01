@@ -98,7 +98,16 @@ func (p *DeveloperPreparer) Prepare(ctx context.Context, request DeveloperReques
 		}
 		initialHead = strings.ToLower(strings.TrimSpace(sourceSHA))
 		if !strings.EqualFold(initialHead, req.ExpectedHeadSHA) {
-			return nil, fmt.Errorf("%w: expected %s, got %s", ErrHeadUnavailable, req.ExpectedHeadSHA, initialHead)
+			recovered := false
+			if req.SyncTargetBranch {
+				recovered, err = p.isAlreadyPushedControlledMerge(ctx, repoRoot, initialHead, req.ExpectedHeadSHA, targetSHA)
+				if err != nil {
+					return nil, fmt.Errorf("inspect pushed controlled merge: %w", err)
+				}
+			}
+			if !recovered {
+				return nil, fmt.Errorf("%w: expected %s, got %s", ErrHeadUnavailable, req.ExpectedHeadSHA, initialHead)
+			}
 		}
 	}
 	if _, err := p.git.Run(ctx, repoRoot, nil, "checkout", "-B", req.DeliveryBranch, initialHead); err != nil {
@@ -257,6 +266,18 @@ func manifestMatchesDeveloperRequest(manifest *Manifest, req DeveloperRequest) b
 		manifest.Repository.DeliveryBranch == req.DeliveryBranch &&
 		(req.TaskType != model.TaskTypeReworkMergeRequest || strings.EqualFold(manifest.Repository.InitialHeadSHA, req.ExpectedHeadSHA)) &&
 		req.SyncTargetBranch == (manifest.Repository.MergeState != "")
+}
+
+func (p *DeveloperPreparer) isAlreadyPushedControlledMerge(ctx context.Context, repoRoot, sourceHead, expectedHead, targetHead string) (bool, error) {
+	raw, err := p.git.Run(ctx, repoRoot, nil, "rev-list", "--parents", "-n", "1", sourceHead)
+	if err != nil {
+		return false, err
+	}
+	fields := strings.Fields(raw)
+	return len(fields) == 3 &&
+		strings.EqualFold(fields[0], sourceHead) &&
+		strings.EqualFold(fields[1], expectedHead) &&
+		strings.EqualFold(fields[2], targetHead), nil
 }
 
 func (p *DeveloperPreparer) mergeConflictFiles(ctx context.Context, repoRoot string) ([]string, error) {
