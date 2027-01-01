@@ -355,6 +355,7 @@ export interface RegisteredRepository {
   last_configuration_error: string
   verify_command?: string
   tester_disabled?: boolean
+  artifact_retention_hours?: number | null
   git_author_name?: string
   git_author_email?: string
   review_template_id?: string
@@ -381,6 +382,7 @@ export interface RepositoryCreateInput {
   reviewer_mentions?: string
   verify_command?: string
   tester_disabled?: boolean
+  artifact_retention_hours?: number | null
   git_author_name?: string
   git_author_email?: string
   review_template_id?: string
@@ -398,6 +400,7 @@ export interface RepositoryPatchInput {
   reviewer_mentions?: string
   verify_command?: string
   tester_disabled?: boolean
+  artifact_retention_hours?: number | null
   git_author_name?: string
   git_author_email?: string
   review_template_id?: string

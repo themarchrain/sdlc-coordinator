@@ -132,6 +132,7 @@ const (
 	KeyRepoIdentityMismatch          Key = "repository.identityMismatch"
 	KeyRepoInvalid                   Key = "repository.invalid"
 	KeyRepoVerifyCommandTooLong      Key = "repository.verifyCommandTooLong"
+	KeyRepoInvalidRetentionHours     Key = "repository.invalidArtifactRetentionHours"
 	KeyRepoTemplatesDisabledMount    Key = "repository.templatesDisabledMount"
 	KeyRepoTemplatesSwitchUnreadable Key = "repository.templatesSwitchUnreadable"
 	KeyRepoReviewTemplateArchived    Key = "repository.reviewTemplateArchived"
@@ -468,6 +469,7 @@ var catalog = map[Key]catalogEntry{
 	KeyRepoIdentityMismatch:          {zh: "GitLab 项目身份与已登记记录不一致", en: "The GitLab project identity does not match the registered record."},
 	KeyRepoInvalid:                   {zh: "仓库配置不合法", en: "The repository configuration is invalid."},
 	KeyRepoVerifyCommandTooLong:      {zh: "验证命令不能超过 512 个字符", en: "The verification command must not exceed 512 characters."},
+	KeyRepoInvalidRetentionHours:     {zh: "产物保留时长必须是 24–2160 之间的整数小时（1–90 天）", en: "Artifact retention hours must be an integer between 24 and 2160 hours (1 to 90 days)."},
 	KeyRepoTemplatesDisabledMount:    {zh: "审查模板功能未开启，无法变更仓库挂载", en: "Review templates are disabled, so repository mounts cannot be changed."},
 	KeyRepoTemplatesSwitchUnreadable: {zh: "审查模板开关暂不可读，请稍后重试", en: "The review template switch is temporarily unreadable. Please try again later."},
 	KeyRepoReviewTemplateArchived:    {zh: "目标审查模板已归档，不能新增挂载", en: "The target review template is archived and cannot be mounted."},

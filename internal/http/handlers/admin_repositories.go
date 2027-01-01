@@ -70,37 +70,39 @@ func (handler *AdminRepositoryHandler) RegisterRoutes(group *gin.RouterGroup) {
 }
 
 type createRepositoryBody struct {
-	DisplayName         string   `json:"display_name"`
-	PathWithNamespace   string   `json:"path_with_namespace"`
-	Provider            string   `json:"provider"`
-	BaseURL             string   `json:"base_url"`
-	Token               string   `json:"token"`
-	TokenScopeAttested  bool     `json:"token_scope_attested"`
-	WebhookSecret       string   `json:"webhook_secret"`
-	CodeHostIssueLabels []string `json:"codehost_issue_labels"`
-	ReviewerMentions    string   `json:"reviewer_mentions"`
-	VerifyCommand       string   `json:"verify_command"`
-	TesterDisabled      bool     `json:"tester_disabled"`
-	GitAuthorName       string   `json:"git_author_name"`
-	GitAuthorEmail      string   `json:"git_author_email"`
-	ReviewTemplateID    string   `json:"review_template_id"`
+	DisplayName            string   `json:"display_name"`
+	PathWithNamespace      string   `json:"path_with_namespace"`
+	Provider               string   `json:"provider"`
+	BaseURL                string   `json:"base_url"`
+	Token                  string   `json:"token"`
+	TokenScopeAttested     bool     `json:"token_scope_attested"`
+	WebhookSecret          string   `json:"webhook_secret"`
+	CodeHostIssueLabels    []string `json:"codehost_issue_labels"`
+	ReviewerMentions       string   `json:"reviewer_mentions"`
+	VerifyCommand          string   `json:"verify_command"`
+	TesterDisabled         bool     `json:"tester_disabled"`
+	ArtifactRetentionHours *int     `json:"artifact_retention_hours"`
+	GitAuthorName          string   `json:"git_author_name"`
+	GitAuthorEmail         string   `json:"git_author_email"`
+	ReviewTemplateID       string   `json:"review_template_id"`
 }
 
 type patchRepositoryBody struct {
-	DisplayName         *string   `json:"display_name"`
-	PathWithNamespace   *string   `json:"path_with_namespace"`
-	Provider            *string   `json:"provider"`
-	BaseURL             *string   `json:"base_url"`
-	Token               string    `json:"token"`
-	TokenScopeAttested  *bool     `json:"token_scope_attested"`
-	WebhookSecret       string    `json:"webhook_secret"`
-	CodeHostIssueLabels *[]string `json:"codehost_issue_labels"`
-	ReviewerMentions    *string   `json:"reviewer_mentions"`
-	VerifyCommand       *string   `json:"verify_command"`
-	TesterDisabled      *bool     `json:"tester_disabled"`
-	GitAuthorName       *string   `json:"git_author_name"`
-	GitAuthorEmail      *string   `json:"git_author_email"`
-	ReviewTemplateID    *string   `json:"review_template_id"`
+	DisplayName            *string                    `json:"display_name"`
+	PathWithNamespace      *string                    `json:"path_with_namespace"`
+	Provider               *string                    `json:"provider"`
+	BaseURL                *string                    `json:"base_url"`
+	Token                  string                     `json:"token"`
+	TokenScopeAttested     *bool                      `json:"token_scope_attested"`
+	WebhookSecret          string                     `json:"webhook_secret"`
+	CodeHostIssueLabels    *[]string                  `json:"codehost_issue_labels"`
+	ReviewerMentions       *string                    `json:"reviewer_mentions"`
+	VerifyCommand          *string                    `json:"verify_command"`
+	TesterDisabled         *bool                      `json:"tester_disabled"`
+	ArtifactRetentionHours registeredrepo.OptionalInt `json:"artifact_retention_hours"`
+	GitAuthorName          *string                    `json:"git_author_name"`
+	GitAuthorEmail         *string                    `json:"git_author_email"`
+	ReviewTemplateID       *string                    `json:"review_template_id"`
 }
 
 func (handler *AdminRepositoryHandler) List(c *gin.Context) {
@@ -122,20 +124,21 @@ func (handler *AdminRepositoryHandler) Create(c *gin.Context) {
 		return
 	}
 	view, err := handler.reposFor(c).Create(c.Request.Context(), registeredrepo.CreateRequest{
-		DisplayName:         body.DisplayName,
-		PathWithNamespace:   body.PathWithNamespace,
-		Provider:            body.Provider,
-		BaseURL:             body.BaseURL,
-		Token:               body.Token,
-		TokenScopeAttested:  body.TokenScopeAttested,
-		WebhookSecret:       body.WebhookSecret,
-		CodeHostIssueLabels: body.CodeHostIssueLabels,
-		ReviewerMentions:    body.ReviewerMentions,
-		VerifyCommand:       body.VerifyCommand,
-		TesterDisabled:      body.TesterDisabled,
-		GitAuthorName:       body.GitAuthorName,
-		GitAuthorEmail:      body.GitAuthorEmail,
-		ReviewTemplateID:    body.ReviewTemplateID,
+		DisplayName:            body.DisplayName,
+		PathWithNamespace:      body.PathWithNamespace,
+		Provider:               body.Provider,
+		BaseURL:                body.BaseURL,
+		Token:                  body.Token,
+		TokenScopeAttested:     body.TokenScopeAttested,
+		WebhookSecret:          body.WebhookSecret,
+		CodeHostIssueLabels:    body.CodeHostIssueLabels,
+		ReviewerMentions:       body.ReviewerMentions,
+		VerifyCommand:          body.VerifyCommand,
+		TesterDisabled:         body.TesterDisabled,
+		ArtifactRetentionHours: body.ArtifactRetentionHours,
+		GitAuthorName:          body.GitAuthorName,
+		GitAuthorEmail:         body.GitAuthorEmail,
+		ReviewTemplateID:       body.ReviewTemplateID,
 	})
 	if err != nil && view == nil {
 		writeAdminRepositoryError(c, err)
@@ -159,20 +162,21 @@ func (handler *AdminRepositoryHandler) Patch(c *gin.Context) {
 		return
 	}
 	view, err := handler.reposFor(c).Patch(c.Request.Context(), c.Param("repository_id"), registeredrepo.PatchRequest{
-		DisplayName:         body.DisplayName,
-		PathWithNamespace:   body.PathWithNamespace,
-		Provider:            body.Provider,
-		BaseURL:             body.BaseURL,
-		Token:               body.Token,
-		TokenScopeAttested:  body.TokenScopeAttested,
-		WebhookSecret:       body.WebhookSecret,
-		CodeHostIssueLabels: body.CodeHostIssueLabels,
-		ReviewerMentions:    body.ReviewerMentions,
-		VerifyCommand:       body.VerifyCommand,
-		TesterDisabled:      body.TesterDisabled,
-		GitAuthorName:       body.GitAuthorName,
-		GitAuthorEmail:      body.GitAuthorEmail,
-		ReviewTemplateID:    body.ReviewTemplateID,
+		DisplayName:            body.DisplayName,
+		PathWithNamespace:      body.PathWithNamespace,
+		Provider:               body.Provider,
+		BaseURL:                body.BaseURL,
+		Token:                  body.Token,
+		TokenScopeAttested:     body.TokenScopeAttested,
+		WebhookSecret:          body.WebhookSecret,
+		CodeHostIssueLabels:    body.CodeHostIssueLabels,
+		ReviewerMentions:       body.ReviewerMentions,
+		VerifyCommand:          body.VerifyCommand,
+		TesterDisabled:         body.TesterDisabled,
+		ArtifactRetentionHours: body.ArtifactRetentionHours,
+		GitAuthorName:          body.GitAuthorName,
+		GitAuthorEmail:         body.GitAuthorEmail,
+		ReviewTemplateID:       body.ReviewTemplateID,
 	})
 	if err != nil && view == nil {
 		writeAdminRepositoryError(c, err)
@@ -235,6 +239,7 @@ func repositoryResponse(c *gin.Context, view registeredrepo.View) gin.H {
 		"last_configuration_error":  view.LastConfigurationError,
 		"verify_command":            view.VerifyCommand,
 		"tester_disabled":           view.TesterDisabled,
+		"artifact_retention_hours":  view.ArtifactRetentionHours,
 		"git_author_name":           view.GitAuthorName,
 		"git_author_email":          view.GitAuthorEmail,
 	}
@@ -283,6 +288,8 @@ func writeAdminRepositoryError(c *gin.Context, err error) {
 		writeLocalizedError(c, http.StatusBadRequest, "invalid_repository", i18n.KeyRepoInvalid)
 	case errors.Is(err, registeredrepo.ErrVerifyCommandTooLong):
 		writeLocalizedError(c, http.StatusUnprocessableEntity, "verify_command_too_long", i18n.KeyRepoVerifyCommandTooLong)
+	case errors.Is(err, registeredrepo.ErrInvalidArtifactRetentionHours):
+		writeLocalizedError(c, http.StatusUnprocessableEntity, "invalid_artifact_retention_hours", i18n.KeyRepoInvalidRetentionHours)
 	case errors.Is(err, registeredrepo.ErrReviewTemplatesDisabled):
 		writeLocalizedError(c, http.StatusBadRequest, "review_templates_disabled", i18n.KeyRepoTemplatesDisabledMount)
 	case errors.Is(err, registeredrepo.ErrReviewTemplatesUnavailable):

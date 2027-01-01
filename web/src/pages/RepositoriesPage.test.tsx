@@ -425,6 +425,94 @@ describe('RepositoriesPage tester switch', () => {
   })
 })
 
+describe('RepositoriesPage artifact retention', () => {
+  async function fillRequiredCreateFields(dialog: HTMLElement) {
+    await waitFor(() => expect(within(dialog).getByLabelText('平台地址')).toHaveValue('https://gitea.example.com'))
+    fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'Gitea 仓' } })
+    fireEvent.change(within(dialog).getByLabelText('仓库路径'), { target: { value: 'group/gitea-repo' } })
+    fireEvent.change(within(dialog).getByLabelText('访问令牌'), { target: { value: 'token-input' } })
+    fireEvent.change(within(dialog).getByLabelText('Webhook Secret'), { target: { value: 'hook-secret' } })
+  }
+
+  async function openEditDialog(repo: (typeof repositories)[number] & { artifact_retention_hours?: number | null }) {
+    renderPage([repo])
+    const patch = vi.spyOn(adminApi, 'patchRepository').mockResolvedValue(repo)
+    const row = await screen.findByText(repo.display_name).then((node) => node.closest('tr')!)
+    fireEvent.click(within(row).getByRole('button', { name: '编辑仓库' }))
+    const dialog = await screen.findByRole('dialog')
+    return { patch, dialog }
+  }
+
+  it('omits artifact_retention_hours on create when left blank', async () => {
+    renderPage([])
+    const create = vi.spyOn(adminApi, 'createRepository').mockResolvedValue(repositories[0])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+    await fillRequiredCreateFields(dialog)
+    expect(within(dialog).getByLabelText('产物保留时长（小时）')).toHaveValue('')
+    fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+
+    await waitFor(() => expect(create).toHaveBeenCalled())
+    const payload = create.mock.calls[0][0]
+    expect(payload).not.toHaveProperty('artifact_retention_hours')
+  })
+
+  it('submits artifact_retention_hours and shows the day conversion on create', async () => {
+    renderPage([])
+    const create = vi.spyOn(adminApi, 'createRepository').mockResolvedValue(repositories[0])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+    await fillRequiredCreateFields(dialog)
+    fireEvent.change(within(dialog).getByLabelText('产物保留时长（小时）'), { target: { value: '72' } })
+    expect(await within(dialog).findByText('72 小时 = 3 天')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ artifact_retention_hours: 72 })))
+  })
+
+  it('does not submit artifact_retention_hours on edit when unchanged', async () => {
+    const repo = { ...repositories[0], artifact_retention_hours: 72 }
+    const { patch, dialog } = await openEditDialog(repo)
+    expect(within(dialog).getByLabelText('产物保留时长（小时）')).toHaveValue('72')
+    fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+
+    await waitFor(() => expect(patch).toHaveBeenCalled())
+    const payload = patch.mock.calls[0][1]
+    expect(payload).not.toHaveProperty('artifact_retention_hours')
+  })
+
+  it('submits the updated artifact_retention_hours on edit', async () => {
+    const repo = { ...repositories[0], artifact_retention_hours: 72 }
+    const { patch, dialog } = await openEditDialog(repo)
+    fireEvent.change(within(dialog).getByLabelText('产物保留时长（小时）'), { target: { value: '48' } })
+    expect(await within(dialog).findByText('48 小时 = 2 天')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('repo_a', expect.objectContaining({ artifact_retention_hours: 48 })))
+  })
+
+  it('submits null when an existing artifact retention value is cleared on edit', async () => {
+    const repo = { ...repositories[0], artifact_retention_hours: 72 }
+    const { patch, dialog } = await openEditDialog(repo)
+    fireEvent.change(within(dialog).getByLabelText('产物保留时长（小时）'), { target: { value: '' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('repo_a', expect.objectContaining({ artifact_retention_hours: null })))
+  })
+
+  it('shows a range validation message for out-of-range artifact retention hours', async () => {
+    renderPage([])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('产物保留时长（小时）'), { target: { value: '23' } })
+
+    expect(await within(dialog).findByText('请输入 24–2160 之间的整数小时（1–90 天）')).toBeInTheDocument()
+  })
+})
+
 describe('RepositoriesPage enable label sync toast', () => {
   async function enableAndFindToast(response: Awaited<ReturnType<typeof adminApi.enableRepository>>) {
     renderPage([{ ...repositories[1], status: 'disabled' }])

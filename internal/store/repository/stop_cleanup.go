@@ -56,11 +56,17 @@ func (r *StopRepository) ClaimCleanup(ctx context.Context, runID, claimID string
 	return claimed, err
 }
 
-func (r *StopRepository) ListCleanupReady(ctx context.Context, before, staleBefore time.Time, limit int) ([]model.Run, error) {
+func (r *StopRepository) ListCleanupReady(ctx context.Context, scope ArtifactRetentionScope, staleBefore time.Time, limit int) ([]model.Run, error) {
 	if limit <= 0 || limit > 10 {
 		limit = 10
 	}
 	var runs []model.Run
-	err := r.cleanupQuery(ctx, r.db, time.Now().UTC()).Where("completed_at <= ? AND artifacts_purged_at IS NULL AND (artifacts_purge_started_at IS NULL OR artifacts_purge_started_at <= ?)", before, staleBefore).Order("completed_at ASC, runs.id ASC").Limit(limit).Find(&runs).Error
+	query := applyArtifactRetentionFilter(r.cleanupQuery(ctx, r.db, time.Now().UTC()), scope)
+	err := query.
+		Where("runs.artifacts_purged_at IS NULL AND (runs.artifacts_purge_started_at IS NULL OR runs.artifacts_purge_started_at <= ?)", staleBefore).
+		Order("runs.completed_at ASC, runs.id ASC").
+		Select("runs.*").
+		Limit(limit).
+		Find(&runs).Error
 	return runs, err
 }

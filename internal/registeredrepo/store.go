@@ -297,6 +297,24 @@ func (s *Store) UpdateExcludingMount(ctx context.Context, repo *RegisteredReposi
 	return nil
 }
 
+// RepoArtifactRetention 是仓库级产物保留时长覆盖值。
+type RepoArtifactRetention struct {
+	RepositoryID string `gorm:"column:repository_id"`
+	Hours        int    `gorm:"column:artifact_retention_hours"`
+}
+
+func (s *Store) ListArtifactRetentions(ctx context.Context) ([]RepoArtifactRetention, error) {
+	var items []RepoArtifactRetention
+	if err := s.db.WithContext(ctx).Model(&RegisteredRepository{}).
+		Select("repository_id, artifact_retention_hours").
+		Where("artifact_retention_hours IS NOT NULL").
+		Order("repository_id ASC").
+		Scan(&items).Error; err != nil {
+		return nil, fmt.Errorf("list repository artifact retentions: %w", err)
+	}
+	return items, nil
+}
+
 func (s *Store) Get(ctx context.Context, repositoryID string) (*RegisteredRepository, error) {
 	return s.first(ctx, "repository_id = ?", strings.TrimSpace(repositoryID))
 }

@@ -111,10 +111,10 @@ type RunRepository interface {
 	// 上限之外继续覆盖在途 run。
 	ListRunningAfter(context.Context, uint, int) ([]model.Run, error)
 	ListTerminalWithActiveExecution(context.Context, int) ([]model.Run, error)
-	ListSucceededForArtifactCleanup(context.Context, time.Time, time.Time, int) ([]model.Run, error)
+	ListSucceededForArtifactCleanup(context.Context, repository.ArtifactRetentionScope, time.Time, int) ([]model.Run, error)
 	// ListReviewSkillSnapshotsForRetention / DeleteReviewSkillSnapshots 按
 	// 保留期回收失败终态 run 的模板快照（run 行与决定列保留审计）。
-	ListReviewSkillSnapshotsForRetention(ctx context.Context, before time.Time, limit int) ([]string, error)
+	ListReviewSkillSnapshotsForRetention(ctx context.Context, scope repository.ArtifactRetentionScope, limit int) ([]string, error)
 	DeleteReviewSkillSnapshots(ctx context.Context, runIDs []string) (int64, error)
 }
 
@@ -236,6 +236,7 @@ type Orchestrator struct {
 	runnerArtifacts                RunnerArtifactStore
 	runWorkspaceCleaner            RunWorkspaceCleaner
 	artifactRetention              func(context.Context) (time.Duration, error)
+	repoArtifactRetentions         func(context.Context) ([]registeredrepo.RepoArtifactRetention, error)
 	stateMachine                   *StateMachine
 	policy                         Policy
 	now                            func() time.Time
@@ -454,6 +455,12 @@ func WithRunWorkspaceCleaner(cleaner RunWorkspaceCleaner) Option {
 // 跳过本轮清理，未装配时用内置默认。
 func WithArtifactRetention(lookup func(context.Context) (time.Duration, error)) Option {
 	return func(o *Orchestrator) { o.artifactRetention = lookup }
+}
+
+// WithRepoArtifactRetentions 注入仓库级产物保留时长覆盖值的来源。清理执行时
+// 读取一次；读失败跳过本次清理，未装配时视为没有仓库级覆盖。
+func WithRepoArtifactRetentions(lookup func(context.Context) ([]registeredrepo.RepoArtifactRetention, error)) Option {
+	return func(o *Orchestrator) { o.repoArtifactRetentions = lookup }
 }
 
 func WithRunnerArtifactStore(store RunnerArtifactStore) Option {

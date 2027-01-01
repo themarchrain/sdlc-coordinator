@@ -220,22 +220,24 @@ func (r *RunRepository) ListRunningAfter(ctx context.Context, afterID uint, limi
 	return runs, nil
 }
 
-func (r *RunRepository) ListSucceededForArtifactCleanup(ctx context.Context, before, staleBefore time.Time, limit int) ([]model.Run, error) {
+func (r *RunRepository) ListSucceededForArtifactCleanup(ctx context.Context, scope ArtifactRetentionScope, staleBefore time.Time, limit int) ([]model.Run, error) {
 	if limit <= 0 {
 		limit = 10
 	}
 	var runs []model.Run
-	if err := r.db.WithContext(ctx).
-		Where("status = ? AND error_message = ? AND completed_at IS NOT NULL AND completed_at <= ? AND artifacts_purged_at IS NULL AND (artifacts_purge_started_at IS NULL OR artifacts_purge_started_at <= ?)",
-			model.RunStatusSucceeded, "", before, staleBefore).
-		Where(`((external_system = ? AND EXISTS (SELECT 1 FROM agent_executions ae WHERE ae.run_id = runs.run_id AND ae.status = ? AND TRIM(COALESCE(ae.result_hash, '')) <> '' AND TRIM(COALESCE(ae.error_code, '')) = '' AND TRIM(COALESCE(ae.error_message, '')) = '') AND EXISTS (SELECT 1 FROM result_submissions rs WHERE rs.run_id = runs.run_id AND rs.status = ? AND TRIM(COALESCE(rs.error_message, '')) = '')) OR (external_system = '' AND worker_role = ? AND NOT EXISTS (SELECT 1 FROM agent_executions ae WHERE ae.run_id = runs.run_id) AND NOT EXISTS (SELECT 1 FROM result_submissions rs WHERE rs.run_id = runs.run_id) AND EXISTS (SELECT 1 FROM developer_delivery_checkpoints c WHERE c.run_id = runs.run_id AND TRIM(COALESCE(c.merge_target_sha, '')) <> '')))`,
+	query := applyArtifactRetentionFilter(r.db.WithContext(ctx).Model(&model.Run{}), scope)
+	if err := query.
+		Where("runs.status = ? AND runs.error_message = ? AND runs.completed_at IS NOT NULL AND runs.artifacts_purged_at IS NULL AND (runs.artifacts_purge_started_at IS NULL OR runs.artifacts_purge_started_at <= ?)",
+			model.RunStatusSucceeded, "", staleBefore).
+		Where(`((runs.external_system = ? AND EXISTS (SELECT 1 FROM agent_executions ae WHERE ae.run_id = runs.run_id AND ae.status = ? AND TRIM(COALESCE(ae.result_hash, '')) <> '' AND TRIM(COALESCE(ae.error_code, '')) = '' AND TRIM(COALESCE(ae.error_message, '')) = '') AND EXISTS (SELECT 1 FROM result_submissions rs WHERE rs.run_id = runs.run_id AND rs.status = ? AND TRIM(COALESCE(rs.error_message, '')) = '')) OR (runs.external_system = '' AND runs.worker_role = ? AND NOT EXISTS (SELECT 1 FROM agent_executions ae WHERE ae.run_id = runs.run_id) AND NOT EXISTS (SELECT 1 FROM result_submissions rs WHERE rs.run_id = runs.run_id) AND EXISTS (SELECT 1 FROM developer_delivery_checkpoints c WHERE c.run_id = runs.run_id AND TRIM(COALESCE(c.merge_target_sha, '')) <> '')))`,
 			"agent-runner", model.AgentExecutionStatusSucceeded, model.ResultSubmissionStatusSucceeded, "DeveloperWorker").
 		Where("NOT EXISTS (SELECT 1 FROM stop_requests s WHERE s.run_id = runs.run_id)").
 		Where("NOT EXISTS (SELECT 1 FROM writebacks wb WHERE wb.run_id = runs.run_id AND (wb.status IS NULL OR wb.status <> ?))", model.WritebackStatusSucceeded).
 		Where("NOT EXISTS (SELECT 1 FROM effects e WHERE e.run_id = runs.run_id AND (e.status IS NULL OR e.status NOT IN ?))", []model.EffectStatus{model.EffectStatusSucceeded, model.EffectStatusSkipped, model.EffectStatusDeliveryUnverified}).
-		Order("artifacts_purge_started_at ASC").
-		Order("completed_at ASC").
-		Order("id ASC").
+		Order("runs.artifacts_purge_started_at ASC").
+		Order("runs.completed_at ASC").
+		Order("runs.id ASC").
+		Select("runs.*").
 		Limit(limit).
 		Find(&runs).Error; err != nil {
 		return nil, fmt.Errorf("list succeeded runs for artifact cleanup: %w", err)
@@ -284,15 +286,15 @@ func (r *RunRepository) CompleteArtifactsPurging(ctx context.Context, runID, cla
 // ListReviewSkillSnapshotsForRetention 列出失败终态 run 的过期快照：这些
 // run 不满足任何产物清理候选口径（成功全绿或已确认停止），快照会永久残留。
 // 只返回 run_id，删除范围由 DeleteReviewSkillSnapshots 承接。
-func (r *RunRepository) ListReviewSkillSnapshotsForRetention(ctx context.Context, before time.Time, limit int) ([]string, error) {
+func (r *RunRepository) ListReviewSkillSnapshotsForRetention(ctx context.Context, scope ArtifactRetentionScope, limit int) ([]string, error) {
 	if limit <= 0 {
 		limit = 10
 	}
 	var runIDs []string
-	if err := r.db.WithContext(ctx).
-		Model(&model.Run{}).
+	query := applyArtifactRetentionFilter(r.db.WithContext(ctx).Model(&model.Run{}), scope)
+	if err := query.
 		Where("runs.status IN ?", []model.RunStatus{model.RunStatusFailed, model.RunStatusBlocked, model.RunStatusInterrupted}).
-		Where("runs.completed_at IS NOT NULL AND runs.completed_at <= ?", before).
+		Where("runs.completed_at IS NOT NULL").
 		Where("EXISTS (SELECT 1 FROM run_review_skills rs WHERE rs.run_id = runs.run_id)").
 		Order("runs.completed_at ASC").
 		Order("runs.id ASC").
