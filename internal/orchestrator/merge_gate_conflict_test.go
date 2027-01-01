@@ -207,30 +207,74 @@ func TestAutoMergeGateConflictResolutionSkipsWhenReworkTaskIsActive(t *testing.T
 	if err != nil {
 		t.Fatalf("gate: %v", err)
 	}
-	if len(decisions) != 1 || decisions[0].Decision != MergeGateDecisionConflictResolutionSkippedBusy {
-		t.Fatalf("active rework task must skip conflict dispatch as busy, got %#v", decisions)
+	if len(decisions) != 1 || decisions[0].Decision != MergeGateDecisionSkipped || !strings.Contains(decisions[0].Error, "already active") {
+		t.Fatalf("active rework task must defer conflict dispatch, got %#v", decisions)
 	}
-	audit, err := f.audits.GetByTaskID(ctx, verifier.TaskID)
-	if err != nil {
-		t.Fatalf("read audit: %v", err)
-	}
-	if audit.Decision != MergeGateDecisionConflictResolutionSkippedBusy {
-		t.Fatalf("unexpected audit decision: %#v", audit)
+	if _, err := f.audits.GetByTaskID(ctx, verifier.TaskID); !errors.Is(err, storerepo.ErrNotFound) {
+		t.Fatalf("busy deferral must not write terminal audit, err=%v", err)
 	}
 	if _, err := f.effects.GetByDedupeKey(ctx, "merge-gate-fallback-im:"+verifier.TaskID); !errors.Is(err, storerepo.ErrNotFound) {
-		t.Fatalf("busy skip must not materialize fallback IM, err=%v", err)
+		t.Fatalf("busy deferral must not materialize fallback IM, err=%v", err)
 	}
 	var taskCount int64
 	if err := f.db.Model(&model.Task{}).Where("dedupe_key = ?", "github:mr-rework:1001:12").Count(&taskCount).Error; err != nil || taskCount != 1 {
-		t.Fatalf("busy skip must not create another task: count=%d err=%v", taskCount, err)
+		t.Fatalf("busy deferral must not create another task: count=%d err=%v", taskCount, err)
 	}
 	reloaded, err := f.tasks.GetByTaskID(ctx, existing.TaskID)
 	if err != nil || reloaded.Status != model.TaskStatusRunning {
-		t.Fatalf("busy skip must leave active task unchanged: %#v err=%v", reloaded, err)
+		t.Fatalf("busy deferral must leave active task unchanged: %#v err=%v", reloaded, err)
 	}
 	var admission model.ActionAdmission
 	if err := f.db.Where("task_id = ? AND kind = ?", verifier.TaskID, model.ActionAutoMerge).First(&admission).Error; err != nil || admission.NotSentAt == nil {
 		t.Fatalf("merge admission must confirm not sent after conflict: %#v err=%v", admission, err)
+	}
+
+	if err := f.db.Model(&model.Task{}).Where("task_id = ?", existing.TaskID).Update("status", model.TaskStatusBlocked).Error; err != nil {
+		t.Fatalf("park active rework task: %v", err)
+	}
+	second, err := orch.RunAutoMergeGate(ctx, 5)
+	if err != nil || len(second) != 1 || second[0].Decision != MergeGateDecisionConflictResolutionDispatched {
+		t.Fatalf("deferred verification must be re-evaluated after active task ends: %#v err=%v", second, err)
+	}
+	audit, err := f.audits.GetByTaskID(ctx, verifier.TaskID)
+	if err != nil || audit.Decision != MergeGateDecisionConflictResolutionDispatched {
+		t.Fatalf("busy deferral must allow later dispatch audit: %#v err=%v", audit, err)
+	}
+	resumed, err := f.tasks.GetByTaskID(ctx, existing.TaskID)
+	if err != nil || resumed.Status != model.TaskStatusPending {
+		t.Fatalf("re-evaluation must resume the parked rework task: %#v err=%v", resumed, err)
+	}
+}
+
+func TestAutoMergeGateConflictResolutionFallsBackWhenReworkTaskIsTerminal(t *testing.T) {
+	ctx := context.Background()
+	f := newConflictGateFixture(t)
+	client := &fakeGateClient{liveHeadSHA: gateHeadSHA, mergeErr: conflictGateError()}
+	orch := f.orchestrator(client)
+	verifier := f.verifiedTask(t, ctx)
+	repositoryID := fixtureRepositoryID
+	existing := &model.Task{
+		TaskID: "task-terminal-rework", DedupeKey: "github:mr-rework:1001:12", Type: model.TaskTypeReworkMergeRequest, Role: "DeveloperWorker",
+		SourceRepo: "group/project", TargetRepo: "group/project", RepositoryID: &repositoryID,
+		Status: model.TaskStatusSucceeded, DeliveryBranch: "feature/change", ContextJSON: `{"merge_request":{"iid":12}}`,
+	}
+	if err := f.tasks.Create(ctx, existing); err != nil {
+		t.Fatalf("create terminal rework task: %v", err)
+	}
+
+	decisions, err := orch.RunAutoMergeGate(ctx, 5)
+	if err != nil {
+		t.Fatalf("gate: %v", err)
+	}
+	if len(decisions) != 1 || decisions[0].Decision != MergeGateDecisionFallback {
+		t.Fatalf("terminal non-claimable rework task must fall back, got %#v", decisions)
+	}
+	audit, err := f.audits.GetByTaskID(ctx, verifier.TaskID)
+	if err != nil || audit.Decision != MergeGateDecisionFallback {
+		t.Fatalf("terminal rework conflict must write fallback audit: %#v err=%v", audit, err)
+	}
+	if _, err := f.effects.GetByDedupeKey(ctx, "merge-gate-fallback-im:"+verifier.TaskID); err != nil {
+		t.Fatalf("terminal rework conflict must notify human: %v", err)
 	}
 }
 

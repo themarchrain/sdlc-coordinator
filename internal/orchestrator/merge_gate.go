@@ -23,11 +23,10 @@ import (
 // 机会)。确定性故障必须归 fallback:留在 skipped 会形成每轮重扫的静默死信
 // 队列,还会占满取数窗口饿死后续任务。
 const (
-	MergeGateDecisionMerged                        = "merged"
-	MergeGateDecisionFallback                      = "fallback"
-	MergeGateDecisionSkipped                       = "skipped"
-	MergeGateDecisionConflictResolutionDispatched  = "conflict_resolution_dispatched"
-	MergeGateDecisionConflictResolutionSkippedBusy = "conflict_resolution_skipped_busy"
+	MergeGateDecisionMerged                       = "merged"
+	MergeGateDecisionFallback                     = "fallback"
+	MergeGateDecisionSkipped                      = "skipped"
+	MergeGateDecisionConflictResolutionDispatched = "conflict_resolution_dispatched"
 )
 
 const (
@@ -435,8 +434,17 @@ func (o *Orchestrator) resolveGateMergeConflict(ctx context.Context, task *model
 	dispatchedTask, err := o.StartOrResumeMergeRequestRework(ctx, request)
 	if err != nil {
 		if errors.Is(err, storerepo.ErrTaskNotClaimable) {
-			result.Decision = MergeGateDecisionConflictResolutionSkippedBusy
-			result.Reasons = append(result.Reasons, "platform reported a merge conflict; conflict resolution task is already active")
+			active, activeErr := o.conflictReworkTaskActive(ctx, request)
+			if activeErr != nil {
+				result.Transient = activeErr
+				return result
+			}
+			if active {
+				result.Transient = fmt.Errorf("platform reported a merge conflict; conflict resolution task is already active")
+				return result
+			}
+			result.Decision = MergeGateDecisionFallback
+			result.Reasons = append(result.Reasons, fmt.Sprintf("platform reported a merge conflict but conflict resolution task is not claimable: %v", err))
 			return result
 		}
 		if errors.Is(err, ErrMergeRequestNotManaged) || errors.Is(err, model.ErrTaskObjectNotOpen) || errors.Is(err, model.ErrMergeRequestReworkRequesterUnauthorized) {
@@ -454,6 +462,28 @@ func (o *Orchestrator) resolveGateMergeConflict(ctx context.Context, task *model
 		fmt.Sprintf("platform reported a merge conflict; dispatched conflict resolution task %s", dispatchedTask.TaskID),
 	)
 	return result
+}
+
+func (o *Orchestrator) conflictReworkTaskActive(ctx context.Context, request model.MergeRequestReworkRequest) (bool, error) {
+	existing, err := o.tasks.GetByDedupeKey(ctx, request.DedupeKey)
+	if err != nil {
+		if errors.Is(err, storerepo.ErrNotFound) {
+			return false, fmt.Errorf("conflict resolution task disappeared after busy result")
+		}
+		return false, fmt.Errorf("load conflict resolution task after busy result: %w", err)
+	}
+	if existing.Type != model.TaskTypeReworkMergeRequest || existing.Role != "DeveloperWorker" ||
+		normalizedReworkProjectPath(existing.TargetRepo) != normalizedReworkProjectPath(request.ProjectPath) {
+		return false, nil
+	}
+	switch existing.Status {
+	case model.TaskStatusPending, model.TaskStatusClaimed, model.TaskStatusRunning, model.TaskStatusFinalizing,
+		model.TaskStatusRetryPending, model.TaskStatusWaitingUpstream, model.TaskStatusWaitingMerge,
+		model.TaskStatusHumanRequired, model.TaskStatusBlocked:
+		return true, nil
+	default:
+		return false, nil
+	}
 }
 
 func mergeGateConflictReworkRequest(task *model.Task, repoRow *registeredrepo.RegisteredRepository, taskContext gateTaskContext, result gateEvaluation, live *codehost.MergeRequest) (model.MergeRequestReworkRequest, error) {
