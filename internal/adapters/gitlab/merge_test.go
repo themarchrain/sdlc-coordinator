@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"sdlc-coordinator/internal/adapters/codehost"
@@ -206,9 +207,9 @@ func TestMergePullRequestSupportsOnlyMergeAndSquashMethods(t *testing.T) {
 	}
 
 	t.Run("unsupported method", func(t *testing.T) {
-		requests := 0
+		var requests atomic.Int64
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			requests++
+			requests.Add(1)
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"state":"merged","merge_commit_sha":"abc123"}`))
 		}))
@@ -221,8 +222,8 @@ func TestMergePullRequestSupportsOnlyMergeAndSquashMethods(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected unsupported merge method error")
 		}
-		if requests != 0 {
-			t.Fatalf("requests = %d, want 0", requests)
+		if got := requests.Load(); got != 0 {
+			t.Fatalf("requests = %d, want 0", got)
 		}
 	})
 }
@@ -237,9 +238,9 @@ func TestMergePullRequestRejectsBlankExpectedHeadSHA(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			requests := 0
+			var requests atomic.Int64
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				requests++
+				requests.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"state":"merged","merge_commit_sha":"abc123"}`))
 			}))
@@ -251,8 +252,8 @@ func TestMergePullRequestRejectsBlankExpectedHeadSHA(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected blank expected head sha error")
 			}
-			if requests != 0 {
-				t.Fatalf("requests = %d, want 0", requests)
+			if got := requests.Load(); got != 0 {
+				t.Fatalf("requests = %d, want 0", got)
 			}
 		})
 	}
@@ -515,10 +516,10 @@ func TestMergePullRequestConflictClassification(t *testing.T) {
 	for _, status := range statuses {
 		for _, tc := range cases {
 			t.Run(fmt.Sprintf("%d/%s", status, tc.name), func(t *testing.T) {
-				readbackRequests := 0
+				var readbackRequests atomic.Int64
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.Method == http.MethodGet {
-						readbackRequests++
+						readbackRequests.Add(1)
 						if r.URL.EscapedPath() != "/api/v4/projects/group%2Fframework/merge_requests/7" {
 							t.Errorf("unexpected readback path %s", r.URL.EscapedPath())
 						}
@@ -574,11 +575,11 @@ func TestMergePullRequestConflictClassification(t *testing.T) {
 					}
 				}
 				if tc.readbackFail == "network" {
-					if readbackRequests < 1 {
-						t.Fatalf("readback requests = %d, want at least 1", readbackRequests)
+					if got := readbackRequests.Load(); got < 1 {
+						t.Fatalf("readback requests = %d, want at least 1", got)
 					}
-				} else if readbackRequests != 1 {
-					t.Fatalf("readback requests = %d, want 1", readbackRequests)
+				} else if got := readbackRequests.Load(); got != 1 {
+					t.Fatalf("readback requests = %d, want 1", got)
 				}
 			})
 		}
@@ -586,11 +587,11 @@ func TestMergePullRequestConflictClassification(t *testing.T) {
 }
 
 func TestMergePullRequestTruncatedErrorBodyStaysRejected(t *testing.T) {
-	readbackRequests := 0
+	var readbackRequests atomic.Int64
 	largeBody := `{"message":"` + strings.Repeat("x", 64*1024) + `"}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			readbackRequests++
+			readbackRequests.Add(1)
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"state":"opened","has_conflicts":true}`))
 			return
@@ -614,7 +615,7 @@ func TestMergePullRequestTruncatedErrorBodyStaysRejected(t *testing.T) {
 	if errors.Is(err, codehost.ErrMergeConflict) {
 		t.Fatalf("unexpected ErrMergeConflict: %v", err)
 	}
-	if readbackRequests != 0 {
-		t.Fatalf("readback requests = %d, want 0", readbackRequests)
+	if got := readbackRequests.Load(); got != 0 {
+		t.Fatalf("readback requests = %d, want 0", got)
 	}
 }
