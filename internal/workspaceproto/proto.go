@@ -39,6 +39,7 @@ type PrepareRequest struct {
 	HeadSHA             string     `json:"head_sha,omitempty"`
 	BaseSHA             string     `json:"base_sha,omitempty"`
 	ExpectedHeadSHA     string     `json:"expected_head_sha,omitempty"`
+	SyncTargetBranch    bool       `json:"sync_target_branch,omitempty"`
 	RequestedReviewMode string     `json:"requested_review_mode,omitempty"`
 	GitAuthorName       string     `json:"git_author_name,omitempty"`
 	GitAuthorEmail      string     `json:"git_author_email,omitempty"`
@@ -52,8 +53,11 @@ type PrepareResult struct {
 	RunID          string `json:"run_id"`
 	Adopted        bool   `json:"adopted"`
 	WorkspacePath  string `json:"workspace_path"`
-	BaselineSHA    string `json:"baseline_sha"`
-	DeliveryBranch string `json:"delivery_branch,omitempty"`
+	BaselineSHA    string   `json:"baseline_sha"`
+	DeliveryBranch string   `json:"delivery_branch,omitempty"`
+	MergeTargetSHA string   `json:"merge_target_sha,omitempty"`
+	MergeState     string   `json:"merge_state,omitempty"`
+	ConflictFiles  []string `json:"conflict_files,omitempty"`
 }
 
 // CommitRequest 是受控提交请求：消息由协调器校验后传入，Runner 只执行。
@@ -70,6 +74,7 @@ type CommitRequest struct {
 	TargetBranch   string     `json:"target_branch"`
 	DeliveryBranch string     `json:"delivery_branch"`
 	BaselineSHA    string     `json:"baseline_sha"`
+	MergeTargetSHA string     `json:"merge_target_sha,omitempty"`
 	AuthorName     string     `json:"author_name"`
 	AuthorEmail    string     `json:"author_email"`
 	Credential     Credential `json:"credential"`
@@ -97,6 +102,7 @@ type PushRequest struct {
 	DeliveryBranch string     `json:"delivery_branch"`
 	CommitSHA      string     `json:"commit_sha"`
 	BaselineSHA    string     `json:"baseline_sha"`
+	MergeTargetSHA string     `json:"merge_target_sha,omitempty"`
 	Credential     Credential `json:"credential"`
 	Owner          string     `json:"owner,omitempty"`
 	Generation     uint64     `json:"generation,omitempty"`

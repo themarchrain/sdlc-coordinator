@@ -1,6 +1,9 @@
 package workspaceproto
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestDeliveryPayloadHashSurvivesLeaseTakeover(t *testing.T) {
 	commit := CommitRequest{
@@ -30,5 +33,120 @@ func TestDeliveryPayloadHashSurvivesLeaseTakeover(t *testing.T) {
 				t.Fatalf("lease takeover changed the fixed operation payload hash: %s != %s", oldHash, newHash)
 			}
 		})
+	}
+}
+
+func TestDeliveryPayloadHashIncludesMergeTargetSHA(t *testing.T) {
+	mergeTarget := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	commit := CommitRequest{
+		OperationID: "commit-run", TenantID: 1, TaskID: "task", RunID: "run",
+		Message: "deliver", RepositoryURL: "https://example.test/repo.git",
+		BaselineSHA: "baseline", MergeTargetSHA: mergeTarget,
+	}
+	commitWithoutTarget := commit
+	commitWithoutTarget.MergeTargetSHA = ""
+	commitTakeover := commit
+	commitTakeover.Owner = "coordinator-b"
+	commitTakeover.Generation = 2
+
+	commitHash, err := PayloadHash(commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutTargetHash, err := PayloadHash(commitWithoutTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if commitHash == withoutTargetHash {
+		t.Fatal("commit payload hash must include merge_target_sha")
+	}
+	takeoverHash, err := PayloadHash(commitTakeover)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if commitHash != takeoverHash {
+		t.Fatal("commit lease takeover must not change the merge target payload hash")
+	}
+
+	push := PushRequest{
+		OperationID: "push-run", TenantID: 1, TaskID: "task", RunID: "run",
+		RepositoryURL: "https://example.test/repo.git", CommitSHA: "commit",
+		BaselineSHA: "baseline", MergeTargetSHA: mergeTarget,
+	}
+	pushWithoutTarget := push
+	pushWithoutTarget.MergeTargetSHA = ""
+	pushTakeover := push
+	pushTakeover.Owner = "coordinator-b"
+	pushTakeover.Generation = 2
+
+	pushHash, err := PayloadHash(push)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushWithoutTargetHash, err := PayloadHash(pushWithoutTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pushHash == pushWithoutTargetHash {
+		t.Fatal("push payload hash must include merge_target_sha")
+	}
+	pushTakeoverHash, err := PayloadHash(pushTakeover)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pushHash != pushTakeoverHash {
+		t.Fatal("push lease takeover must not change the merge target payload hash")
+	}
+}
+
+func TestWorkspaceProtocolJSONCarriesControlledMergeFields(t *testing.T) {
+	prepareRequest := PrepareRequest{OperationID: "prepare", SyncTargetBranch: true}
+	raw, err := json.Marshal(prepareRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if fields["sync_target_branch"] != true {
+		t.Fatalf("prepare request json missing sync_target_branch: %s", raw)
+	}
+
+	prepareResult := PrepareResult{
+		OperationID: "prepare", RunID: "run", BaselineSHA: "baseline",
+		MergeTargetSHA: "merge-target", MergeState: "conflicted", ConflictFiles: []string{"a.go", "b.go"},
+	}
+	raw, err = json.Marshal(prepareResult)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields = nil
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if fields["merge_target_sha"] != "merge-target" || fields["merge_state"] != "conflicted" {
+		t.Fatalf("prepare result json missing merge fields: %s", raw)
+	}
+	conflictFiles, _ := fields["conflict_files"].([]any)
+	if len(conflictFiles) != 2 || conflictFiles[0] != "a.go" || conflictFiles[1] != "b.go" {
+		t.Fatalf("prepare result json missing conflict files: %s", raw)
+	}
+
+	for name, request := range map[string]any{
+		"commit": CommitRequest{OperationID: "commit", MergeTargetSHA: "merge-target"},
+		"push":   PushRequest{OperationID: "push", MergeTargetSHA: "merge-target"},
+	} {
+		raw, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fields = nil
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			t.Fatal(err)
+		}
+		if fields["merge_target_sha"] != "merge-target" {
+			t.Fatalf("%s request json missing merge_target_sha: %s", name, raw)
+		}
 	}
 }

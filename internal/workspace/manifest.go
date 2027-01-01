@@ -23,6 +23,12 @@ const (
 	DisabledDeveloperPushURL = "disabled://coordinator-managed-delivery"
 )
 
+const (
+	MergeStateUpToDate   = "up_to_date"
+	MergeStateClean      = "clean"
+	MergeStateConflicted = "conflicted"
+)
+
 var (
 	ErrWorkspaceConflict = errors.New("workspace already exists")
 	ErrHeadUnavailable   = errors.New("review head is unavailable")
@@ -69,6 +75,9 @@ type RepositoryManifest struct {
 	TargetSHA           string `json:"target_sha"`
 	HeadSHA             string `json:"head_sha"`
 	DiffRange           string `json:"diff_range"`
+	MergeTargetSHA      string   `json:"merge_target_sha,omitempty"`
+	MergeState          string   `json:"merge_state,omitempty"`
+	ConflictFiles       []string `json:"conflict_files,omitempty"`
 }
 
 type Manifest struct {

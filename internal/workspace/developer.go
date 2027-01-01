@@ -26,6 +26,7 @@ type DeveloperRequest struct {
 	TargetBranch    string
 	DeliveryBranch  string
 	ExpectedHeadSHA string
+	SyncTargetBranch bool
 	Credential      *GitCredential
 	// GitAuthorName/GitAuthorEmail 来自注册仓行的提交身份;任一为空时 prepare
 	// 降级使用内置身份,并以 git config --local 写入本 run 仓库成为快照。

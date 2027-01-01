@@ -19,14 +19,15 @@ var (
 // developerDeliveryMetadata 是两阶段交付共用的受信元数据:由编排层从任务与
 // 租户库检查点重建,manifest 必须与之一致才允许操作仓库。
 type developerDeliveryMetadata struct {
-	WorkspaceRoot  string
-	TaskID         string
-	RunID          string
-	TaskType       string
-	RepositoryURL  string
-	TargetBranch   string
-	DeliveryBranch string
-	BaselineSHA    string
+	WorkspaceRoot   string
+	TaskID          string
+	RunID           string
+	TaskType        string
+	RepositoryURL   string
+	TargetBranch    string
+	DeliveryBranch  string
+	BaselineSHA     string
+	MergeTargetSHA  string
 }
 
 type DeveloperCommitRequest struct {
@@ -46,7 +47,8 @@ type DeveloperCommitRequest struct {
 	DeliveryBranch string
 	// BaselineSHA 是租户库检查点钉住的初始 HEAD:新建交付提交必须是它的
 	// 直接子提交,当前 HEAD 偏离基线时拒绝新建。
-	BaselineSHA string
+	BaselineSHA    string
+	MergeTargetSHA string
 	// DeliveryOwner/DeliveryGeneration 是交付执行权的当前持有身份（远端
 	// 形态随请求传给 Runner 的授权确认；本机形态不消费）。
 	DeliveryOwner      string
@@ -67,9 +69,10 @@ type DeveloperPushRequest struct {
 	DeliveryBranch string
 	// CommitSHA 是检查点记录的交付提交:推送固定 SHA,不用可变 HEAD,本地
 	// 后续提交不随行。空值或与本地 HEAD 不符一律拒绝。
-	CommitSHA   string
-	BaselineSHA string
-	Credential  *GitCredential
+	CommitSHA      string
+	BaselineSHA    string
+	MergeTargetSHA string
+	Credential     *GitCredential
 	// DeliveryOwner/DeliveryGeneration 语义同 DeveloperCommitRequest。
 	DeliveryOwner      string
 	DeliveryGeneration uint64
