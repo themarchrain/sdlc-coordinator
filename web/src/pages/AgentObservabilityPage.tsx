@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowDownOutlined } from '@ant-design/icons'
 import { Button, Descriptions, Drawer, Form, Input, Select, Space, Table, Timeline } from 'antd'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -24,6 +25,11 @@ const statuses = ['accepted', 'starting', 'running', 'succeeded', 'failed', 'can
 const roles = ['ReviewerWorker', 'DeveloperWorker']
 const providers = ['codex-cli', 'claude-cli', 'pi-cli']
 const filterKeys = ['provider', 'status', 'role', 'task_id', 'run_id'] as const
+const POLL_INTERVAL_MS = 2000
+const BOTTOM_THRESHOLD_PX = 60
+const NON_TERMINAL_STATUSES = new Set(['accepted', 'starting', 'running'])
+const LIVE_LOADING_ITEM_KEY = '__live_loading__'
+const SCROLL_GUARD_MS = 600
 
 export function AgentObservabilityPage() {
   const { t } = useTranslation()
@@ -131,20 +137,236 @@ function Metric({ label, value, note }: { label: string; value: string; note: st
 
 function AgentExecutionDrawer({ executionID, onClose }: { executionID?: string; onClose: () => void }) {
   const tenantID = useWorkspaceSession().session?.scope.tenant?.id
-  const detail = useRemote(async () => ({ executionID, tenantID, detail: await adminApi.getAgentExecution(executionID!) }), [executionID, tenantID], Boolean(executionID))
-  const snapshot = detail.data?.executionID === executionID && detail.data?.tenantID === tenantID ? detail.data?.detail : undefined
-  return <Drawer width="min(820px, 100vw)" open={Boolean(executionID)} onClose={onClose} destroyOnClose title={<span className="mono">{executionID}</span>}>
-    {detail.loading ? <LoadingState /> : detail.error ? <ErrorState error={detail.error} onRetry={detail.reload} /> : snapshot ? <><StopControl target="execution" id={executionID!} canStop={snapshot.can_stop === true} initialStop={snapshot.stop} onChanged={detail.reload} /><ExecutionDetailBody data={snapshot} /></> : null}
+  const ownerKey = executionID ? `${tenantID ?? ''}:${executionID}` : ''
+  return <Drawer
+    className="agent-execution-drawer"
+    width="min(820px, 100vw)"
+    open={Boolean(executionID)}
+    onClose={onClose}
+    destroyOnClose
+    title={<span className="mono">{executionID}</span>}
+    styles={{ body: { position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', padding: 0 } }}
+  >
+    {executionID ? <AgentExecutionDrawerContent key={ownerKey} executionID={executionID} tenantID={tenantID} /> : null}
   </Drawer>
 }
 
-function ExecutionDetailBody({ data }: { data: AgentExecutionDetail }) {
+function AgentExecutionDrawerContent({ executionID, tenantID }: { executionID: string; tenantID?: number }) {
+  const { t } = useTranslation()
+  const [snapshot, setSnapshot] = useState<AgentExecutionDetail>()
+  const [error, setError] = useState<unknown>()
+  const [loading, setLoading] = useState(true)
+  const [reloadToken, setReloadToken] = useState(0)
+  const [enteringSeqs, setEnteringSeqs] = useState<Set<number>>(() => new Set())
+  const [nearBottom, setNearBottom] = useState(true)
+  const [pageHidden, setPageHidden] = useState(() => typeof document !== 'undefined' && document.hidden)
+
+  const snapshotRef = useRef<AgentExecutionDetail | undefined>(undefined)
+  const seenSeqsRef = useRef<Set<number>>(new Set())
+  const pendingScrollRef = useRef<'instant' | 'smooth' | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const ownerRef = useRef({ executionID, tenantID })
+  const previousHiddenRef = useRef(pageHidden)
+  const programmaticScrollRef = useRef(false)
+  const programmaticTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const frameCancelRef = useRef<(() => void) | undefined>(undefined)
+  ownerRef.current = { executionID, tenantID }
+
+  const reload = useCallback(() => {
+    setReloadToken((value) => value + 1)
+  }, [])
+
+  const updateNearBottom = useCallback(() => {
+    setNearBottom(isNearBottomElement(scrollRef.current))
+  }, [])
+
+  useEffect(() => {
+    const handleVisibility = () => setPageHidden(document.hidden)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => document.removeEventListener('visibilitychange', handleVisibility)
+  }, [])
+
+  useEffect(() => {
+    const resumedFromHidden = previousHiddenRef.current && !pageHidden
+    previousHiddenRef.current = pageHidden
+    if (pageHidden) return
+    if (resumedFromHidden && snapshotRef.current && !isNonTerminalStatus(snapshotRef.current.status)) return
+
+    let active = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let controller: AbortController | undefined
+
+    function clearTimer() {
+      if (timer !== undefined) {
+        clearTimeout(timer)
+        timer = undefined
+      }
+    }
+
+    function schedule() {
+      clearTimer()
+      if (!active || document.hidden) return
+      timer = setTimeout(() => {
+        timer = undefined
+        if (active && !document.hidden) void load()
+      }, POLL_INTERVAL_MS)
+    }
+
+    async function load() {
+      if (!active || document.hidden) return
+      const requestedOwner = { executionID, tenantID }
+      const current = new AbortController()
+      controller = current
+      try {
+        const detail = await adminApi.getAgentExecution(executionID, current.signal)
+        if (!active || current.signal.aborted) return
+        if (ownerRef.current.executionID !== requestedOwner.executionID || ownerRef.current.tenantID !== requestedOwner.tenantID) return
+        if (detail.execution_id !== executionID) return
+        const previous = snapshotRef.current
+        if (previous === undefined) {
+          seenSeqsRef.current = new Set(detail.events.map((event) => event.seq))
+          setEnteringSeqs(new Set())
+          pendingScrollRef.current = 'instant'
+        } else {
+          const newSeqs = detail.events.map((event) => event.seq).filter((seq) => !seenSeqsRef.current.has(seq))
+          newSeqs.forEach((seq) => seenSeqsRef.current.add(seq))
+          setEnteringSeqs(new Set(newSeqs))
+          if (newSeqs.length > 0 && isNearBottomElement(scrollRef.current)) pendingScrollRef.current = 'smooth'
+        }
+        snapshotRef.current = detail
+        setSnapshot(detail)
+        setError(undefined)
+        setLoading(false)
+        if (isNonTerminalStatus(detail.status)) schedule()
+      } catch (reason) {
+        if (!active || current.signal.aborted || isAbortError(reason)) return
+        if (snapshotRef.current) {
+          schedule()
+        } else {
+          setError(reason)
+          setLoading(false)
+        }
+      } finally {
+        if (controller === current) controller = undefined
+      }
+    }
+
+    if (!snapshotRef.current) {
+      setLoading(true)
+      setError(undefined)
+    }
+    void load()
+    return () => {
+      active = false
+      clearTimer()
+      controller?.abort()
+    }
+  }, [executionID, tenantID, reloadToken, pageHidden])
+
+  useEffect(() => {
+    const action = pendingScrollRef.current
+    if (!action) return
+    pendingScrollRef.current = null
+    const element = scrollRef.current
+    if (!element) return
+    if (action === 'instant') {
+      element.scrollTop = element.scrollHeight
+      setNearBottom(true)
+      return
+    }
+    setNearBottom(true)
+    programmaticScrollRef.current = true
+    if (programmaticTimerRef.current !== undefined) clearTimeout(programmaticTimerRef.current)
+    programmaticTimerRef.current = setTimeout(() => {
+      programmaticTimerRef.current = undefined
+      programmaticScrollRef.current = false
+      updateNearBottom()
+    }, SCROLL_GUARD_MS)
+    frameCancelRef.current?.()
+    frameCancelRef.current = scheduleFrame(() => {
+      frameCancelRef.current = undefined
+      if (!element.isConnected) return
+      scrollElementToBottom(element, prefersReducedMotion() ? 'auto' : 'smooth')
+    })
+  }, [snapshot, updateNearBottom])
+
+  useEffect(() => () => {
+    frameCancelRef.current?.()
+    if (programmaticTimerRef.current !== undefined) clearTimeout(programmaticTimerRef.current)
+  }, [])
+
+  const handleScroll = useCallback(() => {
+    const near = isNearBottomElement(scrollRef.current)
+    if (programmaticScrollRef.current) {
+      if (near) {
+        programmaticScrollRef.current = false
+        if (programmaticTimerRef.current !== undefined) {
+          clearTimeout(programmaticTimerRef.current)
+          programmaticTimerRef.current = undefined
+        }
+      }
+      return
+    }
+    setNearBottom(near)
+  }, [])
+
+  const jumpToLatest = useCallback(() => {
+    const element = scrollRef.current
+    if (!element) return
+    setNearBottom(true)
+    programmaticScrollRef.current = true
+    if (programmaticTimerRef.current !== undefined) clearTimeout(programmaticTimerRef.current)
+    programmaticTimerRef.current = setTimeout(() => {
+      programmaticTimerRef.current = undefined
+      programmaticScrollRef.current = false
+      updateNearBottom()
+    }, SCROLL_GUARD_MS)
+    frameCancelRef.current?.()
+    scrollElementToBottom(element, prefersReducedMotion() ? 'auto' : 'smooth')
+  }, [updateNearBottom])
+
+  const live = isNonTerminalStatus(snapshot?.status)
+  return <>
+    <div className="agent-drawer-scroll" ref={scrollRef} onScroll={handleScroll}>
+      {loading ? <LoadingState /> : error ? <ErrorState error={error} onRetry={reload} /> : snapshot ? <>
+        <StopControl target="execution" id={executionID} canStop={snapshot.can_stop === true} initialStop={snapshot.stop} onChanged={reload} />
+        <ExecutionDetailBody data={snapshot} enteringSeqs={enteringSeqs} />
+      </> : null}
+    </div>
+    {snapshot ? <button
+      type="button"
+      className={`agent-jump-bottom${nearBottom ? '' : ' agent-jump-bottom--visible'}${live ? '' : ' agent-jump-bottom--terminal'}`}
+      aria-label={t('observability:agent.detail.jumpToLatest')}
+      aria-hidden={nearBottom}
+      tabIndex={nearBottom ? -1 : 0}
+      onClick={jumpToLatest}
+    >
+      <span className="agent-jump-bottom__ring" aria-hidden="true" />
+      <ArrowDownOutlined />
+    </button> : null}
+  </>
+}
+
+function ExecutionDetailBody({ data, enteringSeqs }: { data: AgentExecutionDetail; enteringSeqs: ReadonlySet<number> }) {
   const { t } = useTranslation()
   const { theme } = useTheme()
   const usage = executionUsage(data.events)
+  const live = isNonTerminalStatus(data.status)
+  const items: Array<{ key: number | string; color?: string; dot?: ReactNode; children: ReactNode }> = data.events.map((event) => ({
+    key: event.seq,
+    color: eventTypeColor(event.type, theme.slots.eventType),
+    children: <div className={`timeline-entry${enteringSeqs.has(event.seq) ? ' timeline-entry--entering' : ''}`}><div><strong>{event.type}</strong><span className="mono">#{event.seq}</span></div><p>{eventSummary(event.payload)}</p><time>{formatTime(event.occurred_at)}</time></div>,
+  }))
+  if (live) {
+    items.push({
+      key: LIVE_LOADING_ITEM_KEY,
+      dot: <span className="agent-timeline-spinner" aria-hidden="true" />,
+      children: <div className="timeline-entry agent-timeline-running">{t('observability:agent.detail.running')}</div>,
+    })
+  }
   return <div className="drawer-stack">
     <div className="detail-actions"><Link to={`/tasks?task_id=${encodeURIComponent(data.task_id)}`}>{t('observability:agent.detail.viewTask')}</Link><Link to={`/explorer?entity=runs&run_id=${encodeURIComponent(data.run_id)}`}>{t('observability:agent.detail.viewRun')}</Link></div>
-    <Descriptions size="small" bordered column={{ xs: 1, sm: 2 }} items={[
+    <Descriptions className="agent-detail-summary" size="small" bordered column={{ xs: 1, sm: 2 }} items={[
       { key: 'status', label: t('observability:agent.detail.status'), children: <StatusTag status={data.status} /> },
       { key: 'provider', label: t('observability:agent.detail.provider'), children: <span className="mono"><span className="agent-provider-label"><AgentIcon provider={data.provider} />{agentProviderLabel(data.provider) || '—'}</span></span> },
       { key: 'role', label: t('observability:agent.detail.role'), children: data.role },
@@ -156,10 +378,7 @@ function ExecutionDetailBody({ data }: { data: AgentExecutionDetail }) {
       { key: 'cost', label: t('observability:agent.detail.cost'), children: usage?.cost === undefined ? '—' : `$${usage.cost.toFixed(4)}` },
       { key: 'error', label: t('observability:agent.detail.error'), children: data.error_code || '—' },
     ]} />
-    <section><div className="section-label">{t('observability:agent.detail.events')}</div><Timeline items={data.events.map((event) => ({
-      color: eventTypeColor(event.type, theme.slots.eventType),
-      children: <div className="timeline-entry"><div><strong>{event.type}</strong><span className="mono">#{event.seq}</span></div><p>{eventSummary(event.payload)}</p><time>{formatTime(event.occurred_at)}</time></div>,
-    }))} /></section>
+    <section><div className="section-label">{t('observability:agent.detail.events')}</div><Timeline items={items} /></section>
   </div>
 }
 
@@ -235,6 +454,35 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function toNumber(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+function isNonTerminalStatus(status?: string) {
+  return status !== undefined && NON_TERMINAL_STATUSES.has(status)
+}
+function isNearBottomElement(element: HTMLElement | null) {
+  if (!element) return true
+  return element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_THRESHOLD_PX
+}
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+function isAbortError(reason: unknown) {
+  return typeof reason === 'object' && reason !== null && 'name' in reason && (reason as { name?: unknown }).name === 'AbortError'
+}
+function scrollElementToBottom(element: HTMLElement, behavior: ScrollBehavior) {
+  if (typeof element.scrollTo === 'function') {
+    element.scrollTo({ top: element.scrollHeight, behavior })
+  } else {
+    element.scrollTop = element.scrollHeight
+  }
+}
+function scheduleFrame(callback: () => void) {
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    const id = window.requestAnimationFrame(callback)
+    return () => window.cancelAnimationFrame(id)
+  }
+  const id = setTimeout(callback, 0)
+  return () => clearTimeout(id)
 }
 function formatPercent(value: number | null) { return value === null ? '—' : `${(value * 100).toFixed(1)}%` }
 function formatDuration(value?: number) {

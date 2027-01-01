@@ -413,6 +413,31 @@ a:hover { color: var(--link-hover); }
 .timeline-entry > div { display: flex; gap: 8px; align-items: center; }
 .timeline-entry p { margin: 5px 0; color: var(--body-alt); }
 .timeline-entry time { color: var(--faint-alt); font: 10px/1.2 var(--font-mono); }
+.agent-drawer-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scroll-behavior: smooth; padding: 24px; }
+.agent-drawer-scroll > .drawer-stack + .drawer-stack { margin-top: 18px; }
+.agent-detail-summary .ant-descriptions-item-content { font-variant-numeric: tabular-nums; }
+.timeline-entry--entering { animation: agent-timeline-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.agent-timeline-spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--hairline-strong); border-top-color: var(--primary); border-radius: 50%; animation: agent-timeline-spin .9s linear infinite; }
+.agent-timeline-running { color: var(--mute); }
+.agent-jump-bottom {
+  position: absolute; left: 50%; bottom: 20px; z-index: 2; display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; padding: 0; color: var(--primary); background: var(--canvas-card);
+  border: 1px solid var(--hairline-strong); border-radius: 50%; box-shadow: var(--shadow-panel); cursor: pointer;
+  opacity: 0; pointer-events: none; transform: translate(-50%, 10px) scale(.9);
+  transition: opacity .18s ease, transform .18s ease, color .16s ease, border-color .16s ease;
+}
+.agent-jump-bottom--visible { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
+.agent-jump-bottom:hover { color: var(--primary-active); border-color: var(--primary); }
+.agent-jump-bottom .anticon { position: relative; z-index: 1; font-size: 16px; }
+.agent-jump-bottom__ring { position: absolute; inset: -4px; border: 2px solid transparent; border-top-color: var(--primary); border-right-color: var(--hairline-strong); border-radius: 50%; pointer-events: none; animation: agent-jump-bottom-ring 1s linear infinite; }
+.agent-jump-bottom--terminal .agent-jump-bottom__ring { animation: none; opacity: .55; }
+@keyframes agent-timeline-enter { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes agent-timeline-spin { to { transform: rotate(360deg); } }
+@keyframes agent-jump-bottom-ring { to { transform: rotate(360deg); } }
+@media (max-width: 640px) {
+  .agent-drawer-scroll { padding: 16px 14px 60px; }
+  .agent-jump-bottom { bottom: 12px; width: 36px; height: 36px; }
+}
 
 .status-tag { margin-inline-end: 0; text-transform: lowercase; }
 .mono { font-family: var(--font-mono); font-size: .92em; }
@@ -664,6 +689,10 @@ button.error-clamp { padding: 0; border: 0; background: none; font: inherit; tex
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+  .agent-drawer-scroll { scroll-behavior: auto; }
+  .timeline-entry--entering { animation: none; }
+  .agent-timeline-spinner, .agent-jump-bottom__ring { animation: none; }
+  .agent-jump-bottom { transition: none; }
 }
 
 .sparkline { position: relative; height: 28px; margin-top: 6px; }

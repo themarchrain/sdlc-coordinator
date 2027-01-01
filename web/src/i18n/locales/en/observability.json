@@ -357,6 +357,8 @@
       "cost": "Estimated cost",
       "error": "Error",
       "events": "Execution events",
+      "running": "Running…",
+      "jumpToLatest": "Jump to latest event",
       "viewTask": "View Task",
       "viewRun": "View Run"
     }

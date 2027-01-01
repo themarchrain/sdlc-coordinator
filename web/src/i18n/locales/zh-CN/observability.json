@@ -352,6 +352,8 @@
       "cost": "估算费用",
       "error": "错误",
       "events": "执行事件",
+      "running": "执行中…",
+      "jumpToLatest": "回到最新事件",
       "viewTask": "查看 Task",
       "viewRun": "查看 Run"
     }
