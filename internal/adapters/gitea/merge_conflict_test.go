@@ -2,9 +2,11 @@ package gitea
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"sdlc-coordinator/internal/adapters/codehost"
@@ -89,5 +91,60 @@ func TestClientMergePullRequestNonConflictStructuredErrorsStayRejected(t *testin
 				t.Fatalf("structured non-conflict 409 must not map to conflict or head mismatch: %v", err)
 			}
 		})
+	}
+}
+
+func TestClientMergePullRequestLargeStructuredConflictBodyMapsToConflict(t *testing.T) {
+	payload, err := json.Marshal(map[string]any{
+		"Style": "merge", "StdOut": strings.Repeat("conflicting path\n", 400), "StdErr": "", "Err": nil,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(payload) <= 4096 {
+		t.Fatalf("test payload must exceed the legacy error body limit, got %d bytes", len(payload))
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write(payload)
+	}))
+	t.Cleanup(server.Close)
+
+	client := NewClient(server.URL, "test-token", WithHTTPClient(server.Client()))
+	_, err = client.MergePullRequest(context.Background(), "group/project", 12, codehost.MergePullRequestRequest{
+		ExpectedHeadSHA: "abc123",
+	})
+	if !errors.Is(err, codehost.ErrMergeConflict) {
+		t.Fatalf("large structured conflict body must map to conflict sentinel, got %v", err)
+	}
+}
+
+func TestClientMergePullRequestTruncatedStructuredErrorBodyMapsToRejected(t *testing.T) {
+	payload, err := json.Marshal(map[string]any{
+		"Style": "merge", "StdOut": strings.Repeat("x", 70*1024), "StdErr": "", "Err": nil,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write(payload)
+	}))
+	t.Cleanup(server.Close)
+
+	client := NewClient(server.URL, "test-token", WithHTTPClient(server.Client()))
+	_, err = client.MergePullRequest(context.Background(), "group/project", 12, codehost.MergePullRequestRequest{
+		ExpectedHeadSHA: "abc123",
+	})
+	if !errors.Is(err, codehost.ErrMergeRejected) {
+		t.Fatalf("truncated merge error body must map to rejected, got %v", err)
+	}
+	if errors.Is(err, codehost.ErrMergeConflict) || errors.Is(err, codehost.ErrMergeHeadMismatch) {
+		t.Fatalf("truncated merge error body must not map to conflict or head mismatch: %v", err)
+	}
+	if !strings.Contains(err.Error(), "truncated") {
+		t.Fatalf("truncated merge error message must record the reason: %v", err)
 	}
 }

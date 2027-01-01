@@ -15,6 +15,8 @@ import (
 	"sdlc-coordinator/internal/adapters/codehost"
 )
 
+const maxErrorResponseBodyBytes = 64 * 1024
+
 type Client struct {
 	baseURL    string
 	token      string
@@ -251,6 +253,9 @@ func mapMergeStatusError(err error) error {
 	}
 	switch {
 	case status.StatusCode == http.StatusConflict:
+		if status.Truncated {
+			return fmt.Errorf("%w: merge error response was truncated: %s", codehost.ErrMergeRejected, status.Message)
+		}
 		if stdout, stderr, ok := giteaStructuredMergeError(status); ok {
 			if isGiteaMergeConflictOutput(stdout, stderr) {
 				return fmt.Errorf("%w: %s", codehost.ErrMergeConflict, status.Message)
@@ -425,9 +430,13 @@ func (c *Client) doJSON(ctx context.Context, method, path string, in any, out an
 	defer resp.Body.Close()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorResponseBodyBytes+1))
+		truncated := len(data) > maxErrorResponseBodyBytes
+		if truncated {
+			data = data[:maxErrorResponseBodyBytes]
+		}
 		body := strings.TrimSpace(string(data))
-		err := &StatusError{StatusCode: resp.StatusCode, Message: fmt.Sprintf("gitea %s %s: %s: %s", method, path, resp.Status, body), Body: body}
+		err := &StatusError{StatusCode: resp.StatusCode, Message: fmt.Sprintf("gitea %s %s: %s: %s", method, path, resp.Status, body), Body: body, Truncated: truncated}
 		if resp.StatusCode >= http.StatusInternalServerError {
 			return codehost.NewAmbiguousError(err)
 		}
@@ -464,6 +473,7 @@ type StatusError struct {
 	StatusCode int
 	Message    string
 	Body       string
+	Truncated  bool
 }
 
 func (err *StatusError) Error() string { return err.Message }
