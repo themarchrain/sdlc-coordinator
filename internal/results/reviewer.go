@@ -96,7 +96,7 @@ func (ReviewerContract) Normalize(task *model.Task, _ *model.Run, raw RoleResult
 	result := CanonicalResult{
 		TaskID: input.TaskID, RunID: input.RunID, Status: status, Summary: input.Summary, BlockerReason: blockerReason,
 		Artifacts:  map[string]any{"review_verdict": input.Verdict, "review_findings": input.Findings, "review_test_summary": input.TestSummary},
-		Writebacks: []CodeHostWritebackIntent{{Kind: "create_merge_request_note", ProjectID: projectID, MergeRequestIID: mrIID, Body: input.CommentBody}},
+		Writebacks: []CodeHostWritebackIntent{{Kind: "create_merge_request_note", ProjectID: projectID, MergeRequestIID: mrIID, Body: normalizeMarkdownHorizontalRules(input.CommentBody)}},
 	}
 	// 只有本轮实质批准才能派生验证。no_new_changes 明确不产生新的合并
 	// 建议；在系统能可靠解析同 MR 最近一次实质结论前，必须 fail-closed，
@@ -198,4 +198,98 @@ func reviewerTarget(task *model.Task) (string, int, error) {
 		return "", 0, errors.New("task context project.path and merge_request.iid are required")
 	}
 	return projectID, mrIID, nil
+}
+
+// 紧邻段落的 --- 会被 Markdown 解析为 Setext 标题，用空行分隔才能作为水平分隔线渲染。
+func normalizeMarkdownHorizontalRules(body string) string {
+	if strings.Contains(body, "\r") {
+		body = strings.ReplaceAll(body, "\r\n", "\n")
+		body = strings.ReplaceAll(body, "\r", "\n")
+	}
+	lines := strings.Split(body, "\n")
+	out := make([]string, 0, len(lines))
+	var fenceChar byte
+	fenceLen := 0
+	for i, line := range lines {
+		if fenceChar != 0 {
+			out = append(out, line)
+			if closesFence(line, fenceChar, fenceLen) {
+				fenceChar = 0
+				fenceLen = 0
+			}
+			continue
+		}
+		if char, length, ok := openingFence(line); ok {
+			fenceChar = char
+			fenceLen = length
+			out = append(out, line)
+			continue
+		}
+		if !isStandaloneHorizontalRule(line) {
+			out = append(out, line)
+			continue
+		}
+		if len(out) > 0 && strings.TrimSpace(out[len(out)-1]) != "" {
+			out = append(out, "")
+		}
+		out = append(out, line)
+		if i+1 < len(lines) && strings.TrimSpace(lines[i+1]) != "" {
+			out = append(out, "")
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+func leadingSpaces(line string) int {
+	count := 0
+	for count < len(line) && line[count] == ' ' {
+		count++
+	}
+	return count
+}
+
+func openingFence(line string) (byte, int, bool) {
+	indent := leadingSpaces(line)
+	if indent > 3 {
+		return 0, 0, false
+	}
+	rest := line[indent:]
+	if len(rest) < 3 || (rest[0] != '`' && rest[0] != '~') {
+		return 0, 0, false
+	}
+	char := rest[0]
+	run := 0
+	for run < len(rest) && rest[run] == char {
+		run++
+	}
+	if run < 3 {
+		return 0, 0, false
+	}
+	if char == '`' && strings.ContainsRune(rest[run:], '`') {
+		return 0, 0, false
+	}
+	return char, run, true
+}
+
+func closesFence(line string, char byte, minimum int) bool {
+	indent := leadingSpaces(line)
+	if indent > 3 {
+		return false
+	}
+	rest := line[indent:]
+	run := 0
+	for run < len(rest) && rest[run] == char {
+		run++
+	}
+	if run < minimum {
+		return false
+	}
+	return strings.Trim(rest[run:], " \t") == ""
+}
+
+func isStandaloneHorizontalRule(line string) bool {
+	if leadingSpaces(line) > 3 {
+		return false
+	}
+	return strings.Trim(line, " \t") == "---"
 }
