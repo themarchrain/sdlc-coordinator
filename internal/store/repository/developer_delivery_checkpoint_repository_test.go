@@ -107,3 +107,79 @@ func TestLoadReturnsNilForUnknownRun(t *testing.T) {
 		t.Fatalf("unknown run must load as nil,nil, got %v,%v", record, err)
 	}
 }
+
+func TestRecordBaselinePersistsNormalizedMergeTargetSHA(t *testing.T) {
+	repo := openDeliveryCheckpointTestDB(t)
+	ctx := context.Background()
+	record := baselineRecord("run-merge-target")
+	record.MergeTargetSHA = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+	if err := repo.RecordBaseline(ctx, record); err != nil {
+		t.Fatalf("record baseline with merge target: %v", err)
+	}
+	loaded, err := repo.Load(ctx, "run-merge-target")
+	if err != nil || loaded == nil {
+		t.Fatalf("load checkpoint: %v", err)
+	}
+	if loaded.MergeTargetSHA != "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" {
+		t.Fatalf("merge target sha was not persisted normalized: %q", loaded.MergeTargetSHA)
+	}
+	replay := baselineRecord("run-merge-target")
+	replay.MergeTargetSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	if err := repo.RecordBaseline(ctx, replay); err != nil {
+		t.Fatalf("identical merge target sha must stay idempotent: %v", err)
+	}
+}
+
+func TestRecordBaselineKeepsMergeTargetSHAImmutable(t *testing.T) {
+	repo := openDeliveryCheckpointTestDB(t)
+	ctx := context.Background()
+	record := baselineRecord("run-merge-immutable")
+	record.MergeTargetSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	if err := repo.RecordBaseline(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	changed := baselineRecord("run-merge-immutable")
+	changed.MergeTargetSHA = "cccccccccccccccccccccccccccccccccccccccc"
+	if err := repo.RecordBaseline(ctx, changed); !errors.Is(err, ErrDeliveryCheckpointConflict) {
+		t.Fatalf("changed merge target sha must conflict, got %v", err)
+	}
+	cleared := baselineRecord("run-merge-immutable")
+	if err := repo.RecordBaseline(ctx, cleared); !errors.Is(err, ErrDeliveryCheckpointConflict) {
+		t.Fatalf("clearing merge target sha must conflict, got %v", err)
+	}
+
+	empty := baselineRecord("run-merge-empty")
+	if err := repo.RecordBaseline(ctx, empty); err != nil {
+		t.Fatalf("empty merge target baseline must succeed: %v", err)
+	}
+	if err := repo.RecordBaseline(ctx, empty); err != nil {
+		t.Fatalf("identical empty merge target baseline must stay idempotent: %v", err)
+	}
+	late := baselineRecord("run-merge-empty")
+	late.MergeTargetSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	if err := repo.RecordBaseline(ctx, late); !errors.Is(err, ErrDeliveryCheckpointConflict) {
+		t.Fatalf("late merge target sha must conflict with empty pinned value, got %v", err)
+	}
+}
+
+func TestRecordBaselineRejectsInvalidMergeTargetSHA(t *testing.T) {
+	repo := openDeliveryCheckpointTestDB(t)
+	ctx := context.Background()
+	for name, value := range map[string]string{
+		"too short":   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		"too long":    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		"non hex":     "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+		"whitespace":  " bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ",
+	} {
+		t.Run(name, func(t *testing.T) {
+			record := baselineRecord("run-invalid-" + name)
+			record.MergeTargetSHA = value
+			if err := repo.RecordBaseline(ctx, record); err == nil {
+				t.Fatalf("invalid merge target sha %q must be rejected", value)
+			}
+			if loaded, err := repo.Load(ctx, record.RunID); err != nil || loaded != nil {
+				t.Fatalf("invalid merge target sha must not persist a checkpoint: %#v, err=%v", loaded, err)
+			}
+		})
+	}
+}

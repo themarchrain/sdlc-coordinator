@@ -19,6 +19,9 @@ type DeveloperDeliveryCheckpoint struct {
 	// BaselineSHA 是 prepare 时的初始 HEAD:固定基线,新建交付提交必须是
 	// 它的直接子提交,重试推送也以它为远端漂移判据。
 	BaselineSHA string `gorm:"column:baseline_sha;not null"`
+	// MergeTargetSHA 是受控解冲突合并到的目标分支 SHA;非空表示本 run 的
+	// 交付提交必须是 [BaselineSHA, MergeTargetSHA] 双父合并提交。
+	MergeTargetSHA string `gorm:"column:merge_target_sha;size:64"`
 	// CommitSHA 为空=基线已钉、交付提交未创建;只允许从空翻转一次,翻转后
 	// 本 run 至多一笔由流程认可的交付提交。
 	CommitSHA string `gorm:"column:commit_sha;index;size:64"`

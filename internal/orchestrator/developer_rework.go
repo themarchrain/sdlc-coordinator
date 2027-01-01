@@ -201,6 +201,10 @@ func validateMergeRequestReworkRequest(request model.MergeRequestReworkRequest) 
 }
 
 func mergeRequestReworkContext(origin *model.Task, request model.MergeRequestReworkRequest, latestReview *model.Writeback) (string, error) {
+	triggerSource := strings.TrimSpace(request.TriggerSource)
+	if triggerSource == "" {
+		triggerSource = "comment"
+	}
 	contextValue := map[string]any{
 		"project": map[string]any{
 			"id":   request.ProjectID,
@@ -219,11 +223,14 @@ func mergeRequestReworkContext(origin *model.Task, request model.MergeRequestRew
 			"reviewer_ids":      append([]int(nil), request.ReviewerIDs...),
 		},
 		"rework_request": map[string]any{
-			"note_id":       request.NoteID,
-			"note_url":      request.NoteURL,
-			"note_type":     request.NoteType,
-			"discussion_id": request.DiscussionID,
-			"context":       strings.TrimSpace(request.ResumeContext),
+			"note_id":            request.NoteID,
+			"note_url":           request.NoteURL,
+			"note_type":          request.NoteType,
+			"discussion_id":      request.DiscussionID,
+			"context":            strings.TrimSpace(request.ResumeContext),
+			"sync_target_branch": request.SyncTargetBranch,
+			"trigger_source":     triggerSource,
+			"slash_command":      strings.TrimSpace(request.SlashCommand),
 			"requester": map[string]any{
 				"id":       request.RequesterID,
 				"name":     request.RequesterName,
