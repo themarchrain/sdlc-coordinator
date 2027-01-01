@@ -286,7 +286,9 @@ describe('RepositoriesPage git identity', () => {
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText('提交作者姓名')).toHaveValue('Release Bot')
+    expect(within(dialog).getByLabelText('提交作者姓名')).toBeEnabled()
     expect(within(dialog).getByLabelText('提交作者邮箱')).toHaveValue('bot@example.com')
+    expect(within(dialog).getByLabelText('提交作者邮箱')).toBeEnabled()
     expect(within(dialog).queryByText(/仓库启用中，提交身份只读/)).not.toBeInTheDocument()
     fireEvent.mouseEnter(within(dialog).getByRole('button', { name: '关于 提交身份' }))
     expect(await screen.findByText(/sdlc-coordinator-dev/)).toBeInTheDocument()
@@ -300,16 +302,38 @@ describe('RepositoriesPage git identity', () => {
     })))
   })
 
-  it('offers disable for a configuring repository so identity becomes editable', async () => {
+  it('renders only the switch and edit button for a configuring repository', async () => {
     renderPage()
-    const disable = vi.spyOn(adminApi, 'disableRepository').mockResolvedValue(repositories[1])
 
     const row = await screen.findByText('Legacy').then((node) => node.closest('tr')!)
-    fireEvent.click(within(row).getByRole('button', { name: /停\s*用/ }))
-    const confirmRoot = await screen.findByText('停用该仓库？').then((node) => node.closest('.ant-modal-confirm') as HTMLElement)
-    fireEvent.click(within(confirmRoot).getByRole('button', { name: /停\s*用/ }))
+    expect(within(row).getByRole('switch')).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: '编辑仓库' })).toBeInTheDocument()
+    expect(within(row).getAllByRole('button')).toHaveLength(1)
+    expect(within(row).queryByRole('button', { name: /停\s*用/ })).not.toBeInTheDocument()
+  })
 
-    await waitFor(() => expect(disable).toHaveBeenCalledWith('repo_b'))
+  it('keeps git identity editable while a configuring repository has no active work', async () => {
+    const repo = { ...repositories[1], status: 'configuring', git_author_name: 'Release Bot', git_author_email: 'bot@example.com' }
+    renderPage([repo])
+    const patch = vi.spyOn(adminApi, 'patchRepository').mockResolvedValue(repo)
+
+    const row = await screen.findByText('Legacy').then((node) => node.closest('tr')!)
+    fireEvent.click(within(row).getByRole('button', { name: '编辑仓库' }))
+
+    const dialog = await screen.findByRole('dialog')
+    const nameInput = within(dialog).getByLabelText('提交作者姓名')
+    const emailInput = within(dialog).getByLabelText('提交作者邮箱')
+    expect(nameInput).toBeEnabled()
+    expect(emailInput).toBeEnabled()
+    expect(within(dialog).queryByText(/仓库启用中，提交身份只读/)).not.toBeInTheDocument()
+    fireEvent.change(nameInput, { target: { value: 'Renamed Bot' } })
+    fireEvent.change(emailInput, { target: { value: 'renamed@example.com' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('repo_b', expect.objectContaining({
+      git_author_name: 'Renamed Bot',
+      git_author_email: 'renamed@example.com',
+    })))
   })
 
   it('keeps git identity read-only while the repository is enabled', async () => {
@@ -321,6 +345,7 @@ describe('RepositoriesPage git identity', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText('提交作者姓名')).toBeDisabled()
     expect(within(dialog).getByLabelText('提交作者邮箱')).toBeDisabled()
+    expect(within(dialog).getByText('仓库启用中，提交身份只读；停用后可修改。')).toBeInTheDocument()
   })
 })
 

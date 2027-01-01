@@ -40,9 +40,10 @@ var (
 	// ErrInvalidGitIdentity 表示提交身份未成对提交或取值不合法。姓名/邮箱会
 	// 进入公开 Git 提交元数据,落库前显式拒绝控制字符、超长与残缺邮箱形态。
 	ErrInvalidGitIdentity = errors.New("invalid_git_identity")
-	// ErrGitIdentityRequiresDisabled 表示已启用/配置中的仓试图变更提交身份。
-	// 身份写入本 run 工作区仓库即成快照,启用态变更会让在途交付与配置面认知
-	// 漂移,因此与 token/path 同级:必须先停用。
+	// ErrGitIdentityRequiresDisabled 表示已启用的仓试图变更提交身份。身份写入
+	// 本 run 工作区仓库即成快照,启用态变更会让在途交付与配置面认知漂移,
+	// 因此与 token/path 同级:必须先停用。配置中的仓在无活跃任务时允许变更,
+	// 有活跃任务时返回 ErrRepositoryBusy。
 	ErrGitIdentityRequiresDisabled = errors.New("git_identity_requires_disabled")
 	// ErrReviewTemplatesDisabled 表示审查模板全站开关关闭时仍试图变更仓库挂载。
 	ErrReviewTemplatesDisabled = errors.New("review_templates_disabled")
@@ -645,7 +646,20 @@ func (s *Service) Patch(ctx context.Context, repositoryID string, request PatchR
 			return nil, normErr
 		}
 		if changed := authorName != repo.GitAuthorName || authorEmail != repo.GitAuthorEmail; changed {
-			if repo.Status != StatusDisabled {
+			switch repo.Status {
+			case StatusEnabled:
+				return nil, ErrGitIdentityRequiresDisabled
+			case StatusConfiguring:
+				busy, busyErr := s.activity.HasActiveWork(ctx, repo.RepositoryID)
+				if busyErr != nil {
+					return nil, busyErr
+				}
+				if busy {
+					return nil, ErrRepositoryBusy
+				}
+			case StatusDisabled:
+				// 停用态直接允许修改。
+			default:
 				return nil, ErrGitIdentityRequiresDisabled
 			}
 			repo.GitAuthorName = authorName

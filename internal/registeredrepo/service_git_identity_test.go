@@ -224,3 +224,79 @@ func TestLegacyMigrationLeavesGitIdentityEmpty(t *testing.T) {
 		t.Fatal("git identity columns missing after migration")
 	}
 }
+
+func TestPatchGitIdentityOnConfiguringWithoutActiveWorkSetsUpdatesAndClears(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	view := createGitIdentityTestRepository(t, svc, "", "")
+	forceRepositoryStatus(t, svc, view.RepositoryID, StatusConfiguring)
+
+	newName := "Release Bot"
+	newEmail := "bot@example.com"
+	patched, err := svc.Patch(context.Background(), view.RepositoryID, PatchRequest{
+		GitAuthorName: &newName, GitAuthorEmail: &newEmail,
+	})
+	if err != nil {
+		t.Fatalf("set identity on configuring repository without active work: %v", err)
+	}
+	if patched.GitAuthorName != "Release Bot" || patched.GitAuthorEmail != "bot@example.com" {
+		t.Fatalf("identity not stored: %+v", patched)
+	}
+
+	updatedName := "Renamed Bot"
+	updatedEmail := "renamed@example.com"
+	if _, err := svc.Patch(context.Background(), view.RepositoryID, PatchRequest{
+		GitAuthorName: &updatedName, GitAuthorEmail: &updatedEmail,
+	}); err != nil {
+		t.Fatalf("update identity on configuring repository: %v", err)
+	}
+
+	clearName := ""
+	clearEmail := ""
+	cleared, err := svc.Patch(context.Background(), view.RepositoryID, PatchRequest{
+		GitAuthorName: &clearName, GitAuthorEmail: &clearEmail,
+	})
+	if err != nil {
+		t.Fatalf("clear identity on configuring repository: %v", err)
+	}
+	if cleared.GitAuthorName != "" || cleared.GitAuthorEmail != "" {
+		t.Fatalf("identity not cleared: %+v", cleared)
+	}
+}
+
+func TestPatchGitIdentityOnConfiguringWithActiveWorkRejectsChanges(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	view := createGitIdentityTestRepository(t, svc, "Release Bot", "bot@example.com")
+	forceRepositoryStatus(t, svc, view.RepositoryID, StatusConfiguring)
+	svc.activity = fakeActivity{busy: true}
+
+	newName := "Other Bot"
+	newEmail := "other@example.com"
+	if _, err := svc.Patch(context.Background(), view.RepositoryID, PatchRequest{
+		GitAuthorName: &newName, GitAuthorEmail: &newEmail,
+	}); !errors.Is(err, ErrRepositoryBusy) {
+		t.Fatalf("identity change on busy configuring repository must be rejected: %v", err)
+	}
+
+	// 原值回传不算变更：活跃任务期间保存其他字段不应被身份门拦截。
+	currentName := "Release Bot"
+	currentEmail := "bot@example.com"
+	if _, err := svc.Patch(context.Background(), view.RepositoryID, PatchRequest{
+		GitAuthorName: &currentName, GitAuthorEmail: &currentEmail, VerifyCommand: ptrString("go test ./..."),
+	}); err != nil {
+		t.Fatalf("unchanged identity values must pass the gate while busy: %v", err)
+	}
+}
+
+func TestPatchGitIdentityOnEnabledCombinedWithWebhookSecretRejected(t *testing.T) {
+	svc, _ := newServiceWithProbe(t)
+	view := createGitIdentityTestRepository(t, svc, "Release Bot", "bot@example.com")
+	forceRepositoryStatus(t, svc, view.RepositoryID, StatusEnabled)
+
+	newName := "Other Bot"
+	newEmail := "other@example.com"
+	if _, err := svc.Patch(context.Background(), view.RepositoryID, PatchRequest{
+		GitAuthorName: &newName, GitAuthorEmail: &newEmail, WebhookSecret: "rotated-secret",
+	}); !errors.Is(err, ErrGitIdentityRequiresDisabled) {
+		t.Fatalf("combined webhook rotation and identity change on enabled repository must require disable first: %v", err)
+	}
+}
