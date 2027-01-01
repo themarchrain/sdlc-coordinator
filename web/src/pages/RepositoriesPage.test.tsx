@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { adminApi } from '../api/client'
+import { setLocale } from '../i18n'
 import { RepositoriesPage } from './RepositoriesPage'
 
 afterEach(() => vi.restoreAllMocks())
@@ -396,5 +397,53 @@ describe('RepositoriesPage tester switch', () => {
     expect(within(dialog).queryByLabelText('验证命令')).not.toBeInTheDocument()
     fireEvent.click(toggle)
     await waitFor(() => expect(within(dialog).getByLabelText('验证命令')).toHaveValue('go test ./...'))
+  })
+})
+
+describe('RepositoriesPage enable label sync toast', () => {
+  async function enableAndFindToast(response: Awaited<ReturnType<typeof adminApi.enableRepository>>) {
+    renderPage([{ ...repositories[1], status: 'disabled' }])
+    vi.spyOn(adminApi, 'enableRepository').mockResolvedValue(response)
+    const row = await screen.findByText('Legacy').then((node) => node.closest('tr')!)
+    fireEvent.click(within(row).getByRole('switch'))
+    await waitFor(() => expect(adminApi.enableRepository).toHaveBeenCalledWith('repo_b'))
+  }
+
+  it('reports all newly created labels with dynamic count and names', async () => {
+    await enableAndFindToast({
+      ...repositories[1],
+      label_sync: { created: ['developer-agent', 'reviewer-agent', 'ops-agent'], existing: [] },
+    })
+    expect(await screen.findByText('仓库已启用，已创建 3 个标签：developer-agent、reviewer-agent、ops-agent')).toBeInTheDocument()
+  })
+
+  it('reports mixed created and existing labels with both counts', async () => {
+    await enableAndFindToast({
+      ...repositories[1],
+      label_sync: { created: ['developer-agent', 'reviewer-agent'], existing: ['ops-agent', 'security-agent'] },
+    })
+    expect(await screen.findByText('仓库已启用，已创建 2 个标签（developer-agent、reviewer-agent），另有 2 个已存在')).toBeInTheDocument()
+  })
+
+  it('reports when all required labels already exist', async () => {
+    await enableAndFindToast({
+      ...repositories[1],
+      label_sync: { created: [], existing: ['developer-agent', 'reviewer-agent'] },
+    })
+    expect(await screen.findByText('仓库已启用，所需标签均已存在，未创建')).toBeInTheDocument()
+  })
+
+  it('falls back to the generic enabled toast when label_sync is absent', async () => {
+    await enableAndFindToast(repositories[1])
+    expect(await screen.findByText('仓库已启用')).toBeInTheDocument()
+  })
+
+  it('formats created label names with the English separator and copy', async () => {
+    await act(async () => { await setLocale('en') })
+    await enableAndFindToast({
+      ...repositories[1],
+      label_sync: { created: ['developer-agent', 'reviewer-agent'], existing: ['ops-agent'] },
+    })
+    expect(await screen.findByText('Repository enabled; created 2 labels (developer-agent, reviewer-agent); 1 already existed')).toBeInTheDocument()
   })
 })

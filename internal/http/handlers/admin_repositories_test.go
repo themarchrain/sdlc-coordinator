@@ -36,7 +36,31 @@ func (stub repoProbeStub) GetProject(_ context.Context, _, _, path string) (regi
 	return ident, nil
 }
 
+type adminRepoLabelEnsurerStub struct {
+	result registeredrepo.LabelSyncResult
+	err    error
+}
+
+func (stub *adminRepoLabelEnsurerStub) EnsureLabels(context.Context, string, string, string, []registeredrepo.LabelSpec) (registeredrepo.LabelSyncResult, error) {
+	if stub.err != nil {
+		return registeredrepo.LabelSyncResult{Created: []string{}, Existing: []string{}}, stub.err
+	}
+	result := stub.result
+	if result.Created == nil {
+		result.Created = []string{}
+	}
+	if result.Existing == nil {
+		result.Existing = []string{}
+	}
+	return result, nil
+}
+
 func newRepositoryRouter(t *testing.T, activity registeredrepo.ActivityChecker) *gin.Engine {
+	t.Helper()
+	return newRepositoryRouterWithLabelEnsurer(t, activity, &adminRepoLabelEnsurerStub{})
+}
+
+func newRepositoryRouterWithLabelEnsurer(t *testing.T, activity registeredrepo.ActivityChecker, ensurer registeredrepo.LabelEnsurer) *gin.Engine {
 	t.Helper()
 	db, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
 	if err != nil {
@@ -48,6 +72,7 @@ func newRepositoryRouter(t *testing.T, activity registeredrepo.ActivityChecker) 
 	}
 	svc := registeredrepo.NewService(repoStore, nil, activity)
 	svc.WithProbeFactory(func(string) registeredrepo.ProjectProbe { return repoProbeStub{} })
+	svc.WithLabelEnsurerFactory(func(string) registeredrepo.LabelEnsurer { return ensurer })
 	router := gin.New()
 	NewAdminRepositoryHandler(svc).RegisterRoutes(router.Group("/api/admin"))
 	return router
@@ -503,5 +528,122 @@ func TestAdminRepositoriesTesterDisabledRoundTrip(t *testing.T) {
 	}
 	if !foundDisabled {
 		t.Fatalf("list must reflect the patched tester_disabled flag: %+v", listing.Items)
+	}
+}
+
+func TestAdminRepositoriesEnableIncludesLabelSyncOnlyOnEnable(t *testing.T) {
+	ensurer := &adminRepoLabelEnsurerStub{result: registeredrepo.LabelSyncResult{
+		Created:  []string{"developer-agent", "reviewer-agent"},
+		Existing: []string{},
+	}}
+	router := newRepositoryRouterWithLabelEnsurer(t, nil, ensurer)
+	created := performAdminRepositoryJSON(t, router, http.MethodPost, "/api/admin/repositories", map[string]any{
+		"display_name": "Coordinator", "path_with_namespace": "group/coordinator",
+		"provider": "gitlab", "base_url": "https://gitlab.example.com", "token": "repo-token-value",
+		"token_scope_attested": true, "webhook_secret": "hook-secret-a",
+	})
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create %d %s", created.Code, created.Body.String())
+	}
+	var repository struct {
+		RepositoryID string `json:"repository_id"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &repository); err != nil {
+		t.Fatal(err)
+	}
+
+	enabled := performAdminRepositoryJSON(t, router, http.MethodPost, "/api/admin/repositories/"+repository.RepositoryID+"/enable", nil)
+	if enabled.Code != http.StatusOK {
+		t.Fatalf("enable %d %s", enabled.Code, enabled.Body.String())
+	}
+	var enabledBody struct {
+		Status    string `json:"status"`
+		LabelSync *struct {
+			Created  []string `json:"created"`
+			Existing []string `json:"existing"`
+		} `json:"label_sync"`
+	}
+	if err := json.Unmarshal(enabled.Body.Bytes(), &enabledBody); err != nil {
+		t.Fatal(err)
+	}
+	if enabledBody.Status != "enabled" || enabledBody.LabelSync == nil {
+		t.Fatalf("enable body = %s", enabled.Body.String())
+	}
+	if len(enabledBody.LabelSync.Created) != 2 || enabledBody.LabelSync.Created[0] != "developer-agent" || enabledBody.LabelSync.Created[1] != "reviewer-agent" {
+		t.Fatalf("created = %#v", enabledBody.LabelSync.Created)
+	}
+	if enabledBody.LabelSync.Existing == nil || len(enabledBody.LabelSync.Existing) != 0 {
+		t.Fatalf("existing = %#v, want JSON empty array", enabledBody.LabelSync.Existing)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		method string
+		path   string
+		body   any
+	}{
+		{name: "get", method: http.MethodGet, path: "/api/admin/repositories/" + repository.RepositoryID},
+		{name: "list", method: http.MethodGet, path: "/api/admin/repositories"},
+		{name: "patch", method: http.MethodPatch, path: "/api/admin/repositories/" + repository.RepositoryID, body: map[string]any{"display_name": "Renamed"}},
+		{name: "disable", method: http.MethodPost, path: "/api/admin/repositories/" + repository.RepositoryID + "/disable"},
+	} {
+		resp := performAdminRepositoryJSON(t, router, tc.method, tc.path, tc.body)
+		if resp.Code != http.StatusOK {
+			t.Fatalf("%s status %d body %s", tc.name, resp.Code, resp.Body.String())
+		}
+		if strings.Contains(resp.Body.String(), "label_sync") {
+			t.Fatalf("%s response must omit label_sync: %s", tc.name, resp.Body.String())
+		}
+	}
+}
+
+func TestAdminRepositoriesEnableLabelSyncFailureReturns502(t *testing.T) {
+	ensurer := &adminRepoLabelEnsurerStub{err: fmt.Errorf("sync required label failed with token repo-token-value")}
+	router := newRepositoryRouterWithLabelEnsurer(t, nil, ensurer)
+	created := performAdminRepositoryJSON(t, router, http.MethodPost, "/api/admin/repositories", map[string]any{
+		"display_name": "Coordinator", "path_with_namespace": "group/coordinator",
+		"provider": "gitlab", "base_url": "https://gitlab.example.com", "token": "repo-token-value",
+		"token_scope_attested": true, "webhook_secret": "hook-secret-a",
+	})
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create %d %s", created.Code, created.Body.String())
+	}
+	var repository struct {
+		RepositoryID string `json:"repository_id"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &repository); err != nil {
+		t.Fatal(err)
+	}
+
+	enabled := performAdminRepositoryJSON(t, router, http.MethodPost, "/api/admin/repositories/"+repository.RepositoryID+"/enable", nil)
+	if enabled.Code != http.StatusBadGateway {
+		t.Fatalf("enable label failure status = %d, want 502: %s", enabled.Code, enabled.Body.String())
+	}
+	if !strings.Contains(enabled.Body.String(), `"code":"label_sync_failed"`) {
+		t.Fatalf("missing label_sync_failed code: %s", enabled.Body.String())
+	}
+	if strings.Contains(enabled.Body.String(), "internal_error") {
+		t.Fatalf("must not fall back to internal_error: %s", enabled.Body.String())
+	}
+	if strings.Contains(enabled.Body.String(), "repo-token-value") {
+		t.Fatalf("token leaked in response: %s", enabled.Body.String())
+	}
+
+	fetched := performAdminRepositoryJSON(t, router, http.MethodGet, "/api/admin/repositories/"+repository.RepositoryID, nil)
+	if fetched.Code != http.StatusOK {
+		t.Fatalf("get %d %s", fetched.Code, fetched.Body.String())
+	}
+	var body struct {
+		Status                 string `json:"status"`
+		LastConfigurationError string `json:"last_configuration_error"`
+	}
+	if err := json.Unmarshal(fetched.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Status != "configuring" {
+		t.Fatalf("status = %q, want previous configuring", body.Status)
+	}
+	if strings.Contains(body.LastConfigurationError, "repo-token-value") || !strings.Contains(body.LastConfigurationError, "***") {
+		t.Fatalf("last_configuration_error = %q, want redacted sync error", body.LastConfigurationError)
 	}
 }

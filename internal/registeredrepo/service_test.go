@@ -54,6 +54,7 @@ func newServiceWithProbe(t *testing.T) (*Service, *fakeProbe) {
 	probe := &fakeProbe{ident: ProjectIdentity{ID: "24207", PathWithNamespace: "group/a", DefaultBranch: "master"}}
 	svc := NewService(repoStore, nil, fakeActivity{})
 	svc.WithProbeFactory(func(string) ProjectProbe { return probe })
+	svc.WithLabelEnsurerFactory(func(string) LabelEnsurer { return &labelEnsurerRecorder{} })
 	return svc, probe
 }
 
@@ -95,7 +96,7 @@ func TestCreateGiteaSkipsTokenScopeAttestation(t *testing.T) {
 	if probe.calls != 1 {
 		t.Fatalf("probe calls = %d", probe.calls)
 	}
-	if _, err := svc.Enable(context.Background(), view.RepositoryID); err != nil {
+	if _, _, err := svc.Enable(context.Background(), view.RepositoryID); err != nil {
 		t.Fatalf("gitea enable without attestation: %v", err)
 	}
 }
@@ -168,7 +169,7 @@ func TestEnableRequiresPlatformIdentity(t *testing.T) {
 	if err := svc.store.Create(context.Background(), legacy); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Enable(context.Background(), legacy.RepositoryID); !errors.Is(err, ErrPlatformIdentityRequired) {
+	if _, _, err := svc.Enable(context.Background(), legacy.RepositoryID); !errors.Is(err, ErrPlatformIdentityRequired) {
 		t.Fatalf("got %v", err)
 	}
 	got, err := svc.Get(context.Background(), legacy.RepositoryID)
@@ -278,7 +279,7 @@ func TestEnableRequiresWebhookSecret(t *testing.T) {
 	if err := svc.store.Create(context.Background(), legacy); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Enable(context.Background(), legacy.RepositoryID); !errors.Is(err, ErrWebhookSecretRequired) {
+	if _, _, err := svc.Enable(context.Background(), legacy.RepositoryID); !errors.Is(err, ErrWebhookSecretRequired) {
 		t.Fatalf("got %v", err)
 	}
 	got, err := svc.Get(context.Background(), legacy.RepositoryID)
@@ -622,7 +623,7 @@ func TestEnableCompletesWhenIdentityProbePasses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, err := svc.Enable(context.Background(), created.RepositoryID)
+	view, _, err := svc.Enable(context.Background(), created.RepositoryID)
 	if err != nil {
 		t.Fatalf("enable without secrets must succeed: %v", err)
 	}

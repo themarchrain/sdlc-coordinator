@@ -199,12 +199,24 @@ func (handler *AdminRepositoryHandler) Disable(c *gin.Context) {
 }
 
 func (handler *AdminRepositoryHandler) Enable(c *gin.Context) {
-	view, err := handler.reposFor(c).Enable(c.Request.Context(), c.Param("repository_id"))
+	view, labelSync, err := handler.reposFor(c).Enable(c.Request.Context(), c.Param("repository_id"))
 	if err != nil {
 		writeAdminRepositoryError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, repositoryResponse(c, *view))
+	payload := repositoryResponse(c, *view)
+	if labelSync != nil {
+		created := labelSync.Created
+		if created == nil {
+			created = []string{}
+		}
+		existing := labelSync.Existing
+		if existing == nil {
+			existing = []string{}
+		}
+		payload["label_sync"] = gin.H{"created": created, "existing": existing}
+	}
+	c.JSON(http.StatusOK, payload)
 }
 
 func repositoryResponse(c *gin.Context, view registeredrepo.View) gin.H {
@@ -257,6 +269,8 @@ func writeAdminRepositoryError(c *gin.Context, err error) {
 		writeLocalizedError(c, http.StatusConflict, "route_identity_claimed", i18n.KeyRepoRouteIdentityClaimed)
 	case errors.Is(err, registeredrepo.ErrRepositoryBusy):
 		writeLocalizedError(c, http.StatusConflict, "repository_busy", i18n.KeyRepoBusy)
+	case errors.Is(err, registeredrepo.ErrLabelSyncFailed):
+		writeLocalizedError(c, http.StatusBadGateway, "label_sync_failed", i18n.KeyRepoLabelSyncFailed)
 	case errors.Is(err, registeredrepo.ErrMustDisableFirst):
 		writeLocalizedError(c, http.StatusConflict, "repository_must_disable_first", i18n.KeyRepoDisableFirstForToken)
 	case errors.Is(err, registeredrepo.ErrGitIdentityRequiresDisabled):

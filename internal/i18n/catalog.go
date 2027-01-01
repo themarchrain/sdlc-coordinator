@@ -137,6 +137,7 @@ const (
 	KeyRepoReviewTemplateArchived    Key = "repository.reviewTemplateArchived"
 	KeyRepoReviewTemplateNotFound    Key = "repository.reviewTemplateNotFound"
 	KeyRepoConflict                  Key = "repository.conflict"
+	KeyRepoLabelSyncFailed           Key = "repository.labelSyncFailed"
 	KeyRepoOperationFailed           Key = "repository.operationFailed"
 
 	KeyRequirementNotFound           Key = "requirement.notFound"
@@ -472,6 +473,7 @@ var catalog = map[Key]catalogEntry{
 	KeyRepoReviewTemplateArchived:    {zh: "目标审查模板已归档，不能新增挂载", en: "The target review template is archived and cannot be mounted."},
 	KeyRepoReviewTemplateNotFound:    {zh: "目标审查模板不存在", en: "The target review template does not exist."},
 	KeyRepoConflict:                  {zh: "仓库路径或项目 ID 已存在", en: "The repository path or project ID already exists."},
+	KeyRepoLabelSyncFailed:           {zh: "同步仓库必需标签失败，仓库未启用", en: "Failed to synchronize the required repository labels; the repository was not enabled."},
 	KeyRepoOperationFailed:           {zh: "仓库操作失败", en: "The repository operation failed."},
 
 	KeyRequirementNotFound:           {zh: "需求不存在", en: "Requirement not found."},

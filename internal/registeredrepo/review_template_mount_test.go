@@ -301,7 +301,7 @@ func TestEnableDoesNotClobberConcurrentMountChange(t *testing.T) {
 	}
 	svc.WithProbeFactory(func(string) ProjectProbe { return probe })
 
-	if _, err := svc.Enable(ctx, repo.RepositoryID); err != nil {
+	if _, _, err := svc.Enable(ctx, repo.RepositoryID); err != nil {
 		t.Fatalf("enable: %v", err)
 	}
 	stored, err := svc.store.Get(ctx, repo.RepositoryID)
