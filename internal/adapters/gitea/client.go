@@ -250,9 +250,13 @@ func mapMergeStatusError(err error) error {
 		return err
 	}
 	switch {
-	case status.StatusCode == http.StatusConflict && isGiteaMergeConflictBody(status):
-		return fmt.Errorf("%w: %s", codehost.ErrMergeConflict, status.Message)
 	case status.StatusCode == http.StatusConflict:
+		if stdout, stderr, ok := giteaStructuredMergeError(status); ok {
+			if isGiteaMergeConflictOutput(stdout, stderr) {
+				return fmt.Errorf("%w: %s", codehost.ErrMergeConflict, status.Message)
+			}
+			return fmt.Errorf("%w: %s", codehost.ErrMergeRejected, status.Message)
+		}
 		return fmt.Errorf("%w: %s", codehost.ErrMergeHeadMismatch, status.Message)
 	case status.StatusCode == http.StatusMethodNotAllowed && strings.Contains(status.Message, "Please try again later"):
 		// Gitea 在 PR checking 窗口对合并/读取返回 405,属可重试;其余 405 仍是确定拒绝。
@@ -263,18 +267,37 @@ func mapMergeStatusError(err error) error {
 	return err
 }
 
-// isGiteaMergeConflictBody 识别 Gitea 合并冲突错误体的 Go 结构 JSON:
-// ErrMergeConflicts / ErrRebaseConflicts / ErrMergeUnrelatedHistories 都带
-// Style 与 StdOut/StdErr 字段;APIError 的 {"message": ...} 不会命中。
-func isGiteaMergeConflictBody(status *StatusError) bool {
+// giteaStructuredMergeError 解析 Gitea MergeError 结构的 JSON 体:Style 与
+// StdOut/StdErr 字段同时存在才算结构化合并错误,APIError 的 {"message": ...}
+// 仍走 409 头部失配分类。
+func giteaStructuredMergeError(status *StatusError) (string, string, bool) {
 	var payload map[string]json.RawMessage
 	if json.Unmarshal([]byte(strings.TrimSpace(status.Body)), &payload) != nil {
+		return "", "", false
+	}
+	if _, hasStyle := payload["Style"]; !hasStyle {
+		return "", "", false
+	}
+	stdoutRaw, hasStdOut := payload["StdOut"]
+	stderrRaw, hasStdErr := payload["StdErr"]
+	if !hasStdOut && !hasStdErr {
+		return "", "", false
+	}
+	var stdout, stderr string
+	_ = json.Unmarshal(stdoutRaw, &stdout)
+	_ = json.Unmarshal(stderrRaw, &stderr)
+	return stdout, stderr, true
+}
+
+func isGiteaMergeConflictOutput(stdout, stderr string) bool {
+	combined := strings.ToLower(stdout + "\n" + stderr)
+	if strings.Contains(combined, "unrelated histories") {
 		return false
 	}
-	_, hasStyle := payload["Style"]
-	_, hasStdOut := payload["StdOut"]
-	_, hasStdErr := payload["StdErr"]
-	return hasStyle && (hasStdOut || hasStdErr)
+	if strings.TrimSpace(stdout) != "" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(stderr), "conflict")
 }
 
 func splitRepo(repo string) (string, string, error) {

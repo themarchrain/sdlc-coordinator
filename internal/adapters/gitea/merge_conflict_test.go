@@ -17,7 +17,6 @@ func TestClientMergePullRequestConflictBodyMapsToConflictSentinel(t *testing.T) 
 	}{
 		{name: "merge conflict", body: `{"Style":"merge","StdOut":"a.go\n","StdErr":"","Err":null}`},
 		{name: "rebase conflict", body: `{"Style":"rebase","CommitSHA":"abc123","StdOut":"","StdErr":"CONFLICT","Err":null}`},
-		{name: "unrelated histories", body: `{"Style":"merge","StdOut":"","StdErr":"refusing to merge unrelated histories","Err":null}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -59,5 +58,36 @@ func TestClientMergePullRequestHeadOutOfDateStaysHeadMismatch(t *testing.T) {
 	}
 	if errors.Is(err, codehost.ErrMergeConflict) {
 		t.Fatalf("head out of date must not map to conflict, got %v", err)
+	}
+}
+
+func TestClientMergePullRequestNonConflictStructuredErrorsStayRejected(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{name: "unrelated histories", body: `{"Style":"merge","StdOut":"","StdErr":"refusing to merge unrelated histories","Err":null}`},
+		{name: "empty outputs", body: `{"Style":"merge","StdOut":"","StdErr":"","Err":null}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			t.Cleanup(server.Close)
+
+			client := NewClient(server.URL, "test-token", WithHTTPClient(server.Client()))
+			_, err := client.MergePullRequest(context.Background(), "group/project", 12, codehost.MergePullRequestRequest{
+				ExpectedHeadSHA: "abc123",
+			})
+			if !errors.Is(err, codehost.ErrMergeRejected) {
+				t.Fatalf("structured non-conflict 409 must map to rejected, got %v", err)
+			}
+			if errors.Is(err, codehost.ErrMergeConflict) || errors.Is(err, codehost.ErrMergeHeadMismatch) {
+				t.Fatalf("structured non-conflict 409 must not map to conflict or head mismatch: %v", err)
+			}
+		})
 	}
 }
