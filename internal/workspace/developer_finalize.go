@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"sdlc-coordinator/internal/results"
@@ -99,7 +100,7 @@ func NewDeveloperFinalizer() *DeveloperFinalizer {
 // 归属只能由 Coordinator 私有检查点背书,不凭消息、尾注或身份"长得像"。
 func (f *DeveloperFinalizer) CommitDelivery(ctx context.Context, request DeveloperCommitRequest) (*DeveloperCommitResult, error) {
 	meta, err := deliveryMetadata(request.WorkspaceRoot, request.TaskID, request.RunID, request.TaskType,
-		request.RepositoryURL, request.TargetBranch, request.DeliveryBranch, request.BaselineSHA)
+		request.RepositoryURL, request.TargetBranch, request.DeliveryBranch, request.BaselineSHA, request.MergeTargetSHA)
 	if err != nil {
 		return nil, err
 	}
@@ -116,10 +117,6 @@ func (f *DeveloperFinalizer) CommitDelivery(ctx context.Context, request Develop
 		return nil, err
 	}
 	repoRoot := filepath.Join(delivery.runRoot, "repo")
-	status, err := f.git.Run(ctx, repoRoot, nil, "status", "--porcelain")
-	if err != nil {
-		return nil, err
-	}
 	head, err := f.git.Run(ctx, repoRoot, nil, "rev-parse", "HEAD")
 	if err != nil {
 		return nil, err
@@ -130,18 +127,49 @@ func (f *DeveloperFinalizer) CommitDelivery(ctx context.Context, request Develop
 	if !strings.EqualFold(head, meta.BaselineSHA) {
 		return nil, fmt.Errorf("%w: workspace HEAD diverged from the trusted delivery baseline", ErrWorkspaceConflict)
 	}
-	if strings.TrimSpace(status) == "" {
-		return nil, ErrNoDeveloperChanges
-	}
-	if _, err := f.git.Run(ctx, repoRoot, nil, "add", "-A"); err != nil {
-		return nil, err
-	}
-	changedFiles, err := f.changedFiles(ctx, repoRoot, "--cached")
-	if err != nil {
-		return nil, err
-	}
-	if len(changedFiles) == 0 {
-		return nil, ErrNoDeveloperChanges
+	mergeDelivery := meta.MergeTargetSHA != ""
+	if mergeDelivery {
+		if err := f.verifyMergeHead(repoRoot, meta.MergeTargetSHA); err != nil {
+			return nil, err
+		}
+		unmerged, err := f.unmergedFiles(ctx, repoRoot)
+		if err != nil {
+			return nil, err
+		}
+		if len(unmerged) > 0 {
+			return nil, fmt.Errorf("%w: unresolved conflict files: %s", ErrWorkspaceConflict, strings.Join(unmerged, ", "))
+		}
+		marked, err := f.filesWithConflictMarkers(repoRoot, delivery.manifest.Repository.ConflictFiles)
+		if err != nil {
+			return nil, err
+		}
+		if len(marked) > 0 {
+			return nil, fmt.Errorf("%w: conflict markers remain in %s", ErrWorkspaceConflict, strings.Join(marked, ", "))
+		}
+		if _, err := f.git.Run(ctx, repoRoot, nil, "add", "-A"); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := f.rejectMergeHead(repoRoot); err != nil {
+			return nil, err
+		}
+		status, err := f.git.Run(ctx, repoRoot, nil, "status", "--porcelain")
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(status) == "" {
+			return nil, ErrNoDeveloperChanges
+		}
+		if _, err := f.git.Run(ctx, repoRoot, nil, "add", "-A"); err != nil {
+			return nil, err
+		}
+		changedFiles, err := f.changedFiles(ctx, repoRoot, "--cached")
+		if err != nil {
+			return nil, err
+		}
+		if len(changedFiles) == 0 {
+			return nil, ErrNoDeveloperChanges
+		}
 	}
 	// 提交正文即 AI 回传内容,追溯尾注由 Coordinator 统一追加。身份以命令
 	// 行 config 覆盖 Runner 可写的本地 config;--cleanup=verbatim 保证已校
@@ -182,14 +210,14 @@ func (f *DeveloperFinalizer) CommitDelivery(ctx context.Context, request Develop
 	if err := f.verifyCommitIdentity(ctx, repoRoot, authorName, authorEmail); err != nil {
 		return nil, err
 	}
-	// 直接父提交必须是固定基线:并发同 run 双提交的败者、或踩在未知本地
-	// 提交之上的提交链,都在这里 fail-closed。
-	parent, err := f.git.Run(ctx, repoRoot, nil, "rev-parse", "HEAD^")
-	if err != nil {
-		return nil, err
+	// 直接父提交必须是固定基线(合并交付则是 [基线, 合并目标] 双父):并发同
+	// run 双提交的败者、或踩在未知本地提交之上的提交链,都在这里 fail-closed。
+	expectedParents := []string{meta.BaselineSHA}
+	if mergeDelivery {
+		expectedParents = append(expectedParents, meta.MergeTargetSHA)
 	}
-	if !strings.EqualFold(strings.TrimSpace(parent), meta.BaselineSHA) {
-		return nil, fmt.Errorf("%w: delivery commit parent differs from the trusted baseline", ErrWorkspaceConflict)
+	if err := f.verifyCommitParents(ctx, repoRoot, committedSHA, expectedParents); err != nil {
+		return nil, err
 	}
 	return &DeveloperCommitResult{CommitSHA: committedSHA}, nil
 }
@@ -200,7 +228,7 @@ func (f *DeveloperFinalizer) CommitDelivery(ctx context.Context, request Develop
 // 本地提交不随行。
 func (f *DeveloperFinalizer) PushDelivery(ctx context.Context, request DeveloperPushRequest) (*DeveloperDelivery, error) {
 	meta, err := deliveryMetadata(request.WorkspaceRoot, request.TaskID, request.RunID, request.TaskType,
-		request.RepositoryURL, request.TargetBranch, request.DeliveryBranch, request.BaselineSHA)
+		request.RepositoryURL, request.TargetBranch, request.DeliveryBranch, request.BaselineSHA, request.MergeTargetSHA)
 	if err != nil {
 		return nil, err
 	}
@@ -221,12 +249,12 @@ func (f *DeveloperFinalizer) PushDelivery(ctx context.Context, request Developer
 	if !strings.EqualFold(head, commitSHA) {
 		return nil, fmt.Errorf("%w: local HEAD diverged from the checkpointed delivery commit", ErrWorkspaceConflict)
 	}
-	parent, err := f.git.Run(ctx, repoRoot, nil, "rev-parse", "HEAD^")
-	if err != nil {
-		return nil, err
+	expectedParents := []string{meta.BaselineSHA}
+	if meta.MergeTargetSHA != "" {
+		expectedParents = append(expectedParents, meta.MergeTargetSHA)
 	}
-	if !strings.EqualFold(strings.TrimSpace(parent), meta.BaselineSHA) {
-		return nil, fmt.Errorf("%w: delivery commit parent differs from the trusted baseline", ErrWorkspaceConflict)
+	if err := f.verifyCommitParents(ctx, repoRoot, commitSHA, expectedParents); err != nil {
+		return nil, err
 	}
 	changedFiles, err := f.changedFiles(ctx, repoRoot, delivery.manifest.Repository.InitialHeadSHA+".."+commitSHA)
 	if err != nil {
@@ -265,12 +293,17 @@ func (f *DeveloperFinalizer) PushDelivery(ctx context.Context, request Developer
 	return &DeveloperDelivery{CommitSHA: commitSHA, ChangedFiles: changedFiles, DiffSummary: strings.TrimSpace(diffSummary)}, nil
 }
 
-func deliveryMetadata(workspaceRoot, taskID, runID, taskType, repositoryURL, targetBranch, deliveryBranch, baselineSHA string) (*developerDeliveryMetadata, error) {
+func deliveryMetadata(workspaceRoot, taskID, runID, taskType, repositoryURL, targetBranch, deliveryBranch, baselineSHA, mergeTargetSHA string) (*developerDeliveryMetadata, error) {
+	mergeTarget := strings.ToLower(strings.TrimSpace(mergeTargetSHA))
+	if mergeTarget != "" && !commitSHAPattern.MatchString(mergeTarget) {
+		return nil, errors.New("developer delivery merge target sha must be a 40-64 character hexadecimal commit id")
+	}
 	meta := &developerDeliveryMetadata{
 		WorkspaceRoot: strings.TrimSpace(workspaceRoot), TaskID: strings.TrimSpace(taskID),
 		RunID: strings.TrimSpace(runID), TaskType: strings.TrimSpace(taskType),
 		RepositoryURL: strings.TrimSpace(repositoryURL), TargetBranch: strings.TrimSpace(targetBranch),
 		DeliveryBranch: strings.TrimSpace(deliveryBranch), BaselineSHA: strings.ToLower(strings.TrimSpace(baselineSHA)),
+		MergeTargetSHA: mergeTarget,
 	}
 	if meta.WorkspaceRoot == "" || meta.TaskID == "" || meta.RunID == "" || meta.TaskType == "" ||
 		meta.RepositoryURL == "" || meta.TargetBranch == "" || meta.DeliveryBranch == "" || meta.BaselineSHA == "" {
@@ -304,12 +337,104 @@ func (f *DeveloperFinalizer) loadDeliveryManifest(meta *developerDeliveryMetadat
 	if meta.TaskType != "rework_merge_request" && !strings.EqualFold(manifest.Repository.InitialHeadSHA, manifest.Repository.TargetSHA) {
 		return nil, fmt.Errorf("%w: initial developer workspace is not based on its prepared target snapshot", ErrWorkspaceConflict)
 	}
+	if meta.MergeTargetSHA != "" {
+		if !strings.EqualFold(strings.TrimSpace(manifest.Repository.MergeTargetSHA), meta.MergeTargetSHA) {
+			return nil, fmt.Errorf("%w: developer manifest merge target differs from the trusted delivery state", ErrWorkspaceConflict)
+		}
+	} else if strings.TrimSpace(manifest.Repository.MergeTargetSHA) != "" {
+		return nil, fmt.Errorf("%w: developer manifest unexpectedly declares a merge target", ErrWorkspaceConflict)
+	}
 	return &developerDeliveryContext{runRoot: runRoot, manifest: manifest}, nil
 }
 
 type developerDeliveryContext struct {
 	runRoot  string
 	manifest *Manifest
+}
+
+func (f *DeveloperFinalizer) verifyMergeHead(repoRoot, expected string) error {
+	raw, err := os.ReadFile(filepath.Join(repoRoot, ".git", "MERGE_HEAD"))
+	if err != nil {
+		return fmt.Errorf("%w: merge delivery requires .git/MERGE_HEAD", ErrWorkspaceConflict)
+	}
+	if !strings.EqualFold(strings.TrimSpace(string(raw)), expected) {
+		return fmt.Errorf("%w: .git/MERGE_HEAD differs from the trusted merge target", ErrWorkspaceConflict)
+	}
+	return nil
+}
+
+func (f *DeveloperFinalizer) rejectMergeHead(repoRoot string) error {
+	_, err := os.Stat(filepath.Join(repoRoot, ".git", "MERGE_HEAD"))
+	if err == nil {
+		return fmt.Errorf("%w: unexpected .git/MERGE_HEAD in non-merge developer delivery", ErrWorkspaceConflict)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (f *DeveloperFinalizer) unmergedFiles(ctx context.Context, repoRoot string) ([]string, error) {
+	raw, err := f.git.Run(ctx, repoRoot, nil, "diff", "--name-only", "--diff-filter=U")
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]struct{}{}
+	files := make([]string, 0)
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		value := strings.TrimSpace(line)
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		files = append(files, value)
+	}
+	sort.Strings(files)
+	return files, nil
+}
+
+func (f *DeveloperFinalizer) filesWithConflictMarkers(repoRoot string, files []string) ([]string, error) {
+	marked := make([]string, 0)
+	for _, rel := range files {
+		rel = strings.TrimSpace(rel)
+		if rel == "" {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
+			if strings.HasPrefix(line, "<<<<<<< ") || strings.HasPrefix(line, "=======") || strings.HasPrefix(line, ">>>>>>> ") {
+				marked = append(marked, rel)
+				break
+			}
+		}
+	}
+	return marked, nil
+}
+
+func (f *DeveloperFinalizer) verifyCommitParents(ctx context.Context, repoRoot, commitSHA string, expectedParents []string) error {
+	raw, err := f.git.Run(ctx, repoRoot, nil, "rev-list", "--parents", "-n", "1", commitSHA)
+	if err != nil {
+		return err
+	}
+	fields := strings.Fields(raw)
+	if len(fields) != 1+len(expectedParents) || !strings.EqualFold(fields[0], commitSHA) {
+		return fmt.Errorf("%w: delivery commit parents differ from the trusted delivery state", ErrWorkspaceConflict)
+	}
+	for index, expected := range expectedParents {
+		if !strings.EqualFold(fields[index+1], expected) {
+			return fmt.Errorf("%w: delivery commit parent differs from the trusted baseline", ErrWorkspaceConflict)
+		}
+	}
+	return nil
 }
 
 // verifyCommitIdentity 读回 HEAD 的作者与提交者,必须逐项等于受信身份快照。

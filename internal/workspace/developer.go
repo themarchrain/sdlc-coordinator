@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -103,6 +104,28 @@ func (p *DeveloperPreparer) Prepare(ctx context.Context, request DeveloperReques
 	if _, err := p.git.Run(ctx, repoRoot, nil, "checkout", "-B", req.DeliveryBranch, initialHead); err != nil {
 		return nil, err
 	}
+	mergeTargetSHA, mergeState := "", ""
+	var conflictFiles []string
+	if req.TaskType == model.TaskTypeReworkMergeRequest && req.SyncTargetBranch {
+		mergeTargetSHA = targetSHA
+		if _, err := p.git.Run(ctx, repoRoot, nil, "merge-base", "--is-ancestor", targetSHA, initialHead); err == nil {
+			mergeState = MergeStateUpToDate
+		} else if _, mergeErr := p.git.Run(ctx, repoRoot, nil, "merge", "--no-commit", "--no-ff", targetSHA); mergeErr != nil {
+			files, listErr := p.mergeConflictFiles(ctx, repoRoot)
+			if listErr != nil {
+				_, _ = p.git.Run(ctx, repoRoot, nil, "merge", "--abort")
+				return nil, fmt.Errorf("controlled merge conflict detection: %w", listErr)
+			}
+			if len(files) == 0 {
+				_, _ = p.git.Run(ctx, repoRoot, nil, "merge", "--abort")
+				return nil, fmt.Errorf("controlled merge failed without conflict files: %w", mergeErr)
+			}
+			mergeState = MergeStateConflicted
+			conflictFiles = files
+		} else {
+			mergeState = MergeStateClean
+		}
+	}
 	if _, err := p.git.Run(ctx, repoRoot, nil, "remote", "set-url", "--push", "origin", DisabledDeveloperPushURL); err != nil {
 		return nil, err
 	}
@@ -113,6 +136,7 @@ func (p *DeveloperPreparer) Prepare(ctx context.Context, request DeveloperReques
 			InitialHeadSHA: initialHead, DeliveryBranch: req.DeliveryBranch,
 			SourceBranch: req.SourceBranch, TargetBranch: req.TargetBranch,
 			TargetSHA: targetSHA, HeadSHA: initialHead,
+			MergeTargetSHA: mergeTargetSHA, MergeState: mergeState, ConflictFiles: conflictFiles,
 		},
 		PreparedAt: p.now().UTC(),
 	}
@@ -158,6 +182,12 @@ func (p *DeveloperPreparer) reuseExistingWorkspace(ctx context.Context, runRoot 
 		}
 		if _, err := p.git.Run(ctx, repoRoot, nil, "merge-base", "--is-ancestor", manifest.Repository.InitialHeadSHA, "HEAD"); err != nil {
 			return nil, fmt.Errorf("%w: %s", ErrWorkspaceConflict, runRoot)
+		}
+		if manifest.Repository.MergeState == MergeStateConflicted {
+			head, headErr := p.git.Run(ctx, repoRoot, nil, "rev-parse", "HEAD")
+			if headErr != nil || !strings.EqualFold(strings.TrimSpace(head), manifest.Repository.InitialHeadSHA) {
+				return nil, fmt.Errorf("%w: %s", ErrWorkspaceConflict, runRoot)
+			}
 		}
 		if err := prepareWorkspacePermissions(runRoot, req.PrivateRunRoot); err != nil {
 			return nil, fmt.Errorf("set developer workspace permissions: %w", err)
@@ -225,5 +255,28 @@ func manifestMatchesDeveloperRequest(manifest *Manifest, req DeveloperRequest) b
 		manifest.Repository.Project == req.Project && manifest.Repository.RepositoryURL == req.RepositoryURL &&
 		manifest.Repository.SourceBranch == req.SourceBranch && manifest.Repository.TargetBranch == req.TargetBranch &&
 		manifest.Repository.DeliveryBranch == req.DeliveryBranch &&
-		(req.TaskType != model.TaskTypeReworkMergeRequest || strings.EqualFold(manifest.Repository.InitialHeadSHA, req.ExpectedHeadSHA))
+		(req.TaskType != model.TaskTypeReworkMergeRequest || strings.EqualFold(manifest.Repository.InitialHeadSHA, req.ExpectedHeadSHA)) &&
+		req.SyncTargetBranch == (manifest.Repository.MergeState != "")
+}
+
+func (p *DeveloperPreparer) mergeConflictFiles(ctx context.Context, repoRoot string) ([]string, error) {
+	raw, err := p.git.Run(ctx, repoRoot, nil, "diff", "--name-only", "--diff-filter=U")
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]struct{}{}
+	files := make([]string, 0)
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		value := strings.TrimSpace(line)
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		files = append(files, value)
+	}
+	sort.Strings(files)
+	return files, nil
 }
