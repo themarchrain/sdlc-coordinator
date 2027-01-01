@@ -175,6 +175,7 @@ func (c *DeveloperRunnerCoordinator) Start(ctx context.Context, request Develope
 			RepositoryURL: workspaceRequest.RepositoryURL, DeliveryBranch: workspaceRequest.DeliveryBranch,
 			BaselineSHA:    strings.ToLower(strings.TrimSpace(manifest.Repository.InitialHeadSHA)),
 			MergeTargetSHA: mergeTargetSHA,
+			ConflictFiles:  append([]string(nil), manifest.Repository.ConflictFiles...),
 		}); err != nil {
 			return nil, fmt.Errorf("record developer delivery baseline: %w", err)
 		}
@@ -315,6 +316,7 @@ func (c *DeveloperRunnerCoordinator) deliverControlledCleanMerge(ctx context.Con
 			TargetBranch: request.TargetBranch, DeliveryBranch: request.DeliveryBranch,
 			CommitSHA: checkpoint.CommitSHA, BaselineSHA: checkpoint.BaselineSHA,
 			MergeTargetSHA: checkpoint.MergeTargetSHA,
+			ConflictFiles:  append([]string(nil), checkpoint.ConflictFiles...),
 			Credential:     request.Credential,
 			DeliveryOwner:  lease.Owner, DeliveryGeneration: lease.Generation,
 		})
@@ -327,6 +329,7 @@ func (c *DeveloperRunnerCoordinator) deliverControlledCleanMerge(ctx context.Con
 			TaskType: task.Type, RepositoryURL: request.RepositoryURL,
 			TargetBranch: request.TargetBranch, DeliveryBranch: request.DeliveryBranch,
 			BaselineSHA: checkpoint.BaselineSHA, MergeTargetSHA: checkpoint.MergeTargetSHA,
+			ConflictFiles: append([]string(nil), checkpoint.ConflictFiles...),
 			DeliveryOwner: lease.Owner, DeliveryGeneration: lease.Generation,
 		})
 		if err != nil {
@@ -344,6 +347,7 @@ func (c *DeveloperRunnerCoordinator) deliverControlledCleanMerge(ctx context.Con
 			TargetBranch: request.TargetBranch, DeliveryBranch: request.DeliveryBranch,
 			CommitSHA: commit.CommitSHA, BaselineSHA: checkpoint.BaselineSHA,
 			MergeTargetSHA: checkpoint.MergeTargetSHA,
+			ConflictFiles:  append([]string(nil), checkpoint.ConflictFiles...),
 			Credential:     request.Credential,
 			DeliveryOwner:  lease.Owner, DeliveryGeneration: lease.Generation,
 		})

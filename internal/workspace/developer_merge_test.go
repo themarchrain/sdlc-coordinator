@@ -184,6 +184,7 @@ func TestDeveloperPreparerControlledMergeConflictedAndFinalizerResolutionChecks(
 	finalizer := workspace.NewDeveloperFinalizer()
 	commitRequest := commitRequestFor(request, "fix: resolve merge conflicts", featureHead)
 	commitRequest.MergeTargetSHA = targetHead
+	commitRequest.ConflictFiles = append([]string(nil), manifest.Repository.ConflictFiles...)
 	if _, err := finalizer.CommitDelivery(context.Background(), commitRequest); err == nil || !strings.Contains(err.Error(), "README.md") {
 		t.Fatalf("unresolved conflict must be rejected with conflict files, got %v", err)
 	}
@@ -218,6 +219,7 @@ func TestDeveloperPreparerControlledMergeConflictedAndFinalizerResolutionChecks(
 
 	pushRequest := pushRequestFor(request, commit.CommitSHA, featureHead)
 	pushRequest.MergeTargetSHA = targetHead
+	pushRequest.ConflictFiles = append([]string(nil), manifest.Repository.ConflictFiles...)
 	if _, err := finalizer.PushDelivery(context.Background(), pushRequest); err != nil {
 		t.Fatalf("push resolved merge delivery: %v", err)
 	}
@@ -246,6 +248,7 @@ func TestDeveloperPreparerControlledMergePushRejectsRemoteDrift(t *testing.T) {
 	finalizer := workspace.NewDeveloperFinalizer()
 	commitRequest := commitRequestFor(request, "fix: resolve conflict", featureHead)
 	commitRequest.MergeTargetSHA = targetHead
+	commitRequest.ConflictFiles = []string{"README.md"}
 	commit, err := finalizer.CommitDelivery(context.Background(), commitRequest)
 	if err != nil {
 		t.Fatal(err)
@@ -254,6 +257,7 @@ func TestDeveloperPreparerControlledMergePushRejectsRemoteDrift(t *testing.T) {
 	runGit(t, repoRoot, "push", origin, driftSHA+":refs/heads/feature/review")
 	pushRequest := pushRequestFor(request, commit.CommitSHA, featureHead)
 	pushRequest.MergeTargetSHA = targetHead
+	pushRequest.ConflictFiles = []string{"README.md"}
 	if _, err := finalizer.PushDelivery(context.Background(), pushRequest); !errors.Is(err, workspace.ErrDeveloperDeliveryConflict) {
 		t.Fatalf("expected remote drift conflict, got %v", err)
 	}
@@ -512,5 +516,73 @@ func TestDeveloperFinalizerRejectsTamperedMergeTargetBinding(t *testing.T) {
 	commitRequest.MergeTargetSHA = targetHead
 	if _, err := workspace.NewDeveloperFinalizer().CommitDelivery(context.Background(), commitRequest); !errors.Is(err, workspace.ErrWorkspaceConflict) {
 		t.Fatalf("tampered manifest merge target must be rejected, got %v", err)
+	}
+}
+
+func TestDeveloperFinalizerRejectsTamperedConflictFilesManifest(t *testing.T) {
+	origin, featureHead, targetHead := createControlledMergeOrigin(t)
+	root := t.TempDir()
+	request := workspace.DeveloperRequest{
+		WorkspaceRoot: root, TaskID: "task-tamper-conflicts", RunID: "run-tamper-conflicts",
+		TaskType: model.TaskTypeReworkMergeRequest, Project: "group/project", RepositoryURL: origin,
+		SourceBranch: "feature/review", TargetBranch: "master", DeliveryBranch: "feature/review",
+		ExpectedHeadSHA: featureHead, SyncTargetBranch: true,
+	}
+	manifest, err := workspace.NewDeveloperPreparer().Prepare(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoRoot := filepath.Join(root, "runs", request.RunID, "repo")
+	if err := os.WriteFile(filepath.Join(repoRoot, "README.md"), []byte("<<<<<<< HEAD\nfeature\n=======\ntarget\n>>>>>>> master\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repoRoot, "add", "README.md")
+
+	manifestPath := filepath.Join(root, "runs", request.RunID, workspace.ManifestFileName)
+	raw, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var persisted workspace.Manifest
+	if err := json.Unmarshal(raw, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	persisted.Repository.ConflictFiles = nil
+	raw, err = json.Marshal(&persisted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifestPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	commitRequest := commitRequestFor(request, "fix: resolve merge conflicts", featureHead)
+	commitRequest.MergeTargetSHA = targetHead
+	commitRequest.ConflictFiles = append([]string(nil), manifest.Repository.ConflictFiles...)
+	if _, err := workspace.NewDeveloperFinalizer().CommitDelivery(context.Background(), commitRequest); !errors.Is(err, workspace.ErrWorkspaceConflict) {
+		t.Fatalf("cleared manifest conflict files must be rejected, got %v", err)
+	}
+	if got := strings.TrimSpace(runGit(t, repoRoot, "rev-parse", "HEAD")); got != featureHead {
+		t.Fatalf("rejected tampered conflict manifest moved HEAD: %s", got)
+	}
+}
+
+func TestDeveloperFinalizerRejectsConflictFilesOutsideRepository(t *testing.T) {
+	origin, featureHead, targetHead := createControlledMergeOrigin(t)
+	root := t.TempDir()
+	request := workspace.DeveloperRequest{
+		WorkspaceRoot: root, TaskID: "task-conflict-path", RunID: "run-conflict-path",
+		TaskType: model.TaskTypeReworkMergeRequest, Project: "group/project", RepositoryURL: origin,
+		SourceBranch: "feature/review", TargetBranch: "master", DeliveryBranch: "feature/review",
+		ExpectedHeadSHA: featureHead, SyncTargetBranch: true,
+	}
+	if _, err := workspace.NewDeveloperPreparer().Prepare(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	commitRequest := commitRequestFor(request, "fix: resolve merge conflicts", featureHead)
+	commitRequest.MergeTargetSHA = targetHead
+	commitRequest.ConflictFiles = []string{"../outside.txt"}
+	if _, err := workspace.NewDeveloperFinalizer().CommitDelivery(context.Background(), commitRequest); err == nil {
+		t.Fatal("conflict file escaping the repository must be rejected")
 	}
 }

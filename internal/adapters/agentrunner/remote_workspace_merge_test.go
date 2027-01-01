@@ -87,11 +87,15 @@ func TestRemoteDeveloperWorkspaceTransportsControlledMergeFields(t *testing.T) {
 		CommitMessage: "fix: resolve conflicts", RepositoryURL: "https://example.test/repo.git",
 		TargetBranch: "main", DeliveryBranch: "feature/review",
 		BaselineSHA: baselineSHA, MergeTargetSHA: mergeTargetSHA,
+		ConflictFiles: []string{"service.go", "service_test.go"},
 	}); err != nil {
 		t.Fatalf("commit delivery: %v", err)
 	}
-	if commitRequest.MergeTargetSHA != mergeTargetSHA {
-		t.Fatalf("commit request did not transport merge_target_sha: %#v", commitRequest)
+	if commitRequest.MergeTargetSHA != mergeTargetSHA ||
+		len(commitRequest.ConflictFiles) != 2 ||
+		commitRequest.ConflictFiles[0] != "service.go" ||
+		commitRequest.ConflictFiles[1] != "service_test.go" {
+		t.Fatalf("commit request did not transport merge fields: %#v", commitRequest)
 	}
 
 	if _, err := remote.PushDelivery(ctx, workspace.DeveloperPushRequest{
@@ -99,10 +103,14 @@ func TestRemoteDeveloperWorkspaceTransportsControlledMergeFields(t *testing.T) {
 		RepositoryURL: "https://example.test/repo.git", TargetBranch: "main",
 		DeliveryBranch: "feature/review", CommitSHA: deliverySHA,
 		BaselineSHA: baselineSHA, MergeTargetSHA: mergeTargetSHA,
+		ConflictFiles: []string{"service.go", "service_test.go"},
 	}); err != nil {
 		t.Fatalf("push delivery: %v", err)
 	}
-	if pushRequest.MergeTargetSHA != mergeTargetSHA {
-		t.Fatalf("push request did not transport merge_target_sha: %#v", pushRequest)
+	if pushRequest.MergeTargetSHA != mergeTargetSHA ||
+		len(pushRequest.ConflictFiles) != 2 ||
+		pushRequest.ConflictFiles[0] != "service.go" ||
+		pushRequest.ConflictFiles[1] != "service_test.go" {
+		t.Fatalf("push request did not transport merge fields: %#v", pushRequest)
 	}
 }

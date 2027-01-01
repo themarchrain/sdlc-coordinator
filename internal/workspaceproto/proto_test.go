@@ -134,8 +134,8 @@ func TestWorkspaceProtocolJSONCarriesControlledMergeFields(t *testing.T) {
 	}
 
 	for name, request := range map[string]any{
-		"commit": CommitRequest{OperationID: "commit", MergeTargetSHA: "merge-target"},
-		"push":   PushRequest{OperationID: "push", MergeTargetSHA: "merge-target"},
+		"commit": CommitRequest{OperationID: "commit", MergeTargetSHA: "merge-target", ConflictFiles: []string{"a.go", "b.go"}},
+		"push":   PushRequest{OperationID: "push", MergeTargetSHA: "merge-target", ConflictFiles: []string{"a.go", "b.go"}},
 	} {
 		raw, err := json.Marshal(request)
 		if err != nil {
@@ -148,5 +148,51 @@ func TestWorkspaceProtocolJSONCarriesControlledMergeFields(t *testing.T) {
 		if fields["merge_target_sha"] != "merge-target" {
 			t.Fatalf("%s request json missing merge_target_sha: %s", name, raw)
 		}
+		conflictFiles, _ := fields["conflict_files"].([]any)
+		if len(conflictFiles) != 2 || conflictFiles[0] != "a.go" || conflictFiles[1] != "b.go" {
+			t.Fatalf("%s request json missing conflict_files: %s", name, raw)
+		}
+	}
+}
+
+func TestDeliveryPayloadHashIncludesConflictFiles(t *testing.T) {
+	commit := CommitRequest{
+		OperationID: "commit-run", TenantID: 1, TaskID: "task", RunID: "run",
+		Message: "deliver", RepositoryURL: "https://example.test/repo.git",
+		BaselineSHA: "baseline", MergeTargetSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		ConflictFiles: []string{"README.md"},
+	}
+	commitWithoutConflicts := commit
+	commitWithoutConflicts.ConflictFiles = nil
+	commitHash, err := PayloadHash(commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutHash, err := PayloadHash(commitWithoutConflicts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if commitHash == withoutHash {
+		t.Fatal("commit payload hash must include conflict_files")
+	}
+
+	push := PushRequest{
+		OperationID: "push-run", TenantID: 1, TaskID: "task", RunID: "run",
+		RepositoryURL: "https://example.test/repo.git", CommitSHA: "commit",
+		BaselineSHA: "baseline", MergeTargetSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		ConflictFiles: []string{"README.md"},
+	}
+	pushWithoutConflicts := push
+	pushWithoutConflicts.ConflictFiles = nil
+	pushHash, err := PayloadHash(push)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushWithoutHash, err := PayloadHash(pushWithoutConflicts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pushHash == pushWithoutHash {
+		t.Fatal("push payload hash must include conflict_files")
 	}
 }

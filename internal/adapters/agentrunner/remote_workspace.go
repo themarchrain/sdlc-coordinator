@@ -187,7 +187,8 @@ func (w *RemoteWorkspace) CommitDelivery(ctx context.Context, request workspace.
 		Message: request.CommitMessage, RepositoryURL: request.RepositoryURL,
 		TargetBranch: request.TargetBranch, DeliveryBranch: request.DeliveryBranch,
 		BaselineSHA: request.BaselineSHA, MergeTargetSHA: request.MergeTargetSHA,
-		AuthorName: request.GitAuthorName, AuthorEmail: request.GitAuthorEmail,
+		ConflictFiles: append([]string(nil), request.ConflictFiles...),
+		AuthorName:    request.GitAuthorName, AuthorEmail: request.GitAuthorEmail,
 		Owner: request.DeliveryOwner, Generation: request.DeliveryGeneration,
 	}
 	result, err := client.CommitWorkspace(ctx, commitRequest)
@@ -224,6 +225,7 @@ func (w *RemoteWorkspace) PushDelivery(ctx context.Context, request workspace.De
 		RepositoryURL: request.RepositoryURL, TargetBranch: request.TargetBranch,
 		DeliveryBranch: request.DeliveryBranch, CommitSHA: request.CommitSHA, BaselineSHA: request.BaselineSHA,
 		MergeTargetSHA: request.MergeTargetSHA,
+		ConflictFiles:  append([]string(nil), request.ConflictFiles...),
 		Credential:     credentialPayload(request.Credential),
 		Owner:          request.DeliveryOwner, Generation: request.DeliveryGeneration,
 	})

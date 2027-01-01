@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/results"
 )
 
@@ -29,6 +30,7 @@ type developerDeliveryMetadata struct {
 	DeliveryBranch string
 	BaselineSHA    string
 	MergeTargetSHA string
+	ConflictFiles  []string
 }
 
 type DeveloperCommitRequest struct {
@@ -50,6 +52,8 @@ type DeveloperCommitRequest struct {
 	// 直接子提交,当前 HEAD 偏离基线时拒绝新建。
 	BaselineSHA    string
 	MergeTargetSHA string
+	// ConflictFiles 是受信检查点钉住的冲突文件清单,不读取工作区 manifest。
+	ConflictFiles []string
 	// DeliveryOwner/DeliveryGeneration 是交付执行权的当前持有身份（远端
 	// 形态随请求传给 Runner 的授权确认；本机形态不消费）。
 	DeliveryOwner      string
@@ -73,6 +77,7 @@ type DeveloperPushRequest struct {
 	CommitSHA      string
 	BaselineSHA    string
 	MergeTargetSHA string
+	ConflictFiles  []string
 	Credential     *GitCredential
 	// DeliveryOwner/DeliveryGeneration 语义同 DeveloperCommitRequest。
 	DeliveryOwner      string
@@ -100,7 +105,7 @@ func NewDeveloperFinalizer() *DeveloperFinalizer {
 // 归属只能由 Coordinator 私有检查点背书,不凭消息、尾注或身份"长得像"。
 func (f *DeveloperFinalizer) CommitDelivery(ctx context.Context, request DeveloperCommitRequest) (*DeveloperCommitResult, error) {
 	meta, err := deliveryMetadata(request.WorkspaceRoot, request.TaskID, request.RunID, request.TaskType,
-		request.RepositoryURL, request.TargetBranch, request.DeliveryBranch, request.BaselineSHA, request.MergeTargetSHA)
+		request.RepositoryURL, request.TargetBranch, request.DeliveryBranch, request.BaselineSHA, request.MergeTargetSHA, request.ConflictFiles)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +144,7 @@ func (f *DeveloperFinalizer) CommitDelivery(ctx context.Context, request Develop
 		if len(unmerged) > 0 {
 			return nil, fmt.Errorf("%w: unresolved conflict files: %s", ErrWorkspaceConflict, strings.Join(unmerged, ", "))
 		}
-		marked, err := f.filesWithConflictMarkers(repoRoot, delivery.manifest.Repository.ConflictFiles)
+		marked, err := f.filesWithConflictMarkers(repoRoot, meta.ConflictFiles)
 		if err != nil {
 			return nil, err
 		}
@@ -228,7 +233,7 @@ func (f *DeveloperFinalizer) CommitDelivery(ctx context.Context, request Develop
 // 本地提交不随行。
 func (f *DeveloperFinalizer) PushDelivery(ctx context.Context, request DeveloperPushRequest) (*DeveloperDelivery, error) {
 	meta, err := deliveryMetadata(request.WorkspaceRoot, request.TaskID, request.RunID, request.TaskType,
-		request.RepositoryURL, request.TargetBranch, request.DeliveryBranch, request.BaselineSHA, request.MergeTargetSHA)
+		request.RepositoryURL, request.TargetBranch, request.DeliveryBranch, request.BaselineSHA, request.MergeTargetSHA, request.ConflictFiles)
 	if err != nil {
 		return nil, err
 	}
@@ -293,17 +298,24 @@ func (f *DeveloperFinalizer) PushDelivery(ctx context.Context, request Developer
 	return &DeveloperDelivery{CommitSHA: commitSHA, ChangedFiles: changedFiles, DiffSummary: strings.TrimSpace(diffSummary)}, nil
 }
 
-func deliveryMetadata(workspaceRoot, taskID, runID, taskType, repositoryURL, targetBranch, deliveryBranch, baselineSHA, mergeTargetSHA string) (*developerDeliveryMetadata, error) {
+func deliveryMetadata(workspaceRoot, taskID, runID, taskType, repositoryURL, targetBranch, deliveryBranch, baselineSHA, mergeTargetSHA string, conflictFiles []string) (*developerDeliveryMetadata, error) {
 	mergeTarget := strings.ToLower(strings.TrimSpace(mergeTargetSHA))
 	if mergeTarget != "" && !commitSHAPattern.MatchString(mergeTarget) {
 		return nil, errors.New("developer delivery merge target sha must be a 40-64 character hexadecimal commit id")
+	}
+	normalizedConflicts, err := model.NormalizeDeveloperConflictFiles(conflictFiles)
+	if err != nil {
+		return nil, err
+	}
+	if len(normalizedConflicts) > 0 && mergeTarget == "" {
+		return nil, errors.New("developer delivery conflict files require a merge target sha")
 	}
 	meta := &developerDeliveryMetadata{
 		WorkspaceRoot: strings.TrimSpace(workspaceRoot), TaskID: strings.TrimSpace(taskID),
 		RunID: strings.TrimSpace(runID), TaskType: strings.TrimSpace(taskType),
 		RepositoryURL: strings.TrimSpace(repositoryURL), TargetBranch: strings.TrimSpace(targetBranch),
 		DeliveryBranch: strings.TrimSpace(deliveryBranch), BaselineSHA: strings.ToLower(strings.TrimSpace(baselineSHA)),
-		MergeTargetSHA: mergeTarget,
+		MergeTargetSHA: mergeTarget, ConflictFiles: normalizedConflicts,
 	}
 	if meta.WorkspaceRoot == "" || meta.TaskID == "" || meta.RunID == "" || meta.TaskType == "" ||
 		meta.RepositoryURL == "" || meta.TargetBranch == "" || meta.DeliveryBranch == "" || meta.BaselineSHA == "" {
@@ -343,6 +355,13 @@ func (f *DeveloperFinalizer) loadDeliveryManifest(meta *developerDeliveryMetadat
 		}
 	} else if strings.TrimSpace(manifest.Repository.MergeTargetSHA) != "" {
 		return nil, fmt.Errorf("%w: developer manifest unexpectedly declares a merge target", ErrWorkspaceConflict)
+	}
+	manifestConflictFiles, err := model.NormalizeDeveloperConflictFiles(manifest.Repository.ConflictFiles)
+	if err != nil {
+		return nil, fmt.Errorf("%w: developer manifest conflict files are invalid: %v", ErrWorkspaceConflict, err)
+	}
+	if !model.EqualDeveloperConflictFiles(manifestConflictFiles, meta.ConflictFiles) {
+		return nil, fmt.Errorf("%w: developer manifest conflict files differ from the trusted delivery state", ErrWorkspaceConflict)
 	}
 	return &developerDeliveryContext{runRoot: runRoot, manifest: manifest}, nil
 }
@@ -398,12 +417,21 @@ func (f *DeveloperFinalizer) unmergedFiles(ctx context.Context, repoRoot string)
 
 func (f *DeveloperFinalizer) filesWithConflictMarkers(repoRoot string, files []string) ([]string, error) {
 	marked := make([]string, 0)
+	absRoot, err := filepath.Abs(repoRoot)
+	if err != nil {
+		return nil, err
+	}
 	for _, rel := range files {
 		rel = strings.TrimSpace(rel)
 		if rel == "" {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+		candidate := filepath.Join(absRoot, filepath.FromSlash(rel))
+		inside, err := filepath.Rel(absRoot, candidate)
+		if err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) || filepath.IsAbs(inside) {
+			return nil, fmt.Errorf("%w: conflict file path %q escapes the developer repository", ErrWorkspaceConflict, rel)
+		}
+		raw, err := os.ReadFile(candidate)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}

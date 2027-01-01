@@ -251,8 +251,11 @@ func TestDeveloperRunnerStartConflictedMergeStartsAgentWithMergeContext(t *testi
 	if fixture.finalizer.commits != 0 || fixture.finalizer.pushes != 0 {
 		t.Fatalf("conflicted merge must leave commit/push to the agent result path: commits=%d pushes=%d", fixture.finalizer.commits, fixture.finalizer.pushes)
 	}
-	if fixture.checkpoints.record == nil || fixture.checkpoints.record.MergeTargetSHA != target {
-		t.Fatalf("checkpoint must pin merge target sha: %#v", fixture.checkpoints.record)
+	if fixture.checkpoints.record == nil || fixture.checkpoints.record.MergeTargetSHA != target ||
+		len(fixture.checkpoints.record.ConflictFiles) != 2 ||
+		fixture.checkpoints.record.ConflictFiles[0] != "README.md" ||
+		fixture.checkpoints.record.ConflictFiles[1] != "cmd/main.go" {
+		t.Fatalf("checkpoint must pin merge target sha and conflict files: %#v", fixture.checkpoints.record)
 	}
 	if bundleSink.calls != 1 || len(bundleSink.files) == 0 {
 		t.Fatalf("conflicted merge must publish a task bundle: calls=%d files=%d", bundleSink.calls, len(bundleSink.files))
@@ -322,6 +325,7 @@ func TestResultChannelPassesCheckpointMergeTargetSHAToCommitAndPush(t *testing.T
 	f.task.ContextJSON = `{"project":{"path":"group/project"},"merge_request":{"iid":42,"source_branch":"feature/existing","target_branch":"master","expected_head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"repos":[{"name":"project","url":"https://gitlab.example/group/project.git","branch":"master","access":"writable"}]}`
 	f.checkpoints.record.TaskType = f.task.Type
 	f.checkpoints.record.MergeTargetSHA = strings.Repeat("c", 40)
+	f.checkpoints.record.ConflictFiles = []string{"README.md"}
 	payload := []byte(`{"task_id":"task-channel","run_id":"run-channel","outcome":"rework_ready","summary":"resolved conflicts","tests":[{"command":"go test ./...","passed":true,"summary":"green"}],"commit_message":"fix: resolve merge conflicts"}`)
 
 	outcome, err := f.core.SubmitAgentResult(context.Background(), f.task, f.run, results.SubmitDeveloperResultTool, payload)
@@ -334,8 +338,14 @@ func TestResultChannelPassesCheckpointMergeTargetSHAToCommitAndPush(t *testing.T
 	if f.finalizer.commitRequest.MergeTargetSHA != f.checkpoints.record.MergeTargetSHA {
 		t.Fatalf("commit must carry checkpoint merge target sha: %#v", f.finalizer.commitRequest)
 	}
+	if len(f.finalizer.commitRequest.ConflictFiles) != 1 || f.finalizer.commitRequest.ConflictFiles[0] != "README.md" {
+		t.Fatalf("commit must carry checkpoint conflict files: %#v", f.finalizer.commitRequest)
+	}
 	if f.finalizer.pushRequest.MergeTargetSHA != f.checkpoints.record.MergeTargetSHA {
 		t.Fatalf("push must carry checkpoint merge target sha: %#v", f.finalizer.pushRequest)
+	}
+	if len(f.finalizer.pushRequest.ConflictFiles) != 1 || f.finalizer.pushRequest.ConflictFiles[0] != "README.md" {
+		t.Fatalf("push must carry checkpoint conflict files: %#v", f.finalizer.pushRequest)
 	}
 
 	// 检查点已有提交时走恢复路径：推送仍须携带 merge target sha。

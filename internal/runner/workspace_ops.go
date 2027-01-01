@@ -314,6 +314,7 @@ func (o *WorkspaceOps) CommitWorkspace(ctx context.Context, request workspacepro
 				RepositoryURL: request.RepositoryURL, TargetBranch: request.TargetBranch,
 				DeliveryBranch: request.DeliveryBranch, BaselineSHA: request.BaselineSHA,
 				MergeTargetSHA: request.MergeTargetSHA,
+				ConflictFiles:  append([]string(nil), request.ConflictFiles...),
 			})
 			if err != nil {
 				return workspaceproto.CommitResult{}, err
@@ -339,6 +340,7 @@ func (o *WorkspaceOps) PushWorkspace(ctx context.Context, request workspaceproto
 				RepositoryURL: request.RepositoryURL, TargetBranch: request.TargetBranch,
 				DeliveryBranch: request.DeliveryBranch, CommitSHA: request.CommitSHA, BaselineSHA: request.BaselineSHA,
 				MergeTargetSHA: request.MergeTargetSHA,
+				ConflictFiles:  append([]string(nil), request.ConflictFiles...),
 				Credential:     credentialOrNil(request.Credential),
 			})
 			if err != nil {

@@ -183,3 +183,69 @@ func TestRecordBaselineRejectsInvalidMergeTargetSHA(t *testing.T) {
 		})
 	}
 }
+
+func TestRecordBaselinePersistsConflictFilesAndKeepsThemImmutable(t *testing.T) {
+	repo := openDeliveryCheckpointTestDB(t)
+	ctx := context.Background()
+	record := baselineRecord("run-conflict-files")
+	record.MergeTargetSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	record.ConflictFiles = []string{"cmd/main.go", "README.md", "README.md"}
+	if err := repo.RecordBaseline(ctx, record); err != nil {
+		t.Fatalf("record baseline with conflict files: %v", err)
+	}
+	loaded, err := repo.Load(ctx, "run-conflict-files")
+	if err != nil || loaded == nil {
+		t.Fatalf("load checkpoint: %v", err)
+	}
+	if len(loaded.ConflictFiles) != 2 || loaded.ConflictFiles[0] != "README.md" || loaded.ConflictFiles[1] != "cmd/main.go" {
+		t.Fatalf("conflict files were not persisted normalized: %#v", loaded.ConflictFiles)
+	}
+	replay := baselineRecord("run-conflict-files")
+	replay.MergeTargetSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	replay.ConflictFiles = []string{"cmd/main.go", "README.md"}
+	if err := repo.RecordBaseline(ctx, replay); err != nil {
+		t.Fatalf("identical conflict files must stay idempotent: %v", err)
+	}
+	changed := baselineRecord("run-conflict-files")
+	changed.MergeTargetSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	changed.ConflictFiles = []string{"README.md"}
+	if err := repo.RecordBaseline(ctx, changed); !errors.Is(err, ErrDeliveryCheckpointConflict) {
+		t.Fatalf("changed conflict files must conflict, got %v", err)
+	}
+	cleared := baselineRecord("run-conflict-files")
+	cleared.MergeTargetSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	if err := repo.RecordBaseline(ctx, cleared); !errors.Is(err, ErrDeliveryCheckpointConflict) {
+		t.Fatalf("clearing conflict files must conflict, got %v", err)
+	}
+}
+
+func TestRecordBaselineRejectsInvalidConflictFiles(t *testing.T) {
+	repo := openDeliveryCheckpointTestDB(t)
+	ctx := context.Background()
+	for name, files := range map[string][]string{
+		"empty path":    {""},
+		"traversal":     {"../escape.txt"},
+		"absolute":      {"/etc/passwd"},
+		"windows drive": {"C:/repo/file.go"},
+		"backslash":     {`dir\file.go`},
+		"unclean":       {"dir//file.go"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			record := baselineRecord("run-invalid-conflict-" + name)
+			record.MergeTargetSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+			record.ConflictFiles = files
+			if err := repo.RecordBaseline(ctx, record); err == nil {
+				t.Fatalf("invalid conflict files %#v must be rejected", files)
+			}
+			if loaded, err := repo.Load(ctx, record.RunID); err != nil || loaded != nil {
+				t.Fatalf("invalid conflict files must not persist a checkpoint: %#v, err=%v", loaded, err)
+			}
+		})
+	}
+
+	record := baselineRecord("run-conflict-without-target")
+	record.ConflictFiles = []string{"README.md"}
+	if err := repo.RecordBaseline(ctx, record); err == nil {
+		t.Fatal("conflict files without a merge target must be rejected")
+	}
+}

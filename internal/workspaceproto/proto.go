@@ -75,6 +75,7 @@ type CommitRequest struct {
 	DeliveryBranch string     `json:"delivery_branch"`
 	BaselineSHA    string     `json:"baseline_sha"`
 	MergeTargetSHA string     `json:"merge_target_sha,omitempty"`
+	ConflictFiles  []string   `json:"conflict_files,omitempty"`
 	AuthorName     string     `json:"author_name"`
 	AuthorEmail    string     `json:"author_email"`
 	Credential     Credential `json:"credential"`
@@ -103,6 +104,7 @@ type PushRequest struct {
 	CommitSHA      string     `json:"commit_sha"`
 	BaselineSHA    string     `json:"baseline_sha"`
 	MergeTargetSHA string     `json:"merge_target_sha,omitempty"`
+	ConflictFiles  []string   `json:"conflict_files,omitempty"`
 	Credential     Credential `json:"credential"`
 	Owner          string     `json:"owner,omitempty"`
 	Generation     uint64     `json:"generation,omitempty"`

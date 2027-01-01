@@ -43,6 +43,14 @@ func (r *DeveloperDeliveryCheckpointRepository) RecordBaseline(ctx context.Conte
 		}
 		record.MergeTargetSHA = strings.ToLower(record.MergeTargetSHA)
 	}
+	conflictFiles, err := model.NormalizeDeveloperConflictFiles(record.ConflictFiles)
+	if err != nil {
+		return err
+	}
+	if len(conflictFiles) > 0 && record.MergeTargetSHA == "" {
+		return errors.New("developer delivery conflict files require a merge target sha")
+	}
+	record.ConflictFiles = conflictFiles
 	if err := r.db.WithContext(ctx).Create(record).Error; err == nil {
 		return nil
 	}
@@ -56,7 +64,8 @@ func (r *DeveloperDeliveryCheckpointRepository) RecordBaseline(ctx context.Conte
 	if existing.TaskID != record.TaskID || existing.TaskType != record.TaskType ||
 		existing.RepositoryURL != record.RepositoryURL || existing.DeliveryBranch != record.DeliveryBranch ||
 		!strings.EqualFold(existing.BaselineSHA, record.BaselineSHA) ||
-		!strings.EqualFold(existing.MergeTargetSHA, record.MergeTargetSHA) {
+		!strings.EqualFold(existing.MergeTargetSHA, record.MergeTargetSHA) ||
+		!model.EqualDeveloperConflictFiles(existing.ConflictFiles, record.ConflictFiles) {
 		return fmt.Errorf("%w: run %s already pinned a different delivery baseline", ErrDeliveryCheckpointConflict, record.RunID)
 	}
 	return nil
