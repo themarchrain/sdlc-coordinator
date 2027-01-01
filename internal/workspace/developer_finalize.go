@@ -20,15 +20,15 @@ var (
 // developerDeliveryMetadata 是两阶段交付共用的受信元数据:由编排层从任务与
 // 租户库检查点重建,manifest 必须与之一致才允许操作仓库。
 type developerDeliveryMetadata struct {
-	WorkspaceRoot   string
-	TaskID          string
-	RunID           string
-	TaskType        string
-	RepositoryURL   string
-	TargetBranch    string
-	DeliveryBranch  string
-	BaselineSHA     string
-	MergeTargetSHA  string
+	WorkspaceRoot  string
+	TaskID         string
+	RunID          string
+	TaskType       string
+	RepositoryURL  string
+	TargetBranch   string
+	DeliveryBranch string
+	BaselineSHA    string
+	MergeTargetSHA string
 }
 
 type DeveloperCommitRequest struct {

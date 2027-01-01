@@ -109,7 +109,7 @@ func (p *RemoteDeveloperPreparer) Prepare(ctx context.Context, request workspace
 		RepositoryURL: request.RepositoryURL, SourceBranch: request.SourceBranch,
 		TargetBranch: request.TargetBranch, DeliveryBranch: request.DeliveryBranch,
 		ExpectedHeadSHA: request.ExpectedHeadSHA, SyncTargetBranch: request.SyncTargetBranch,
-		GitAuthorName:   request.GitAuthorName, GitAuthorEmail: request.GitAuthorEmail,
+		GitAuthorName: request.GitAuthorName, GitAuthorEmail: request.GitAuthorEmail,
 		Credential: credentialPayload(request.Credential),
 	})
 	if err != nil {
@@ -187,7 +187,7 @@ func (w *RemoteWorkspace) CommitDelivery(ctx context.Context, request workspace.
 		Message: request.CommitMessage, RepositoryURL: request.RepositoryURL,
 		TargetBranch: request.TargetBranch, DeliveryBranch: request.DeliveryBranch,
 		BaselineSHA: request.BaselineSHA, MergeTargetSHA: request.MergeTargetSHA,
-		AuthorName:  request.GitAuthorName, AuthorEmail: request.GitAuthorEmail,
+		AuthorName: request.GitAuthorName, AuthorEmail: request.GitAuthorEmail,
 		Owner: request.DeliveryOwner, Generation: request.DeliveryGeneration,
 	}
 	result, err := client.CommitWorkspace(ctx, commitRequest)
@@ -263,7 +263,7 @@ func developerManifestFromPrepare(request workspace.DeveloperRequest, result *wo
 			Project: request.Project, Path: "repo", RepositoryURL: request.RepositoryURL,
 			InitialHeadSHA: result.BaselineSHA, DeliveryBranch: result.DeliveryBranch,
 			SourceBranch: request.SourceBranch, TargetBranch: request.TargetBranch,
-			HeadSHA: result.BaselineSHA,
+			HeadSHA:        result.BaselineSHA,
 			MergeTargetSHA: result.MergeTargetSHA, MergeState: result.MergeState,
 			ConflictFiles: append([]string(nil), result.ConflictFiles...),
 		},

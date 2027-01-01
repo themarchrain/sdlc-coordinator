@@ -119,11 +119,11 @@ func TestIgnoreCommandDoesNotMatchOtherTokensOrLaterLines(t *testing.T) {
 
 func TestConflictSlashCommandAliasesStartControlledMerge(t *testing.T) {
 	aliases := map[string]string{
-		"/fix-conflict":     "/fix-conflict",
-		"/fix-conflicts":    "/fix-conflicts",
-		"/resolve-conflict": "/resolve-conflict",
+		"/fix-conflict":      "/fix-conflict",
+		"/fix-conflicts":     "/fix-conflicts",
+		"/resolve-conflict":  "/resolve-conflict",
 		"/resolve-conflicts": "/resolve-conflicts",
-		"/Fix-Conflict":     "/fix-conflict",
+		"/Fix-Conflict":      "/fix-conflict",
 		"/RESOLVE-CONFLICTS": "/resolve-conflicts",
 	}
 	for input, canonical := range aliases {

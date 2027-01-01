@@ -166,10 +166,10 @@ func TestRecordBaselineRejectsInvalidMergeTargetSHA(t *testing.T) {
 	repo := openDeliveryCheckpointTestDB(t)
 	ctx := context.Background()
 	for name, value := range map[string]string{
-		"too short":   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-		"too long":    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-		"non hex":     "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
-		"whitespace":  " bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ",
+		"too short":  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		"too long":   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		"non hex":    "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+		"whitespace": " bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ",
 	} {
 		t.Run(name, func(t *testing.T) {
 			record := baselineRecord("run-invalid-" + name)

@@ -17,18 +17,18 @@ import (
 type DeveloperRequest struct {
 	WorkspaceRoot string
 	// PrivateRunRoot is enabled by the Runner operation service's isolated CLI mode.
-	PrivateRunRoot  bool
-	TaskID          string
-	RunID           string
-	TaskType        string
-	Project         string
-	RepositoryURL   string
-	SourceBranch    string
-	TargetBranch    string
-	DeliveryBranch  string
-	ExpectedHeadSHA string
+	PrivateRunRoot   bool
+	TaskID           string
+	RunID            string
+	TaskType         string
+	Project          string
+	RepositoryURL    string
+	SourceBranch     string
+	TargetBranch     string
+	DeliveryBranch   string
+	ExpectedHeadSHA  string
 	SyncTargetBranch bool
-	Credential      *GitCredential
+	Credential       *GitCredential
 	// GitAuthorName/GitAuthorEmail 来自注册仓行的提交身份;任一为空时 prepare
 	// 降级使用内置身份,并以 git config --local 写入本 run 仓库成为快照。
 	GitAuthorName  string

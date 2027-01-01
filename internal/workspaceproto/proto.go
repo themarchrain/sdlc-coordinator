@@ -49,10 +49,10 @@ type PrepareRequest struct {
 // PrepareResult 是工作区准备结果：BaselineSHA 是可信基线（developer=初始
 // HEAD；只读=冻结头）。Adopted=true 表示复用既有在途工作区（未重做检出）。
 type PrepareResult struct {
-	OperationID    string `json:"operation_id"`
-	RunID          string `json:"run_id"`
-	Adopted        bool   `json:"adopted"`
-	WorkspacePath  string `json:"workspace_path"`
+	OperationID    string   `json:"operation_id"`
+	RunID          string   `json:"run_id"`
+	Adopted        bool     `json:"adopted"`
+	WorkspacePath  string   `json:"workspace_path"`
 	BaselineSHA    string   `json:"baseline_sha"`
 	DeliveryBranch string   `json:"delivery_branch,omitempty"`
 	MergeTargetSHA string   `json:"merge_target_sha,omitempty"`

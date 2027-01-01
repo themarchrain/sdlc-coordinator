@@ -61,20 +61,20 @@ type ReviewerRequest struct {
 }
 
 type RepositoryManifest struct {
-	Project             string `json:"project"`
-	Path                string `json:"path"`
-	RepositoryURL       string `json:"repository_url,omitempty"`
-	InitialHeadSHA      string `json:"initial_head_sha,omitempty"`
-	DeliveryBranch      string `json:"delivery_branch,omitempty"`
-	SourceBranch        string `json:"source_branch"`
-	TargetBranch        string `json:"target_branch"`
-	RequestedReviewMode string `json:"requested_review_mode"`
-	EffectiveReviewMode string `json:"effective_review_mode"`
-	FallbackReason      string `json:"fallback_reason,omitempty"`
-	BaseSHA             string `json:"base_sha,omitempty"`
-	TargetSHA           string `json:"target_sha"`
-	HeadSHA             string `json:"head_sha"`
-	DiffRange           string `json:"diff_range"`
+	Project             string   `json:"project"`
+	Path                string   `json:"path"`
+	RepositoryURL       string   `json:"repository_url,omitempty"`
+	InitialHeadSHA      string   `json:"initial_head_sha,omitempty"`
+	DeliveryBranch      string   `json:"delivery_branch,omitempty"`
+	SourceBranch        string   `json:"source_branch"`
+	TargetBranch        string   `json:"target_branch"`
+	RequestedReviewMode string   `json:"requested_review_mode"`
+	EffectiveReviewMode string   `json:"effective_review_mode"`
+	FallbackReason      string   `json:"fallback_reason,omitempty"`
+	BaseSHA             string   `json:"base_sha,omitempty"`
+	TargetSHA           string   `json:"target_sha"`
+	HeadSHA             string   `json:"head_sha"`
+	DiffRange           string   `json:"diff_range"`
 	MergeTargetSHA      string   `json:"merge_target_sha,omitempty"`
 	MergeState          string   `json:"merge_state,omitempty"`
 	ConflictFiles       []string `json:"conflict_files,omitempty"`
