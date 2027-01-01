@@ -415,6 +415,11 @@ func (o *Orchestrator) resolveGateMergeConflict(ctx context.Context, task *model
 		result.Reasons = append(result.Reasons, fmt.Sprintf("live head %q moved past evidence head %q after merge conflict", recheck.HeadSHA, result.HeadSHA))
 		return result
 	}
+	if recheck.State != codehost.MergeRequestStateOpen {
+		result.Decision = MergeGateDecisionFallback
+		result.Reasons = append(result.Reasons, fmt.Sprintf("live merge request state is %q after merge conflict, not open", recheck.State))
+		return result
+	}
 	dispatched, err := o.mergeAudits.CountByMergeRequestDecision(ctx, boundRepositoryID(task), result.MergeRequestIID, MergeGateDecisionConflictResolutionDispatched)
 	if err != nil {
 		result.Transient = fmt.Errorf("count conflict resolution dispatches: %w", err)

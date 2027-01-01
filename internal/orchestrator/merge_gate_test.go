@@ -96,6 +96,7 @@ type fakeGateClient struct {
 	mergeReq        codehost.MergePullRequestRequest
 	mergeErr        error
 	reads           int
+	state           codehost.MergeRequestState
 }
 
 func (f *fakeGateClient) GetMergeRequest(context.Context, string, int) (*codehost.MergeRequest, error) {
@@ -111,7 +112,11 @@ func (f *fakeGateClient) GetMergeRequest(context.Context, string, int) (*codehos
 	if f.mergedAfterRead > 0 && f.reads >= f.mergedAfterRead {
 		return &codehost.MergeRequest{IID: 12, HeadSHA: f.liveHeadSHA, Merged: true, MergeCommitSHA: f.mergeCommitSHA}, nil
 	}
-	return &codehost.MergeRequest{IID: 12, HeadSHA: f.liveHeadSHA}, nil
+	state := f.state
+	if state == "" {
+		state = codehost.MergeRequestStateOpen
+	}
+	return &codehost.MergeRequest{IID: 12, HeadSHA: f.liveHeadSHA, State: state}, nil
 }
 
 func (f *fakeGateClient) MergePullRequest(_ context.Context, _ string, _ int, request codehost.MergePullRequestRequest) (*codehost.MergePullRequestResult, error) {

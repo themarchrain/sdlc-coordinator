@@ -301,6 +301,32 @@ func TestAutoMergeGateConflictResolutionRecheckMergedRecordsMerged(t *testing.T)
 	}
 }
 
+func TestAutoMergeGateConflictResolutionFallsBackWhenMergeRequestClosed(t *testing.T) {
+	ctx := context.Background()
+	f := newConflictGateFixture(t)
+	client := &fakeGateClient{liveHeadSHA: gateHeadSHA, mergeErr: conflictGateError(), state: codehost.MergeRequestStateClosed}
+	orch := f.orchestrator(client)
+	verifier := f.verifiedTask(t, ctx)
+
+	decisions, err := orch.RunAutoMergeGate(ctx, 5)
+	if err != nil {
+		t.Fatalf("gate: %v", err)
+	}
+	if len(decisions) != 1 || decisions[0].Decision != MergeGateDecisionFallback || !strings.Contains(decisions[0].Reasons, "not open") {
+		t.Fatalf("closed merge request must fall back without dispatching, got %#v", decisions)
+	}
+	audit, err := f.audits.GetByTaskID(ctx, verifier.TaskID)
+	if err != nil || audit.Decision != MergeGateDecisionFallback {
+		t.Fatalf("closed merge request must write fallback audit: %#v err=%v", audit, err)
+	}
+	if _, err := f.tasks.GetByDedupeKey(ctx, "github:mr-rework:1001:12"); !errors.Is(err, storerepo.ErrNotFound) {
+		t.Fatalf("closed merge request must not dispatch conflict task, err=%v", err)
+	}
+	if _, err := f.effects.GetByDedupeKey(ctx, "merge-gate-fallback-im:"+verifier.TaskID); err != nil {
+		t.Fatalf("closed merge request fallback must notify human: %v", err)
+	}
+}
+
 func TestAutoMergeGateConflictResolutionRecheckFailureDefers(t *testing.T) {
 	ctx := context.Background()
 	f := newConflictGateFixture(t)
