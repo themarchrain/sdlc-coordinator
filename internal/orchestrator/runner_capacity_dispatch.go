@@ -3,11 +3,12 @@ package orchestrator
 import (
 	"context"
 	"errors"
-	"log"
 	"strings"
 	"time"
 
 	"sdlc-coordinator/internal/model"
+
+	"go.uber.org/zap"
 )
 
 type runnerCapacityReleaser interface {
@@ -111,6 +112,10 @@ func (c *AgentRunnerCoordinator) releaseRunnerCapacity(ctx context.Context, run 
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if _, err := releaser.ReleaseCapacity(releaseCtx, run.RunID); err != nil {
-		log.Printf("orchestrator: release runner capacity for run %s on %q: %v", run.RunID, endpoint, err)
+		c.runnerLogger().Warn("release runner capacity failed",
+			zap.String("run_id", run.RunID),
+			zap.String("endpoint", endpoint),
+			zap.Error(err),
+		)
 	}
 }
