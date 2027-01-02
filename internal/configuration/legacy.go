@@ -10,8 +10,8 @@ import (
 func FromLegacyConfig(legacy config.Config) (RuntimeConfig, error) {
 	runtimeConfig := RuntimeConfig{
 		AgentRunner: AgentRunnerConfig{
-			Provider:   legacy.AgentRunner.Provider,
-			Effort:     legacy.AgentRunner.Effort, TaskTimeout: durationString(legacy.AgentRunner.TaskTimeout),
+			Provider: legacy.AgentRunner.Provider,
+			Effort:   legacy.AgentRunner.Effort, TaskTimeout: durationString(legacy.AgentRunner.TaskTimeout),
 		},
 		Scheduler: SchedulerConfig{
 			Enabled:             legacy.Scheduler.Enabled,

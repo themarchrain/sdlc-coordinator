@@ -22,9 +22,9 @@ var runnerCapacityProbeBudget = 10 * time.Second
 type capacityProbeState string
 
 const (
-	capacityProbeIdle   capacityProbeState = "idle"
-	capacityProbeBusy   capacityProbeState = "busy"
-	capacityProbeError  capacityProbeState = "probe_error"
+	capacityProbeIdle  capacityProbeState = "idle"
+	capacityProbeBusy  capacityProbeState = "busy"
+	capacityProbeError capacityProbeState = "probe_error"
 )
 
 type capacityProbeDiagnosticError struct {

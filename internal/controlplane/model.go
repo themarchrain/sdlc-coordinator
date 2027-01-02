@@ -91,10 +91,10 @@ func (InviteCode) TableName() string { return "invite_codes" }
 // RunnerInstance 是平台已部署 Runner 的登记行。EndpointURL 经严格归一化后
 // 由唯一索引保证全局唯一；TenantID 为空表示空闲，非空表示由该组织独占。
 type RunnerInstance struct {
-	ID          uint      `gorm:"primaryKey"`
-	Name        string    `gorm:"not null;default:'';size:128"`
-	EndpointURL string    `gorm:"not null;uniqueIndex:idx_runner_instances_endpoint;size:512"`
-	TenantID    *uint     `gorm:"index:idx_runner_instances_tenant"`
+	ID          uint   `gorm:"primaryKey"`
+	Name        string `gorm:"not null;default:'';size:128"`
+	EndpointURL string `gorm:"not null;uniqueIndex:idx_runner_instances_endpoint;size:512"`
+	TenantID    *uint  `gorm:"index:idx_runner_instances_tenant"`
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
