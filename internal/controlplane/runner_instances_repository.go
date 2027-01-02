@@ -210,6 +210,21 @@ func (repository *Repository) ReleaseAllTenantRunners(ctx context.Context, tenan
 	return result.RowsAffected, nil
 }
 
+// RunnerEndpointOwnedByTenant 报告给定端点当前是否登记在该组织名下：端点
+// 在探针选路与钉住之间可能被解绑并改派，复核据此中止已过期的派发。
+func (repository *Repository) RunnerEndpointOwnedByTenant(ctx context.Context, tenantID uint, endpoint string) (bool, error) {
+	if tenantID == 0 || endpoint == "" {
+		return false, nil
+	}
+	var count int64
+	if err := repository.db.WithContext(ctx).Model(&RunnerInstance{}).
+		Where("tenant_id = ? AND endpoint_url = ?", tenantID, endpoint).
+		Count(&count).Error; err != nil {
+		return false, fmt.Errorf("check runner endpoint ownership: %w", err)
+	}
+	return count > 0, nil
+}
+
 // ListDisabledTenantsWithRunners 返回仍持有 Runner 的停用组织 ID。
 func (repository *Repository) ListDisabledTenantsWithRunners(ctx context.Context) ([]uint, error) {
 	var ids []uint

@@ -41,6 +41,11 @@ func (f RunTokenIssuerFunc) IssueRunToken(taskID, runID, role string, taskTimeou
 
 var ErrDispatchRevisionStale = errors.New("dispatch configuration is being replaced")
 
+// ErrRunnerEndpointReassigned 报告 run 已钉住的 Runner 端点不再归属当前组织：
+// 解绑与改派发生在探针选路与钉住之间，派发必须中止并回滚，不得继续在已改派
+// 的 Runner 上准备或创建执行。
+var ErrRunnerEndpointReassigned = errors.New("runner endpoint is no longer owned by the tenant")
+
 type DispatchRevisionGuard interface {
 	CheckDispatchRevision(ctx context.Context, revision int64, provider, api string) error
 	// WithDispatchIntent 仅在未调用 persist 时可返回 ErrDispatchRevisionStale。
@@ -66,7 +71,10 @@ type AgentRunnerCoordinator struct {
 	// providerResolver 按最终 CLI 从接入槽位现解析连接（app 装配注入）；
 	// nil 时沿用 fallback 携带的连接字段。
 	providerResolver func(string) (runner.ProviderConfig, error)
-	logger           *zap.Logger
+	// endpointOwnershipVerifier 在钉住 run 端点后复核该端点仍归属当前组织；
+	// nil 跳过复核（单端点直连或未接入控制面池的装配）。
+	endpointOwnershipVerifier func(context.Context, string) (bool, error)
+	logger                    *zap.Logger
 }
 
 func (c *AgentRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort) {
@@ -80,6 +88,11 @@ func (c *AgentRunnerCoordinator) SetDispatchRevisionGuard(guard DispatchRevision
 // SetRunnerProviderResolver 在装配期接入槽位选路闭包；nil 保持既有行为。
 func (c *AgentRunnerCoordinator) SetRunnerProviderResolver(resolver func(string) (runner.ProviderConfig, error)) {
 	c.providerResolver = resolver
+}
+
+// SetRunnerEndpointOwnershipVerifier 在装配期接入端点归属复核；nil 跳过。
+func (c *AgentRunnerCoordinator) SetRunnerEndpointOwnershipVerifier(verifier func(context.Context, string) (bool, error)) {
+	c.endpointOwnershipVerifier = verifier
 }
 
 func NewAgentRunnerCoordinator(tasks TaskRepository, runs RunRepository, executions AgentExecutionProjectionRepository, runnerClient ReviewerRunnerClient) *AgentRunnerCoordinator {
@@ -174,7 +187,7 @@ func resolveRunnerExecution(ctx context.Context, lookup func(context.Context) Ru
 	if resolver != nil {
 		connection, err := resolver(resolved.Name)
 		if err != nil {
-			return runner.ProviderConfig{}, 0, err
+			return runner.ProviderConfig{}, 0, fmt.Errorf("resolve runner provider %q: %w", resolved.Name, err)
 		}
 		connection.Effort = resolved.Effort
 		resolved = connection
@@ -254,8 +267,22 @@ func (c *AgentRunnerCoordinator) resolveAndPinEndpointWithCandidate(ctx context.
 	if err != nil {
 		return "", fmt.Errorf("reload run %s after pinning endpoint: %w", run.RunID, err)
 	}
-	run.RunnerEndpoint = strings.TrimSpace(refreshed.RunnerEndpoint)
-	return run.RunnerEndpoint, nil
+	pinnedEndpoint := strings.TrimSpace(refreshed.RunnerEndpoint)
+	if c.endpointOwnershipVerifier != nil && pinnedEndpoint != "" {
+		owned, verifyErr := c.endpointOwnershipVerifier(ctx, pinnedEndpoint)
+		if verifyErr != nil {
+			return "", fmt.Errorf("verify runner endpoint ownership for run %s: %w", run.RunID, verifyErr)
+		}
+		if !owned {
+			if clearErr := c.runs.ClearRunnerEndpointIfMatch(ctx, run.RunID, pinnedEndpoint); clearErr != nil {
+				return "", fmt.Errorf("clear reassigned runner endpoint for run %s: %w", run.RunID, clearErr)
+			}
+			run.RunnerEndpoint = ""
+			return "", ErrRunnerEndpointReassigned
+		}
+	}
+	run.RunnerEndpoint = pinnedEndpoint
+	return pinnedEndpoint, nil
 }
 
 // errDispatchOutcomeUnknown 报告远端派发结果不确定（Create 歧义失败且

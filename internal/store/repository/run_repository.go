@@ -120,6 +120,19 @@ func (r *RunRepository) PinRunnerEndpointIfEmpty(ctx context.Context, runID, end
 	})
 }
 
+// ClearRunnerEndpointIfMatch 仅在 run 当前钉住的端点仍等于给定值时清除该列：
+// 端点归属复核发现改派时回滚本次钉住，条件匹配不覆盖并发方写入的新值。
+func (r *RunRepository) ClearRunnerEndpointIfMatch(ctx context.Context, runID, endpoint string) error {
+	return withLockedCurrentRun(ctx, r.db, runID, func(tx *gorm.DB, _ *model.Run) error {
+		if err := tx.Model(&model.Run{}).
+			Where("run_id = ? AND runner_endpoint = ?", runID, endpoint).
+			Update("runner_endpoint", "").Error; err != nil {
+			return fmt.Errorf("clear run runner endpoint: %w", err)
+		}
+		return nil
+	})
+}
+
 // PinRunnerWorkspacePathIfEmpty 仅在 run 尚未记录 runner 工作区路径时写入
 // （prepare 返回值）。恢复路径按该路径重建执行请求，两侧路径不共享时这是
 // 唯一权威来源。

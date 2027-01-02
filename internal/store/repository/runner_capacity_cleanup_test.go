@@ -49,7 +49,7 @@ func assertCapacityDeferredRetentionCandidates(t *testing.T, db *gorm.DB) {
 	seedCapacityDeferredRetentionRun(t, db, "run-capacity-stop", &repositoryID, old, func(task *model.Task, run *model.Run) {
 		stop := &model.StopRequest{
 			StopID: "stop-" + run.RunID, DedupeKey: task.TaskID + ":stop", TaskID: task.TaskID, RunID: run.RunID,
-			Scope: "task", RequestedBy: "admin", DeliveryStatus: model.StopDeliveryConfirmed,
+			Scope: "task", RequestedBy: "admin", RequestedAt: now, DeliveryStatus: model.StopDeliveryConfirmed,
 			ConfirmationKind: model.StopConfirmationExecutionExited,
 		}
 		if err := db.Create(stop).Error; err != nil {
@@ -159,7 +159,7 @@ func TestCapacityRollbackCleanupEligibilityMatchesListing(t *testing.T) {
 		}
 	})
 	seedCapacityDeferredRetentionRun(t, db, "run-stop", &repositoryID, old, func(task *model.Task, run *model.Run) {
-		if err := db.Create(&model.StopRequest{StopID: "stop-" + run.RunID, DedupeKey: task.TaskID + ":stop", TaskID: task.TaskID, RunID: run.RunID, Scope: "task", RequestedBy: "admin", DeliveryStatus: model.StopDeliveryConfirmed, ConfirmationKind: model.StopConfirmationExecutionExited}).Error; err != nil {
+		if err := db.Create(&model.StopRequest{StopID: "stop-" + run.RunID, DedupeKey: task.TaskID + ":stop", TaskID: task.TaskID, RunID: run.RunID, Scope: "task", RequestedBy: "admin", RequestedAt: now, DeliveryStatus: model.StopDeliveryConfirmed, ConfirmationKind: model.StopConfirmationExecutionExited}).Error; err != nil {
 			t.Fatalf("create stop request: %v", err)
 		}
 	})

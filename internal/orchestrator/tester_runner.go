@@ -86,6 +86,12 @@ func (c *TesterRunnerCoordinator) SetDispatchRevisionGuard(guard DispatchRevisio
 	c.core.SetDispatchRevisionGuard(guard)
 }
 
+// SetRunnerEndpointOwnershipVerifier 在装配期接入端点归属复核（透传给核心
+// coordinator，钉住端点后、准备之前生效）；nil 跳过复核。
+func (c *TesterRunnerCoordinator) SetRunnerEndpointOwnershipVerifier(verifier func(context.Context, string) (bool, error)) {
+	c.core.SetRunnerEndpointOwnershipVerifier(verifier)
+}
+
 // SetRunnerProviderResolver 在装配期接入槽位选路闭包（透传给核心
 // coordinator，派发时按最终 CLI 现解析连接）；nil 保持既有行为。
 func (c *TesterRunnerCoordinator) SetRunnerProviderResolver(resolver func(string) (runner.ProviderConfig, error)) {

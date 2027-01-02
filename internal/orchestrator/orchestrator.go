@@ -96,6 +96,9 @@ type RunRepository interface {
 	// PinRunnerEndpointIfEmpty / PinRunnerWorkspacePathIfEmpty 钉住 run 归属
 	// 端点与 Runner 侧工作区路径（列级条件写；空值语义 = 尚未钉住）。
 	PinRunnerEndpointIfEmpty(ctx context.Context, runID, endpoint string) error
+	// ClearRunnerEndpointIfMatch 在端点仍等于给定值时清除钉住（复核发现端点
+	// 已改派时的回滚写；条件匹配不覆盖并发方的新值）。
+	ClearRunnerEndpointIfMatch(ctx context.Context, runID, endpoint string) error
 	PinRunnerWorkspacePathIfEmpty(ctx context.Context, runID, path string) error
 	// MarkArtifactsPurgingIfUnclean 抢占 run 的清理归属（跨实例栅栏；
 	// staleBefore 之前的哨兵可被接管）。
@@ -805,7 +808,7 @@ func (o *Orchestrator) handleRunnerReconcileCapacityError(ctx context.Context, r
 }
 
 func (o *Orchestrator) handleRunnerStartError(ctx context.Context, task *model.Task, run *model.Run, cause error) error {
-	if errors.Is(cause, ErrDispatchRevisionStale) {
+	if errors.Is(cause, ErrDispatchRevisionStale) || errors.Is(cause, ErrRunnerEndpointReassigned) {
 		if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
 			return fmt.Errorf("defer runner dispatch for run %s: %w", run.RunID, err)
 		}

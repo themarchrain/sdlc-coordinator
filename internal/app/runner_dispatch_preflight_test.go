@@ -39,6 +39,8 @@ func TestTenantTickPreflightUsesRoleProviderSelection(t *testing.T) {
 	var prepares atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
+		case "GET /internal/capacity":
+			_ = json.NewEncoder(w).Encode(map[string]any{"busy": false, "state": "idle"})
 		case "POST /internal/workspace/prepare":
 			prepares.Add(1)
 			var req workspaceproto.PrepareRequest
@@ -106,7 +108,7 @@ func TestTenantTickPreflightUsesRoleProviderSelection(t *testing.T) {
 	if err := tenantDB.Create(task).Error; err != nil {
 		t.Fatal(err)
 	}
-	engine, err := buildTenantEngine(tenantDB, 0, engineShared{
+	engine, err := buildTenantEngine(tenantDB, 7, engineShared{
 		cfg: effective, logger: zap.NewNop(),
 		poolSource: staticPoolSource(remote.URL),
 		runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
@@ -124,6 +126,10 @@ func TestTenantTickPreflightUsesRoleProviderSelection(t *testing.T) {
 	}
 	if len(result.DispatchedTasks) != 0 || len(result.DispatchFailures) != 1 {
 		t.Fatalf("role provider preflight must reject the dispatch: %+v", result)
+	}
+	failure := result.DispatchFailures[0].Error
+	if !strings.Contains(failure, "claude-cli") || strings.Contains(failure, "runner pool is empty") {
+		t.Fatalf("role provider preflight failure = %q, want unsupported claude-cli error", failure)
 	}
 	var runCount int64
 	if err := tenantDB.Model(&model.Run{}).Count(&runCount).Error; err != nil {

@@ -148,6 +148,111 @@ func TestReapDisabledTenantRunnersBackoffDoublesAndClearsOnRestore(t *testing.T)
 	}
 }
 
+func TestReapDisabledTenantRunnersSkipsTenantRestoredToActive(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		restoreOnCheck int
+	}{
+		{name: "before cleanup starts", restoreOnCheck: 1},
+		{name: "before stopping in-flight runs", restoreOnCheck: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				t.Errorf("unexpected runner request for restored tenant: %s %s", r.Method, r.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+			}))
+			defer server.Close()
+
+			control, pool, tenant, runner, resolver := newDisabledReapWorld(t, server.URL)
+			if _, err := pool.engineForTenant(tenant.ID); err != nil {
+				t.Fatalf("warm disabled tenant engine: %v", err)
+			}
+			_, inFlightRunID := seedDisabledTenantInFlight(t, resolver, tenant.ID, server.URL)
+			old := time.Now().UTC().Add(-8 * 24 * time.Hour)
+			const expiredRunID = "run-reap-expired"
+			seedDisabledTenantRun(t, resolver, tenant.ID, &model.Run{
+				RunID: expiredRunID, TaskID: "task-reap-expired", WorkerRole: "ReviewerWorker",
+				Status: model.RunStatusFailed, ExternalSystem: "agent-runner", ExternalID: expiredRunID,
+				RunnerEndpoint: server.URL, RunnerWorkspacePath: "/work/" + expiredRunID, CompletedAt: &old,
+			})
+
+			pool.reapMu.Lock()
+			pool.reapBackoff[tenant.ID] = disabledTenantReapBackoff{failures: 2, retryAfter: pool.reapNow().Add(-time.Minute)}
+			pool.reapMu.Unlock()
+			checks := 0
+			pool.beforeDisabledTenantStatusCheck = func(tenantID uint) {
+				if tenantID != tenant.ID {
+					return
+				}
+				checks++
+				if checks != tc.restoreOnCheck {
+					return
+				}
+				if _, _, err := control.RestoreTenantWithRunner(ctx, nil, tenant.ID, 0); err != nil {
+					t.Fatalf("restore tenant during reap: %v", err)
+				}
+			}
+
+			pool.reapDisabledTenantRunners(ctx)
+
+			if requests.Load() != 0 {
+				t.Fatalf("restored tenant must not contact its runner, requests=%d", requests.Load())
+			}
+			pool.reapMu.Lock()
+			_, retained := pool.reapBackoff[tenant.ID]
+			pool.reapMu.Unlock()
+			if retained {
+				t.Fatal("restored tenant backoff entry must be cleared")
+			}
+			current, err := control.Repository().GetTenant(ctx, tenant.ID)
+			if err != nil || current.Status != controlplane.TenantStatusActive {
+				t.Fatalf("tenant status = %+v err=%v, want active", current, err)
+			}
+			storedRunner, err := control.Repository().GetRunnerInstance(ctx, runner.ID)
+			if err != nil || storedRunner.TenantID == nil || *storedRunner.TenantID != tenant.ID {
+				t.Fatalf("restored tenant runner must remain bound: %+v err=%v", storedRunner, err)
+			}
+
+			handle, err := resolver.OpenUnmanaged(tenant.ID)
+			if err != nil {
+				t.Fatalf("open tenant store: %v", err)
+			}
+			defer func() { _ = handle.Close() }()
+			var inFlight model.Run
+			if err := handle.DB.Where("run_id = ?", inFlightRunID).Take(&inFlight).Error; err != nil {
+				t.Fatalf("reload in-flight run: %v", err)
+			}
+			if inFlight.Status != model.RunStatusRunning || inFlight.CompletedAt != nil {
+				t.Fatalf("restored tenant in-flight run must remain running: %+v", inFlight)
+			}
+			var inFlightTask model.Task
+			if err := handle.DB.Where("task_id = ?", "task-disabled-running").Take(&inFlightTask).Error; err != nil {
+				t.Fatalf("reload in-flight task: %v", err)
+			}
+			if inFlightTask.Status != model.TaskStatusRunning || inFlightTask.CurrentRunID == nil || *inFlightTask.CurrentRunID != inFlightRunID {
+				t.Fatalf("restored tenant in-flight task must remain running: %+v", inFlightTask)
+			}
+			var expired model.Run
+			if err := handle.DB.Where("run_id = ?", expiredRunID).Take(&expired).Error; err != nil {
+				t.Fatalf("reload expired run: %v", err)
+			}
+			if expired.ArtifactsPurgedAt != nil || expired.ArtifactsPurgeStartedAt != nil {
+				t.Fatalf("restored tenant expired run must not be purged: %+v", expired)
+			}
+			var stops int64
+			if err := handle.DB.Model(&model.StopRequest{}).Count(&stops).Error; err != nil {
+				t.Fatalf("count stop requests: %v", err)
+			}
+			if stops != 0 {
+				t.Fatalf("restored tenant must not receive stop requests: %d", stops)
+			}
+		})
+	}
+}
+
 func TestReapDisabledTenantRunnersShorterThanPerTenantSweepBudget(t *testing.T) {
 	if disabledTenantReapBudget != 15*time.Second {
 		t.Fatalf("disabled tenant reap budget = %v, want 15s", disabledTenantReapBudget)

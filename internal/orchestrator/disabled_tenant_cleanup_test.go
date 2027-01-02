@@ -231,6 +231,79 @@ func TestCleanupDisabledTenantArtifactsReconcilesPendingStopWithoutInFlightRuns(
 	}
 }
 
+func TestCleanupDisabledTenantArtifactsReportsResidualWhenTenantRestored(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		restoredOnCheck int
+	}{
+		{name: "before cleanup starts", restoredOnCheck: 1},
+		{name: "before stopping in-flight runs", restoredOnCheck: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			fixture := newArtifactCleanupFixture(t, t.TempDir())
+			if err := store.Migrate(fixture.db, &model.ActionAdmission{}, &model.MergeGateAudit{}); err != nil {
+				t.Fatalf("migrate cleanup tables: %v", err)
+			}
+			executionRepo := repository.NewAgentExecutionRepository(fixture.db)
+			fixture.orch.stops = repository.NewStopRepository(fixture.db)
+			fixture.orch.workItemLeases = repository.NewWorkItemLeaseRepository(fixture.db)
+			fixture.orch.dispatchIntentSettler = executionRepo
+
+			const taskID, runID = "task-restored", "run-restored"
+			currentRunID := runID
+			if err := fixture.tasks.Create(ctx, &model.Task{
+				TaskID: taskID, DedupeKey: taskID, Type: "review_mr", Role: "ReviewerWorker",
+				Status: model.TaskStatusRunning, CurrentRunID: &currentRunID,
+			}); err != nil {
+				t.Fatalf("create task: %v", err)
+			}
+			inFlight := &model.Run{
+				RunID: runID, TaskID: taskID, WorkerRole: "ReviewerWorker", Status: model.RunStatusRunning,
+				RunnerEndpoint: "http://runner-a", ExternalID: runID,
+			}
+			if err := fixture.runs.Create(ctx, inFlight); err != nil {
+				t.Fatalf("create run: %v", err)
+			}
+			if err := executionRepo.Create(ctx, &model.AgentExecution{
+				RunID: runID, ExecutionID: runID, Provider: "codex-cli", Status: model.AgentExecutionStatusRunning,
+				RequestHash: "hash-" + runID, RunnerEndpoint: "http://runner-a",
+			}); err != nil {
+				t.Fatalf("create execution: %v", err)
+			}
+			const expiredRunID = "run-restored-expired"
+			seedFailedSnapshotRun(t, ctx, fixture, expiredRunID, model.RunStatusFailed, fixture.now.Add(-8*24*time.Hour))
+
+			checks := 0
+			results, residual, err := fixture.orch.CleanupDisabledTenantArtifacts(ctx, func(context.Context) (bool, error) {
+				checks++
+				return checks < tc.restoredOnCheck, nil
+			})
+			if err != nil || !residual {
+				t.Fatalf("restored tenant cleanup must report residual without error: residual=%v err=%v results=%+v", residual, err, results)
+			}
+			stored, err := fixture.runs.GetByRunID(ctx, runID)
+			if err != nil || stored.Status != model.RunStatusRunning || stored.CompletedAt != nil {
+				t.Fatalf("restored tenant in-flight run must remain running: %+v err=%v", stored, err)
+			}
+			expired, err := fixture.runs.GetByRunID(ctx, expiredRunID)
+			if err != nil || expired.ArtifactsPurgedAt != nil {
+				t.Fatalf("restored tenant expired run must not be purged: %+v err=%v", expired, err)
+			}
+			var stops int64
+			if err := fixture.db.Model(&model.StopRequest{}).Count(&stops).Error; err != nil {
+				t.Fatalf("count stop requests: %v", err)
+			}
+			if stops != 0 {
+				t.Fatalf("restored tenant must not receive stop requests: %d", stops)
+			}
+			if len(fixture.store.deleted) != 0 {
+				t.Fatalf("restored tenant must not delete artifacts: %v", fixture.store.deleted)
+			}
+		})
+	}
+}
+
 func TestCleanupDisabledTenantArtifactsStopsInFlightRuns(t *testing.T) {
 	ctx := context.Background()
 	fixture := newArtifactCleanupFixture(t, t.TempDir())

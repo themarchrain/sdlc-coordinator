@@ -37,6 +37,7 @@ import (
 type engineShared struct {
 	cfg                   config.Config
 	logger                *zap.Logger
+	control               *controlplane.Service
 	poolSource            *runnerpool.ControlPlanePoolSource
 	runnerClientFactory   func(endpoint string) orchestrator.ReviewerRunnerClient
 	resultTokenSecret     []byte
@@ -292,6 +293,14 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	reviewerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)
 	developerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)
 	testerRunnerCoordinator.SetDispatchRevisionGuard(shared.dispatchRevisionGuard)
+	if shared.control != nil {
+		ownershipVerifier := func(ctx context.Context, endpoint string) (bool, error) {
+			return shared.control.Repository().RunnerEndpointOwnedByTenant(ctx, tenantID, endpoint)
+		}
+		reviewerRunnerCoordinator.SetRunnerEndpointOwnershipVerifier(ownershipVerifier)
+		developerRunnerCoordinator.SetRunnerEndpointOwnershipVerifier(ownershipVerifier)
+		testerRunnerCoordinator.SetRunnerEndpointOwnershipVerifier(ownershipVerifier)
+	}
 
 	return &tenantEngine{
 		tenantID:     tenantID,
@@ -323,6 +332,9 @@ type enginePool struct {
 	reapMu      sync.Mutex
 	reapBackoff map[uint]disabledTenantReapBackoff
 	now         func() time.Time
+	// beforeDisabledTenantStatusCheck 在每次停用组织状态复核前触发，供生命周期
+	// 测试注入并发恢复；生产为 nil。
+	beforeDisabledTenantStatusCheck func(tenantID uint)
 }
 
 type disabledTenantReapBackoff struct {
@@ -332,6 +344,9 @@ type disabledTenantReapBackoff struct {
 
 // newEnginePool 准备租户引擎的惰性构造；引擎随首次访问逐个建立。
 func newEnginePool(resolver tenantdb.UnmanagedResolver, control *controlplane.Service, shared engineShared, logger *zap.Logger) *enginePool {
+	if shared.control == nil {
+		shared.control = control
+	}
 	return &enginePool{
 		engines:     map[uint]*tenantEngine{},
 		resolver:    resolver,
@@ -618,6 +633,20 @@ func (p *enginePool) reapDisabledTenantRunners(ctx context.Context) {
 		if p.disabledReapRetryPending(tenantID, p.reapNow()) {
 			continue
 		}
+		stillDisabled, statusErr := p.tenantStillDisabled(reapCtx, tenantID)
+		if statusErr != nil {
+			failures, delay := p.recordDisabledReapFailure(tenantID, p.reapNow())
+			if p.logger != nil {
+				p.logger.Warn("verify disabled tenant status failed",
+					zap.Uint("tenant_id", tenantID), zap.Int("attempts", failures),
+					zap.Duration("backoff", delay), zap.Error(statusErr))
+			}
+			continue
+		}
+		if !stillDisabled {
+			p.clearDisabledReapBackoff(tenantID)
+			continue
+		}
 		engine, err := p.engineForTenant(tenantID)
 		if err != nil {
 			failures, delay := p.recordDisabledReapFailure(tenantID, p.reapNow())
@@ -638,7 +667,10 @@ func (p *enginePool) reapDisabledTenantRunners(ctx context.Context) {
 			return
 		}
 		engineCtx, engineCancel := context.WithTimeout(reapCtx, tenantBudget)
-		results, hasResidual, cleanupErr := engine.orch.CleanupDisabledTenantArtifacts(engineCtx)
+		guard := func(checkCtx context.Context) (bool, error) {
+			return p.tenantStillDisabled(checkCtx, tenantID)
+		}
+		results, hasResidual, cleanupErr := engine.orch.CleanupDisabledTenantArtifacts(engineCtx, guard)
 		timedOut := errors.Is(cleanupErr, context.DeadlineExceeded) || errors.Is(engineCtx.Err(), context.DeadlineExceeded)
 		engineCancel()
 		cleanupFailed := logArtifactCleanupErrors(p.logger, tenantID, results)
@@ -681,6 +713,20 @@ func (p *enginePool) reapDisabledTenantRunners(ctx context.Context) {
 		}
 		p.evictTenantEngine(tenantID)
 	}
+}
+
+func (p *enginePool) tenantStillDisabled(ctx context.Context, tenantID uint) (bool, error) {
+	if p.beforeDisabledTenantStatusCheck != nil {
+		p.beforeDisabledTenantStatusCheck(tenantID)
+	}
+	tenant, err := p.index.GetTenant(ctx, tenantID)
+	if err != nil {
+		if errors.Is(err, controlplane.ErrTenantNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return tenant.Status == controlplane.TenantStatusDisabled, nil
 }
 
 func (p *enginePool) reapNow() time.Time {
