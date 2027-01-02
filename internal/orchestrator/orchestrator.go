@@ -227,7 +227,7 @@ type Orchestrator struct {
 	developerRunnerSettings        ReviewerRunnerSettings
 	testerRunner                   TesterRunnerExecutionCoordinator
 	testerRunnerSettings           ReviewerRunnerSettings
-	runnerDispatchPreflight        func(context.Context, ReviewerRunnerSettings) error
+	runnerDispatchPreflight        func(context.Context, ReviewerRunnerSettings, string) error
 	verificationArtifacts          VerificationArtifactReader
 	mergeAudits                    MergeGateAuditRepository
 	autoMergeEnabled               func(context.Context) bool
@@ -371,13 +371,19 @@ func WithTesterRunner(coordinator TesterRunnerExecutionCoordinator, settings Rev
 	}
 }
 
-func WithRunnerDispatchPreflight(guard DispatchRevisionGuard, lookup func(context.Context) RunnerSelection, resolve func(string) (runner.ProviderConfig, error)) Option {
+func WithRunnerDispatchPreflight(guard DispatchRevisionGuard, lookup func(context.Context, string) RunnerSelection, resolve func(string) (runner.ProviderConfig, error)) Option {
 	return func(o *Orchestrator) {
 		if guard == nil {
 			return
 		}
-		o.runnerDispatchPreflight = func(ctx context.Context, settings ReviewerRunnerSettings) error {
-			provider, _, err := resolveRunnerExecution(ctx, lookup, resolve, settings.Provider, settings.TaskTimeout, &model.Run{})
+		o.runnerDispatchPreflight = func(ctx context.Context, settings ReviewerRunnerSettings, role string) error {
+			var selectionLookup func(context.Context) RunnerSelection
+			if lookup != nil {
+				selectionLookup = func(ctx context.Context) RunnerSelection {
+					return lookup(ctx, role)
+				}
+			}
+			provider, _, err := resolveRunnerExecution(ctx, selectionLookup, resolve, settings.Provider, settings.TaskTimeout, &model.Run{})
 			if err != nil {
 				return err
 			}
@@ -1171,7 +1177,7 @@ func (o *Orchestrator) RecoverExpiredTasks(ctx context.Context, limit int) ([]Re
 
 func (o *Orchestrator) startRunnerRun(ctx context.Context, task *model.Task, settings ReviewerRunnerSettings) (*model.Run, *model.Task, error) {
 	if o.runnerDispatchPreflight != nil {
-		if err := o.runnerDispatchPreflight(ctx, settings); err != nil {
+		if err := o.runnerDispatchPreflight(ctx, settings, task.Role); err != nil {
 			return nil, nil, err
 		}
 	}

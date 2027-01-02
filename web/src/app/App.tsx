@@ -18,6 +18,7 @@ const DataExplorerPage = lazy(() => import('../pages/DataExplorerPage').then((mo
 const OperationsPage = lazy(() => import('../pages/OperationsPage').then((module) => ({ default: module.OperationsPage })))
 const OrgManagementPage = lazy(() => import('../portal/OrgManagementPage').then((module) => ({ default: module.OrgManagementPage })))
 const OrgConfigurationPage = lazy(() => import('../pages/OrgConfigurationPage').then((module) => ({ default: module.OrgConfigurationPage })))
+const OrgAgentSettingsPage = lazy(() => import('../pages/OrgAgentSettingsPage').then((module) => ({ default: module.OrgAgentSettingsPage })))
 const PeoplePage = lazy(() => import('../pages/PeoplePage').then((module) => ({ default: module.PeoplePage })))
 const RepositoriesPage = lazy(() => import('../pages/RepositoriesPage').then((module) => ({ default: module.RepositoriesPage })))
 const RequirementsPage = lazy(() => import('../pages/RequirementsPage').then((module) => ({ default: module.RequirementsPage })))
@@ -84,6 +85,7 @@ function AdminRoutes() {
           <Route path="org" element={<RoleGate min="tenant_admin"><OrgManagementPage /></RoleGate>} />
           {/* 组织段运行配置（代码仓库默认值+通知）：组织管理员向导，保存热生效。 */}
           <Route path="org/settings" element={<RoleGate min="tenant_admin"><OrgConfigurationPage /></RoleGate>} />
+          <Route path="org/settings/agents" element={<RoleGate min="tenant_admin"><OrgAgentSettingsPage /></RoleGate>} />
           <Route path="requirements" element={<SupportOnlyGate><RequirementsPage /></SupportOnlyGate>} />
           <Route path="repositories" element={<RoleGate min="tenant_admin"><SupportOnlyGate><RepositoriesPage /></SupportOnlyGate></RoleGate>} />
           <Route path="review-templates" element={<RoleGate min="tenant_admin"><SupportOnlyGate><ReviewTemplatesGate><ReviewTemplatesPage /></ReviewTemplatesGate></SupportOnlyGate></RoleGate>} />

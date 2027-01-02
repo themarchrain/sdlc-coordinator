@@ -246,23 +246,6 @@
       "autoMerge": "自动合并",
       "autoMergeHintTitle": "自动合并",
       "autoMergeHint": "开启后，审查与验证证据全绿的 MR 由系统自动合并；缺一环即回落人工。默认关闭。关闭了自动验证（Tester）的仓库因缺少验证证据，不会触发自动合并。",
-      "capabilitiesFailedTitle": "系统能力加载失败",
-      "capabilitiesFailedDescription": "无法读取系统当前支持的 CLI 列表；执行 CLI 暂不可修改，请刷新页面后重试。",
-      "runner": "执行 CLI",
-      "followDefault": "跟随系统默认",
-      "reason": "（{{reason}}）",
-      "effort": "推理强度",
-      "effortHintTitle": "推理强度",
-      "effortHint": "CLI 的思考深度档位；留空跟随系统默认。",
-      "developerEffort": "开发推理强度",
-      "developerEffortHint": "开发类任务使用的思考深度档位；留空跟随组织默认（通用推理强度，再空跟随系统默认）。",
-      "reviewerEffort": "审查推理强度",
-      "reviewerEffortHint": "审查类任务使用的思考深度档位；留空跟随组织默认（通用推理强度，再空跟随系统默认）。",
-      "testerEffort": "验证推理强度",
-      "testerEffortHint": "验证类任务使用的思考深度档位；留空跟随组织默认（通用推理强度，再空跟随系统默认）。",
-      "roleEffortPlaceholder": "跟随组织默认",
-      "timeout": "单任务超时（分钟）",
-      "timeoutExtra": "超时后 Runner 终止本次 Agent 进程；留空跟随系统默认。",
       "rework": "额外允许接续开发的人员",
       "reworkHintTitle": "额外允许接续开发的人员",
       "reworkHint": "从人员资产选择；MR 作者、负责人和 Reviewer 无需重复填写。额外允许人员按平台身份解析；无匹配时，接续开发授权退化为作者 ∪ 白名单。",
@@ -296,17 +279,73 @@
       "description": "配置原子写入本组织的租户库，保存后立即生效，不需要重启服务，也不影响其他组织。",
       "codehost": "代码仓库",
       "notification": "IM 通知",
-      "runner": "执行 CLI",
-      "effort": "推理强度",
-      "developerEffort": "开发推理强度",
-      "reviewerEffort": "审查推理强度",
-      "testerEffort": "验证推理强度",
-      "followOrgDefaultWithFallback": "跟随组织默认（实际通用档位或跟随系统默认）",
-      "timeout": "单任务超时",
       "notFilled": "未填写",
-      "followDefault": "跟随系统默认",
-      "minutes": "{{minutes}} 分钟",
+      "agentSettingsLink": "前往智能体设置",
       "fieldErrorsTitle": "以下字段未通过校验"
+    }
+  },
+  "agentSettings": {
+    "title": "智能体设置",
+    "actions": {
+      "discard": "撤销修改",
+      "save": "保存设置"
+    },
+    "cards": {
+      "defaults": "组织默认配置",
+      "roles": "按角色独立覆盖"
+    },
+    "fields": {
+      "defaultAgent": "默认 Agent",
+      "defaultEffort": "默认思考强度",
+      "taskTimeout": "单任务超时（分钟）"
+    },
+    "options": {
+      "followSystemDefault": "跟随系统默认",
+      "reason": "（{{reason}}）",
+      "effort": {
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "xhigh": "超高",
+        "max": "最高"
+      }
+    },
+    "roles": {
+      "developer": "DeveloperWorker（开发）",
+      "reviewer": "ReviewerWorker（审查）",
+      "tester": "TesterWorker（测试）",
+      "short": {
+        "developer": "开发",
+        "reviewer": "审查",
+        "tester": "测试"
+      }
+    },
+    "controls": {
+      "roleAgent": "{{role}} Agent",
+      "roleEffort": "{{role}}思考强度"
+    },
+    "effective": {
+      "title": "当前生效结果",
+      "sources": {
+        "role": "角色覆盖",
+        "organization": "组织默认",
+        "system": "系统默认"
+      },
+      "unsupported": "{{tool}} 当前未接入系统"
+    },
+    "capabilitiesFailed": {
+      "title": "系统能力加载失败",
+      "description": "无法读取当前支持的 CLI 列表；Agent 选择暂不可修改，思考强度与超时仍可编辑。"
+    },
+    "validation": {
+      "fieldErrorsTitle": "以下字段未通过校验"
+    },
+    "save": {
+      "saved": "智能体设置已保存并生效",
+      "validationFailed": "配置仍有未通过的字段",
+      "conflict": "组织配置已被其他管理员更新，请刷新页面后重试",
+      "failed": "保存智能体设置失败",
+      "incomplete": "组织配置状态不完整"
     }
   },
   "people": {

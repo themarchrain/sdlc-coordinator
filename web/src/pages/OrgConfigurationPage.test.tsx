@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -35,24 +35,6 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-async function selectOption(comboboxName: string, optionLabel: string) {
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: comboboxName }))
-  await waitFor(() => {
-    const option = Array.from(document.querySelectorAll('.ant-select-item-option')).find((element) =>
-      element.textContent?.trim() === optionLabel
-      && !element.closest('.ant-select-dropdown')?.classList.contains('ant-select-dropdown-hidden'))
-    expect(option).toBeTruthy()
-    fireEvent.click(option as HTMLElement)
-  })
-}
-
-function clearSelect(comboboxName: string) {
-  const select = screen.getByRole('combobox', { name: comboboxName }).closest('.ant-select') as HTMLElement
-  const clear = select.querySelector('.ant-select-clear') as HTMLElement
-  expect(clear).toBeTruthy()
-  fireEvent.mouseDown(clear)
-}
-
 beforeEach(() => {
   vi.spyOn(adminApi, 'listPeople').mockResolvedValue({
     items: [
@@ -61,44 +43,10 @@ beforeEach(() => {
     ],
     page: 1, page_size: 100, total: 2,
   })
-  // 默认系统能力：三个 CLI 全部可用（具体置灰行为在专门用例覆盖）。
-  vi.spyOn(adminApi, 'configurationCapabilities').mockResolvedValue({
-    supported_clis: ['codex-cli', 'claude-cli', 'pi-cli'],
-    cli_reasons: {},
-  })
 })
 
 describe('OrgConfigurationPage', () => {
-  it('disables unsupported cli options with reasons', async () => {
-    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
-    vi.spyOn(adminApi, 'configurationCapabilities').mockResolvedValue({
-      supported_clis: ['pi-cli'],
-      cli_reasons: { 'codex-cli': '未配置 openai-responses 槽位', 'claude-cli': '未配置 anthropic-messages 槽位' },
-    })
-    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
-    await screen.findByText('保存启用')
 
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: '执行 CLI' }))
-    const codexOption = (await screen.findAllByText('Codex')).find((element) => element.closest('.ant-select-item-option'))!.closest('.ant-select-item-option') as HTMLElement
-    expect(codexOption).toHaveClass('ant-select-item-option-disabled')
-    expect(within(codexOption).getByText(/未配置 openai-responses 槽位/)).toBeInTheDocument()
-    const claudeOption = (await screen.findAllByText('Claude Code')).find((element) => element.closest('.ant-select-item-option'))!.closest('.ant-select-item-option') as HTMLElement
-    expect(claudeOption).toHaveClass('ant-select-item-option-disabled')
-    expect(within(claudeOption).getByText(/未配置 anthropic-messages 槽位/)).toBeInTheDocument()
-    const piOption = (await screen.findAllByText('Pi')).find((element) => element.closest('.ant-select-item-option'))!.closest('.ant-select-item-option') as HTMLElement
-    expect(piOption).not.toHaveClass('ant-select-item-option-disabled')
-  })
-
-  it('fails closed when capabilities cannot load', async () => {
-    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
-    vi.spyOn(adminApi, 'configurationCapabilities').mockRejectedValue(new Error('capabilities down'))
-    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
-
-    expect(await screen.findByText('系统能力加载失败')).toBeInTheDocument()
-    const cliSelect = screen.getByRole('combobox', { name: '执行 CLI' }).closest('.ant-select') as HTMLElement
-    // fail closed：下拉整体禁用，不展示可选状态。
-    expect(cliSelect).toHaveClass('ant-select-disabled')
-  })
 
   it('renders the three org-scoped wizard steps', async () => {
     vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
@@ -144,17 +92,15 @@ describe('OrgConfigurationPage', () => {
     await screen.findByText('保存启用')
 
     expect(screen.queryByText(/开启后，审查与验证证据全绿的 MR/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/CLI 的思考深度档位/)).not.toBeInTheDocument()
     expect(screen.queryByText(/此处的平台与地址作为新增仓库表单的默认值/)).not.toBeInTheDocument()
     expect(screen.queryByText(/额外允许人员按平台身份解析/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/组织任务用哪个命令行 Agent 执行/)).not.toBeInTheDocument()
     expect(screen.queryByText(/从人员资产选择；MR 作者、负责人和 Reviewer/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: '执行 CLI' })).not.toBeInTheDocument()
+    expect(screen.queryByText('推理强度')).not.toBeInTheDocument()
+    expect(screen.queryByText('单任务超时（分钟）')).not.toBeInTheDocument()
 
     fireEvent.mouseEnter(screen.getByRole('button', { name: '关于 自动合并' }))
     expect(await screen.findByText(/缺一环即回落人工/)).toBeInTheDocument()
-
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '关于 推理强度' }))
-    expect(await screen.findByText(/CLI 的思考深度档位/)).toBeInTheDocument()
 
     fireEvent.mouseEnter(screen.getByRole('button', { name: '关于 平台地址' }))
     expect(await screen.findByText(/此处的平台与地址作为新增仓库表单的默认值/)).toBeInTheDocument()
@@ -330,194 +276,8 @@ describe('OrgConfigurationPage', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
-  it('selects the runner CLI on the first step and saves it', async () => {
-    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
-    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
-    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
 
-    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
-    await screen.findByText('保存启用')
 
-    expect(screen.getAllByText('执行 CLI').length).toBeGreaterThan(0)
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: '执行 CLI' }))
-    fireEvent.click(await screen.findByText('Codex'))
-
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      expected_revision: 3,
-      config: expect.objectContaining({
-        // effort/超时无表单改动时空值原样往返（跟随系统默认）。
-        runner: { provider: 'codex-cli', effort: '', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '' },
-      }),
-    }))
-    // antd message 门户跨测试残留,用 All 变体容忍先前用例的未过期提示。
-    expect((await screen.findAllByText('组织配置已保存并生效')).length).toBeGreaterThan(0)
-  })
-
-  it('sets the task timeout on the first step and saves it', async () => {
-    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
-    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
-    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
-
-    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
-    await screen.findByText('保存启用')
-
-    fireEvent.change(screen.getByLabelText('单任务超时（分钟）'), { target: { value: '45' } })
-
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      config: expect.objectContaining({
-        runner: { provider: '', effort: '', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '45m' },
-      }),
-    }))
-  })
-
-  it('selects the effort level on the first step and saves it', async () => {
-    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
-    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
-    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
-
-    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
-    await screen.findByText('保存启用')
-
-    expect(screen.getAllByText('推理强度').length).toBeGreaterThan(0)
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: '推理强度' }))
-    fireEvent.click(await screen.findByText('xhigh'))
-
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      config: expect.objectContaining({
-        runner: { provider: '', effort: 'xhigh', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '' },
-      }),
-    }))
-  })
-
-  describe.each([
-    { label: 'Codex', provider: 'codex-cli', icon: '.agent-icon--codex' },
-    { label: 'Claude Code', provider: 'claude-cli', icon: '.agent-icon--claude' },
-    { label: 'Pi', provider: 'pi-cli', icon: '.agent-icon--pi' },
-  ])('runner CLI $label', ({ label, provider, icon }) => {
-    it('shows the CLI brand icon in options, selection and summary', async () => {
-      vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
-      render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
-      await screen.findByText('保存启用')
-
-      fireEvent.mouseDown(screen.getByRole('combobox', { name: '执行 CLI' }))
-      const chosen = (await screen.findAllByText(label)).find((element) => element.closest('.ant-select-item-option'))!.closest('.ant-select-item-option') as HTMLElement
-      expect(chosen.querySelector(icon)).toBeInTheDocument()
-      expect(within(chosen).getByText(label)).toBeInTheDocument()
-
-      fireEvent.click(within(chosen).getByText(label))
-      const cliSelect = screen.getByRole('combobox', { name: '执行 CLI' }).closest('.ant-select') as HTMLElement
-      const selection = cliSelect.querySelector('.ant-select-selection-item')!
-      expect(selection.querySelector(icon)).toBeInTheDocument()
-      expect(selection).toHaveTextContent(label)
-
-      fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-      fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-      const summaryRow = within(document.querySelector('.configuration-summary-grid') as HTMLElement).getByText('执行 CLI').closest('div')!
-      expect(summaryRow.querySelector(icon)).toBeInTheDocument()
-      expect(summaryRow.querySelector('strong')).toHaveTextContent(label)
-      expect(summaryRow.querySelector('strong')).not.toHaveTextContent(provider)
-    })
-
-    it('saves the raw CLI value without changing other runner fields', async () => {
-      vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
-      vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
-      const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
-
-      render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
-      await screen.findByText('保存启用')
-
-      fireEvent.mouseDown(screen.getByRole('combobox', { name: '执行 CLI' }))
-      fireEvent.click(await screen.findByText(label))
-      fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-      fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-      fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
-
-      await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-      expect(update).toHaveBeenCalledWith(expect.objectContaining({
-        config: expect.objectContaining({
-          runner: { provider, effort: '', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '' },
-        }),
-      }))
-    })
-  })
-
-  it('renders the product name for a stored provider code', async () => {
-    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue({
-      ...view,
-      config: { ...view.config, runner: { ...view.config.runner, provider: 'claude-cli' } },
-    })
-    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
-    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
-
-    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
-    await screen.findByText('保存启用')
-
-    const cliSelect = screen.getByRole('combobox', { name: '执行 CLI' }).closest('.ant-select') as HTMLElement
-    const selection = cliSelect.querySelector('.ant-select-selection-item')!
-    expect(selection).toHaveTextContent('Claude Code')
-    expect(selection.querySelector('.agent-icon--claude')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('switch', { name: '自动合并' }))
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      config: expect.objectContaining({ runner: { provider: 'claude-cli', effort: '', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '' } }),
-    }))
-  })
-
-  it('preserves inherit-default presentation and empty provider on save', async () => {
-    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
-    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
-    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
-
-    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
-    await screen.findByText('保存启用')
-
-    // 仅改回原值不算变更，这里额外切换自动合并，确保按钮走真实保存路径。
-    fireEvent.click(screen.getByRole('switch', { name: '自动合并' }))
-
-    const cliSelect = screen.getByRole('combobox', { name: '执行 CLI' }).closest('.ant-select') as HTMLElement
-    expect(within(cliSelect).getByText('跟随系统默认')).toBeInTheDocument()
-    expect(cliSelect.querySelector('.agent-icon')).toBeNull()
-
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: '执行 CLI' }))
-    fireEvent.click(await screen.findByText('Claude Code'))
-    expect(cliSelect.querySelector('.agent-icon--claude')).toBeInTheDocument()
-
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: '执行 CLI' }))
-    fireEvent.click(screen.getAllByText('跟随系统默认').find((element) => element.closest('.ant-select-item-option'))!)
-    expect(cliSelect.querySelector('.agent-icon')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    const summaryRow = within(document.querySelector('.configuration-summary-grid') as HTMLElement).getByText('执行 CLI').closest('div')!
-    expect(summaryRow.querySelector('strong')).toHaveTextContent('跟随系统默认')
-    expect(summaryRow.querySelector('.agent-icon')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      config: expect.objectContaining({ runner: { provider: '', effort: '', role_efforts: { developer: '', reviewer: '', tester: '' }, task_timeout: '' } }),
-    }))
-  })
 
   it('skips validation and save when the form matches the loaded configuration', async () => {
     vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
@@ -652,119 +412,65 @@ describe('OrgConfigurationPage', () => {
     expect(update).toHaveBeenCalledTimes(1)
   })
 
-  it('loads a configuration without role efforts as unchanged', async () => {
+
+
+
+  it('links to the agent settings page from the summary step', async () => {
     vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
-    const validate = vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
-    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
 
     render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
     await screen.findByText('保存启用')
-
-    for (const label of ['开发推理强度', '审查推理强度', '验证推理强度']) {
-      const select = screen.getByRole('combobox', { name: label }).closest('.ant-select') as HTMLElement
-      expect(within(select).getByText('跟随组织默认')).toBeInTheDocument()
-    }
-
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
 
-    expect(await screen.findByText('没有需要保存的改动')).toBeInTheDocument()
-    expect(validate).not.toHaveBeenCalled()
-    expect(update).not.toHaveBeenCalled()
+    expect(screen.getByRole('link', { name: '前往智能体设置' })).toHaveAttribute('href', '/org/settings/agents')
   })
 
-  it('saves distinct per-role efforts selected on the first step', async () => {
-    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+  it('preserves loaded runner settings when saving codehost and notification changes', async () => {
+    const runner = {
+      provider: 'claude-cli' as const,
+      effort: 'high' as const,
+      role_providers: { developer: 'codex-cli' as const, reviewer: '' as const, tester: 'pi-cli' as const },
+      role_efforts: { developer: 'low' as const, reviewer: 'xhigh' as const, tester: '' as const },
+      task_timeout: '30m',
+    }
+    const withRunner: TenantConfigurationView = {
+      ...view,
+      config: {
+        ...view.config,
+        im: {
+          ...view.config.im,
+          telegram: { ...view.config.im.telegram, mention_map: { alice: '@alice' } },
+          feishu: { ...view.config.im.feishu, mention_map: { bob: '@bob' } },
+        },
+        runner,
+      },
+    }
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(withRunner)
     vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
-    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...view, revision: 4 })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...withRunner, revision: 4 })
 
     render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
     await screen.findByText('保存启用')
-
-    await selectOption('开发推理强度', 'high')
-    await selectOption('审查推理强度', 'xhigh')
-    await selectOption('验证推理强度', 'low')
-
+    fireEvent.click(screen.getByRole('switch', { name: '自动合并' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'IM 通知渠道' }))
+    fireEvent.click(await screen.findByText('Telegram'))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
 
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     expect(update).toHaveBeenCalledWith(expect.objectContaining({
+      expected_revision: 3,
       config: expect.objectContaining({
-        runner: {
-          provider: '',
-          effort: '',
-          role_efforts: { developer: 'high', reviewer: 'xhigh', tester: 'low' },
-          task_timeout: '',
-        },
+        codehost: expect.objectContaining({ auto_merge_enabled: true }),
+        im: expect.objectContaining({
+          provider: 'telegram',
+          telegram: expect.objectContaining({ mention_map: { alice: '@alice' } }),
+          feishu: expect.objectContaining({ mention_map: { bob: '@bob' } }),
+        }),
+        runner,
       }),
     }))
-  })
-
-  it('clears a role effort back to the org default on save', async () => {
-    const withRoleEfforts: TenantConfigurationView = {
-      ...view,
-      config: {
-        ...view.config,
-        runner: {
-          provider: '',
-          effort: 'medium',
-          role_efforts: { developer: 'high', reviewer: 'xhigh', tester: 'low' },
-          task_timeout: '',
-        },
-      },
-    }
-    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(withRoleEfforts)
-    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
-    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue({ ...withRoleEfforts, revision: 4 })
-
-    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
-    await screen.findByText('保存启用')
-
-    clearSelect('开发推理强度')
-
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: /保存并生效/ }))
-
-    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      config: expect.objectContaining({
-        runner: {
-          provider: '',
-          effort: 'medium',
-          role_efforts: { developer: '', reviewer: 'xhigh', tester: 'low' },
-          task_timeout: '',
-        },
-      }),
-    }))
-  })
-
-  it('shows per-role efforts in the summary with org default fallback', async () => {
-    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue({
-      ...view,
-      config: {
-        ...view.config,
-        runner: {
-          provider: '',
-          effort: '',
-          role_efforts: { developer: 'high', reviewer: '', tester: 'max' },
-          task_timeout: '',
-        },
-      },
-    })
-
-    render(<MemoryRouter initialEntries={['/org/settings']}><OrgConfigurationPage /></MemoryRouter>)
-    await screen.findByText('保存启用')
-
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-
-    const grid = document.querySelector('.configuration-summary-grid') as HTMLElement
-    expect(within(grid).getByText('开发推理强度').closest('div')!.querySelector('strong')).toHaveTextContent('high')
-    expect(within(grid).getByText('审查推理强度').closest('div')!.querySelector('strong')).toHaveTextContent('跟随组织默认（实际通用档位或跟随系统默认）')
-    expect(within(grid).getByText('验证推理强度').closest('div')!.querySelector('strong')).toHaveTextContent('max')
   })
 })

@@ -7,7 +7,6 @@ import {
   Divider,
   Form,
   Input,
-  InputNumber,
   Select,
   Steps,
   Switch,
@@ -15,19 +14,16 @@ import {
 } from 'antd'
 
 import { CheckCircleOutlined, PlusOutlined } from '@ant-design/icons'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 import { AdminApiError, adminApi } from '../api/client'
 import type {
-  ConfigurationCapabilities,
   ConfigurationValidationResult,
   Person,
   TenantConfigurationUpdateRequest,
   TenantConfigurationView,
 } from '../api/types'
-import { AgentIcon } from '../components/AgentIcon'
-import { agentProviderLabel } from '../content/agent-providers'
 import { ErrorState, LoadingState } from '../components/PageState'
 import { PageHeading } from '../components/PageHeading'
 import { TermHint } from '../components/TermHint'
@@ -42,22 +38,15 @@ import {
   type ConfigurationPeopleSelection,
 } from './configurationPeople'
 import { feedback } from '../ui/feedback'
+import { fieldErrorsFrom, sameValue } from './tenantConfigForm'
 
 type OrgConfigSecrets = NonNullable<TenantConfigurationUpdateRequest['secrets']>
-type OrgConfigFormValues = TenantConfigurationUpdateRequest['config'] & {
-  // 表单内超时以分钟编辑，提交前换算回时长字符串（空=跟随系统默认）。
-  runner?: TenantConfigurationUpdateRequest['config']['runner'] & { task_timeout_minutes?: number }
+type OrgConfigFormValues = Omit<TenantConfigurationUpdateRequest['config'], 'runner'> & {
   people: ConfigurationPeopleSelection
   secrets: OrgConfigSecrets
 }
 
 const stepTitles = ['codehost', 'notification', 'summary'] as const
-const effortLevels = ['low', 'medium', 'high', 'xhigh', 'max']
-const roleEffortFields = [
-  { role: 'developer', labelKey: 'developerEffort' },
-  { role: 'reviewer', labelKey: 'reviewerEffort' },
-  { role: 'tester', labelKey: 'testerEffort' },
-] as const
 
 // OrgConfigurationPage 是组织管理员的组织段配置向导：代码仓库默认值、
 // 接续开发白名单、IM 通知与固定提醒人。保存即热生效，无需重启。
@@ -68,8 +57,6 @@ export function OrgConfigurationPage() {
   const [form] = Form.useForm<OrgConfigFormValues>()
   const [view, setView] = useState<TenantConfigurationView>()
   const [people, setPeople] = useState<Person[]>([])
-  const [capabilities, setCapabilities] = useState<ConfigurationCapabilities>()
-  const [capabilitiesFailed, setCapabilitiesFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>()
   const [step, setStep] = useState(0)
@@ -86,18 +73,6 @@ export function OrgConfigurationPage() {
       .catch(setError)
       .finally(() => setLoading(false))
   }, [form])
-
-  useEffect(() => {
-    // 执行 CLI 的可选集合从系统能力派生；读取失败 fail closed（全部禁用），
-    // 绝不回退成全部可选。
-    let active = true
-    setCapabilities((prev) => prev ? { ...prev, cli_reasons: {} } : prev)
-    setCapabilitiesFailed(false)
-    adminApi.configurationCapabilities()
-      .then((next) => { if (active) setCapabilities(next) })
-      .catch(() => { if (active) setCapabilitiesFailed(true) })
-    return () => { active = false }
-  }, [locale])
 
   useEffect(() => {
     setFieldErrors({})
@@ -172,7 +147,7 @@ export function OrgConfigurationPage() {
         <Steps current={step} items={stepItems} size="small" responsive={false} labelPlacement="vertical" />
         <Divider />
         <Form form={form} layout="vertical" requiredMark="optional" className="configuration-form">
-          <div hidden={step !== 0}><CodeHostStep people={people} capabilities={capabilities} capabilitiesFailed={capabilitiesFailed} onManagePeople={() => navigate('/people', { state: { returnTo: '/org/settings' } })} /></div>
+          <div hidden={step !== 0}><CodeHostStep people={people} onManagePeople={() => navigate('/people', { state: { returnTo: '/org/settings' } })} /></div>
           <div hidden={step !== 1}><NotificationStep secrets={view.secrets} people={people} /></div>
           <div hidden={step !== 2}><SummaryStep form={form} fieldErrors={fieldErrors} /></div>
         </Form>
@@ -187,7 +162,7 @@ export function OrgConfigurationPage() {
   </div>
 }
 
-function CodeHostStep({ people, capabilities, capabilitiesFailed, onManagePeople }: { people: Person[]; capabilities?: ConfigurationCapabilities; capabilitiesFailed: boolean; onManagePeople: () => void }) {
+function CodeHostStep({ people, onManagePeople }: { people: Person[]; onManagePeople: () => void }) {
   const { t } = useTranslation()
   const provider = Form.useWatch(['codehost', 'provider']) || 'gitlab'
   const baseURL = Form.useWatch(['codehost', 'base_url']) || ''
@@ -203,36 +178,6 @@ function CodeHostStep({ people, capabilities, capabilitiesFailed, onManagePeople
       <Form.Item name={['codehost', 'base_url']} label={<span>{t('configuration:org.codehost.baseUrl')}<TermHint title={t('configuration:org.codehost.baseUrlHintTitle')} content={t('configuration:org.codehost.baseUrlHint')} /></span>} rules={[{ required: true }, { validator: validateHTTPURL }]}><Input placeholder="https://gitlab.example.com" /></Form.Item>
       <Form.Item name={['codehost', 'auto_merge_enabled']} label={<span>{t('configuration:org.codehost.autoMerge')}<TermHint title={t('configuration:org.codehost.autoMergeHintTitle')} content={t('configuration:org.codehost.autoMergeHint')} /></span>} valuePropName="checked">
         <Switch aria-label={t('configuration:org.codehost.autoMerge')} checkedChildren={t('configuration:org.notification.enabled')} unCheckedChildren={t('configuration:org.notification.disabled')} />
-      </Form.Item>
-      {capabilitiesFailed ? <Alert className="configuration-alert" type="warning" showIcon message={t('configuration:org.codehost.capabilitiesFailedTitle')} description={t('configuration:org.codehost.capabilitiesFailedDescription')} /> : null}
-      <Form.Item name={['runner', 'provider']} label={t('configuration:org.codehost.runner')}>
-        <Select
-          aria-label={t('configuration:org.codehost.runner')}
-          disabled={capabilitiesFailed}
-          options={[{ value: '', label: t('configuration:org.codehost.followDefault') }, ...['codex-cli', 'claude-cli', 'pi-cli'].map((value) => {
-            const reason = capabilities?.cli_reasons?.[value]
-            const supported = capabilities?.supported_clis?.includes(value) ?? false
-            return {
-              value,
-              disabled: !supported,
-              label: <span className="agent-provider-label"><AgentIcon provider={value} />{agentProviderLabel(value)}{reason ? <span className="cli-option-reason">{t('configuration:org.codehost.reason', { reason })}</span> : null}</span>,
-            }
-          })]}
-        />
-      </Form.Item>
-      <Form.Item name={['runner', 'effort']} label={<span>{t('configuration:org.codehost.effort')}<TermHint title={t('configuration:org.codehost.effortHintTitle')} content={t('configuration:org.codehost.effortHint')} /></span>}>
-        <Select aria-label={t('configuration:org.codehost.effort')} allowClear options={effortLevels.map((value) => ({ value, label: value }))} />
-      </Form.Item>
-      {roleEffortFields.map(({ role, labelKey }) => {
-        const label = t(`configuration:org.codehost.${labelKey}`)
-        return (
-          <Form.Item key={role} name={['runner', 'role_efforts', role]} getValueProps={(value) => ({ value: value || undefined })} label={<span>{label}<TermHint title={label} content={t(`configuration:org.codehost.${role}EffortHint`)} /></span>}>
-            <Select aria-label={label} allowClear placeholder={t('configuration:org.codehost.roleEffortPlaceholder')} options={effortLevels.map((value) => ({ value, label: value }))} />
-          </Form.Item>
-        )
-      })}
-      <Form.Item name={['runner', 'task_timeout_minutes']} label={t('configuration:org.codehost.timeout')} extra={t('configuration:org.codehost.timeoutExtra')}>
-        <InputNumber aria-label={t('configuration:org.codehost.timeout')} min={1} max={240} precision={0} className="mono" placeholder={t('configuration:org.codehost.followDefault')} />
       </Form.Item>
       <Form.Item name={['people', 'rework_person_ids']} label={<span>{t('configuration:org.codehost.rework')}<TermHint title={t('configuration:org.codehost.reworkHintTitle')} content={t('configuration:org.codehost.reworkHint')} /></span>}><Select mode="multiple" options={codeHostOptions} placeholder={t('configuration:org.codehost.selectPeople')} /></Form.Item>
     </div>
@@ -283,13 +228,10 @@ function SummaryStep({ form, fieldErrors }: { form: FormInstance<OrgConfigFormVa
     <div className="configuration-summary-grid">
       <div><span>{t('configuration:org.summary.codehost')}</span><strong>{values?.codehost?.base_url || t('configuration:org.summary.notFilled')}</strong></div>
       <div><span>{t('configuration:org.summary.notification')}</span><strong>{imProviderLabel(values?.im?.provider)}</strong></div>
-      <div><span>{t('configuration:org.summary.runner')}</span><strong><span className="agent-provider-label"><AgentIcon provider={values?.runner?.provider} />{agentProviderLabel(values?.runner?.provider) || t('configuration:org.summary.followDefault')}</span></strong></div>
-      <div><span>{t('configuration:org.summary.effort')}</span><strong>{values?.runner?.effort || t('configuration:org.summary.followDefault')}</strong></div>
-      {roleEffortFields.map(({ role, labelKey }) => (
-        <div key={role}><span>{t(`configuration:org.summary.${labelKey}`)}</span><strong>{values?.runner?.role_efforts?.[role] || t('configuration:org.summary.followOrgDefaultWithFallback')}</strong></div>
-      ))}
-      <div><span>{t('configuration:org.summary.timeout')}</span><strong>{values?.runner?.task_timeout_minutes ? t('configuration:org.summary.minutes', { minutes: values.runner.task_timeout_minutes }) : t('configuration:org.summary.followDefault')}</strong></div>
     </div>
+    <p className="configuration-summary-agent-link">
+      <Link to="/org/settings/agents">{t('configuration:org.summary.agentSettingsLink')}</Link>
+    </p>
     {Object.keys(fieldErrors).length > 0 ? <Alert type="error" showIcon message={t('configuration:org.summary.fieldErrorsTitle')} description={<ul>{Object.entries(fieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>{t('common:labelSeparator')}{detail}</li>)}</ul>} /> : null}
   </div>
 }
@@ -305,21 +247,9 @@ function SecretField({ name, clearName, label, configured, optional = false }: {
 }
 
 function toFormValues(view: TenantConfigurationView, people: Person[]): OrgConfigFormValues {
-  const roleEfforts = view.config.runner.role_efforts
   return {
     codehost: { ...view.config.codehost, rework_allowed_user_ids: view.config.codehost.rework_allowed_user_ids || [] },
     im: { ...view.config.im, reviewer_mentions: view.config.im.reviewer_mentions || [] },
-    runner: {
-      provider: view.config.runner.provider || '',
-      effort: view.config.runner.effort || '',
-      role_efforts: {
-        developer: roleEfforts?.developer || '',
-        reviewer: roleEfforts?.reviewer || '',
-        tester: roleEfforts?.tester || '',
-      },
-      task_timeout: view.config.runner.task_timeout || '',
-      task_timeout_minutes: durationMinutes(view.config.runner.task_timeout),
-    },
     people: resolveTenantConfigurationPeople(view, people),
     secrets: {},
   }
@@ -342,14 +272,19 @@ function toUpdateRequest(values: OrgConfigFormValues, people: Person[], view: Te
         reviewer_mentions: resolved.reviewer_mentions,
       },
       runner: {
-        provider: values.runner?.provider ?? '',
-        effort: values.runner?.effort ?? '',
-        role_efforts: {
-          developer: values.runner?.role_efforts?.developer ?? '',
-          reviewer: values.runner?.role_efforts?.reviewer ?? '',
-          tester: values.runner?.role_efforts?.tester ?? '',
+        provider: view?.config.runner.provider ?? '',
+        effort: view?.config.runner.effort ?? '',
+        role_providers: {
+          developer: view?.config.runner.role_providers?.developer ?? '',
+          reviewer: view?.config.runner.role_providers?.reviewer ?? '',
+          tester: view?.config.runner.role_providers?.tester ?? '',
         },
-        task_timeout: minutesToDuration(values.runner?.task_timeout_minutes),
+        role_efforts: {
+          developer: view?.config.runner.role_efforts?.developer ?? '',
+          reviewer: view?.config.runner.role_efforts?.reviewer ?? '',
+          tester: view?.config.runner.role_efforts?.tester ?? '',
+        },
+        task_timeout: view?.config.runner.task_timeout ?? '',
       },
     },
     secrets: values.secrets || {},
@@ -358,7 +293,7 @@ function toUpdateRequest(values: OrgConfigFormValues, people: Person[], view: Te
 }
 
 // hasConfigurationChanges 用与 save 完全相同的规范化路径比较表单与加载视图：
-// toFormValues + toUpdateRequest 负责超时换算、mention_map 回填、空数组归一与
+// toFormValues + toUpdateRequest 负责 mention_map 回填、空数组归一与
 // 人员 ID 解析，因此编辑后改回原值也会被判为未变更。密钥只在输入非空值，
 // 或对已配置密钥勾选「明确清除」时才算改动。
 function hasConfigurationChanges(values: OrgConfigFormValues, view: TenantConfigurationView, people: Person[]): boolean {
@@ -375,53 +310,9 @@ function hasSecretChanges(secrets: OrgConfigSecrets | undefined, status: TenantC
     || Boolean(secrets.clear_feishu_secret && status.feishu_secret_configured)
 }
 
-// sameValue 做结构比较并忽略对象键顺序；缺失键与 undefined 等价。
-function sameValue(left: unknown, right: unknown): boolean {
-  if (left === right) return true
-  if (Array.isArray(left) || Array.isArray(right)) {
-    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
-    return left.every((item, index) => sameValue(item, right[index]))
-  }
-  if (left && right && typeof left === 'object' && typeof right === 'object') {
-    const leftRecord = left as Record<string, unknown>
-    const rightRecord = right as Record<string, unknown>
-    const keys = new Set([...Object.keys(leftRecord), ...Object.keys(rightRecord)])
-    return [...keys].every((key) => sameValue(leftRecord[key], rightRecord[key]))
-  }
-  return false
-}
-
-// durationMinutes 把时长字符串换算为分钟；空值或非常规形态回 0（表单空态）。
-function durationMinutes(raw: string): number {
-  const match = /^(\d+(?:\.\d+)?)(ms|s|m|h)$/.exec((raw || '').trim())
-  if (!match) return 0
-  const amount = Number(match[1])
-  switch (match[2]) {
-    case 'ms': return Math.max(0, Math.round(amount / 60000))
-    case 's': return Math.max(0, Math.round(amount / 60))
-    case 'h': return Math.round(amount * 60)
-    default: return Math.round(amount)
-  }
-}
-
-// minutesToDuration 把分钟换算回时长字符串；空/非正数返回空串（跟随系统默认）。
-function minutesToDuration(minutes?: number): string {
-  const value = Number(minutes)
-  return Number.isFinite(value) && value > 0 ? `${Math.round(value)}m` : ''
-}
-
 function imProviderLabel(provider?: string) {
   if (!provider) return uiText('configuration:org.notification.notConfigured')
   return ({ telegram: 'Telegram', feishu: uiText('configuration:org.notification.feishu') } as Record<string, string>)[provider] ?? provider
-}
-
-function fieldErrorsFrom(details: unknown): Record<string, string> {
-  if (!details || typeof details !== 'object') return {}
-  const result: Record<string, string> = {}
-  for (const [field, detail] of Object.entries(details as Record<string, unknown>)) {
-    result[field] = String(detail)
-  }
-  return result
 }
 
 function validateHTTPURL(_: unknown, value?: string) {

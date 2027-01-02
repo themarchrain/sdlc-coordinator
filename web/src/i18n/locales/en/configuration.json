@@ -246,23 +246,6 @@
       "autoMerge": "Automatic merge",
       "autoMergeHintTitle": "Automatic merge",
       "autoMergeHint": "When enabled, the system automatically merges MRs whose review and verification evidence are all green; if any link is missing, it falls back to manual merge. Off by default. Repositories that disable automatic verification (Tester) lack verification evidence and are not merged automatically.",
-      "capabilitiesFailedTitle": "Failed to load system capabilities",
-      "capabilitiesFailedDescription": "The CLI list supported by the system cannot be read; the execution CLI cannot be changed. Refresh the page and try again.",
-      "runner": "Execution CLI",
-      "followDefault": "Follow system default",
-      "reason": " ({{reason}})",
-      "effort": "Reasoning effort",
-      "effortHintTitle": "Reasoning effort",
-      "effortHint": "The CLI thinking depth; leave empty to follow the system default.",
-      "developerEffort": "Developer reasoning effort",
-      "developerEffortHint": "Thinking depth for developer tasks; leave empty to follow the organization default (common effort, then system default).",
-      "reviewerEffort": "Reviewer reasoning effort",
-      "reviewerEffortHint": "Thinking depth for reviewer tasks; leave empty to follow the organization default (common effort, then system default).",
-      "testerEffort": "Tester reasoning effort",
-      "testerEffortHint": "Thinking depth for tester tasks; leave empty to follow the organization default (common effort, then system default).",
-      "roleEffortPlaceholder": "Follow organization default",
-      "timeout": "Task timeout (minutes)",
-      "timeoutExtra": "After the timeout the Runner terminates this agent process; leave empty to follow the system default.",
       "rework": "Additional people allowed to continue development",
       "reworkHintTitle": "Additional people allowed to continue development",
       "reworkHint": "Choose from People. The MR author, assignee, and reviewers do not need to be added. Additional people are resolved by platform identity; when none match, continuation authorization falls back to the author plus the allowlist.",
@@ -296,17 +279,73 @@
       "description": "Settings are written atomically to this organization's tenant database and take effect immediately without a restart or impact on other organizations.",
       "codehost": "Repositories",
       "notification": "IM notifications",
-      "runner": "Execution CLI",
-      "effort": "Reasoning effort",
-      "developerEffort": "Developer reasoning effort",
-      "reviewerEffort": "Reviewer reasoning effort",
-      "testerEffort": "Tester reasoning effort",
-      "followOrgDefaultWithFallback": "Follow organization default (uses the common level or system default)",
-      "timeout": "Task timeout",
       "notFilled": "Not set",
-      "followDefault": "Follow system default",
-      "minutes": "{{minutes}} minutes",
+      "agentSettingsLink": "Go to Agent Settings",
       "fieldErrorsTitle": "The following fields failed validation"
+    }
+  },
+  "agentSettings": {
+    "title": "Agent Settings",
+    "actions": {
+      "discard": "Discard changes",
+      "save": "Save settings"
+    },
+    "cards": {
+      "defaults": "Organization defaults",
+      "roles": "Per-role overrides"
+    },
+    "fields": {
+      "defaultAgent": "Default agent",
+      "defaultEffort": "Default reasoning effort",
+      "taskTimeout": "Task timeout (minutes)"
+    },
+    "options": {
+      "followSystemDefault": "Follow system default",
+      "reason": " ({{reason}})",
+      "effort": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra high",
+        "max": "Max"
+      }
+    },
+    "roles": {
+      "developer": "DeveloperWorker (Developer)",
+      "reviewer": "ReviewerWorker (Reviewer)",
+      "tester": "TesterWorker (Tester)",
+      "short": {
+        "developer": "Developer",
+        "reviewer": "Reviewer",
+        "tester": "Tester"
+      }
+    },
+    "controls": {
+      "roleAgent": "{{role}} agent",
+      "roleEffort": "{{role}} reasoning effort"
+    },
+    "effective": {
+      "title": "Effective result",
+      "sources": {
+        "role": "Role override",
+        "organization": "Organization default",
+        "system": "System default"
+      },
+      "unsupported": "{{tool}} is not connected on this system"
+    },
+    "capabilitiesFailed": {
+      "title": "Failed to load system capabilities",
+      "description": "The CLI list supported by the system cannot be read; agent selection cannot be changed, while reasoning effort and timeout remain editable."
+    },
+    "validation": {
+      "fieldErrorsTitle": "The following fields failed validation"
+    },
+    "save": {
+      "saved": "Agent settings saved and applied.",
+      "validationFailed": "Some fields still failed validation",
+      "conflict": "Organization settings were updated by another administrator. Refresh the page and try again.",
+      "failed": "Failed to save agent settings.",
+      "incomplete": "Organization settings are incomplete"
     }
   },
   "people": {

@@ -106,7 +106,7 @@ func (handler *AdminTenantConfigurationHandler) Update(c *gin.Context) {
 		writeTenantConfigurationValidationFailed(c, errs)
 		return
 	}
-	if errs, lookupFailed := handler.validateRunnerCapability(ctx, candidate.Runner.Provider); lookupFailed {
+	if errs, lookupFailed := handler.validateRunnerCapability(ctx, candidate.Runner); lookupFailed {
 		writeLocalizedError(c, http.StatusInternalServerError, "internal_error", i18n.KeyTenantCapabilityReadFailed)
 		return
 	} else if len(errs) > 0 {
@@ -124,24 +124,44 @@ func (handler *AdminTenantConfigurationHandler) Update(c *gin.Context) {
 	handler.Get(c)
 }
 
-// validateRunnerCapability 执行组织保存校验：非空 provider（空串继承
-// 系统默认）必须被系统当前完整槽位支持。能力视图读取失败按 fail closed
-// 处理——保存被拒（内部错误），绝不静默放行。
-func (handler *AdminTenantConfigurationHandler) validateRunnerCapability(ctx context.Context, provider string) (configuration.ValidationErrors, bool) {
-	provider = strings.TrimSpace(provider)
-	if provider == "" || handler.capabilityLookup == nil {
+// validateRunnerCapability 执行组织保存校验：非空 provider 与角色覆盖
+// provider（空串继承系统默认）必须被系统当前完整槽位支持。能力视图读取
+// 失败按 fail closed 处理——保存被拒（内部错误），绝不静默放行。
+func (handler *AdminTenantConfigurationHandler) validateRunnerCapability(ctx context.Context, runner orgconfig.RunnerConfig) (configuration.ValidationErrors, bool) {
+	fields := []struct {
+		name  string
+		value string
+	}{
+		{name: "runner.provider", value: strings.TrimSpace(runner.Provider)},
+		{name: "runner.role_providers.developer", value: strings.TrimSpace(runner.RoleProviders.Developer)},
+		{name: "runner.role_providers.reviewer", value: strings.TrimSpace(runner.RoleProviders.Reviewer)},
+		{name: "runner.role_providers.tester", value: strings.TrimSpace(runner.RoleProviders.Tester)},
+	}
+	hasProvider := false
+	for _, field := range fields {
+		if field.value != "" {
+			hasProvider = true
+			break
+		}
+	}
+	if !hasProvider || handler.capabilityLookup == nil {
 		return nil, false
 	}
 	slots, err := handler.capabilityLookup(ctx)
 	if err != nil {
 		return nil, true
 	}
-	if configuration.CLISupportedBySlots(provider, slots) {
+	errs := configuration.ValidationErrors{}
+	for _, field := range fields {
+		if field.value == "" || configuration.CLISupportedBySlots(field.value, slots) {
+			continue
+		}
+		errs[field.name] = i18n.Text(i18n.FromContext(ctx), i18n.KeyTenantValidationProviderUnsupported, field.value)
+	}
+	if len(errs) == 0 {
 		return nil, false
 	}
-	return configuration.ValidationErrors{
-		"runner.provider": i18n.Text(i18n.FromContext(ctx), i18n.KeyTenantValidationProviderUnsupported, provider),
-	}, false
+	return errs, false
 }
 
 func writeTenantConfigurationValidationFailed(c *gin.Context, errs configuration.ValidationErrors) {
