@@ -573,6 +573,127 @@ func TestMergeAndMaskCarryRoleProviders(t *testing.T) {
 	}
 }
 
+func TestTaskTimeoutForRolePrefersRoleValueThenCommonFallback(t *testing.T) {
+	config := RunnerConfig{
+		TaskTimeout: "90m",
+		RoleTaskTimeouts: RoleTaskTimeoutConfig{
+			Developer: "120m",
+			Reviewer:  " 45m ",
+			Tester:    " 30m ",
+		},
+	}
+	for role, want := range map[string]string{
+		"DeveloperWorker": "120m",
+		"ReviewerWorker":  "45m",
+		"TesterWorker":    "30m",
+	} {
+		if got := config.TaskTimeoutForRole(role); got != want {
+			t.Fatalf("TaskTimeoutForRole(%s) = %q, want %q", role, got, want)
+		}
+	}
+
+	fallback := RunnerConfig{
+		TaskTimeout:      " 90m ",
+		RoleTaskTimeouts: RoleTaskTimeoutConfig{Developer: " ", Reviewer: "45m"},
+	}
+	for role, want := range map[string]string{
+		"DeveloperWorker": "90m",
+		"ReviewerWorker":  "45m",
+		"TesterWorker":    "90m",
+		"UnknownWorker":   "90m",
+		"":                "90m",
+	} {
+		if got := fallback.TaskTimeoutForRole(role); got != want {
+			t.Fatalf("TaskTimeoutForRole(%s) = %q, want %q", role, got, want)
+		}
+	}
+
+	empty := RunnerConfig{}
+	for _, role := range []string{"DeveloperWorker", "ReviewerWorker", "TesterWorker", "UnknownWorker"} {
+		if got := empty.TaskTimeoutForRole(role); got != "" {
+			t.Fatalf("TaskTimeoutForRole(%s) = %q, want empty", role, got)
+		}
+	}
+}
+
+func TestValidateRunnerRoleTaskTimeouts(t *testing.T) {
+	base := Config{CodeHost: configuration.CodeHostConfig{Provider: "gitlab", BaseURL: "https://gitlab.example.com"}}
+	for _, raw := range []string{"", "1m", "45m", "4h"} {
+		candidate := base
+		candidate.Runner.RoleTaskTimeouts = RoleTaskTimeoutConfig{Developer: raw, Reviewer: raw, Tester: raw}
+		if errs := Validate(candidate); len(errs) != 0 {
+			t.Fatalf("role task timeout %q must pass, got %+v", raw, errs)
+		}
+	}
+
+	invalidKey := map[string]func(*RunnerConfig){
+		"runner.role_task_timeouts.developer": func(r *RunnerConfig) { r.RoleTaskTimeouts.Developer = "30s" },
+		"runner.role_task_timeouts.reviewer":  func(r *RunnerConfig) { r.RoleTaskTimeouts.Reviewer = "0m" },
+		"runner.role_task_timeouts.tester":    func(r *RunnerConfig) { r.RoleTaskTimeouts.Tester = "5h" },
+	}
+	for key, mutate := range invalidKey {
+		candidate := base
+		mutate(&candidate.Runner)
+		errs := Validate(candidate)
+		if !errs.Has(key) {
+			t.Fatalf("invalid role task timeout must be rejected on %s, got %+v", key, errs)
+		}
+		if errs[key] != i18n.Text(i18n.ZhCN, i18n.KeyTenantValidationTaskTimeout) {
+			t.Fatalf("error message on %s = %q", key, errs[key])
+		}
+	}
+
+	malformed := base
+	malformed.Runner.RoleTaskTimeouts.Developer = "not-a-duration"
+	if errs := Validate(malformed); !errs.Has("runner.role_task_timeouts.developer") {
+		t.Fatalf("malformed role task timeout must be rejected, got %+v", errs)
+	}
+}
+
+func TestMergeAndMaskCarryRoleTaskTimeouts(t *testing.T) {
+	codeHost := configuration.EditableCodeHostConfig{Provider: "gitlab", BaseURL: "https://gitlab.example.com"}
+	current := Config{
+		CodeHost: configuration.CodeHostConfig{Provider: "gitlab", BaseURL: "https://gitlab.example.com"},
+		Runner: RunnerConfig{
+			RoleTaskTimeouts: RoleTaskTimeoutConfig{Developer: "1h", Reviewer: "45m", Tester: "30m"},
+			TaskTimeout:      "30m",
+		},
+	}
+	merged := Merge(current, UpdateRequest{Config: EditableConfig{
+		CodeHost: codeHost,
+		Runner: EditableRunnerConfig{
+			RoleTaskTimeouts: RoleTaskTimeoutConfig{Developer: "2h", Reviewer: "1h", Tester: "45m"},
+			TaskTimeout:      "45m",
+		},
+	}})
+	want := RoleTaskTimeoutConfig{Developer: "2h", Reviewer: "1h", Tester: "45m"}
+	if merged.Runner.RoleTaskTimeouts != want {
+		t.Fatalf("merge must take request role task timeouts, got %+v", merged.Runner.RoleTaskTimeouts)
+	}
+
+	view := Mask(merged)
+	if view.Config.Runner.RoleTaskTimeouts != want {
+		t.Fatalf("mask must carry role task timeouts, got %+v", view.Config.Runner.RoleTaskTimeouts)
+	}
+
+	cleared := Merge(current, UpdateRequest{Config: EditableConfig{CodeHost: codeHost}})
+	if cleared.Runner.RoleTaskTimeouts != (RoleTaskTimeoutConfig{}) {
+		t.Fatalf("empty request role task timeouts must reset to empty, got %+v", cleared.Runner.RoleTaskTimeouts)
+	}
+}
+
+func TestLegacyPayloadWithoutRoleTaskTimeoutsFallsBackToCommonTimeout(t *testing.T) {
+	var config Config
+	if err := json.Unmarshal([]byte(`{"runner":{"provider":"codex-cli","effort":"high","task_timeout":"30m"}}`), &config); err != nil {
+		t.Fatalf("decode legacy payload: %v", err)
+	}
+	for _, role := range []string{"DeveloperWorker", "ReviewerWorker", "TesterWorker"} {
+		if got := config.Runner.TaskTimeoutForRole(role); got != "30m" {
+			t.Fatalf("legacy payload TaskTimeoutForRole(%s) = %q, want 30m", role, got)
+		}
+	}
+}
+
 func TestLegacyPayloadWithoutRoleProvidersFallsBackToCommonProvider(t *testing.T) {
 	var config Config
 	if err := json.Unmarshal([]byte(`{"runner":{"provider":"codex-cli","effort":"high","task_timeout":"30m"}}`), &config); err != nil {
