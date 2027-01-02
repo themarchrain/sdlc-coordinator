@@ -58,15 +58,6 @@ func TestEvaluateSlotChanges(t *testing.T) {
 		t.Fatalf("effort/task_timeout/provider changes must not hit slots: %#v", changed)
 	}
 
-	serviceURLChange := cloneRuntimeConfig(current)
-	serviceURLChange.AgentRunner.ServiceURL = "http://agent-runner-2:8081"
-	changed = evaluateSlotChanges(current, serviceURLChange, SecretChanges{})
-	for _, format := range []string{APIFormatAnthropicMessages, APIFormatOpenAICompletions, APIFormatOpenAIResponses} {
-		if !changed[format] {
-			t.Fatalf("service_url change must mark every protocol as hit: %#v", changed)
-		}
-	}
-
 	secretSet := evaluateSlotChanges(current, current, SecretChanges{Connections: map[string]ConnectionSecretChanges{
 		APIFormatOpenAICompletions: {APIKey: stringPointer("new-key")},
 	}})

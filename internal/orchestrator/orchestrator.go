@@ -113,6 +113,11 @@ type RunRepository interface {
 	ListRunningAfter(context.Context, uint, int) ([]model.Run, error)
 	ListTerminalWithActiveExecution(context.Context, int) ([]model.Run, error)
 	ListSucceededForArtifactCleanup(context.Context, repository.ArtifactRetentionScope, time.Time, int) ([]model.Run, error)
+	// ListExpiredTerminalForDisabledTenantCleanup 列出停用组织已过保留期且
+	// 无在途执行、无活跃交付租约的终态 run。
+	ListExpiredTerminalForDisabledTenantCleanup(ctx context.Context, scope repository.ArtifactRetentionScope, staleBefore, now time.Time, limit int) ([]model.Run, error)
+	// HasResidualWorkspaces 报告是否仍有未清理的 Runner 工作区残留。
+	HasResidualWorkspaces(ctx context.Context) (bool, error)
 	// ListReviewSkillSnapshotsForRetention / DeleteReviewSkillSnapshots 按
 	// 保留期回收失败终态 run 的模板快照（run 行与决定列保留审计）。
 	ListReviewSkillSnapshotsForRetention(ctx context.Context, scope repository.ArtifactRetentionScope, limit int) ([]string, error)

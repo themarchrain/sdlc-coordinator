@@ -696,7 +696,7 @@ func (c *AgentRunnerCoordinator) Observe(ctx context.Context, runID string) (*Ag
 }
 
 func (c *AgentRunnerCoordinator) validateDependencies() error {
-	if c == nil || c.tasks == nil || c.runs == nil || c.executions == nil || c.runner == nil {
+	if c == nil || c.tasks == nil || c.runs == nil || c.executions == nil || (c.runner == nil && c.router == nil) {
 		return errors.New("agent runner coordinator dependencies are required")
 	}
 	return nil

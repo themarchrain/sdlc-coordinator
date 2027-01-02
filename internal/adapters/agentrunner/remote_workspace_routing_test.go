@@ -9,11 +9,11 @@ import (
 
 func TestRoutedRemoteWorkspaceDeletesExecutionOnRunEndpoint(t *testing.T) {
 	defaultCalls := 0
-	defaultRunner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	singleRunner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defaultCalls++
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	defer defaultRunner.Close()
+	defer singleRunner.Close()
 	routedCalls := 0
 	routedRunner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		routedCalls++
@@ -24,7 +24,7 @@ func TestRoutedRemoteWorkspaceDeletesExecutionOnRunEndpoint(t *testing.T) {
 	}))
 	defer routedRunner.Close()
 
-	workspace := NewRoutedRemoteWorkspace(defaultRunner.URL, "", 1, nil, func(_ context.Context, runID string) (string, error) {
+	workspace := NewRoutedRemoteWorkspace(singleRunner.URL, "", 1, nil, func(_ context.Context, runID string) (string, error) {
 		if runID != "run-1" {
 			t.Errorf("unexpected run ID: %s", runID)
 		}
@@ -35,5 +35,21 @@ func TestRoutedRemoteWorkspaceDeletesExecutionOnRunEndpoint(t *testing.T) {
 	}
 	if routedCalls != 1 || defaultCalls != 0 {
 		t.Fatalf("delete calls: routed=%d default=%d", routedCalls, defaultCalls)
+	}
+}
+
+func TestRoutedRemoteWorkspaceWithoutBaseRequiresEndpoint(t *testing.T) {
+	workspace := NewRoutedRemoteWorkspace("", "token", 1, nil, func(context.Context, string) (string, error) {
+		return "", nil
+	})
+	if err := workspace.Delete(context.Background(), "execution-1"); err == nil {
+		t.Fatal("delete without base or run endpoint must fail explicitly")
+	}
+	if err := workspace.DeleteForRun(context.Background(), "run-1", "execution-1"); err == nil {
+		t.Fatal("routed delete with empty endpoint must fail explicitly")
+	}
+	unrouted := NewRoutedRemoteWorkspace("", "token", 1, nil, nil)
+	if err := unrouted.DeleteForRun(context.Background(), "run-1", "execution-1"); err == nil {
+		t.Fatal("unrouted delete without base must fail explicitly")
 	}
 }

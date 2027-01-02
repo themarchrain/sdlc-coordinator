@@ -35,7 +35,9 @@ func (a *tenantRunnerAuthorizer) AuthorizeRunnerWorkspaceOperation(ctx context.C
 		return workspaceproto.AuthorizationDecision{}, fmt.Errorf("load tenant for authorization: %w", err)
 	}
 	if tenant.Status != controlplane.TenantStatusActive {
-		return deny("tenant is disabled")
+		if request.Kind != workspaceproto.KindCleanup {
+			return deny("tenant is disabled")
+		}
 	}
 	handle, err := a.resolver.Handle(ctx, request.TenantID)
 	if err != nil {

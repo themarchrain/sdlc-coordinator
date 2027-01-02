@@ -38,7 +38,6 @@ type ConnectionSettings struct {
 }
 
 type AgentRunnerSettings struct {
-	ServiceURL             string
 	Provider               string
 	Connections            map[string]ConnectionSettings
 	Effort                 string
@@ -103,7 +102,6 @@ func Load() Config {
 		ControlPlane:  bootstrap.ControlPlane,
 		TenantDataDir: strings.TrimSpace(getEnv("TENANT_DATA_DIR", DefaultTenantDataDir)),
 		AgentRunner: AgentRunnerSettings{
-			ServiceURL:    getEnv("AGENT_RUNNER_SERVICE_URL", "http://agent-runner:8081"),
 			Provider:      getEnv("AGENT_RUNNER_PROVIDER", "codex-cli"),
 			Effort:        providerEnv("AGENT_PROVIDER_EFFORT", "CLAUDE_PROVIDER_EFFORT", "high"),
 			TaskTimeout:   getEnvDurationBetween("AGENT_RUNNER_TASK_TIMEOUT", defaultAgentRunnerTaskTimeout, minimumAgentRunnerTaskTimeout, maximumAgentRunnerTaskTimeout),

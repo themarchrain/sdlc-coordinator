@@ -38,7 +38,6 @@ type engineShared struct {
 	cfg                   config.Config
 	logger                *zap.Logger
 	poolSource            *runnerpool.ControlPlanePoolSource
-	defaultRunner         *agentrunner.Client
 	runnerClientFactory   func(endpoint string) orchestrator.ReviewerRunnerClient
 	resultTokenSecret     []byte
 	dispatchRevisionGuard orchestrator.DispatchRevisionGuard
@@ -64,7 +63,7 @@ type tenantEngine struct {
 
 // staticTaskTenantResolver 把派发路由的租户解析固定为本引擎的租户：
 // 引擎内任务的仓行必在本库，无需再经索引反查（旧的任务→平台库仓行
-// 反查在真分库下必然落空）。未指派端点的租户由池路由回退共享默认池。
+// 反查在真分库下必然落空）。
 type staticTaskTenantResolver struct {
 	tenantID uint
 }
@@ -168,7 +167,7 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 		return strings.TrimRight(strings.TrimSpace(run.RunnerEndpoint), "/"), nil
 	}
 	remoteWorkspace := agentrunner.NewRoutedRemoteWorkspace(
-		shared.cfg.AgentRunner.ServiceURL, shared.cfg.AgentRunner.InternalToken, tenantID, nil, endpointForRun,
+		"", shared.cfg.AgentRunner.InternalToken, tenantID, nil, endpointForRun,
 	)
 	reviewerPreparer := agentrunner.NewRemoteReadOnlyPreparer(remoteWorkspace)
 	developerPreparer := agentrunner.NewRemoteDeveloperPreparer(remoteWorkspace)
@@ -177,13 +176,15 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	opts = append(opts, orchestrator.WithArtifactRetention(artifactRetention(shared.hotSettings)))
 	opts = append(opts, orchestrator.WithRepoArtifactRetentions(repoStore.ListArtifactRetentions))
 	reviewerRunnerCoordinator := orchestrator.NewReviewerRunnerCoordinator(
-		taskRepo, runRepo, agentExecutionRepo, reviewerPreparer, shared.defaultRunner,
+		taskRepo, runRepo, agentExecutionRepo, reviewerPreparer, nil,
 		orchSubmitter,
+		orchestrator.WithRunnerCoordinatorLogger(shared.logger),
 	)
 	developerRunnerCoordinator := orchestrator.NewDeveloperRunnerCoordinator(
-		taskRepo, runRepo, agentExecutionRepo, developerPreparer, deliveryFinalizer, shared.defaultRunner,
+		taskRepo, runRepo, agentExecutionRepo, developerPreparer, deliveryFinalizer, nil,
 		orchSubmitter,
 		runnerSettings,
+		orchestrator.WithRunnerCoordinatorLogger(shared.logger),
 	)
 	reviewerRunnerCoordinator.SetTaskBundlePublisher(remoteWorkspace)
 	if shared.reviewTemplates != nil {
@@ -204,8 +205,9 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	// SHA 的只读检出,差别只在角色门禁与回传工具;tester pool 路由随核心
 	// coordinator 注入(装配于 NewReady 前,构造后接入安全)。
 	testerRunnerCoordinator := orchestrator.NewTesterRunnerCoordinator(
-		taskRepo, runRepo, agentExecutionRepo, reviewerPreparer, shared.defaultRunner,
+		taskRepo, runRepo, agentExecutionRepo, reviewerPreparer, nil,
 		orchSubmitter,
+		orchestrator.WithRunnerCoordinatorLogger(shared.logger),
 	)
 	testerRunnerCoordinator.SetTaskBundlePublisher(remoteWorkspace)
 	intentProviderResolver := runnerIntentProviderResolver(shared.cfg.AgentRunner)
@@ -229,12 +231,9 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 		orchestrator.WithExecutionExitConfirmationRepository(repository.NewExecutionExitConfirmationRepository(db)),
 		orchestrator.WithExecutionExitReader(func(endpoint string) (orchestrator.ExecutionExitReader, error) {
 			if strings.TrimSpace(endpoint) == "" {
-				if shared.defaultRunner == nil {
-					return nil, orchestrator.ErrExecutionExitUnavailable
-				}
-				return shared.defaultRunner, nil
+				return nil, orchestrator.ErrExecutionExitUnavailable
 			}
-			return agentrunner.NewAuthenticatedClient(endpoint, shared.cfg.AgentRunner.InternalToken, nil), nil
+			return agentrunner.NewAuthenticatedClient(endpoint, shared.cfg.AgentRunner.InternalToken, nil).WithLogger(shared.logger), nil
 		}),
 		orchestrator.WithRecoveryFactsReader(recoveryReader),
 		orchestrator.WithRecoveryObjectReader(recoveryReader.ObjectReader),
@@ -272,8 +271,7 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 	// 需求发布的跨实例执行权:双协调器的 syncer 不得为同一需求各建一个
 	// 远端 issue(与写回执行权同库同语义)。
 	requirementsService.WithWorkItemLeases(repository.NewWorkItemLeaseRepository(db), instance.ID())
-	// 租户 runner 池路由：本引擎任务恒解析为本引擎租户；未指派端点的租户
-	// 由池路由回退共享默认池。
+	// 租户 runner 池路由：本引擎任务恒解析为本引擎租户。
 	tenantRunnerRouter := runnerpool.NewRouter(
 		staticTaskTenantResolver{tenantID: tenantID},
 		shared.poolSource,
@@ -390,6 +388,24 @@ func (p *enginePool) engineForTenant(tenantID uint) (*tenantEngine, error) {
 	engine.store = store
 	p.engines[tenantID] = engine
 	return engine, nil
+}
+
+// evictTenantEngine 关闭并驱逐指定租户的缓存引擎句柄。
+func (p *enginePool) evictTenantEngine(tenantID uint) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	engine, ok := p.engines[tenantID]
+	if !ok {
+		return
+	}
+	if engine != nil && engine.db != nil {
+		if engine.store != nil {
+			_ = engine.store.Close()
+		} else if sqlDB, err := engine.db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	}
+	delete(p.engines, tenantID)
 }
 
 // CloseTenantEngines 关闭全部租户引擎持有的独立句柄并清空缓存。
@@ -558,7 +574,66 @@ func (p *enginePool) tickAll(ctx context.Context, request orchestrator.TickReque
 		merged.GateDecisions = append(merged.GateDecisions, result.GateDecisions...)
 		merged.CleanedArtifacts = append(merged.CleanedArtifacts, result.CleanedArtifacts...)
 	}
+	p.reapDisabledTenantRunners(ctx)
 	return merged, nil
+}
+
+// reapDisabledTenantRunners 扫描仍持有 Runner 的停用组织：仅执行过期工作区
+// 清理，确认无残留且无报错后将 Runner 原子释放回空闲池并关闭引擎句柄。
+func (p *enginePool) reapDisabledTenantRunners(ctx context.Context) {
+	tenantIDs, err := p.control.ListDisabledTenantsWithRunners(ctx)
+	if err != nil {
+		if p.logger != nil {
+			p.logger.Warn("list disabled tenants with runners failed", zap.Error(err))
+		}
+		return
+	}
+	for _, tenantID := range tenantIDs {
+		engine, err := p.engineForTenant(tenantID)
+		if err != nil {
+			if p.logger != nil {
+				p.logger.Warn("prepare disabled tenant engine for cleanup failed",
+					zap.Uint("tenant_id", tenantID), zap.Error(err))
+			}
+			continue
+		}
+		engineCtx, cancel := context.WithTimeout(ctx, tenantEngineSweepTimeout)
+		results, hasResidual, cleanupErr := engine.orch.CleanupDisabledTenantArtifacts(engineCtx)
+		timedOut := errors.Is(cleanupErr, context.DeadlineExceeded) || errors.Is(engineCtx.Err(), context.DeadlineExceeded)
+		cancel()
+		logArtifactCleanupErrors(p.logger, tenantID, results)
+		if cleanupErr != nil {
+			if p.logger != nil {
+				if timedOut {
+					p.logger.Warn("disabled tenant cleanup exceeded sweep budget",
+						zap.Uint("tenant_id", tenantID), zap.Duration("budget", tenantEngineSweepTimeout))
+				} else {
+					p.logger.Warn("disabled tenant cleanup failed",
+						zap.Uint("tenant_id", tenantID), zap.Error(cleanupErr))
+				}
+			}
+			continue
+		}
+		if hasResidual {
+			continue
+		}
+		released, err := p.control.ReleaseDisabledTenantRunners(ctx, tenantID)
+		if err != nil {
+			if p.logger != nil {
+				p.logger.Warn("release disabled tenant runners failed",
+					zap.Uint("tenant_id", tenantID), zap.Error(err))
+			}
+			continue
+		}
+		if released == 0 {
+			continue
+		}
+		if p.logger != nil {
+			p.logger.Info("released runners for disabled tenant",
+				zap.Uint("tenant_id", tenantID), zap.Int64("runners", released))
+		}
+		p.evictTenantEngine(tenantID)
+	}
 }
 
 // requirementsSyncAll 串行同步各引擎的租户库需求；单引擎失败或超预算记

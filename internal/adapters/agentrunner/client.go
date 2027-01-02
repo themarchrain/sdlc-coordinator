@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"go.uber.org/zap"
+
 	"sdlc-coordinator/internal/runner"
 )
 
@@ -29,6 +31,7 @@ type Client struct {
 	internalToken       string
 	capacityCheckHTTP   *http.Client
 	capacityReleaseHTTP *http.Client
+	logger              *zap.Logger
 }
 
 func NewClient(baseURL string, httpClient *http.Client) *Client {
@@ -40,7 +43,21 @@ func NewClient(baseURL string, httpClient *http.Client) *Client {
 		http:                httpClient,
 		capacityCheckHTTP:   clientWithTimeout(httpClient, capacityCheckTimeout),
 		capacityReleaseHTTP: clientWithTimeout(httpClient, capacityReleaseTimeout),
+		logger:              zap.NewNop(),
 	}
+}
+
+// WithLogger 注入客户端诊断日志；nil 回退 Nop。
+func (c *Client) WithLogger(logger *zap.Logger) *Client {
+	if c == nil {
+		return nil
+	}
+	if logger == nil {
+		c.logger = zap.NewNop()
+		return c
+	}
+	c.logger = logger
+	return c
 }
 
 func clientWithTimeout(base *http.Client, timeout time.Duration) *http.Client {
@@ -164,6 +181,7 @@ func (c *Client) doWithClient(ctx context.Context, client *http.Client, method, 
 		return &runner.HTTPError{Method: method, Path: path, StatusCode: response.StatusCode, Body: strings.TrimSpace(string(raw))}
 	}
 	if output == nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
 		return nil
 	}
 	if err := json.NewDecoder(response.Body).Decode(output); err != nil {

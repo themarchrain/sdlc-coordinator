@@ -57,7 +57,6 @@ type ConnectionSlot struct {
 }
 
 type AgentRunnerConfig struct {
-	ServiceURL  string                    `json:"service_url"`
 	Provider    string                    `json:"provider"`
 	Connections map[string]ConnectionSlot `json:"connections"`
 	Effort      string                    `json:"effort"`
@@ -193,7 +192,6 @@ func Validate(cfg RuntimeConfig) ValidationErrors {
 // changing any validation rule.
 func ValidateForLocale(cfg RuntimeConfig, locale i18n.Locale) ValidationErrors {
 	errs := ValidationErrors{}
-	requireAbsoluteHTTPURL(errs, locale, "agent_runner.service_url", cfg.AgentRunner.ServiceURL, true)
 	agentProvider := strings.TrimSpace(cfg.AgentRunner.Provider)
 	if agentProvider != "codex-cli" && agentProvider != "claude-cli" && agentProvider != "pi-cli" {
 		errs["agent_runner.provider"] = i18n.Text(locale, i18n.KeyConfigurationValidationProviderInvalid)

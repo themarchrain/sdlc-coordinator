@@ -72,6 +72,96 @@ func (o *Orchestrator) cleanupExpiredArtifacts(ctx context.Context) []ArtifactCl
 	return results
 }
 
+// CleanupDisabledTenantArtifacts 对停用组织执行工作区过期清理：先跑标准清理，
+// 再补清过期终态 run；仅当清理过程无报错且无残留工作区时返回 false。
+func (o *Orchestrator) CleanupDisabledTenantArtifacts(ctx context.Context) ([]ArtifactCleanupResult, bool, error) {
+	results := o.cleanupExpiredArtifacts(ctx)
+	terminal, err := o.cleanupExpiredTerminalArtifacts(ctx)
+	if err != nil {
+		results = append(results, ArtifactCleanupResult{Error: err.Error()})
+	} else {
+		results = append(results, terminal...)
+	}
+	residual, err := o.HasResidualWorkspaces(ctx)
+	if err != nil {
+		return results, true, err
+	}
+	if artifactCleanupHasErrors(results) {
+		return results, true, nil
+	}
+	return results, residual, nil
+}
+
+// HasResidualWorkspaces 检查是否仍有未清理的 Runner 工作区残留。
+func (o *Orchestrator) HasResidualWorkspaces(ctx context.Context) (bool, error) {
+	if o == nil || o.runs == nil {
+		return false, errors.New("orchestrator run repository is required")
+	}
+	return o.runs.HasResidualWorkspaces(ctx)
+}
+
+func artifactCleanupHasErrors(results []ArtifactCleanupResult) bool {
+	for _, result := range results {
+		if strings.TrimSpace(result.Error) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (o *Orchestrator) cleanupExpiredTerminalArtifacts(ctx context.Context) ([]ArtifactCleanupResult, error) {
+	if o.agentExecutions == nil || o.runnerArtifacts == nil || o.runWorkspaceCleaner == nil {
+		return nil, nil
+	}
+	retention, err := o.readArtifactRetention(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repoRetentions, err := o.readRepoArtifactRetentions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := o.now().UTC()
+	scope, warnings := buildArtifactRetentionScope(now, retention, repoRetentions)
+	results := append([]ArtifactCleanupResult(nil), warnings...)
+	runs, err := o.runs.ListExpiredTerminalForDisabledTenantCleanup(ctx, scope, now.Add(-artifactPurgeLeaseWindow), now, artifactCleanupBatchSize)
+	if err != nil {
+		return results, err
+	}
+	for _, run := range runs {
+		results = append(results, o.purgeTerminalRunArtifacts(ctx, run))
+	}
+	return results, nil
+}
+
+func (o *Orchestrator) purgeTerminalRunArtifacts(ctx context.Context, run model.Run) ArtifactCleanupResult {
+	result := ArtifactCleanupResult{RunID: run.RunID, ExecutionID: run.ExternalID}
+	execution, err := o.agentExecutions.GetByRunID(ctx, run.RunID)
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		result.Error = err.Error()
+		return result
+	}
+	if execution != nil {
+		result.ExecutionID = execution.ExecutionID
+		switch execution.Status {
+		case model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted,
+			model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning:
+			return result
+		}
+	}
+	now := o.now().UTC()
+	claimID := model.NewID("purge")
+	applied, err := o.runs.MarkArtifactsPurgingIfUnclean(ctx, run.RunID, claimID, now, now.Add(-artifactPurgeLeaseWindow))
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	if !applied {
+		return result
+	}
+	return o.deleteRunArtifacts(ctx, run, result, claimID)
+}
+
 // readArtifactRetention 读产物保留时长；未装配来源时用内置默认。
 func (o *Orchestrator) readArtifactRetention(ctx context.Context) (time.Duration, error) {
 	if o.artifactRetention == nil {

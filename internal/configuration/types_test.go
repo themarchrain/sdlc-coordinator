@@ -31,6 +31,21 @@ func TestValidateRequiresCoreIntegrationFields(t *testing.T) {
 
 // TestValidateNoLongerRequiresWebhookSecret 运行配置不含全局 webhook_secret:
 // 字段已删,编组输出不含该键,配置也不要求该值。
+func TestSnapshotDecodeIgnoresLegacyServiceURL(t *testing.T) {
+	var cfg RuntimeConfig
+	raw := `{"agent_runner":{"service_url":"http://legacy-runner:8081","provider":"pi-cli","connections":{},"effort":"high","task_timeout":"45m"},"scheduler":{}}`
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatalf("decode legacy snapshot: %v", err)
+	}
+	encoded, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "service_url") || strings.Contains(string(encoded), "legacy-runner") {
+		t.Fatalf("legacy service_url must be ignored on decode: %s", encoded)
+	}
+}
+
 func TestValidateNoLongerRequiresWebhookSecret(t *testing.T) {
 	cfg := validRuntimeConfig()
 	encoded, err := json.Marshal(cfg)
@@ -68,7 +83,7 @@ func TestSnapshotDecodeDropsOrgScopedSections(t *testing.T) {
 func TestApplyDefaultsUsesExistingSafeRuntimeDefaults(t *testing.T) {
 	got := ApplyDefaults(RuntimeConfig{})
 
-	if got.AgentRunner.ServiceURL != "http://agent-runner:8081" || got.AgentRunner.Provider != "codex-cli" || got.AgentRunner.Effort != "high" {
+	if got.AgentRunner.Provider != "codex-cli" || got.AgentRunner.Effort != "high" {
 		t.Fatalf("unexpected agent runner defaults: %#v", got.AgentRunner)
 	}
 	if got.AgentRunner.TaskTimeout != "30m" {
@@ -149,7 +164,6 @@ func TestValidateRejectsMalformedTypedValues(t *testing.T) {
 	cfg := validRuntimeConfig()
 	cfg.Scheduler.Interval = "2s"
 	cfg.Scheduler.DispatchLimit = -1
-	cfg.AgentRunner.ServiceURL = "not-a-url"
 	cfg.AgentRunner.Effort = "extreme"
 	cfg.AgentRunner.TaskTimeout = "30s"
 
@@ -157,7 +171,6 @@ func TestValidateRejectsMalformedTypedValues(t *testing.T) {
 	for _, field := range []string{
 		"scheduler.interval",
 		"scheduler.dispatch_limit",
-		"agent_runner.service_url",
 		"agent_runner.effort",
 		"agent_runner.task_timeout",
 	} {
@@ -209,7 +222,7 @@ func TestToEffectiveConfigPreservesBootstrapAndConvertsRuntime(t *testing.T) {
 	if got.HTTPAddr != ":9090" || got.DatabaseDSN != "file:test.db" || got.LogLevel != "debug" {
 		t.Fatalf("bootstrap settings changed: %#v", got)
 	}
-	if got.AgentRunner.ServiceURL != runtimeConfig.AgentRunner.ServiceURL || got.AgentRunner.Provider != runtimeConfig.AgentRunner.Provider {
+	if got.AgentRunner.Provider != runtimeConfig.AgentRunner.Provider {
 		t.Fatalf("agent runner settings not converted: %#v", got.AgentRunner)
 	}
 	if got.AgentRunner.TaskTimeout != 45*time.Minute {
@@ -223,7 +236,7 @@ func TestToEffectiveConfigPreservesBootstrapAndConvertsRuntime(t *testing.T) {
 func validRuntimeConfig() RuntimeConfig {
 	return RuntimeConfig{
 		AgentRunner: AgentRunnerConfig{
-			ServiceURL: "http://agent-runner:8081", Provider: "codex-cli",
+			Provider: "codex-cli",
 			Connections: map[string]ConnectionSlot{
 				APIFormatOpenAIResponses: {
 					BaseURL: "https://gateway.example", APIKey: "runner-api-key",

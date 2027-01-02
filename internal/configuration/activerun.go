@@ -40,7 +40,6 @@ func (e *ActiveRunsConflictError) Error() string {
 }
 
 // evaluateSlotChanges 比较槽位增删、接入字段和凭据，显式 set/clear 也算变更。
-// Runner 地址变化影响所有槽位。
 func evaluateSlotChanges(current, candidate RuntimeConfig, request SecretChanges) map[string]bool {
 	changed := map[string]bool{}
 	keys := map[string]bool{}
@@ -68,11 +67,6 @@ func evaluateSlotChanges(current, candidate RuntimeConfig, request SecretChanges
 			if secretChange.APIKey != nil || secretChange.ClearAPIKey || secretChange.CustomHeadersJSON != nil || secretChange.ClearCustomHeadersJSON {
 				changed[key] = true
 			}
-		}
-	}
-	if strings.TrimSpace(current.AgentRunner.ServiceURL) != strings.TrimSpace(candidate.AgentRunner.ServiceURL) {
-		for _, format := range []string{APIFormatAnthropicMessages, APIFormatOpenAICompletions, APIFormatOpenAIResponses} {
-			changed[format] = true
 		}
 	}
 	return changed

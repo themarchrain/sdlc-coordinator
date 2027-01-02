@@ -18,7 +18,6 @@ type EditableRuntimeConfig struct {
 }
 
 type EditableAgentRunnerConfig struct {
-	ServiceURL  string                            `json:"service_url"`
 	Provider    string                            `json:"provider"`
 	Connections map[string]EditableConnectionSlot `json:"connections"`
 	Effort      string                            `json:"effort"`
@@ -470,7 +469,6 @@ func EditableFromRuntime(cfg RuntimeConfig) EditableRuntimeConfig {
 	}
 	return EditableRuntimeConfig{
 		AgentRunner: EditableAgentRunnerConfig{
-			ServiceURL:  cfg.AgentRunner.ServiceURL,
 			Provider:    cfg.AgentRunner.Provider,
 			Connections: connections,
 			Effort:      cfg.AgentRunner.Effort,
@@ -556,7 +554,6 @@ func mergeUpdate(current RuntimeConfig, request UpdateRequest) RuntimeConfig {
 	}
 	result := RuntimeConfig{
 		AgentRunner: AgentRunnerConfig{
-			ServiceURL:  request.Config.AgentRunner.ServiceURL,
 			Provider:    request.Config.AgentRunner.Provider,
 			Connections: connections,
 			Effort:      request.Config.AgentRunner.Effort,

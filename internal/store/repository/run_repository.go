@@ -245,6 +245,101 @@ func (r *RunRepository) ListSucceededForArtifactCleanup(ctx context.Context, sco
 	return runs, nil
 }
 
+// ListCapacityDeferredForArtifactCleanup 列出容量回滚遗留的 interrupted run：
+// 无 stop 请求、无执行投影、非当前 run、无活跃交付租约、无未终态
+// writeback/effect，且已到保留期、尚未完成产物清理。
+func (r *RunRepository) ListCapacityDeferredForArtifactCleanup(ctx context.Context, scope ArtifactRetentionScope, staleBefore, now time.Time, limit int) ([]model.Run, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	leaseScope := "? || runs.run_id"
+	var leaseNow any = now
+	if r.db.Dialector.Name() == "mysql" {
+		leaseScope = "CONCAT(?, runs.run_id)"
+		leaseNow = gorm.Expr("NOW(6)")
+	}
+	var runs []model.Run
+	query := applyArtifactRetentionFilter(r.db.WithContext(ctx).Model(&model.Run{}), scope)
+	if err := query.
+		Where("runs.status = ?", model.RunStatusInterrupted).
+		Where("runs.completed_at IS NOT NULL AND runs.artifacts_purged_at IS NULL AND (runs.artifacts_purge_started_at IS NULL OR runs.artifacts_purge_started_at <= ?)", staleBefore).
+		Where("NOT EXISTS (SELECT 1 FROM stop_requests s WHERE s.run_id = runs.run_id)").
+		Where("NOT EXISTS (SELECT 1 FROM agent_executions ae WHERE ae.run_id = runs.run_id)").
+		Where("NOT EXISTS (SELECT 1 FROM tasks current_tasks WHERE current_tasks.task_id = runs.task_id AND current_tasks.current_run_id = runs.run_id)").
+		Where("NOT EXISTS (SELECT 1 FROM work_item_leases l WHERE l.scope = "+leaseScope+" AND l.lease_until > ?)", "developer-delivery:", leaseNow).
+		Where("NOT EXISTS (SELECT 1 FROM writebacks wb WHERE wb.run_id = runs.run_id AND (wb.status IS NULL OR wb.status NOT IN ?))", []model.WritebackStatus{model.WritebackStatusSucceeded, model.WritebackStatusFailed, model.WritebackStatusSkipped}).
+		Where("NOT EXISTS (SELECT 1 FROM effects e WHERE e.run_id = runs.run_id AND (e.status IS NULL OR e.status NOT IN ?))", []model.EffectStatus{model.EffectStatusSucceeded, model.EffectStatusFailed, model.EffectStatusSkipped, model.EffectStatusDeliveryUnverified}).
+		Order("runs.completed_at ASC").
+		Order("runs.id ASC").
+		Select("runs.*").
+		Limit(limit).
+		Find(&runs).Error; err != nil {
+		return nil, fmt.Errorf("list capacity-rejected runs for artifact cleanup: %w", err)
+	}
+	return runs, nil
+}
+
+// ListExpiredTerminalForDisabledTenantCleanup 列出停用组织已过保留期的终态
+// run：无在途执行、无活跃交付租约、尚未完成产物清理。
+func (r *RunRepository) ListExpiredTerminalForDisabledTenantCleanup(ctx context.Context, scope ArtifactRetentionScope, staleBefore, now time.Time, limit int) ([]model.Run, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	leaseScope := "? || runs.run_id"
+	var leaseNow any = now
+	if r.db.Dialector.Name() == "mysql" {
+		leaseScope = "CONCAT(?, runs.run_id)"
+		leaseNow = gorm.Expr("NOW(6)")
+	}
+	var runs []model.Run
+	query := applyArtifactRetentionFilter(r.db.WithContext(ctx).Model(&model.Run{}), scope)
+	if err := query.
+		Where("runs.status IN ?", []model.RunStatus{model.RunStatusSucceeded, model.RunStatusFailed, model.RunStatusBlocked, model.RunStatusInterrupted}).
+		Where("runs.completed_at IS NOT NULL AND runs.artifacts_purged_at IS NULL AND (runs.artifacts_purge_started_at IS NULL OR runs.artifacts_purge_started_at <= ?)", staleBefore).
+		Where("NOT EXISTS (SELECT 1 FROM agent_executions ae WHERE ae.run_id = runs.run_id AND ae.status IN ?)",
+			[]model.AgentExecutionStatus{model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted, model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning}).
+		Where("NOT EXISTS (SELECT 1 FROM work_item_leases l WHERE l.scope = "+leaseScope+" AND l.lease_until > ?)", "developer-delivery:", leaseNow).
+		Order("runs.completed_at ASC").
+		Order("runs.id ASC").
+		Select("runs.*").
+		Limit(limit).
+		Find(&runs).Error; err != nil {
+		return nil, fmt.Errorf("list expired terminal runs for disabled tenant cleanup: %w", err)
+	}
+	return runs, nil
+}
+
+// HasResidualWorkspaces 检查是否仍有未清理的 Runner 工作区残留：在途 run、
+// 未闭合执行投影，或尚未打标清理且产生过工作区的 run。
+func (r *RunRepository) HasResidualWorkspaces(ctx context.Context) (bool, error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&model.Run{}).
+		Where("status = ?", model.RunStatusRunning).
+		Count(&count).Error; err != nil {
+		return false, fmt.Errorf("check running runs for residual workspaces: %w", err)
+	}
+	if count > 0 {
+		return true, nil
+	}
+	if err := r.db.WithContext(ctx).Model(&model.AgentExecution{}).
+		Where("status IN ?", []model.AgentExecutionStatus{
+			model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted,
+			model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning,
+		}).
+		Count(&count).Error; err != nil {
+		return false, fmt.Errorf("check active executions for residual workspaces: %w", err)
+	}
+	if count > 0 {
+		return true, nil
+	}
+	if err := r.db.WithContext(ctx).Model(&model.Run{}).
+		Where("artifacts_purged_at IS NULL AND (TRIM(COALESCE(runner_workspace_path, '')) <> '' OR external_system = ?)", "agent-runner").
+		Count(&count).Error; err != nil {
+		return false, fmt.Errorf("check unpurged workspaces: %w", err)
+	}
+	return count > 0, nil
+}
+
 // MarkArtifactsPurgingIfUnclean 抢占未完成清理的 run；超期归属可被接管。
 func (r *RunRepository) MarkArtifactsPurgingIfUnclean(ctx context.Context, runID, claimID string, now, staleBefore time.Time) (bool, error) {
 	result := r.db.WithContext(ctx).

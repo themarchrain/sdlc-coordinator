@@ -161,7 +161,6 @@ func TestDispatchConfigurationComparesPendingSnapshotWithApplied(t *testing.T) {
 			cfg.AgentRunner.Connections[APIFormatOpenAICompletions] = slot
 		}},
 		{"slot removed", func(cfg *RuntimeConfig) { delete(cfg.AgentRunner.Connections, APIFormatOpenAICompletions) }},
-		{"Runner address", func(cfg *RuntimeConfig) { cfg.AgentRunner.ServiceURL = "http://another-runner.example" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newDispatchGateWorld(t, "")

@@ -10,7 +10,6 @@ import (
 func FromLegacyConfig(legacy config.Config) (RuntimeConfig, error) {
 	runtimeConfig := RuntimeConfig{
 		AgentRunner: AgentRunnerConfig{
-			ServiceURL: legacy.AgentRunner.ServiceURL,
 			Provider:   legacy.AgentRunner.Provider,
 			Effort:     legacy.AgentRunner.Effort, TaskTimeout: durationString(legacy.AgentRunner.TaskTimeout),
 		},
