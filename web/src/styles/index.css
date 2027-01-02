@@ -854,3 +854,48 @@ button.error-clamp { padding: 0; border: 0; background: none; font: inherit; tex
 @media (max-width: 520px) {
   .agent-role-controls { flex-direction: column; }
 }
+
+.repository-modal .ant-modal-content { padding: 0; overflow: hidden; border: 1px solid var(--hairline-card); border-radius: var(--radius-panel); background: var(--canvas-card); box-shadow: var(--shadow-panel); }
+.repository-modal .ant-modal-header { margin: 0; padding: 18px 24px; border-bottom: 1px solid var(--hairline-soft); background: transparent; }
+.repository-modal .ant-modal-title { color: var(--ink); font-size: 16px; font-weight: 650; }
+.repository-modal .ant-modal-body { padding: 20px 24px 8px; }
+.repository-modal .ant-modal-footer { margin: 0; padding: 14px 24px; border-top: 1px solid var(--hairline-soft); }
+.repository-modal .ant-modal-close { color: var(--mute); }
+.repository-form-section { padding-bottom: 18px; }
+.repository-form-section + .repository-form-section { padding-top: 18px; border-top: 1px solid var(--hairline-soft); }
+.repository-form-section:last-child { padding-bottom: 10px; }
+.repository-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; align-items: start; }
+.repository-form .ant-form-item { margin-bottom: 0; min-width: 0; }
+.repository-form .ant-form-item-label { padding: 0 0 6px; }
+.repository-form .ant-form-item-label > label { color: var(--ink-label); font-size: 12px; font-weight: 600; line-height: 1.4; }
+.repository-form .ant-form-item-explain-error { color: var(--error); font-size: 12px; line-height: 1.3; }
+.repository-form .ant-input,
+.repository-form .ant-input-affix-wrapper,
+.repository-form .ant-select-selector { height: 36px; border-radius: var(--radius-xl); }
+.repository-form .ant-input-affix-wrapper { padding-top: 0; padding-bottom: 0; }
+.repository-form .ant-input-affix-wrapper .ant-input { height: auto; border-radius: 0; }
+.repository-form .ant-select { height: 36px; }
+.repository-form .ant-select-single .ant-select-selector { display: flex; align-items: center; height: 36px; padding-top: 0; padding-bottom: 0; }
+.repository-form .ant-select-selection-item, .repository-form .ant-select-selection-placeholder { line-height: 34px; }
+.repository-form .ant-input-status-error, .repository-form .ant-input-affix-wrapper-status-error { border-color: var(--error); }
+.repository-check-field { margin-top: 12px; }
+.repository-check-row { margin-top: 12px; display: flex; align-items: center; gap: 4px; min-height: 22px; }
+.repository-check-row .term-hint { flex: none; }
+.repository-archived-alert { margin-top: 12px; }
+.repository-verify-field { margin-top: 10px; }
+.repository-readonly-note { margin: 10px 0 0; color: var(--mute); font-size: 12px; line-height: 1.4; }
+.repository-retention-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.repository-retention-control { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; }
+.repository-retention-input { display: flex; align-items: center; gap: 4px; width: 124px; flex: none; height: 36px; padding: 0 10px; border: 1px solid var(--hairline-card); border-radius: var(--radius-xl); background: var(--canvas-card); transition: border-color .15s ease, box-shadow .15s ease; }
+.repository-retention-input:hover { border-color: var(--hairline-strong); }
+.repository-retention-input:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
+.repository-retention-input--invalid, .repository-retention-input--invalid:hover { border-color: var(--error); }
+.repository-retention-input .ant-input { min-width: 0; height: 22px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; line-height: 22px; font-variant-numeric: tabular-nums; box-shadow: none; }
+.repository-retention-input .ant-input:focus { box-shadow: none; }
+.repository-retention-input .ant-input::placeholder { color: var(--faint); }
+.repository-retention-input__unit { flex: none; color: var(--mute); font-size: 12px; line-height: 1; }
+.repository-retention-hint { color: var(--mute); font-size: 12px; line-height: 1.4; white-space: nowrap; }
+.repository-field-error { color: var(--error); font-size: 12px; line-height: 1.3; }
+@media (max-width: 720px) {
+  .repository-form-grid { grid-template-columns: 1fr; }
+}
