@@ -1,4 +1,5 @@
 import { DownOutlined } from '@ant-design/icons'
+import { theme } from 'antd'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 export type CapsuleSelectOption = {
@@ -36,6 +37,7 @@ export function BrainIcon() {
 }
 
 export function CapsuleSelect({ label, value, options, onChange, disabled = false, leadingIcon, reasonText }: CapsuleSelectProps) {
+  const { token } = theme.useToken()
   const [open, setOpen] = useState(false)
   const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value))
   const selected = options[selectedIndex]
@@ -136,6 +138,7 @@ export function CapsuleSelect({ label, value, options, onChange, disabled = fals
         ref={triggerRef}
         type="button"
         className="capsule-select__trigger"
+        style={{ borderRadius: token.borderRadius }}
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -156,7 +159,7 @@ export function CapsuleSelect({ label, value, options, onChange, disabled = fals
         <DownOutlined className="capsule-select__caret" aria-hidden="true" />
       </button>
       {open ? (
-        <ul className="capsule-select__menu" id={listboxId} role="listbox" aria-label={label}>
+        <ul className="capsule-select__menu" id={listboxId} role="listbox" aria-label={label} style={{ borderRadius: token.borderRadiusLG }}>
           {options.map((option, index) => (
             <li
               key={option.value || 'default'}
@@ -165,6 +168,7 @@ export function CapsuleSelect({ label, value, options, onChange, disabled = fals
               aria-selected={index === selectedIndex}
               aria-disabled={option.disabled ? 'true' : undefined}
               className={`capsule-select__option${index === activeIndex ? ' is-active' : ''}`}
+              style={{ borderRadius: token.borderRadiusSM }}
               onMouseEnter={() => {
                 if (!option.disabled) setActiveIndex(index)
               }}

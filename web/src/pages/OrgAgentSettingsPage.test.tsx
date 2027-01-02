@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { ConfigProvider } from 'antd'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -504,6 +505,41 @@ describe('OrgAgentSettingsPage', () => {
     const listbox = await screen.findByRole('listbox')
     expect(within(listbox).getByRole('option', { name: '跟随系统默认' })).toBeInTheDocument()
     fireEvent.keyDown(trigger('默认 Agent'), { key: 'Escape' })
+  })
+
+  it('renders timeout inputs as native antd affix inputs with suffix and error status', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(baseView)
+
+    renderPage()
+    await screen.findByText('组织默认配置')
+    const input = screen.getByLabelText('单任务超时（分钟）')
+    const wrapper = input.closest('.ant-input-affix-wrapper') as HTMLElement | null
+    expect(wrapper).not.toBeNull()
+    const affix = wrapper as HTMLElement
+    expect(affix).toHaveTextContent('分')
+    fireEvent.change(input, { target: { value: '12.5' } })
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(affix).toHaveClass('ant-input-status-error')
+  })
+
+  it('drives capsule trigger, menu, and option radii from antd theme tokens', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(baseView)
+
+    render(
+      <ConfigProvider theme={{ token: { borderRadius: 11, borderRadiusSM: 7, borderRadiusLG: 15 } }}>
+        <MemoryRouter initialEntries={['/org/settings/agents']}>
+          <OrgAgentSettingsPage />
+        </MemoryRouter>
+      </ConfigProvider>,
+    )
+    await screen.findByText('组织默认配置')
+
+    const agentTrigger = trigger('默认 Agent')
+    expect(agentTrigger).toHaveStyle({ borderRadius: '11px' })
+    fireEvent.click(agentTrigger)
+    const listbox = await screen.findByRole('listbox')
+    expect(listbox).toHaveStyle({ borderRadius: '15px' })
+    expect(within(listbox).getAllByRole('option')[0]).toHaveStyle({ borderRadius: '7px' })
   })
 
   it('validates default and role timeout inputs as integers in range and blocks saving', async () => {

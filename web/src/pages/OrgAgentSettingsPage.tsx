@@ -175,18 +175,18 @@ function TimeoutInput({ ariaLabel, placeholder, unit, errorText, value, invalid,
   onChange: (value: string) => void
 }) {
   return (
-    <div className={`agent-timeout-field${invalid ? ' agent-timeout-field--invalid' : ''}`}>
-      <div className="agent-timeout-input">
-        <Input
-          aria-label={ariaLabel}
-          aria-invalid={invalid || undefined}
-          inputMode="numeric"
-          placeholder={placeholder}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-        <span className="agent-timeout-input__unit">{unit}</span>
-      </div>
+    <div className="agent-timeout-field">
+      <Input
+        className="agent-timeout-input"
+        aria-label={ariaLabel}
+        aria-invalid={invalid || undefined}
+        inputMode="numeric"
+        placeholder={placeholder}
+        suffix={unit}
+        status={invalid ? 'error' : undefined}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
       {invalid ? <span className="agent-timeout-field__error">{errorText}</span> : null}
     </div>
   )

@@ -368,17 +368,17 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
             <Form.Item label={t('integrations:repositories.retentionLabel')} className="repository-retention-item">
               <div className="repository-retention-field">
                 <div className="repository-retention-control">
-                  <div className={`repository-retention-input${retentionInvalid ? ' repository-retention-input--invalid' : ''}`}>
-                    <Input
-                      aria-label={t('integrations:repositories.retentionInputAria')}
-                      aria-invalid={retentionInvalid || undefined}
-                      inputMode="numeric"
-                      placeholder={t('integrations:repositories.retentionPlaceholder')}
-                      value={retentionText}
-                      onChange={(event) => setRetentionText(event.target.value)}
-                    />
-                    <span className="repository-retention-input__unit">{t('integrations:repositories.retentionUnit')}</span>
-                  </div>
+                  <Input
+                    className="repository-retention-input"
+                    aria-label={t('integrations:repositories.retentionInputAria')}
+                    aria-invalid={retentionInvalid || undefined}
+                    inputMode="numeric"
+                    placeholder={t('integrations:repositories.retentionPlaceholder')}
+                    suffix={t('integrations:repositories.retentionUnit')}
+                    status={retentionInvalid ? 'error' : undefined}
+                    value={retentionText}
+                    onChange={(event) => setRetentionText(event.target.value)}
+                  />
                   {retentionHint ? <span className="repository-retention-hint">{retentionHint}</span> : null}
                 </div>
                 {retentionInvalid ? <span className="repository-field-error">{t('integrations:repositories.retentionRange')}</span> : null}

@@ -541,6 +541,22 @@ describe('RepositoriesPage artifact retention', () => {
     expect(await within(dialog).findByText('请输入 24–2160 的整数')).toBeInTheDocument()
   })
 
+  it('renders the retention input as a native antd affix input with suffix and error status', async () => {
+    renderPage([])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+    const input = within(dialog).getByLabelText('产物保留时长（小时）')
+    const wrapper = input.closest('.ant-input-affix-wrapper') as HTMLElement | null
+    expect(wrapper).not.toBeNull()
+    const affix = wrapper as HTMLElement
+    expect(affix).toHaveTextContent('小时')
+    expect(affix).not.toHaveClass('repository-retention-input--invalid')
+    fireEvent.change(input, { target: { value: '12' } })
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(affix).toHaveClass('ant-input-status-error')
+  })
+
   it('keeps invalid artifact retention input intact and blocks saving without silent truncation', async () => {
     renderPage([])
     const create = vi.spyOn(adminApi, 'createRepository').mockResolvedValue(repositories[0])

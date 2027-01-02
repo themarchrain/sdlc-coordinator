@@ -802,14 +802,8 @@ button.error-clamp { padding: 0; border: 0; background: none; font: inherit; tex
 .agent-settings-field-errors ul { margin: 6px 0 0; padding-left: 18px; }
 .agent-settings-field-errors code { color: var(--error-deep); font: 11px/1.4 var(--font-mono); }
 .agent-timeout-field { min-width: 0; width: 92px; display: flex; flex-direction: column; gap: 4px; }
-.agent-timeout-input { display: flex; align-items: center; gap: 4px; width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--hairline-card); border-radius: 999px; background: var(--canvas-card); transition: border-color .15s ease, box-shadow .15s ease; }
-.agent-timeout-input:hover { border-color: var(--hairline-strong); }
-.agent-timeout-input:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
-.agent-timeout-field--invalid .agent-timeout-input, .agent-timeout-field--invalid .agent-timeout-input:hover, .agent-timeout-field--invalid .agent-timeout-input:focus-within { border-color: var(--error); }
-.agent-timeout-input .ant-input { min-width: 0; height: 22px; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; line-height: 22px; font-variant-numeric: tabular-nums; box-shadow: none; }
-.agent-timeout-input .ant-input:focus { box-shadow: none; }
-.agent-timeout-input .ant-input::placeholder { color: var(--faint); }
-.agent-timeout-input__unit { flex: none; color: var(--mute); font-size: 11px; line-height: 1; }
+.agent-timeout-input { width: 100%; height: 34px; padding-top: 0; padding-bottom: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.agent-timeout-input .ant-input-suffix { color: var(--mute); font-size: 11px; line-height: 1; white-space: nowrap; }
 .agent-timeout-field__error { color: var(--error); font-size: 11px; line-height: 1.3; white-space: nowrap; }
 .agent-role-row { display: grid; grid-template-columns: 196px auto minmax(0, 1fr); gap: 16px; align-items: flex-start; padding: 12px 0; }
 .agent-role-row + .agent-role-row { border-top: 1px solid var(--hairline-soft); }
@@ -821,13 +815,13 @@ button.error-clamp { padding: 0; border: 0; background: none; font: inherit; tex
 .agent-role-control--effort { width: 106px; }
 .agent-role-effective { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .agent-role-effective__capsules { min-height: 34px; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
-.agent-effective-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 1px solid var(--hairline-soft); border-radius: 999px; background: var(--surface-chip); color: var(--mute); font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.agent-effective-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 1px solid var(--hairline-soft); border-radius: var(--radius-pill); background: var(--surface-chip); color: var(--mute); font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .agent-effective-chip--override { border-color: var(--ink); background: var(--ink); color: var(--canvas-card); font-weight: 500; }
 .agent-effective-chip .agent-icon { width: 11px; height: 11px; }
 .agent-effective-chip--override .agent-icon { color: var(--canvas-card) !important; }
 .agent-role-effective__warning { color: var(--error); font-size: 11px; line-height: 1.4; text-align: right; }
 .capsule-select { position: relative; min-width: 0; }
-.capsule-select__trigger { width: 100%; height: 34px; padding: 0 11px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--hairline-card); border-radius: 999px; background: var(--canvas-card); color: var(--ink); font-size: 13px; text-align: left; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease; }
+.capsule-select__trigger { width: 100%; height: 34px; padding: 0 11px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--hairline-card); background: var(--canvas-card); color: var(--ink); font-size: 13px; text-align: left; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease; }
 .capsule-select__trigger:hover:not(:disabled) { border-color: var(--hairline-strong); background: var(--surface-chip); }
 .capsule-select__trigger:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
 .capsule-select__trigger[aria-expanded="true"] { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
@@ -838,8 +832,8 @@ button.error-clamp { padding: 0; border: 0; background: none; font: inherit; tex
 .capsule-select__value > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .capsule-select__caret { flex: none; color: var(--faint); font-size: 10px; transition: transform .15s ease; }
 .capsule-select__trigger[aria-expanded="true"] .capsule-select__caret { transform: rotate(180deg); }
-.capsule-select__menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 100%; width: max-content; max-width: min(340px, 78vw); max-height: 260px; margin: 0; padding: 5px; list-style: none; overflow: auto; background: var(--canvas-card); border: 1px solid var(--hairline-card); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
-.capsule-select__option { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: var(--radius-md); color: var(--ink); font-size: 12px; line-height: 1.4; cursor: pointer; }
+.capsule-select__menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 100%; width: max-content; max-width: min(340px, 78vw); max-height: 260px; margin: 0; padding: 5px; list-style: none; overflow: auto; background: var(--canvas-card); border: 1px solid var(--hairline-card); box-shadow: var(--shadow-panel); }
+.capsule-select__option { display: flex; align-items: center; gap: 7px; padding: 7px 10px; color: var(--ink); font-size: 12px; line-height: 1.4; cursor: pointer; }
 .capsule-select__option:hover:not([aria-disabled="true"]), .capsule-select__option.is-active:not([aria-disabled="true"]) { background: var(--surface-tint); }
 .capsule-select__option[aria-selected="true"] { color: var(--primary); font-weight: 600; }
 .capsule-select__option[aria-disabled="true"] { color: var(--faint); cursor: not-allowed; }
@@ -856,7 +850,7 @@ button.error-clamp { padding: 0; border: 0; background: none; font: inherit; tex
   .agent-role-controls { flex-direction: column; }
 }
 
-.repository-modal .ant-modal-content { padding: 0; overflow: hidden; border: 1px solid var(--hairline-card); border-radius: var(--radius-panel); background: var(--canvas-card); box-shadow: var(--shadow-panel); }
+.repository-modal .ant-modal-content { padding: 0; overflow: hidden; }
 .repository-modal .ant-modal-header { margin: 0; padding: 18px 24px; border-bottom: 1px solid var(--hairline-soft); background: transparent; }
 .repository-modal .ant-modal-title { color: var(--ink); font-size: 16px; font-weight: 650; }
 .repository-modal .ant-modal-body { padding: 20px 24px 8px; }
@@ -872,13 +866,12 @@ button.error-clamp { padding: 0; border: 0; background: none; font: inherit; tex
 .repository-form .ant-form-item-explain-error { color: var(--error); font-size: 12px; line-height: 1.3; }
 .repository-form .ant-input,
 .repository-form .ant-input-affix-wrapper,
-.repository-form .ant-select-selector { height: 36px; border-radius: var(--radius-xl); }
+.repository-form .ant-select-selector { height: 36px; }
 .repository-form .ant-input-affix-wrapper { padding-top: 0; padding-bottom: 0; }
-.repository-form .ant-input-affix-wrapper .ant-input { height: auto; border-radius: 0; }
+.repository-form .ant-input-affix-wrapper .ant-input { height: auto; }
 .repository-form .ant-select { height: 36px; }
 .repository-form .ant-select-single .ant-select-selector { display: flex; align-items: center; height: 36px; padding-top: 0; padding-bottom: 0; }
 .repository-form .ant-select-selection-item, .repository-form .ant-select-selection-placeholder { line-height: 34px; }
-.repository-form .ant-input-status-error, .repository-form .ant-input-affix-wrapper-status-error { border-color: var(--error); }
 .repository-check-field { margin-top: 12px; }
 .repository-check-row { margin-top: 12px; display: flex; align-items: center; gap: 4px; min-height: 22px; }
 .repository-check-row .term-hint { flex: none; }
@@ -887,14 +880,8 @@ button.error-clamp { padding: 0; border: 0; background: none; font: inherit; tex
 .repository-readonly-note { margin: 10px 0 0; color: var(--mute); font-size: 12px; line-height: 1.4; }
 .repository-retention-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .repository-retention-control { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; }
-.repository-retention-input { display: flex; align-items: center; gap: 4px; width: 124px; flex: none; height: 36px; padding: 0 10px; border: 1px solid var(--hairline-card); border-radius: var(--radius-xl); background: var(--canvas-card); transition: border-color .15s ease, box-shadow .15s ease; }
-.repository-retention-input:hover { border-color: var(--hairline-strong); }
-.repository-retention-input:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring); }
-.repository-retention-input.repository-retention-input--invalid, .repository-retention-input.repository-retention-input--invalid:hover, .repository-retention-input.repository-retention-input--invalid:focus-within { border-color: var(--error); }
-.repository-retention-input .ant-input { min-width: 0; height: 22px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; line-height: 22px; font-variant-numeric: tabular-nums; box-shadow: none; }
-.repository-retention-input .ant-input:focus { box-shadow: none; }
-.repository-retention-input .ant-input::placeholder { color: var(--faint); }
-.repository-retention-input__unit { flex: none; color: var(--mute); font-size: 12px; line-height: 1; }
+.repository-retention-input { width: 124px; flex: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+.repository-retention-input .ant-input-suffix { color: var(--mute); font-size: 12px; line-height: 1; white-space: nowrap; }
 .repository-retention-hint { color: var(--mute); font-size: 12px; line-height: 1.4; white-space: nowrap; }
 .repository-field-error { color: var(--error); font-size: 12px; line-height: 1.3; }
 @media (max-width: 720px) {
