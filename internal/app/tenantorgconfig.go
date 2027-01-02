@@ -83,10 +83,30 @@ func (guard runnerConsumerGuard) ListRunnerConsumers(ctx context.Context) ([]con
 		if err != nil {
 			return nil, fmt.Errorf("load tenant %d org config for consumer check: %w", engine.tenantID, err)
 		}
+		defaultProvider := strings.TrimSpace(config.Runner.Provider)
 		consumers = append(consumers, configuration.ConsumerDependency{
 			TenantID: engine.tenantID,
-			Provider: strings.TrimSpace(config.Runner.Provider),
+			Provider: defaultProvider,
 		})
+		seen := map[string]struct{}{defaultProvider: {}}
+		for _, roleProvider := range []string{
+			config.Runner.RoleProviders.Developer,
+			config.Runner.RoleProviders.Reviewer,
+			config.Runner.RoleProviders.Tester,
+		} {
+			provider := strings.TrimSpace(roleProvider)
+			if provider == "" {
+				continue
+			}
+			if _, ok := seen[provider]; ok {
+				continue
+			}
+			seen[provider] = struct{}{}
+			consumers = append(consumers, configuration.ConsumerDependency{
+				TenantID: engine.tenantID,
+				Provider: provider,
+			})
+		}
 	}
 	return consumers, nil
 }

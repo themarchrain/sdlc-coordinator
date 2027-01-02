@@ -349,4 +349,87 @@ describe('OrgAgentSettingsPage', () => {
     renderPage()
     expect(await screen.findByText('请求失败')).toBeInTheDocument()
   })
+
+  it.each(['1h30m', '90s'])('preserves raw task_timeout %s when only the reviewer agent changes', async (rawTimeout) => {
+    const view: TenantConfigurationView = {
+      ...richView,
+      config: {
+        ...richView.config,
+        runner: { ...richView.config.runner, task_timeout: rawTimeout },
+      },
+    }
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockImplementation(async (request: TenantConfigurationUpdateRequest) => ({
+      ...view,
+      revision: 4,
+      config: request.config,
+    }))
+
+    renderPage()
+    await screen.findByText('组织默认配置')
+    await choose('审查 Agent', 'Pi')
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    const request = update.mock.calls[0][0]
+    expect(request.config.runner.task_timeout).toBe(rawTimeout)
+    expect(request.config.runner.role_providers?.reviewer).toBe('pi-cli')
+  })
+
+  it('submits edited timeout minutes after the timeout input is changed', async () => {
+    const view: TenantConfigurationView = {
+      ...richView,
+      config: {
+        ...richView.config,
+        runner: { ...richView.config.runner, task_timeout: '1h30m' },
+      },
+    }
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockImplementation(async (request: TenantConfigurationUpdateRequest) => ({
+      ...view,
+      revision: 4,
+      config: request.config,
+    }))
+
+    renderPage()
+    await screen.findByText('组织默认配置')
+    fireEvent.change(screen.getByLabelText('单任务超时（分钟）'), { target: { value: '30' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.calls[0][0].config.runner.task_timeout).toBe('30m')
+  })
+
+  it('restores raw task_timeout and clears the edited marker on discard', async () => {
+    const view: TenantConfigurationView = {
+      ...richView,
+      config: {
+        ...richView.config,
+        runner: { ...richView.config.runner, task_timeout: '90s' },
+      },
+    }
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockImplementation(async (request: TenantConfigurationUpdateRequest) => ({
+      ...view,
+      revision: 4,
+      config: request.config,
+    }))
+
+    renderPage()
+    await screen.findByText('组织默认配置')
+    const timeout = screen.getByLabelText('单任务超时（分钟）')
+    expect(timeout).toHaveValue('2')
+    fireEvent.change(timeout, { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: '撤销修改' }))
+    expect(timeout).toHaveValue('2')
+    expect(screen.getByRole('button', { name: '保存设置' })).toBeDisabled()
+
+    await choose('审查 Agent', 'Pi')
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.calls[0][0].config.runner.task_timeout).toBe('90s')
+  })
 })

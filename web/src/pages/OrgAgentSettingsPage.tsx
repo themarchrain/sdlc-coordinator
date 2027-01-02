@@ -28,7 +28,9 @@ type RunnerFormState = {
   effort: RunnerEffortOption
   roleProviders: Record<RoleKey, RunnerProviderOption>
   roleEfforts: Record<RoleKey, RunnerEffortOption>
+  taskTimeoutRaw: string
   taskTimeoutMinutes: number | null
+  taskTimeoutEdited: boolean
 }
 
 const roles: RoleKey[] = ['developer', 'reviewer', 'tester']
@@ -37,7 +39,8 @@ const effortValues: Exclude<RunnerEffortOption, ''>[] = ['low', 'medium', 'high'
 
 function toRunnerForm(view: TenantConfigurationView): RunnerFormState {
   const runner = view.config.runner
-  const minutes = durationMinutes(runner.task_timeout || '')
+  const taskTimeoutRaw = runner.task_timeout || ''
+  const minutes = durationMinutes(taskTimeoutRaw)
   return {
     provider: runner.provider || '',
     effort: runner.effort || '',
@@ -51,7 +54,9 @@ function toRunnerForm(view: TenantConfigurationView): RunnerFormState {
       reviewer: runner.role_efforts?.reviewer || '',
       tester: runner.role_efforts?.tester || '',
     },
+    taskTimeoutRaw,
     taskTimeoutMinutes: minutes > 0 ? minutes : null,
+    taskTimeoutEdited: false,
   }
 }
 
@@ -69,7 +74,7 @@ function toRunnerPayload(form: RunnerFormState): TenantConfigurationUpdateReques
       reviewer: form.roleEfforts.reviewer,
       tester: form.roleEfforts.tester,
     },
-    task_timeout: minutesToDuration(form.taskTimeoutMinutes ?? undefined),
+    task_timeout: form.taskTimeoutEdited ? minutesToDuration(form.taskTimeoutMinutes ?? undefined) : form.taskTimeoutRaw,
   }
 }
 
@@ -278,6 +283,7 @@ export function OrgAgentSettingsPage() {
               onChange={(value) => setForm((current) => current ? {
                 ...current,
                 taskTimeoutMinutes: typeof value === 'number' && value > 0 ? value : null,
+                taskTimeoutEdited: true,
               } : current)}
             />
           </div>
