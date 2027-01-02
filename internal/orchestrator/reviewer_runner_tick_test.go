@@ -325,17 +325,29 @@ func (f *fakeReviewerRunnerCoordinator) PreflightReviewBundle(_ context.Context,
 	return f.preflightErr
 }
 
+func (*fakeReviewerRunnerCoordinator) ProbeRunnerAttempt(context.Context, *model.Task) (RunnerAttempt, error) {
+	return RunnerAttempt{}, nil
+}
+
 type fakeDeveloperRunnerCoordinator struct {
 	startCalls      int
 	startRequest    DeveloperRunnerStartRequest
+	startErrors     []error
 	reconcileCalls  int
 	reconcileErrors []error
 	reconcileResult *DeveloperRunnerReconcileResult
 }
 
+func (*fakeDeveloperRunnerCoordinator) ProbeRunnerAttempt(context.Context, *model.Task) (RunnerAttempt, error) {
+	return RunnerAttempt{}, nil
+}
+
 func (f *fakeDeveloperRunnerCoordinator) Start(_ context.Context, request DeveloperRunnerStartRequest) (*model.AgentExecution, error) {
 	f.startCalls++
 	f.startRequest = request
+	if len(f.startErrors) >= f.startCalls && f.startErrors[f.startCalls-1] != nil {
+		return nil, f.startErrors[f.startCalls-1]
+	}
 	return &model.AgentExecution{RunID: request.Run.RunID, ExecutionID: request.Run.RunID, Provider: request.Provider.Name, Status: model.AgentExecutionStatusAccepted, RequestHash: "request-hash"}, nil
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"sdlc-coordinator/internal/controlplane"
 	"sdlc-coordinator/internal/model"
@@ -109,6 +110,15 @@ func authorizeRunnerOperation(ctx context.Context, db *gorm.DB, request workspac
 		if err := db.WithContext(ctx).Model(&model.StopRequest{}).Where("run_id = ?", run.RunID).Count(&stopCount).Error; err != nil {
 			return workspaceproto.AuthorizationDecision{}, err
 		}
+		if stopCount == 0 && !(current && task.Status == model.TaskStatusInterrupted) {
+			allowed, err := capacityRollbackCleanupReady(ctx, db, run, current)
+			if err != nil {
+				return workspaceproto.AuthorizationDecision{}, err
+			}
+			if allowed {
+				return workspaceproto.AuthorizationDecision{Authorized: true}, nil
+			}
+		}
 		if stopCount != 0 || run.Status == model.RunStatusInterrupted || (current && task.Status == model.TaskStatusInterrupted) {
 			ready, err := stops.CleanupReady(ctx, run.RunID)
 			if err != nil {
@@ -129,4 +139,40 @@ func authorizeRunnerOperation(ctx context.Context, db *gorm.DB, request workspac
 	default:
 		return deny("operation kind is not eligible for authorization")
 	}
+}
+
+func capacityRollbackCleanupReady(ctx context.Context, db *gorm.DB, run *model.Run, current bool) (bool, error) {
+	if run.Status != model.RunStatusInterrupted || current {
+		return false, nil
+	}
+	var count int64
+	if err := db.WithContext(ctx).Model(&model.AgentExecution{}).Where("run_id = ?", run.RunID).Count(&count).Error; err != nil {
+		return false, err
+	}
+	if count != 0 {
+		return false, nil
+	}
+	if err := db.WithContext(ctx).Model(&model.Writeback{}).
+		Where("run_id = ? AND (status IS NULL OR status NOT IN ?)", run.RunID, []model.WritebackStatus{model.WritebackStatusSucceeded, model.WritebackStatusFailed, model.WritebackStatusSkipped}).
+		Count(&count).Error; err != nil {
+		return false, err
+	}
+	if count != 0 {
+		return false, nil
+	}
+	if err := db.WithContext(ctx).Model(&model.Effect{}).
+		Where("run_id = ? AND (status IS NULL OR status NOT IN ?)", run.RunID, []model.EffectStatus{model.EffectStatusSucceeded, model.EffectStatusFailed, model.EffectStatusSkipped, model.EffectStatusDeliveryUnverified}).
+		Count(&count).Error; err != nil {
+		return false, err
+	}
+	if count != 0 {
+		return false, nil
+	}
+	now := time.Now().UTC()
+	if err := db.WithContext(ctx).Model(&model.WorkItemLease{}).
+		Where("scope = ? AND lease_until > ?", developerDeliveryLeaseScopeForAuthorization+run.RunID, now).
+		Count(&count).Error; err != nil {
+		return false, err
+	}
+	return count == 0, nil
 }

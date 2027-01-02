@@ -14,6 +14,8 @@ import (
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/runner"
 	"sdlc-coordinator/internal/store/repository"
+
+	"go.uber.org/zap"
 )
 
 type AgentRunnerObservation struct {
@@ -64,6 +66,7 @@ type AgentRunnerCoordinator struct {
 	// providerResolver 按最终 CLI 从接入槽位现解析连接（app 装配注入）；
 	// nil 时沿用 fallback 携带的连接字段。
 	providerResolver func(string) (runner.ProviderConfig, error)
+	logger           *zap.Logger
 }
 
 func (c *AgentRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort) {
@@ -217,6 +220,10 @@ func (c *AgentRunnerCoordinator) attemptForTask(ctx context.Context, task *model
 // 重建路径不换 runner）；单端点直连形态返回空串（默认端点语义）。条件写
 // 后重读以库内值为准（并发方可能已钉住）。
 func (c *AgentRunnerCoordinator) resolveAndPinEndpoint(ctx context.Context, task *model.Task, run *model.Run) (string, error) {
+	return c.resolveAndPinEndpointWithCandidate(ctx, task, run, nil)
+}
+
+func (c *AgentRunnerCoordinator) resolveAndPinEndpointWithCandidate(ctx context.Context, task *model.Task, run *model.Run, candidate *RunnerAttempt) (string, error) {
 	if run == nil {
 		return "", nil
 	}
@@ -226,8 +233,10 @@ func (c *AgentRunnerCoordinator) resolveAndPinEndpoint(ctx context.Context, task
 	if c.router == nil {
 		return "", nil
 	}
-	attempt, ok := runnerCandidateAttempt(ctx)
-	if !ok {
+	var attempt RunnerAttempt
+	if candidate != nil && candidate.Client != nil {
+		attempt = *candidate
+	} else {
 		var err error
 		attempt, err = c.attemptForTask(ctx, task)
 		if err != nil {
@@ -312,7 +321,7 @@ func (c *AgentRunnerCoordinator) createOnPool(ctx context.Context, attempt Runne
 			return remote, attempt.Endpoint, true, nil
 		}
 		if isRunnerCapacityExhausted(createErr) {
-			return nil, "", true, capacityStageError("create", fmt.Errorf("create runner execution: %w", createErr))
+			return nil, "", true, capacityStageError(capacityStageCreate, fmt.Errorf("create runner execution: %w", createErr))
 		}
 		if firstErr == nil {
 			firstErr = createErr
@@ -456,6 +465,10 @@ func (c *AgentRunnerCoordinator) reconcileIntentWithRequest(ctx context.Context,
 }
 
 func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, run *model.Run, request runner.CreateExecutionRequest) (*model.AgentExecution, error) {
+	return c.startWithCandidate(ctx, task, run, request, nil)
+}
+
+func (c *AgentRunnerCoordinator) startWithCandidate(ctx context.Context, task *model.Task, run *model.Run, request runner.CreateExecutionRequest, candidate *RunnerAttempt) (*model.AgentExecution, error) {
 	if err := c.validateDependencies(); err != nil {
 		return nil, err
 	}
@@ -491,7 +504,7 @@ func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, ru
 	if found {
 		reconciled, reconcileErr := c.reconcileIntentWithRequest(ctx, existing, &request)
 		if reconcileErr != nil && isRunnerCapacityExhausted(reconcileErr) {
-			return nil, capacityStageError("create", reconcileErr)
+			return nil, capacityStageError(capacityStageCreate, reconcileErr)
 		}
 		return reconciled, reconcileErr
 	}
@@ -500,6 +513,8 @@ func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, ru
 		// 本 run 已钉住归属端点（准备/任务包投递已按它发生）：派发必须命中
 		// 同一端点，绝不轮换——独立卷下别的 runner 没有这份工作区与任务包。
 		attempt = c.attemptOnRecordedEndpoint(RunnerAttempt{Client: c.runner}, pinned)
+	} else if candidate != nil && candidate.Client != nil {
+		attempt = *candidate
 	} else {
 		attempt, err = c.attemptForTask(ctx, task)
 		if err != nil {
@@ -547,7 +562,7 @@ func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, ru
 			return intent, nil
 		}
 		if isRunnerCapacityExhausted(err) {
-			return nil, capacityStageError("create", err)
+			return nil, capacityStageError(capacityStageCreate, err)
 		}
 		c.settleIntentFailure(ctx, intent, err)
 		return nil, err
@@ -617,7 +632,7 @@ func (c *AgentRunnerCoordinator) Observe(ctx context.Context, runID string) (*Ag
 		if c.admissions != nil {
 			stored, err = c.reconcileIntent(ctx, stored)
 			if err != nil {
-				return nil, err
+				return nil, capacityStageError(capacityStageCreate, err)
 			}
 		} else {
 			remote, getErr := client.Get(ctx, stored.ExecutionID)

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"go.uber.org/zap"
 )
 
 func (c *Client) CheckCapacity(ctx context.Context) (bool, error) {
@@ -23,10 +25,23 @@ func (c *Client) CheckCapacity(ctx context.Context) (bool, error) {
 	return *response.Busy, nil
 }
 
-func (c *Client) ReleaseCapacity(ctx context.Context, runID string) error {
+// ReleaseCapacity 释放指定 run 的容量占用并返回 Runner 是否实际释放。
+func (c *Client) ReleaseCapacity(ctx context.Context, runID string) (bool, error) {
 	runID = strings.TrimSpace(runID)
 	if runID == "" {
-		return errors.New("run id is required for capacity release")
+		return false, errors.New("run id is required for capacity release")
 	}
-	return c.doWithClient(ctx, c.capacityReleaseHTTP, http.MethodPost, "/internal/capacity/release", map[string]string{"run_id": runID}, nil)
+	var response struct {
+		Released *bool `json:"released"`
+	}
+	if err := c.doWithClient(ctx, c.capacityReleaseHTTP, http.MethodPost, "/internal/capacity/release", map[string]string{"run_id": runID}, &response); err != nil {
+		return false, err
+	}
+	if response.Released == nil {
+		return false, fmt.Errorf("decode agent runner capacity release response: missing released field")
+	}
+	if !*response.Released {
+		c.logger.Warn("runner capacity release returned released=false", zap.String("run_id", runID))
+	}
+	return *response.Released, nil
 }

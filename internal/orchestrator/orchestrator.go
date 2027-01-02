@@ -255,16 +255,22 @@ type ReviewerRunnerExecutionCoordinator interface {
 	// PreflightReviewBundle 在 run 创建之前复演模板纯读段；派发层把系统级
 	// 预检失败按延后处理，不落 run、不 clone、不消耗尝试额度。
 	PreflightReviewBundle(ctx context.Context, task *model.Task) error
+	// ProbeRunnerAttempt 解析并探测本次派发候选端点（跳过忙/故障节点）。
+	ProbeRunnerAttempt(ctx context.Context, task *model.Task) (RunnerAttempt, error)
 }
 
 type DeveloperRunnerExecutionCoordinator interface {
 	Start(context.Context, DeveloperRunnerStartRequest) (*model.AgentExecution, error)
 	Reconcile(context.Context, string) (*DeveloperRunnerReconcileResult, error)
+	// ProbeRunnerAttempt 解析并探测本次派发候选端点（跳过忙/故障节点）。
+	ProbeRunnerAttempt(ctx context.Context, task *model.Task) (RunnerAttempt, error)
 }
 
 type TesterRunnerExecutionCoordinator interface {
 	Start(context.Context, TesterRunnerStartRequest) (*model.AgentExecution, error)
 	Reconcile(context.Context, string) (*ReviewerRunnerReconcileResult, error)
+	// ProbeRunnerAttempt 解析并探测本次派发候选端点（跳过忙/故障节点）。
+	ProbeRunnerAttempt(ctx context.Context, task *model.Task) (RunnerAttempt, error)
 }
 
 type AgentExecutionLookup interface {
@@ -786,6 +792,18 @@ type RecoveryResult struct {
 	Reason         string           `json:"reason,omitempty"`
 }
 
+func (o *Orchestrator) handleRunnerReconcileCapacityError(ctx context.Context, runID string, cause error) error {
+	run, err := o.runs.GetByRunID(ctx, runID)
+	if err != nil {
+		return fmt.Errorf("%w (load run for capacity rollback: %v)", cause, err)
+	}
+	task, err := o.tasks.GetByTaskID(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("%w (load task for capacity rollback: %v)", cause, err)
+	}
+	return o.handleRunnerStartError(ctx, task, run, capacityStageError(capacityStageCreate, cause))
+}
+
 func (o *Orchestrator) handleRunnerStartError(ctx context.Context, task *model.Task, run *model.Run, cause error) error {
 	if errors.Is(cause, ErrDispatchRevisionStale) {
 		if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
@@ -794,10 +812,11 @@ func (o *Orchestrator) handleRunnerStartError(ctx context.Context, task *model.T
 		return cause
 	}
 	if errors.Is(cause, ErrRunnerCapacityExhausted) || isRunnerCapacityExhausted(cause) {
-		if runnerCapacityErrorStage(cause) == "create" {
+		if runnerCapacityErrorStage(cause) == capacityStageCreate {
 			if err := o.tasks.DeferCapacityRejectedDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
 				return fmt.Errorf("defer capacity rejected dispatch for run %s: %w", run.RunID, err)
 			}
+			o.cleanupRolledBackCapacityWorkspace(ctx, task, run)
 			return cause
 		}
 		if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
@@ -807,6 +826,29 @@ func (o *Orchestrator) handleRunnerStartError(ctx context.Context, task *model.T
 	}
 	o.recordDispatchFailure(ctx, task, run, cause)
 	return cause
+}
+
+func (o *Orchestrator) cleanupRolledBackCapacityWorkspace(ctx context.Context, task *model.Task, run *model.Run) {
+	if o.runWorkspaceCleaner == nil || task == nil || run == nil {
+		return
+	}
+	updatedTask, err := o.tasks.GetByTaskID(ctx, task.TaskID)
+	if err != nil || updatedTask.Status != model.TaskStatusRetryPending || (updatedTask.CurrentRunID != nil && *updatedTask.CurrentRunID == run.RunID) {
+		return
+	}
+	updatedRun, err := o.runs.GetByRunID(ctx, run.RunID)
+	if err != nil || updatedRun.Status != model.RunStatusInterrupted {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if err := o.runWorkspaceCleaner.RemoveRunWorkspace(cleanupCtx, task.TaskID, run.RunID); err != nil && o.logger != nil {
+		o.logger.Warn("cleanup capacity rejected workspace failed",
+			zap.String("task_id", task.TaskID),
+			zap.String("run_id", run.RunID),
+			zap.Error(err),
+		)
+	}
 }
 
 func (o *Orchestrator) recordDispatchFailure(ctx context.Context, task *model.Task, run *model.Run, cause error) {

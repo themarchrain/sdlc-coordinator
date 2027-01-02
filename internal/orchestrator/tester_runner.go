@@ -32,11 +32,12 @@ type TesterRunnerCoordinator struct {
 }
 
 type TesterRunnerStartRequest struct {
-	Task      *model.Task
-	Run       *model.Run
-	Workspace workspace.ReviewerRequest
-	Provider  runner.ProviderConfig
-	Timeout   time.Duration
+	Task             *model.Task
+	Run              *model.Run
+	Workspace        workspace.ReviewerRequest
+	Provider         runner.ProviderConfig
+	Timeout          time.Duration
+	CandidateAttempt *RunnerAttempt
 }
 
 func NewTesterRunnerCoordinator(
@@ -49,8 +50,13 @@ func NewTesterRunnerCoordinator(
 	opts ...RunnerCoordinatorOption,
 ) *TesterRunnerCoordinator {
 	core := NewAgentRunnerCoordinator(tasks, runs, executions, runnerClient)
-	if options := newRunnerCoordinatorOptions(opts); options.router != nil {
-		core.setTenantRunnerRouter(options.router)
+	if options := newRunnerCoordinatorOptions(opts); options.router != nil || options.logger != nil {
+		if options.router != nil {
+			core.setTenantRunnerRouter(options.router)
+		}
+		if options.logger != nil {
+			core.logger = options.logger
+		}
 	}
 	return &TesterRunnerCoordinator{
 		tasks: tasks, runs: runs, preparer: preparer, submitter: submitter,
@@ -126,22 +132,18 @@ func (c *TesterRunnerCoordinator) Start(ctx context.Context, request TesterRunne
 	}
 	// 派发意图尚未收敛（dispatching）：工作区与任务包在上一次派发时已就绪，
 	// 跳过重准备直接进 Start 按原端点对账，避免覆盖在途 Agent 的工作区。
-	releaseCapacity := false
-	defer func() {
-		if releaseCapacity {
-			c.core.releaseRunnerCapacity(ctx, request.Run)
-		}
-	}()
+	capacity := c.core.trackRunnerCapacity(ctx, request.Run)
+	defer capacity.Close()
 	if !found {
 		// 准备之前先解析并钉住 run 归属端点：准备、投递、执行、清理全链
 		// 按同一端点寻址。
-		if _, err := c.core.resolveAndPinEndpoint(ctx, request.Task, request.Run); err != nil {
+		if _, err := c.core.resolveAndPinEndpointWithCandidate(ctx, request.Task, request.Run, request.CandidateAttempt); err != nil {
 			return nil, err
 		}
-		releaseCapacity = true
+		capacity.Reserve()
 		manifest, err := c.preparer.Prepare(ctx, workspaceRequest)
 		if err != nil {
-			return nil, fmt.Errorf("prepare tester workspace: %w", capacityStageError("prepare", err))
+			return nil, fmt.Errorf("prepare tester workspace: %w", capacityStageError(capacityStagePrepare, err))
 		}
 		if manifest == nil || manifest.Status != workspace.ManifestStatusReady || manifest.TaskID != request.Task.TaskID || manifest.RunID != request.Run.RunID || manifest.Role != "TesterWorker" {
 			return nil, errors.New("tester workspace manifest is not ready for current task and run")
@@ -160,17 +162,16 @@ func (c *TesterRunnerCoordinator) Start(ctx context.Context, request TesterRunne
 		}
 		request.Run.RunnerWorkspacePath = workspacePath
 	} else {
-		releaseCapacity = true
+		capacity.Reserve()
 	}
 
 	pinRunnerSelectionOnRun(ctx, c.runs, request.Run, providerConfig.Name, providerConfig.Effort, taskTimeout)
-	execution, err := c.core.Start(ctx, request.Task, request.Run, executionRequest)
-	if err == nil {
-		releaseCapacity = false
-	}
+	execution, err := c.core.startWithCandidate(ctx, request.Task, request.Run, executionRequest, request.CandidateAttempt)
+	capacity.Settle(err)
 	return execution, err
 }
 
+// ProbeRunnerAttempt 解析并探测本次派发候选端点（跳过忙/故障节点）。
 func (c *TesterRunnerCoordinator) ProbeRunnerAttempt(ctx context.Context, task *model.Task) (RunnerAttempt, error) {
 	return c.core.probeRunnerCapacity(ctx, task)
 }

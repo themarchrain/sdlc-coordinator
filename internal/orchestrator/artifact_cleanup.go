@@ -66,6 +66,16 @@ func (o *Orchestrator) cleanupExpiredArtifacts(ctx context.Context) []ArtifactCl
 			results = append(results, o.purgeStoppedRunArtifacts(ctx, stops, run))
 		}
 	}
+	if capacityRuns, ok := o.runs.(capacityDeferredArtifactCleanupPort); ok {
+		capacityDeferred, err := capacityRuns.ListCapacityDeferredForArtifactCleanup(ctx, scope, now.Add(-artifactPurgeLeaseWindow), now, artifactCleanupBatchSize)
+		if err != nil {
+			results = append(results, ArtifactCleanupResult{Error: err.Error()})
+		} else {
+			for _, run := range capacityDeferred {
+				results = append(results, o.purgeCapacityDeferredRunArtifacts(ctx, run))
+			}
+		}
+	}
 	if err := o.pruneExpiredReviewSnapshots(ctx, scope); err != nil {
 		results = append(results, ArtifactCleanupResult{Error: err.Error()})
 	}
@@ -132,6 +142,21 @@ func (o *Orchestrator) cleanupExpiredTerminalArtifacts(ctx context.Context) ([]A
 		results = append(results, o.purgeTerminalRunArtifacts(ctx, run))
 	}
 	return results, nil
+}
+
+func (o *Orchestrator) purgeCapacityDeferredRunArtifacts(ctx context.Context, run model.Run) ArtifactCleanupResult {
+	result := ArtifactCleanupResult{RunID: run.RunID}
+	now := o.now().UTC()
+	claimID := model.NewID("purge")
+	applied, err := o.runs.MarkArtifactsPurgingIfUnclean(ctx, run.RunID, claimID, now, now.Add(-artifactPurgeLeaseWindow))
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	if !applied {
+		return result
+	}
+	return o.deleteRunArtifacts(ctx, run, result, claimID)
 }
 
 func (o *Orchestrator) purgeTerminalRunArtifacts(ctx context.Context, run model.Run) ArtifactCleanupResult {
@@ -307,6 +332,10 @@ func (o *Orchestrator) purgeSucceededRunArtifacts(ctx context.Context, run model
 		return result
 	}
 	return o.deleteRunArtifacts(ctx, run, result, claimID)
+}
+
+type capacityDeferredArtifactCleanupPort interface {
+	ListCapacityDeferredForArtifactCleanup(context.Context, repository.ArtifactRetentionScope, time.Time, time.Time, int) ([]model.Run, error)
 }
 
 type stoppedArtifactCleanupPort interface {

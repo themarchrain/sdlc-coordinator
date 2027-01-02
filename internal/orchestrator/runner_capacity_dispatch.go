@@ -11,11 +11,18 @@ import (
 )
 
 type runnerCapacityReleaser interface {
-	ReleaseCapacity(context.Context, string) error
+	ReleaseCapacity(context.Context, string) (bool, error)
 }
 
+type capacityStage string
+
+const (
+	capacityStagePrepare capacityStage = "prepare"
+	capacityStageCreate  capacityStage = "create"
+)
+
 type runnerCapacityError struct {
-	stage string
+	stage capacityStage
 	cause error
 }
 
@@ -27,7 +34,7 @@ func (e *runnerCapacityError) Unwrap() []error {
 	return []error{ErrRunnerCapacityExhausted, e.cause}
 }
 
-func capacityStageError(stage string, err error) error {
+func capacityStageError(stage capacityStage, err error) error {
 	if err == nil || !isRunnerCapacityExhausted(err) {
 		return err
 	}
@@ -40,7 +47,7 @@ func capacityStageError(stage string, err error) error {
 	return &runnerCapacityError{stage: stage, cause: err}
 }
 
-func runnerCapacityErrorStage(err error) string {
+func runnerCapacityErrorStage(err error) capacityStage {
 	var capacityErr *runnerCapacityError
 	if errors.As(err, &capacityErr) {
 		return capacityErr.stage
@@ -48,42 +55,35 @@ func runnerCapacityErrorStage(err error) string {
 	return ""
 }
 
-type runnerCapacityAttemptProber interface {
-	ProbeRunnerAttempt(context.Context, *model.Task) (RunnerAttempt, error)
+type runnerCapacityLifecycle struct {
+	coordinator *AgentRunnerCoordinator
+	ctx         context.Context
+	run         *model.Run
+	held        bool
 }
 
-type runnerCandidateAttemptKey struct{}
-
-func withRunnerCandidateAttempt(ctx context.Context, attempt RunnerAttempt) context.Context {
-	return context.WithValue(ctx, runnerCandidateAttemptKey{}, attempt)
+func (c *AgentRunnerCoordinator) trackRunnerCapacity(ctx context.Context, run *model.Run) *runnerCapacityLifecycle {
+	return &runnerCapacityLifecycle{coordinator: c, ctx: ctx, run: run}
 }
 
-func runnerCandidateAttempt(ctx context.Context) (RunnerAttempt, bool) {
-	attempt, ok := ctx.Value(runnerCandidateAttemptKey{}).(RunnerAttempt)
-	return attempt, ok
+func (l *runnerCapacityLifecycle) Reserve() {
+	if l != nil {
+		l.held = true
+	}
 }
 
-func probeRunnerCapacityAttempt(ctx context.Context, coordinator any, task *model.Task) (RunnerAttempt, bool, error) {
-	prober, ok := coordinator.(runnerCapacityAttemptProber)
-	if !ok {
-		return RunnerAttempt{}, false, nil
+func (l *runnerCapacityLifecycle) Settle(err error) {
+	if l != nil && err == nil {
+		l.held = false
 	}
-	attempt, err := prober.ProbeRunnerAttempt(ctx, task)
-	if err != nil {
-		return RunnerAttempt{}, true, err
-	}
-	return attempt, true, nil
 }
 
-func withCapacityCandidate(ctx context.Context, task *model.Task, coordinator any) (context.Context, error) {
-	attempt, ok, err := probeRunnerCapacityAttempt(ctx, coordinator, task)
-	if err != nil {
-		return ctx, err
+func (l *runnerCapacityLifecycle) Close() {
+	if l == nil || !l.held {
+		return
 	}
-	if !ok {
-		return ctx, nil
-	}
-	return withRunnerCandidateAttempt(ctx, attempt), nil
+	l.held = false
+	l.coordinator.releaseRunnerCapacity(l.ctx, l.run)
 }
 
 func (c *AgentRunnerCoordinator) releaseRunnerCapacity(ctx context.Context, run *model.Run) {
@@ -110,7 +110,7 @@ func (c *AgentRunnerCoordinator) releaseRunnerCapacity(ctx context.Context, run 
 	}
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if err := releaser.ReleaseCapacity(releaseCtx, run.RunID); err != nil {
+	if _, err := releaser.ReleaseCapacity(releaseCtx, run.RunID); err != nil {
 		log.Printf("orchestrator: release runner capacity for run %s on %q: %v", run.RunID, endpoint, err)
 	}
 }

@@ -291,9 +291,9 @@ func (f *fakeReviewerRunnerClient) Create(_ context.Context, request runner.Crea
 	return &copy, nil
 }
 
-func (f *fakeReviewerRunnerClient) ReleaseCapacity(_ context.Context, runID string) error {
+func (f *fakeReviewerRunnerClient) ReleaseCapacity(_ context.Context, runID string) (bool, error) {
 	f.releaseCalls = append(f.releaseCalls, runID)
-	return nil
+	return true, nil
 }
 
 func (f *fakeReviewerRunnerClient) Get(_ context.Context, _ string) (*runner.Execution, error) {

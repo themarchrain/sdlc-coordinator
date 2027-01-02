@@ -325,6 +325,19 @@ func (o *Orchestrator) Tick(ctx context.Context, req TickRequest) (*TickResult, 
 			if errors.Is(err, ErrRunnerCapacityExhausted) || isRunnerCapacityExhausted(err) {
 				break
 			}
+			// 组织没有可派发 Runner 属于池级空态：记一条派发失败后同轮停止
+			// 继续试探，任务尚未 Claim、不建空 run、不扣尝试次数。
+			if errors.Is(err, ErrRunnerPoolEmpty) {
+				failed := DispatchTickResult{TaskID: task.TaskID, Error: err.Error()}
+				if current, getErr := o.tasks.GetByTaskID(ctx, task.TaskID); getErr == nil {
+					failed.Status = current.Status
+					if current.CurrentRunID != nil {
+						failed.RunID = *current.CurrentRunID
+					}
+				}
+				result.DispatchFailures = append(result.DispatchFailures, failed)
+				break
+			}
 			failed := DispatchTickResult{TaskID: task.TaskID, Error: err.Error()}
 			if current, getErr := o.tasks.GetByTaskID(ctx, task.TaskID); getErr == nil {
 				failed.Status = current.Status

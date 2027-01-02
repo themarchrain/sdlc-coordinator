@@ -68,7 +68,7 @@ func (o *Orchestrator) DispatchReviewerTask(ctx context.Context, taskID string) 
 	if err := o.reviewerRunner.PreflightReviewBundle(ctx, task); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrReviewerDispatchDeferred, err)
 	}
-	ctx, err = withCapacityCandidate(ctx, task, o.reviewerRunner)
+	candidate, err := o.reviewerRunner.ProbeRunnerAttempt(ctx, task)
 	if err != nil {
 		return nil, err
 	}
@@ -100,6 +100,7 @@ func (o *Orchestrator) DispatchReviewerTask(ctx context.Context, taskID string) 
 	}
 	if _, err := o.reviewerRunner.Start(ctx, ReviewerRunnerStartRequest{
 		Task: task, Run: run, Workspace: workspaceRequest, Provider: o.reviewerRunnerSettings.Provider, Timeout: o.reviewerRunnerSettings.TaskTimeout,
+		CandidateAttempt: &candidate,
 	}); err != nil {
 		return nil, o.handleRunnerStartError(ctx, task, run, err)
 	}
@@ -117,11 +118,18 @@ func (o *Orchestrator) ReconcileReviewerRunner(ctx context.Context, runID string
 	if errors.Is(err, repository.ErrNotFound) {
 		// 投影缺失时重建；已有派发意图的 Runner 404 属于结果未知，不能据此重发。
 		if _, repairErr := o.rebuildReviewerRunnerProjection(ctx, runID); repairErr != nil {
-			return nil, fmt.Errorf("rebuild reviewer runner projection: %w", repairErr)
+			wrapped := fmt.Errorf("rebuild reviewer runner projection: %w", repairErr)
+			if isRunnerCapacityExhausted(repairErr) {
+				return nil, o.handleRunnerReconcileCapacityError(ctx, runID, wrapped)
+			}
+			return nil, wrapped
 		}
 		result, err = o.reviewerRunner.Reconcile(ctx, runID)
 	}
 	if err != nil {
+		if isRunnerCapacityExhausted(err) {
+			return nil, o.handleRunnerReconcileCapacityError(ctx, runID, err)
+		}
 		var invalidResult invalidRunnerResultError
 		if errors.As(err, &invalidResult) && result != nil && result.Execution != nil && result.Execution.Status == model.AgentExecutionStatusSucceeded {
 			if blockErr := o.recordInvalidRunnerResult(ctx, runID, err); blockErr != nil {

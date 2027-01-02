@@ -113,11 +113,31 @@ func TestClientReleaseCapacityPostsRunID(t *testing.T) {
 	defer server.Close()
 
 	client := agentrunner.NewAuthenticatedClient(server.URL, "deployment", server.Client())
-	if err := client.ReleaseCapacity(context.Background(), "run-release"); err != nil {
-		t.Fatalf("release capacity: %v", err)
+	released, err := client.ReleaseCapacity(context.Background(), "run-release")
+	if err != nil || !released {
+		t.Fatalf("release capacity released=%v err=%v", released, err)
 	}
 	if calls != 1 {
 		t.Fatalf("release calls = %d, want 1", calls)
+	}
+
+	notReleasedServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]bool{"released": false})
+	}))
+	defer notReleasedServer.Close()
+	notReleasedClient := agentrunner.NewAuthenticatedClient(notReleasedServer.URL, "deployment", notReleasedServer.Client())
+	released, err = notReleasedClient.ReleaseCapacity(context.Background(), "run-release")
+	if err != nil || released {
+		t.Fatalf("release false response released=%v err=%v", released, err)
+	}
+
+	missingFieldServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer missingFieldServer.Close()
+	missingClient := agentrunner.NewAuthenticatedClient(missingFieldServer.URL, "deployment", missingFieldServer.Client())
+	if _, err := missingClient.ReleaseCapacity(context.Background(), "run-release"); err == nil {
+		t.Fatal("release response without released field must fail")
 	}
 
 	errorServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -126,7 +146,7 @@ func TestClientReleaseCapacityPostsRunID(t *testing.T) {
 	}))
 	defer errorServer.Close()
 	errorClient := agentrunner.NewAuthenticatedClient(errorServer.URL, "deployment", errorServer.Client())
-	if err := errorClient.ReleaseCapacity(context.Background(), "run-release"); err == nil {
+	if _, err := errorClient.ReleaseCapacity(context.Background(), "run-release"); err == nil {
 		t.Fatal("release failure must surface an error")
 	}
 }

@@ -195,7 +195,7 @@ func (r *TaskRepository) DeferCapacityRejectedDispatch(ctx context.Context, task
 		if task.Status != model.TaskStatusRunning || task.CurrentRunID == nil || *task.CurrentRunID != runID || task.AttemptCount <= 0 {
 			return nil
 		}
-		executionQuery := tx.Where("run_id = ?", runID)
+		executionQuery := tx.Select("id, status").Where("run_id = ?", runID)
 		if tx.Dialector.Name() == "mysql" {
 			executionQuery = executionQuery.Clauses(clause.Locking{Strength: "UPDATE"})
 		}
@@ -209,7 +209,7 @@ func (r *TaskRepository) DeferCapacityRejectedDispatch(ctx context.Context, task
 		if execution.Status != model.AgentExecutionStatusDispatching {
 			return nil
 		}
-		runQuery := tx.Where("run_id = ? AND task_id = ?", runID, taskID)
+		runQuery := tx.Select("id, status, recovery_generation").Where("run_id = ? AND task_id = ?", runID, taskID)
 		if tx.Dialector.Name() == "mysql" {
 			runQuery = runQuery.Clauses(clause.Locking{Strength: "UPDATE"})
 		}

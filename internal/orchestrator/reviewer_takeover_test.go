@@ -39,6 +39,10 @@ func (f *orderedReviewerRunner) Start(_ context.Context, request ReviewerRunnerS
 	return &model.AgentExecution{RunID: request.Run.RunID, ExecutionID: request.Run.RunID, Status: model.AgentExecutionStatusAccepted}, nil
 }
 
+func (*orderedReviewerRunner) ProbeRunnerAttempt(context.Context, *model.Task) (RunnerAttempt, error) {
+	return RunnerAttempt{}, nil
+}
+
 func (*orderedReviewerRunner) Reconcile(context.Context, string) (*ReviewerRunnerReconcileResult, error) {
 	return nil, nil
 }

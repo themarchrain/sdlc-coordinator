@@ -5,11 +5,27 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/runner"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
+
+type capacityProbeFuncClient struct {
+	scriptedRunnerClient
+	check func(context.Context) (bool, error)
+	calls int
+}
+
+func (c *capacityProbeFuncClient) CheckCapacity(ctx context.Context) (bool, error) {
+	c.calls++
+	return c.check(ctx)
+}
 
 type capacityProbeClient struct {
 	scriptedRunnerClient
@@ -25,9 +41,9 @@ func (c *capacityProbeClient) CheckCapacity(context.Context) (bool, error) {
 	return c.busy, c.capacityErr
 }
 
-func (c *capacityProbeClient) ReleaseCapacity(_ context.Context, runID string) error {
+func (c *capacityProbeClient) ReleaseCapacity(_ context.Context, runID string) (bool, error) {
 	c.releaseCalls = append(c.releaseCalls, runID)
-	return c.releaseErr
+	return c.releaseErr == nil, c.releaseErr
 }
 
 func newCapacityProbeCoordinator(router TenantRunnerRouter, client ReviewerRunnerClient) *AgentRunnerCoordinator {
@@ -163,6 +179,157 @@ func TestProbeRunnerCapacityTreatsClientWithoutProbeAsAvailable(t *testing.T) {
 	selected, err := coordinator.probeRunnerCapacity(context.Background(), probeTask())
 	if err != nil || selected.Client != legacy || selected.Endpoint != "http://legacy-runner" {
 		t.Fatalf("legacy probe selected=%+v err=%v", selected, err)
+	}
+}
+
+func TestProbeRunnerCapacityDiagnosesAuthRejectedEndpoints(t *testing.T) {
+	for _, statuses := range [][]int{
+		{http.StatusUnauthorized},
+		{http.StatusForbidden, http.StatusNotFound},
+	} {
+		attempts := make([]RunnerAttempt, 0, len(statuses))
+		for i, status := range statuses {
+			endpoint := fmt.Sprintf("http://runner-%d", i)
+			attempts = append(attempts, RunnerAttempt{
+				Client: &capacityProbeClient{
+					scriptedRunnerClient: scriptedRunnerClient{endpoint: endpoint},
+					capacityErr:          &runner.HTTPError{Method: http.MethodGet, Path: "/internal/capacity", StatusCode: status, Body: "rejected"},
+				},
+				Endpoint: endpoint,
+			})
+		}
+		coordinator := newCapacityProbeCoordinator(&fakeTenantRouter{attempt: chainAttempts(attempts...)}, &scriptedRunnerClient{})
+		_, err := coordinator.probeRunnerCapacity(context.Background(), probeTask())
+		if err == nil {
+			t.Fatalf("statuses %v: probe error is nil", statuses)
+		}
+		if errors.Is(err, ErrRunnerCapacityExhausted) {
+			t.Fatalf("statuses %v: auth rejection folded into capacity exhaustion: %v", statuses, err)
+		}
+		for i, status := range statuses {
+			if !strings.Contains(err.Error(), fmt.Sprintf("%d", status)) {
+				t.Fatalf("statuses %v: error lacks HTTP %d: %v", statuses, status, err)
+			}
+			if !strings.Contains(err.Error(), fmt.Sprintf("http://runner-%d", i)) {
+				t.Fatalf("statuses %v: error lacks endpoint %d: %v", statuses, i, err)
+			}
+		}
+	}
+}
+
+func TestProbeRunnerCapacityKeepsSilentDeferralWhenAuthAndBusyOrTransientMix(t *testing.T) {
+	unauthorized := &capacityProbeClient{
+		capacityErr: &runner.HTTPError{Method: http.MethodGet, Path: "/internal/capacity", StatusCode: http.StatusUnauthorized},
+	}
+	cases := map[string]*capacityProbeClient{
+		"busy":          {busy: true},
+		"transient":     {capacityErr: errors.New("connection refused")},
+		"server failed": {capacityErr: &runner.HTTPError{Method: http.MethodGet, Path: "/internal/capacity", StatusCode: http.StatusInternalServerError}},
+	}
+	for name, other := range cases {
+		t.Run(name, func(t *testing.T) {
+			attempt := chainAttempts(
+				RunnerAttempt{Client: unauthorized, Endpoint: "http://runner-auth"},
+				RunnerAttempt{Client: other, Endpoint: "http://runner-other"},
+			)
+			coordinator := newCapacityProbeCoordinator(&fakeTenantRouter{attempt: attempt}, &scriptedRunnerClient{})
+			if _, err := coordinator.probeRunnerCapacity(context.Background(), probeTask()); !errors.Is(err, ErrRunnerCapacityExhausted) {
+				t.Fatalf("probe err = %v, want silent capacity exhaustion", err)
+			}
+		})
+	}
+}
+
+func TestProbeRunnerCapacityStopsOnCanceledContext(t *testing.T) {
+	client := &capacityProbeClient{}
+	coordinator := newCapacityProbeCoordinator(&fakeTenantRouter{attempt: RunnerAttempt{Client: client, Endpoint: "http://runner-a"}}, &scriptedRunnerClient{})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := coordinator.probeRunnerCapacity(ctx, probeTask()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("probe err = %v, want context.Canceled", err)
+	}
+	if client.checkCalls != 0 {
+		t.Fatalf("canceled context still probed %d times", client.checkCalls)
+	}
+
+	canceling := &capacityProbeFuncClient{check: func(context.Context) (bool, error) {
+		cancel()
+		return true, nil
+	}}
+	second := &capacityProbeClient{}
+	ctx, cancel = context.WithCancel(context.Background())
+	attempt := chainAttempts(
+		RunnerAttempt{Client: canceling, Endpoint: "http://runner-a"},
+		RunnerAttempt{Client: second, Endpoint: "http://runner-b"},
+	)
+	coordinator = newCapacityProbeCoordinator(&fakeTenantRouter{attempt: attempt}, &scriptedRunnerClient{})
+	_, err := coordinator.probeRunnerCapacity(ctx, probeTask())
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("mid-loop cancellation err = %v, want context.Canceled", err)
+	}
+	if canceling.calls != 1 || second.checkCalls != 0 {
+		t.Fatalf("mid-loop cancellation did not stop candidate walk: calls=%d/%d", canceling.calls, second.checkCalls)
+	}
+}
+
+func TestProbeRunnerCapacityHonorsTotalBudget(t *testing.T) {
+	previousBudget := runnerCapacityProbeBudget
+	runnerCapacityProbeBudget = 20 * time.Millisecond
+	t.Cleanup(func() { runnerCapacityProbeBudget = previousBudget })
+	clientA := &capacityProbeFuncClient{check: func(ctx context.Context) (bool, error) {
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(time.Second):
+			return false, nil
+		}
+	}}
+	clientB := &capacityProbeClient{}
+	attempt := chainAttempts(
+		RunnerAttempt{Client: clientA, Endpoint: "http://runner-a"},
+		RunnerAttempt{Client: clientB, Endpoint: "http://runner-b"},
+	)
+	coordinator := newCapacityProbeCoordinator(&fakeTenantRouter{attempt: attempt}, &scriptedRunnerClient{})
+	start := time.Now()
+	_, err := coordinator.probeRunnerCapacity(context.Background(), probeTask())
+	if !errors.Is(err, ErrRunnerCapacityExhausted) {
+		t.Fatalf("budget exhaustion err = %v, want ErrRunnerCapacityExhausted", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("capacity probe exceeded budget: %v", elapsed)
+	}
+	if clientA.calls != 1 || clientB.checkCalls != 0 {
+		t.Fatalf("budget did not stop candidate walk: calls=%d/%d", clientA.calls, clientB.checkCalls)
+	}
+}
+
+func TestProbeRunnerCapacityUsesInjectedLogger(t *testing.T) {
+	core, observed := observer.New(zap.WarnLevel)
+	failing := &capacityProbeClient{
+		scriptedRunnerClient: scriptedRunnerClient{endpoint: "http://runner-a"},
+		capacityErr:          errors.New("connection refused"),
+	}
+	coordinator := NewReviewerRunnerCoordinator(nil, nil, nil, nil, failing, nil, WithRunnerCoordinatorLogger(zap.New(core)))
+	coordinator.core.router = &fakeTenantRouter{attempt: RunnerAttempt{Client: failing, Endpoint: "http://runner-a"}}
+	if _, err := coordinator.core.probeRunnerCapacity(context.Background(), probeTask()); !errors.Is(err, ErrRunnerCapacityExhausted) {
+		t.Fatalf("probe err = %v, want ErrRunnerCapacityExhausted", err)
+	}
+	entries := observed.All()
+	if len(entries) == 0 {
+		t.Fatal("injected logger received no capacity probe entry")
+	}
+	found := false
+	for _, entry := range entries {
+		if entry.Message != "runner capacity probe failed" {
+			continue
+		}
+		fields := entry.ContextMap()
+		if fields["endpoint"] == "http://runner-a" && fields["state"] == "probe_error" && fields["error"] != nil {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("structured probe failure entry missing: %#v", entries)
 	}
 }
 

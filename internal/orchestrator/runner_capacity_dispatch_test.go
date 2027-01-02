@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -75,11 +77,11 @@ func (c *statefulCapacityClient) Cancel(context.Context, string) (*runner.Execut
 	return nil, nil
 }
 
-func (c *statefulCapacityClient) ReleaseCapacity(_ context.Context, runID string) error {
+func (c *statefulCapacityClient) ReleaseCapacity(_ context.Context, runID string) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.releaseCalls = append(c.releaseCalls, runID)
-	return nil
+	return true, nil
 }
 
 func (c *statefulCapacityClient) counts() (checks, creates int, releases []string) {
@@ -206,6 +208,85 @@ func TestTickSkipsDispatchWhenRunnerPoolExhausted(t *testing.T) {
 	}
 	if runs != 0 || intents != 0 {
 		t.Fatalf("exhausted pool created runs=%d intents=%d", runs, intents)
+	}
+}
+
+func TestTickRecordsCapacityProbeAuthRejection(t *testing.T) {
+	rejected := &statefulCapacityClient{
+		endpoint:    "http://runner-auth",
+		capacityErr: &runner.HTTPError{Method: http.MethodGet, Path: "/internal/capacity", StatusCode: http.StatusUnauthorized, Body: "unauthorized"},
+	}
+	router := &fakeTenantRouter{
+		attempt: RunnerAttempt{Client: rejected, Endpoint: "http://runner-auth"},
+		pinned:  map[string]ReviewerRunnerClient{"http://runner-auth": rejected},
+	}
+	world := newCapacityDispatchWorld(t, testDatabaseDSN(t), rejected, WithTenantRunnerRouter(router))
+	task := world.createPendingDeveloperTask(t, "task-probe-auth")
+
+	tick, err := world.orchestrator().Tick(context.Background(), TickRequest{DispatchLimit: 1})
+	if err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	if len(tick.DispatchedTasks) != 0 || len(tick.DispatchFailures) != 1 {
+		t.Fatalf("auth rejected probe must surface a dispatch failure: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
+	}
+	if !strings.Contains(tick.DispatchFailures[0].Error, "401") {
+		t.Fatalf("dispatch failure lacks HTTP status: %#v", tick.DispatchFailures[0])
+	}
+	stored, err := world.tasks.GetByTaskID(context.Background(), task.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != model.TaskStatusPending || stored.AttemptCount != 0 || stored.CurrentRunID != nil {
+		t.Fatalf("rejected probe changed task: %+v", stored)
+	}
+	var runs int64
+	if err := world.db.Model(&model.Run{}).Count(&runs).Error; err != nil {
+		t.Fatal(err)
+	}
+	if runs != 0 {
+		t.Fatalf("auth rejected probe created %d runs", runs)
+	}
+}
+
+func TestTickRecordsEmptyRunnerPoolAndStopsRemainingDispatch(t *testing.T) {
+	client := &statefulCapacityClient{endpoint: "http://runner-a"}
+	router := &fakeTenantRouter{attemptErr: ErrRunnerPoolEmpty}
+	world := newCapacityDispatchWorld(t, testDatabaseDSN(t), client, WithTenantRunnerRouter(router))
+	first := world.createPendingDeveloperTask(t, "task-pool-empty-1")
+	second := world.createPendingDeveloperTask(t, "task-pool-empty-2")
+
+	tick, err := world.orchestrator().Tick(context.Background(), TickRequest{DispatchLimit: 2})
+	if err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	if len(tick.DispatchedTasks) != 0 || len(tick.DispatchFailures) != 1 {
+		t.Fatalf("empty pool must record one failure and stop: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
+	}
+	if !strings.Contains(tick.DispatchFailures[0].Error, "runner pool is empty") {
+		t.Fatalf("empty pool failure error = %#v", tick.DispatchFailures[0])
+	}
+	if router.taskCalls != 1 {
+		t.Fatalf("empty pool must skip remaining tasks: taskCalls=%d", router.taskCalls)
+	}
+	for _, task := range []*model.Task{first, second} {
+		stored, err := world.tasks.GetByTaskID(context.Background(), task.TaskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stored.Status != model.TaskStatusPending || stored.AttemptCount != 0 || stored.CurrentRunID != nil || stored.LeaseUntil != nil {
+			t.Fatalf("empty pool changed task: %+v", stored)
+		}
+	}
+	var runs, intents int64
+	if err := world.db.Model(&model.Run{}).Count(&runs).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := world.db.Model(&model.AgentExecution{}).Count(&intents).Error; err != nil {
+		t.Fatal(err)
+	}
+	if runs != 0 || intents != 0 {
+		t.Fatalf("empty pool created runs=%d intents=%d", runs, intents)
 	}
 }
 
@@ -430,7 +511,7 @@ func TestDispatchPrepareCapacityRaceDefersWithoutChargingAttempt(t *testing.T) {
 				t.Fatalf("tick: %v", err)
 			}
 			if len(tick.DispatchedTasks) != 0 || len(tick.DispatchFailures) != 0 {
-				t.Fatalf("capacity race must be silently deferred: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
+				t.Fatalf("capacity race must remain retry-pending: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
 			}
 			current, err := world.tasks.GetByTaskID(context.Background(), task.TaskID)
 			if err != nil {
@@ -473,7 +554,7 @@ func TestDispatchCreateCapacityRaceDeletesDispatchingIntent(t *testing.T) {
 				t.Fatalf("tick: %v", err)
 			}
 			if len(tick.DispatchedTasks) != 0 || len(tick.DispatchFailures) != 0 {
-				t.Fatalf("capacity race must be silently deferred: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
+				t.Fatalf("capacity race must remain retry-pending: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
 			}
 			if client.createCalls != 1 {
 				t.Fatalf("Service.Create calls = %d, want 1", client.createCalls)
@@ -503,6 +584,62 @@ func TestDispatchCreateCapacityRaceDeletesDispatchingIntent(t *testing.T) {
 	}
 }
 
+func TestDispatchCreateCapacityRaceCleansRolledBackWorkspace(t *testing.T) {
+	client := &fakeReviewerRunnerClient{createErr: capacityRejectedHTTPError()}
+	world := newCapacityDispatchWorld(t, testDatabaseDSN(t), client)
+	task := world.createPendingDeveloperTask(t, "task-create-capacity-cleanup")
+	cleaner := fixtureRunnerWorkspace{root: world.preparer.root}
+	orch := New(world.tasks, world.runs,
+		WithDeveloperRunner(world.coordinator, world.settings),
+		WithRunWorkspaceCleaner(cleaner),
+	)
+	tick, err := orch.Tick(context.Background(), TickRequest{DispatchLimit: 1})
+	if err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	if len(tick.DispatchedTasks) != 0 || len(tick.DispatchFailures) != 0 {
+		t.Fatalf("capacity rejection must remain retry-pending: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
+	}
+	var run model.Run
+	if err := world.db.Where("task_id = ?", task.TaskID).First(&run).Error; err != nil {
+		t.Fatalf("load capacity-rejected run: %v", err)
+	}
+	if run.Status != model.RunStatusInterrupted {
+		t.Fatalf("capacity-rejected run status = %s, want interrupted", run.Status)
+	}
+	if _, err := os.Stat(filepath.Join(world.preparer.root, "runs", run.RunID)); !os.IsNotExist(err) {
+		t.Fatalf("capacity-rejected workspace still exists: %v", err)
+	}
+}
+
+func TestDispatchCreateCapacityRaceKeepsAdvancedWorkspace(t *testing.T) {
+	client := &fakeReviewerRunnerClient{createErr: capacityRejectedHTTPError()}
+	world := newCapacityDispatchWorld(t, testDatabaseDSN(t), client)
+	task := world.createPendingDeveloperTask(t, "task-create-capacity-advanced-cleanup")
+	client.beforeCreate = func(request runner.CreateExecutionRequest) {
+		if err := world.db.Model(&model.AgentExecution{}).
+			Where("run_id = ?", request.ExecutionID).
+			Update("status", model.AgentExecutionStatusRunning).Error; err != nil {
+			t.Errorf("advance intent status: %v", err)
+		}
+	}
+	cleaner := &countingWorkspaceCleaner{}
+	orch := New(world.tasks, world.runs,
+		WithDeveloperRunner(world.coordinator, world.settings),
+		WithRunWorkspaceCleaner(cleaner),
+	)
+	if _, err := orch.Tick(context.Background(), TickRequest{DispatchLimit: 1}); err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	stored, err := world.tasks.GetByTaskID(context.Background(), task.TaskID)
+	if err != nil || stored.Status != model.TaskStatusRunning || stored.CurrentRunID == nil {
+		t.Fatalf("advanced intent must keep task running: %+v err=%v", stored, err)
+	}
+	if got := cleaner.calls.Load(); got != 0 {
+		t.Fatalf("advanced intent workspace must not be cleaned: calls=%d", got)
+	}
+}
+
 func TestDispatchCreateCapacityRaceKeepsAdvancedIntent(t *testing.T) {
 	for _, dialect := range []string{"sqlite", "mysql"} {
 		t.Run(dialect, func(t *testing.T) {
@@ -529,7 +666,7 @@ func TestDispatchCreateCapacityRaceKeepsAdvancedIntent(t *testing.T) {
 				t.Fatalf("tick: %v", err)
 			}
 			if len(tick.DispatchedTasks) != 0 || len(tick.DispatchFailures) != 0 {
-				t.Fatalf("advanced intent race must stay quietly deferred: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
+				t.Fatalf("advanced intent race must stay quietly retry-pending: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
 			}
 			current, err := world.tasks.GetByTaskID(context.Background(), task.TaskID)
 			if err != nil {
@@ -547,6 +684,215 @@ func TestDispatchCreateCapacityRaceKeepsAdvancedIntent(t *testing.T) {
 			}
 			if _, err := world.runs.GetByRunID(context.Background(), *current.CurrentRunID); err != nil {
 				t.Fatalf("run missing: %v", err)
+			}
+		})
+	}
+}
+
+type capacityReviewerErrorPreparer struct{}
+
+func (capacityReviewerErrorPreparer) Prepare(context.Context, workspace.ReviewerRequest) (*workspace.Manifest, error) {
+	return nil, capacityRejectedHTTPError()
+}
+
+type capacityRoleWorld struct {
+	db               *gorm.DB
+	tasks            *repository.TaskRepository
+	runs             *repository.RunRepository
+	executions       *repository.AgentExecutionRepository
+	createTask       func(t *testing.T, taskID string) *model.Task
+	setPreparer      func(ReviewerWorkspacePreparer)
+	makeOrchestrator func(opts ...Option) *Orchestrator
+}
+
+func newCapacityRoleWorld(t *testing.T, role string, client ReviewerRunnerClient, opts ...RunnerCoordinatorOption) *capacityRoleWorld {
+	t.Helper()
+	dsn := testDatabaseDSN(t)
+	world := newCapacityDispatchWorld(t, dsn, client, opts...)
+	if err := store.Migrate(world.db, &model.RunReviewSkill{}); err != nil {
+		t.Fatalf("migrate review skills: %v", err)
+	}
+	settings := ReviewerRunnerSettings{
+		ResolveRepository: stubRunnerRepository(),
+		Provider:          runner.ProviderConfig{Name: "codex-cli", Revision: 8},
+		TaskTimeout:       30 * time.Minute,
+	}
+	root := world.preparer.root
+	result := &capacityRoleWorld{
+		db: world.db, tasks: world.tasks, runs: world.runs, executions: world.executions,
+	}
+	switch role {
+	case "reviewer":
+		preparer := &fakeReviewerWorkspacePreparer{root: root}
+		coordinator := NewReviewerRunnerCoordinator(world.tasks, world.runs, world.executions, preparer, client, &recordingResultSubmitter{}, opts...)
+		coordinator.SetTaskBundlePublisher(fixtureRunnerWorkspace{root: root})
+		result.setPreparer = func(p ReviewerWorkspacePreparer) { coordinator.preparer = p }
+		result.createTask = func(t *testing.T, taskID string) *model.Task {
+			t.Helper()
+			task := reviewerRunnerTickTask(taskID, model.TaskStatusPending)
+			if err := result.tasks.Create(context.Background(), task); err != nil {
+				t.Fatalf("create reviewer task: %v", err)
+			}
+			return task
+		}
+		result.makeOrchestrator = func(extra ...Option) *Orchestrator {
+			base := []Option{WithReviewerRunner(coordinator, settings)}
+			return New(result.tasks, result.runs, append(base, extra...)...)
+		}
+	case "tester":
+		preparer := &testerIngressWorkspacePreparer{root: root}
+		coordinator := NewTesterRunnerCoordinator(world.tasks, world.runs, world.executions, preparer, client, &recordingResultSubmitter{}, opts...)
+		coordinator.SetTaskBundlePublisher(fixtureRunnerWorkspace{root: root})
+		result.setPreparer = func(p ReviewerWorkspacePreparer) { coordinator.preparer = p }
+		result.createTask = func(t *testing.T, taskID string) *model.Task {
+			t.Helper()
+			task := testerVerificationTickTask(taskID, model.TaskStatusPending)
+			if err := result.tasks.Create(context.Background(), task); err != nil {
+				t.Fatalf("create tester task: %v", err)
+			}
+			return task
+		}
+		result.makeOrchestrator = func(extra ...Option) *Orchestrator {
+			base := []Option{WithTesterRunner(coordinator, settings)}
+			return New(result.tasks, result.runs, append(base, extra...)...)
+		}
+	default:
+		t.Fatalf("unsupported capacity role %q", role)
+	}
+	return result
+}
+
+func TestReviewerAndTesterCapacityProbeSkipsBusyRunner(t *testing.T) {
+	for _, role := range []string{"reviewer", "tester"} {
+		t.Run(role, func(t *testing.T) {
+			busy := &statefulCapacityClient{endpoint: "http://runner-a", busy: true}
+			idle := &statefulCapacityClient{endpoint: "http://runner-b"}
+			attempt := chainAttempts(
+				RunnerAttempt{Client: busy, Endpoint: "http://runner-a"},
+				RunnerAttempt{Client: idle, Endpoint: "http://runner-b"},
+			)
+			router := &fakeTenantRouter{
+				attempt: attempt,
+				pinned:  map[string]ReviewerRunnerClient{"http://runner-a": busy, "http://runner-b": idle},
+			}
+			world := newCapacityRoleWorld(t, role, busy, WithTenantRunnerRouter(router))
+			task := world.createTask(t, "task-"+role+"-capacity-route")
+
+			tick, err := world.makeOrchestrator().Tick(context.Background(), TickRequest{DispatchLimit: 1})
+			if err != nil {
+				t.Fatalf("tick: %v", err)
+			}
+			if len(tick.DispatchedTasks) != 1 || len(tick.DispatchFailures) != 0 {
+				t.Fatalf("capacity dispatch failed: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
+			}
+			if router.taskCalls != 1 {
+				t.Fatalf("probe candidate was not reused: taskCalls=%d", router.taskCalls)
+			}
+			checksA, createsA, _ := busy.counts()
+			checksB, createsB, _ := idle.counts()
+			if checksA != 1 || checksB != 1 || createsA != 0 || createsB != 1 {
+				t.Fatalf("probe skip busy behavior: checks=%d/%d creates=%d/%d", checksA, checksB, createsA, createsB)
+			}
+			storedTask, err := world.tasks.GetByTaskID(context.Background(), task.TaskID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if storedTask.Status != model.TaskStatusRunning || storedTask.AttemptCount != 1 || storedTask.CurrentRunID == nil {
+				t.Fatalf("dispatched task state = %+v", storedTask)
+			}
+			storedRun, err := world.runs.GetByRunID(context.Background(), *storedTask.CurrentRunID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if storedRun.Status != model.RunStatusRunning || storedRun.RunnerEndpoint != "http://runner-b" {
+				t.Fatalf("dispatched run state = %+v", storedRun)
+			}
+		})
+	}
+}
+
+func TestReviewerAndTesterPrepareCapacityDefersAndReleases(t *testing.T) {
+	for _, role := range []string{"reviewer", "tester"} {
+		t.Run(role, func(t *testing.T) {
+			client := &statefulCapacityClient{}
+			world := newCapacityRoleWorld(t, role, client)
+			world.setPreparer(capacityReviewerErrorPreparer{})
+			task := world.createTask(t, "task-"+role+"-prepare-capacity")
+
+			tick, err := world.makeOrchestrator().Tick(context.Background(), TickRequest{DispatchLimit: 1})
+			if err != nil {
+				t.Fatalf("tick: %v", err)
+			}
+			if len(tick.DispatchedTasks) != 0 || len(tick.DispatchFailures) != 0 {
+				t.Fatalf("prepare capacity rejection must remain retry-pending: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
+			}
+			checks, creates, releases := client.counts()
+			if checks != 1 || creates != 0 {
+				t.Fatalf("prepare capacity behavior: checks=%d creates=%d", checks, creates)
+			}
+			current, err := world.tasks.GetByTaskID(context.Background(), task.TaskID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if current.Status != model.TaskStatusRetryPending || current.AttemptCount != 0 || current.CurrentRunID != nil || current.LeaseUntil != nil {
+				t.Fatalf("prepare capacity rejection did not roll back task: %+v", current)
+			}
+			var runs []model.Run
+			if err := world.db.Where("task_id = ?", task.TaskID).Find(&runs).Error; err != nil {
+				t.Fatal(err)
+			}
+			if len(runs) != 1 || runs[0].Status != model.RunStatusInterrupted || runs[0].CompletedAt == nil {
+				t.Fatalf("prepare capacity rejection left unexpected runs: %+v", runs)
+			}
+			if len(releases) != 1 || releases[0] != runs[0].RunID {
+				t.Fatalf("prepare capacity rejection did not release reservation: %#v", releases)
+			}
+			var intents int64
+			if err := world.db.Model(&model.AgentExecution{}).Where("run_id = ?", runs[0].RunID).Count(&intents).Error; err != nil || intents != 0 {
+				t.Fatalf("prepare capacity rejection left intents=%d err=%v", intents, err)
+			}
+		})
+	}
+}
+
+func TestReviewerAndTesterCreateCapacityRollsBackAtomically(t *testing.T) {
+	for _, role := range []string{"reviewer", "tester"} {
+		t.Run(role, func(t *testing.T) {
+			client := &statefulCapacityClient{createErr: capacityRejectedHTTPError()}
+			world := newCapacityRoleWorld(t, role, client)
+			task := world.createTask(t, "task-"+role+"-create-capacity")
+
+			tick, err := world.makeOrchestrator().Tick(context.Background(), TickRequest{DispatchLimit: 1})
+			if err != nil {
+				t.Fatalf("tick: %v", err)
+			}
+			if len(tick.DispatchedTasks) != 0 || len(tick.DispatchFailures) != 0 {
+				t.Fatalf("create capacity rejection must remain retry-pending: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
+			}
+			checks, creates, releases := client.counts()
+			if checks != 1 || creates != 1 {
+				t.Fatalf("create capacity behavior: checks=%d creates=%d", checks, creates)
+			}
+			current, err := world.tasks.GetByTaskID(context.Background(), task.TaskID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if current.Status != model.TaskStatusRetryPending || current.AttemptCount != 0 || current.CurrentRunID != nil || current.LeaseUntil != nil {
+				t.Fatalf("create capacity rejection did not roll back task: %+v", current)
+			}
+			var runs []model.Run
+			if err := world.db.Where("task_id = ?", task.TaskID).Find(&runs).Error; err != nil {
+				t.Fatal(err)
+			}
+			if len(runs) != 1 || runs[0].Status != model.RunStatusInterrupted || runs[0].CompletedAt == nil {
+				t.Fatalf("create capacity rejection left unexpected runs: %+v", runs)
+			}
+			var intents int64
+			if err := world.db.Model(&model.AgentExecution{}).Where("run_id = ?", runs[0].RunID).Count(&intents).Error; err != nil || intents != 0 {
+				t.Fatalf("create capacity rejection left dispatching intent: count=%d err=%v", intents, err)
+			}
+			if len(releases) != 1 || releases[0] != runs[0].RunID {
+				t.Fatalf("create capacity rejection did not release reservation: %#v", releases)
 			}
 		})
 	}
