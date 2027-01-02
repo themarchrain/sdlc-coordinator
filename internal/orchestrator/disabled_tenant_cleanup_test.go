@@ -143,6 +143,94 @@ func TestHasResidualWorkspacesDetectsRunningAndActiveExecution(t *testing.T) {
 	}
 }
 
+func TestCleanupDisabledTenantArtifactsReconcilesPendingStopWithoutInFlightRuns(t *testing.T) {
+	ctx := context.Background()
+	fixture := newArtifactCleanupFixture(t, t.TempDir())
+	if err := store.Migrate(fixture.db, &model.ActionAdmission{}, &model.MergeGateAudit{}); err != nil {
+		t.Fatalf("migrate cleanup tables: %v", err)
+	}
+	executionRepo := repository.NewAgentExecutionRepository(fixture.db)
+	fixture.orch.stops = repository.NewStopRepository(fixture.db)
+	fixture.orch.workItemLeases = repository.NewWorkItemLeaseRepository(fixture.db)
+	fixture.orch.dispatchIntentSettler = executionRepo
+
+	taskID, runID := "task-pending-stop", "run-pending-stop"
+	runnerEndpoint := "http://runner-a"
+	completedAt := fixture.now.Add(-time.Hour)
+	if err := fixture.tasks.Create(ctx, &model.Task{
+		TaskID: taskID, DedupeKey: taskID, Type: "review_mr", Role: "ReviewerWorker",
+		Status: model.TaskStatusRunning, CurrentRunID: &runID,
+	}); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	if err := fixture.runs.Create(ctx, &model.Run{
+		RunID: runID, TaskID: taskID, WorkerRole: "ReviewerWorker", Status: model.RunStatusRunning,
+		ExternalSystem: "agent-runner", ExternalID: runID, RunnerEndpoint: runnerEndpoint,
+		RunnerWorkspacePath: "/runner/workspaces/" + runID,
+	}); err != nil {
+		t.Fatalf("create run: %v", err)
+	}
+	requestHash := "hash-" + runID
+	if err := fixture.executions.Create(ctx, &model.AgentExecution{
+		RunID: runID, ExecutionID: runID, Provider: "codex-cli", Status: model.AgentExecutionStatusInterrupted,
+		RequestHash: requestHash, RunnerEndpoint: runnerEndpoint, FinishedAt: &completedAt,
+	}); err != nil {
+		t.Fatalf("create execution: %v", err)
+	}
+	if _, err := fixture.orch.StopRun(ctx, runID, StopActor{UserID: "system:tenant-disabled"}, "tenant disabled"); err != nil {
+		t.Fatalf("stop run: %v", err)
+	}
+	var pending model.StopRequest
+	if err := fixture.db.Where("task_id = ?", taskID).First(&pending).Error; err != nil {
+		t.Fatalf("load stop request: %v", err)
+	}
+	if pending.DeliveryStatus != model.StopDeliveryPending {
+		t.Fatalf("seeded stop delivery status = %q, want pending", pending.DeliveryStatus)
+	}
+	if err := fixture.db.Model(&model.StopRequest{}).Where("stop_id = ?", pending.StopID).Update("next_attempt_at", nil).Error; err != nil {
+		t.Fatalf("make pending stop due: %v", err)
+	}
+
+	calls := 0
+	fixture.orch.stopRunnerResolver = func(endpoint string) (StopRunnerClient, error) {
+		if endpoint != runnerEndpoint {
+			t.Fatalf("stop runner endpoint = %q, want %q", endpoint, runnerEndpoint)
+		}
+		return stopRunnerFunc(func(_ context.Context, executionID string, request runner.CancellationRequest) (*runner.CancellationAck, error) {
+			calls++
+			finished := fixture.now
+			return &runner.CancellationAck{
+				StopID: request.StopID, TaskID: request.TaskID, ExecutionID: executionID,
+				CancelIntentPersisted: true, FutureCreateBlocked: true, ExecutionPresent: true, ExitConfirmed: true,
+				Execution: &runner.Execution{
+					ExecutionID: executionID, TaskID: request.TaskID, Status: runner.StatusInterrupted,
+					RequestHash: requestHash, FinishedAt: &finished,
+				},
+			}, nil
+		}), nil
+	}
+
+	results, _, err := fixture.orch.CleanupDisabledTenantArtifacts(ctx)
+	if err != nil {
+		t.Fatalf("cleanup disabled tenant artifacts: %v", err)
+	}
+	for _, result := range results {
+		if result.Error != "" {
+			t.Fatalf("cleanup returned error result: %+v", results)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("runner cancel calls = %d, want 1", calls)
+	}
+	var confirmed model.StopRequest
+	if err := fixture.db.Where("stop_id = ?", pending.StopID).First(&confirmed).Error; err != nil {
+		t.Fatalf("reload stop request: %v", err)
+	}
+	if confirmed.DeliveryStatus != model.StopDeliveryConfirmed || confirmed.ConfirmationKind != model.StopConfirmationExecutionExited || confirmed.LastError != "" {
+		t.Fatalf("pending stop not confirmed: %+v", confirmed)
+	}
+}
+
 func TestCleanupDisabledTenantArtifactsStopsInFlightRuns(t *testing.T) {
 	ctx := context.Background()
 	fixture := newArtifactCleanupFixture(t, t.TempDir())

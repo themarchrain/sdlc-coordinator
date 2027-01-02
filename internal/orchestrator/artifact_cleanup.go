@@ -146,11 +146,11 @@ func (o *Orchestrator) convergeDisabledTenantInFlight(ctx context.Context) []Art
 						results = append(results, ArtifactCleanupResult{RunID: run.RunID, Error: fmt.Sprintf("stop in-flight run: %v", stopErr)})
 					}
 				}
-				if len(runs) > 0 {
-					if reconcileErr := o.ReconcileStops(ctx, 20); reconcileErr != nil {
-						results = append(results, ArtifactCleanupResult{Error: fmt.Sprintf("reconcile stops: %v", reconcileErr)})
-					}
-				}
+			}
+		}
+		if o.workItemLeases != nil {
+			if reconcileErr := o.ReconcileStops(ctx, 20); reconcileErr != nil {
+				results = append(results, ArtifactCleanupResult{Error: fmt.Sprintf("reconcile stops: %v", reconcileErr)})
 			}
 		}
 	}
