@@ -30,6 +30,7 @@ var (
 	ErrRunnerEndpointAssigned = errors.New("runner endpoint already assigned to another tenant")
 	ErrRunnerEndpointExists   = errors.New("runner endpoint already registered")
 	ErrRunnerAssigned         = errors.New("runner is assigned to a tenant")
+	ErrRunnerInUse            = errors.New("runner is still in use")
 	ErrRunnerNotFound         = errors.New("runner not found")
 	ErrNoAvailableRunner      = errors.New("no available runner")
 	ErrPasswordChangeRequired = errors.New("password change required")
@@ -69,6 +70,22 @@ type Service struct {
 	// 组织的同一事务内建目录建库并迁移，失败整体回滚登记行；nil = 无数据面
 	// 开通（当前形态，只落 db_locator 串）。
 	tenantProvisioner TenantProvisioner
+	// runnerReleaseGuard 是解绑 Runner 前的在途/残留检查只读视图：注入后
+	// ReplaceTenantRunners 移除旧端点前先确认对应租户库中无在途执行或
+	// 未清理工作区；未注入时保留纯绑定语义（测试/最小装配）。
+	runnerReleaseGuard TenantRunnerReleaseGuard
+}
+
+// TenantRunnerReleaseGuard 检查指定组织的待解绑端点是否仍被在途 run、
+// 活跃 AgentExecution 或未清理工作区占用。读取失败必须返回错误（fail
+// closed），调用方拒绝解绑。
+type TenantRunnerReleaseGuard interface {
+	EndpointsInUse(ctx context.Context, tenantID uint, endpoints []string) ([]string, error)
+}
+
+// SetTenantRunnerReleaseGuard 注入解绑前占用检查（装配期调用）。
+func (service *Service) SetTenantRunnerReleaseGuard(guard TenantRunnerReleaseGuard) {
+	service.runnerReleaseGuard = guard
 }
 
 // Repository 返回底层仓储：仅供装配与存量迁移等系统级路径使用；业务动作

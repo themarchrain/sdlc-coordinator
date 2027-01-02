@@ -32,7 +32,31 @@ type capacityProbeDiagnosticError struct {
 }
 
 func (e *capacityProbeDiagnosticError) Error() string {
-	return "runner capacity probe failed: " + strings.Join(e.failures, "; ")
+	if e == nil {
+		return ""
+	}
+	return strings.Join(e.failures, "; ")
+}
+
+func newCapacityProbeDiagnosticError(rejections []string) *capacityProbeDiagnosticError {
+	counts := make(map[string]int, len(rejections))
+	order := make([]string, 0, len(rejections))
+	for _, rejection := range rejections {
+		if _, seen := counts[rejection]; !seen {
+			order = append(order, rejection)
+		}
+		counts[rejection]++
+	}
+	failures := make([]string, 0, len(order))
+	for _, rejection := range order {
+		count := counts[rejection]
+		noun := "candidates"
+		if count == 1 {
+			noun = "candidate"
+		}
+		failures = append(failures, fmt.Sprintf("%s (%d %s)", rejection, count, noun))
+	}
+	return &capacityProbeDiagnosticError{failures: failures}
 }
 
 type runnerCapacityChecker interface {
@@ -68,19 +92,19 @@ func classifyRunnerCapacityProbe(busy bool, err error) capacityProbeState {
 func capacityProbeAuthRejected(err error) bool {
 	return runnerHTTPStatus(err, http.StatusUnauthorized) ||
 		runnerHTTPStatus(err, http.StatusForbidden) ||
-		runnerHTTPStatus(err, http.StatusNotFound)
+		runnerHTTPStatus(err, http.StatusNotFound) ||
+		runnerChannelClosed(err)
 }
 
-func capacityProbeFailureSummary(endpoint string, err error) string {
-	name := strings.TrimSpace(endpoint)
-	if name == "" {
-		name = "default runner"
+func capacityProbeFailureSummary(_ string, err error) string {
+	if runnerChannelClosed(err) {
+		return "runner internal channel closed"
 	}
 	var httpErr *runner.HTTPError
 	if errors.As(err, &httpErr) {
-		return fmt.Sprintf("%s returned HTTP %d", name, httpErr.StatusCode)
+		return fmt.Sprintf("runner capacity probe rejected: HTTP %d", httpErr.StatusCode)
 	}
-	return fmt.Sprintf("%s probe error", name)
+	return "runner capacity probe failed"
 }
 
 func (c *AgentRunnerCoordinator) runnerLogger() *zap.Logger {
@@ -128,11 +152,16 @@ func (c *AgentRunnerCoordinator) probeRunnerCapacity(ctx context.Context, task *
 				logger.Warn("runner capacity probe budget exhausted")
 				return RunnerAttempt{}, ErrRunnerCapacityExhausted
 			}
-			logger.Warn("runner capacity probe failed",
+			fields := []zap.Field{
 				zap.String("endpoint", attempt.Endpoint),
 				zap.String("state", string(capacityProbeError)),
 				zap.Error(probeErr),
-			)
+			}
+			var httpErr *runner.HTTPError
+			if errors.As(probeErr, &httpErr) {
+				fields = append(fields, zap.Int("status_code", httpErr.StatusCode))
+			}
+			logger.Warn("runner capacity probe failed", fields...)
 			if capacityProbeAuthRejected(probeErr) {
 				rejected = append(rejected, capacityProbeFailureSummary(attempt.Endpoint, probeErr))
 			} else {
@@ -145,8 +174,9 @@ func (c *AgentRunnerCoordinator) probeRunnerCapacity(ctx context.Context, task *
 				return RunnerAttempt{}, ErrRunnerCapacityExhausted
 			}
 			if len(rejected) > 0 {
-				logger.Warn("runner capacity probe rejected by all candidates", zap.Strings("rejections", rejected))
-				return RunnerAttempt{}, &capacityProbeDiagnosticError{failures: rejected}
+				diagnostic := newCapacityProbeDiagnosticError(rejected)
+				logger.Warn("runner capacity probe rejected by all candidates", zap.Strings("rejections", diagnostic.failures))
+				return RunnerAttempt{}, diagnostic
 			}
 			return RunnerAttempt{}, ErrRunnerCapacityExhausted
 		}

@@ -401,3 +401,43 @@ func TestSuperAdminNamespaceRejectsNonSuperAdmin(t *testing.T) {
 		t.Fatalf("member in super admin namespace should be 403, got %d", denied.Code)
 	}
 }
+
+type inUseRunnerReleaseGuard struct {
+	endpoints []string
+}
+
+func (g inUseRunnerReleaseGuard) EndpointsInUse(context.Context, uint, []string) ([]string, error) {
+	return append([]string(nil), g.endpoints...), nil
+}
+
+func TestSuperAdminRunnerAssignmentsRejectsInUseRunner(t *testing.T) {
+	world, _, superToken := newSuperWorld(t)
+	created := world.do(t, http.MethodPost, "/api/super-admin/tenants", superToken, map[string]string{
+		"slug": "runner-in-use", "display_name": "Runner In Use",
+	})
+	if created.Code != http.StatusOK {
+		t.Fatalf("create tenant status = %d body=%s", created.Code, created.Body.String())
+	}
+	var payload struct {
+		Tenant struct {
+			ID uint `json:"id"`
+		} `json:"tenant"`
+		AssignedRunner struct {
+			EndpointURL string `json:"endpoint_url"`
+		} `json:"assigned_runner"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &payload); err != nil || payload.Tenant.ID == 0 || payload.AssignedRunner.EndpointURL == "" {
+		t.Fatalf("decode created tenant: %v body=%s", err, created.Body.String())
+	}
+	world.service.SetTenantRunnerReleaseGuard(inUseRunnerReleaseGuard{endpoints: []string{payload.AssignedRunner.EndpointURL}})
+	blocked := world.do(t, http.MethodPut, "/api/super-admin/tenants/"+fmtUint(payload.Tenant.ID)+"/runner-assignments", superToken, map[string]any{
+		"runner_ids": []uint{},
+	})
+	if blocked.Code != http.StatusConflict || !strings.Contains(blocked.Body.String(), "runner_in_use") {
+		t.Fatalf("unassigning in-use runner should 409 runner_in_use, got %d body=%s", blocked.Code, blocked.Body.String())
+	}
+	listed := world.do(t, http.MethodGet, "/api/super-admin/tenants/"+fmtUint(payload.Tenant.ID)+"/runner-assignments", superToken, nil)
+	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), payload.AssignedRunner.EndpointURL) {
+		t.Fatalf("runner binding must remain after rejected unassign: %d body=%s", listed.Code, listed.Body.String())
+	}
+}

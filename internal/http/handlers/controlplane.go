@@ -569,6 +569,8 @@ func writeControlPlaneError(c *gin.Context, err error) {
 		writeLocalizedError(c, http.StatusConflict, "runner_endpoint_exists", i18n.KeyAuthRunnerEndpointExists)
 	case errors.Is(err, controlplane.ErrRunnerAssigned):
 		writeLocalizedError(c, http.StatusConflict, "runner_assigned", i18n.KeyAuthRunnerAssigned)
+	case errors.Is(err, controlplane.ErrRunnerInUse):
+		writeLocalizedError(c, http.StatusConflict, "runner_in_use", i18n.KeyAuthRunnerInUse)
 	case errors.Is(err, controlplane.ErrNoAvailableRunner):
 		writeLocalizedError(c, http.StatusConflict, "no_available_runner", i18n.KeyAuthNoAvailableRunner)
 	case errors.Is(err, controlplane.ErrRunnerNotFound):

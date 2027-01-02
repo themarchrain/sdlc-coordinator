@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
+
+	"gorm.io/gorm"
 )
 
 func newRunnerPoolService(t *testing.T) (*Service, *Repository) {
@@ -213,34 +216,65 @@ func TestCreateTenantWithoutAvailableRunnerRollsBackBeforeProvision(t *testing.T
 	}
 }
 
-type tamperingTenantProvisioner struct {
-	service *Service
-	cleaned []uint
+type trackingTenantProvisioner struct {
+	mu           sync.Mutex
+	provisioned  []uint
+	cleaned      []uint
+	provisionErr error
+	entered      chan uint
+	release      chan struct{}
 }
 
-func (p *tamperingTenantProvisioner) ProvisionTenant(ctx context.Context, tenant *Tenant) error {
-	if err := p.service.repo(ctx).db.WithContext(ctx).Model(&RunnerInstance{}).Where("tenant_id IS NULL").Update("tenant_id", 999).Error; err != nil {
-		return err
+func (p *trackingTenantProvisioner) ProvisionTenant(_ context.Context, tenant *Tenant) error {
+	p.mu.Lock()
+	p.provisioned = append(p.provisioned, tenant.ID)
+	p.mu.Unlock()
+	if p.entered != nil {
+		p.entered <- tenant.ID
 	}
+	if p.release != nil {
+		<-p.release
+	}
+	if p.provisionErr != nil {
+		return p.provisionErr
+	}
+	tenant.DMLocator = fmt.Sprintf("file:///data/tenants/%d/db.sqlite", tenant.ID)
 	return nil
 }
 
-func (p *tamperingTenantProvisioner) DiscardFailedProvision(_ context.Context, tenantID uint) {
+func (p *trackingTenantProvisioner) DiscardFailedProvision(_ context.Context, tenantID uint) {
+	p.mu.Lock()
 	p.cleaned = append(p.cleaned, tenantID)
+	p.mu.Unlock()
 }
 
-func TestCreateTenantFinalClaimFailureRollsBackAndCleansProvision(t *testing.T) {
+func (p *trackingTenantProvisioner) provisionedIDs() []uint {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]uint(nil), p.provisioned...)
+}
+
+func (p *trackingTenantProvisioner) cleanedIDs() []uint {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]uint(nil), p.cleaned...)
+}
+
+func TestCreateTenantProvisionFailureRollsBackAndCleansProvision(t *testing.T) {
 	service, repository := newRunnerPoolService(t)
 	ctx := context.Background()
 	runner := registerTestRunner(t, service, "only", "http://runner-1:8081")
-	provisioner := &tamperingTenantProvisioner{service: service}
+	provisioner := &trackingTenantProvisioner{provisionErr: errors.New("migrate tenant failed")}
 	service.SetTenantProvisioner(provisioner)
 
-	if _, err := service.CreateTenant(ctx, &testActor, TenantInput{Slug: "acme", DisplayName: "Acme"}); !errors.Is(err, ErrNoAvailableRunner) {
-		t.Fatalf("final claim failure error = %v, want ErrNoAvailableRunner", err)
+	if _, err := service.CreateTenant(ctx, &testActor, TenantInput{Slug: "acme", DisplayName: "Acme"}); err == nil {
+		t.Fatal("provision failure must fail tenant creation")
 	}
-	if len(provisioner.cleaned) != 1 {
-		t.Fatalf("provision cleanup calls = %v, want one", provisioner.cleaned)
+	if provisioned := provisioner.provisionedIDs(); len(provisioned) != 1 {
+		t.Fatalf("provision calls = %v, want one", provisioned)
+	}
+	if cleaned := provisioner.cleanedIDs(); len(cleaned) != 1 || cleaned[0] == 0 {
+		t.Fatalf("provision cleanup calls = %v, want one provisioned id", cleaned)
 	}
 	if existing, err := repository.GetTenantBySlug(ctx, "acme"); err != nil || existing != nil {
 		t.Fatalf("tenant must roll back: %+v err=%v", existing, err)
@@ -251,6 +285,79 @@ func TestCreateTenantFinalClaimFailureRollsBackAndCleansProvision(t *testing.T) 
 	}
 	if logs := repository.listAuditLogsByAction(ctx, "tenant.created"); len(logs) != 0 {
 		t.Fatalf("rejected create wrote audit: %+v", logs)
+	}
+}
+
+func TestCreateTenantPostProvisionFailureRollsBackAndCleansProvision(t *testing.T) {
+	service, repository := newRunnerPoolService(t)
+	ctx := context.Background()
+	runner := registerTestRunner(t, service, "only", "http://runner-1:8081")
+	provisioner := &trackingTenantProvisioner{}
+	service.SetTenantProvisioner(provisioner)
+	if err := repository.db.Callback().Create().Before("gorm:create").Register("test:fail_audit_create", func(tx *gorm.DB) {
+		if tx.Statement.Table == "audit_log" {
+			tx.AddError(errors.New("audit storage unavailable"))
+		}
+	}); err != nil {
+		t.Fatalf("register audit failure callback: %v", err)
+	}
+
+	if _, err := service.CreateTenant(ctx, &testActor, TenantInput{Slug: "acme", DisplayName: "Acme"}); err == nil {
+		t.Fatal("audit failure must fail tenant creation")
+	}
+	if provisioned := provisioner.provisionedIDs(); len(provisioned) != 1 {
+		t.Fatalf("provision calls = %v, want one", provisioned)
+	}
+	if cleaned := provisioner.cleanedIDs(); len(cleaned) != 1 || cleaned[0] == 0 {
+		t.Fatalf("provision cleanup calls = %v, want one provisioned id", cleaned)
+	}
+	if existing, err := repository.GetTenantBySlug(ctx, "acme"); err != nil || existing != nil {
+		t.Fatalf("tenant must roll back: %+v err=%v", existing, err)
+	}
+	stored, err := repository.GetRunnerInstance(ctx, runner.ID)
+	if err != nil || stored.TenantID != nil {
+		t.Fatalf("runner must remain free after rollback: %+v err=%v", stored, err)
+	}
+}
+
+func TestCreateTenantConcurrentLastRunnerProvisionsOnlyWinner(t *testing.T) {
+	service, repository := newRunnerPoolService(t)
+	ctx := context.Background()
+	registerTestRunner(t, service, "only", "http://runner-1:8081")
+	provisioner := &trackingTenantProvisioner{entered: make(chan uint, 1), release: make(chan struct{})}
+	service.SetTenantProvisioner(provisioner)
+
+	winnerErr := make(chan error, 1)
+	go func() {
+		_, _, err := service.CreateTenantWithRunner(ctx, &testActor, TenantInput{Slug: "winner", DisplayName: "Winner"})
+		winnerErr <- err
+	}()
+	select {
+	case <-provisioner.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("winner did not reach provisioning")
+	}
+	loserErr := make(chan error, 1)
+	go func() {
+		_, _, err := service.CreateTenantWithRunner(ctx, &testActor, TenantInput{Slug: "loser", DisplayName: "Loser"})
+		loserErr <- err
+	}()
+	close(provisioner.release)
+	if err := <-winnerErr; err != nil {
+		t.Fatalf("winner create failed: %v", err)
+	}
+	if err := <-loserErr; !errors.Is(err, ErrNoAvailableRunner) {
+		t.Fatalf("loser create error = %v, want ErrNoAvailableRunner", err)
+	}
+	if provisioned := provisioner.provisionedIDs(); len(provisioned) != 1 {
+		t.Fatalf("only winner may provision: %v", provisioned)
+	}
+	if cleaned := provisioner.cleanedIDs(); len(cleaned) != 0 {
+		t.Fatalf("loser must not trigger failed provision cleanup: %v", cleaned)
+	}
+	var count int64
+	if err := repository.db.Model(&Tenant{}).Count(&count).Error; err != nil || count != 1 {
+		t.Fatalf("persisted tenants = %d err=%v", count, err)
 	}
 }
 
@@ -487,5 +594,81 @@ func TestClaimRunnerPoolOrdersById(t *testing.T) {
 	}
 	if _, slot, err := service.ClaimRunnerPool(ctx, tenant.ID); err != nil || slot != 1 {
 		t.Fatalf("second slot = %d err=%v", slot, err)
+	}
+}
+
+type stubRunnerReleaseGuard struct {
+	inUse     []string
+	err       error
+	tenantID  uint
+	endpoints []string
+	calls     int
+}
+
+func (g *stubRunnerReleaseGuard) EndpointsInUse(_ context.Context, tenantID uint, endpoints []string) ([]string, error) {
+	g.calls++
+	g.tenantID = tenantID
+	g.endpoints = append([]string(nil), endpoints...)
+	if g.err != nil {
+		return nil, g.err
+	}
+	return append([]string(nil), g.inUse...), nil
+}
+
+func TestReplaceTenantRunnersRejectsEndpointsInUse(t *testing.T) {
+	service, repository := newRunnerPoolService(t)
+	ctx := context.Background()
+	first := registerTestRunner(t, service, "r1", "http://runner-1:8081")
+	second := registerTestRunner(t, service, "r2", "http://runner-2:8081")
+	third := registerTestRunner(t, service, "r3", "http://runner-3:8081")
+	alpha, _, err := service.CreateTenantWithRunner(ctx, &testActor, TenantInput{Slug: "alpha", DisplayName: "Alpha"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	beta, _, err := service.CreateTenantWithRunner(ctx, &testActor, TenantInput{Slug: "beta", DisplayName: "Beta"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := ownedRunnerIDs(t, repository, alpha.ID); len(ids) != 1 || ids[0] != first.ID {
+		t.Fatalf("alpha initial runners = %v", ids)
+	}
+	if ids := ownedRunnerIDs(t, repository, beta.ID); len(ids) != 1 || ids[0] != second.ID {
+		t.Fatalf("beta initial runners = %v", ids)
+	}
+	if err := service.ReplaceTenantRunners(ctx, &testActor, alpha.ID, []uint{first.ID, third.ID}); err != nil {
+		t.Fatalf("assign alpha runners: %v", err)
+	}
+	guard := &stubRunnerReleaseGuard{inUse: []string{first.EndpointURL}}
+	service.SetTenantRunnerReleaseGuard(guard)
+
+	err = service.ReplaceTenantRunners(ctx, &testActor, alpha.ID, []uint{third.ID})
+	if !errors.Is(err, ErrRunnerInUse) {
+		t.Fatalf("replace with in-use runner error = %v, want ErrRunnerInUse", err)
+	}
+	if guard.calls != 1 || guard.tenantID != alpha.ID || len(guard.endpoints) != 1 || guard.endpoints[0] != first.EndpointURL {
+		t.Fatalf("guard call = calls=%d tenant=%d endpoints=%v", guard.calls, guard.tenantID, guard.endpoints)
+	}
+	if ids := ownedRunnerIDs(t, repository, alpha.ID); len(ids) != 2 || ids[0] != first.ID || ids[1] != third.ID {
+		t.Fatalf("alpha runners after rejected replace = %v", ids)
+	}
+
+	guard.inUse = nil
+	if err := service.ReplaceTenantRunners(ctx, &testActor, alpha.ID, []uint{third.ID}); err != nil {
+		t.Fatalf("release idle runner: %v", err)
+	}
+	if err := service.ReplaceTenantRunners(ctx, &testActor, beta.ID, []uint{second.ID, first.ID}); err != nil {
+		t.Fatalf("reassign released runner: %v", err)
+	}
+	if ids := ownedRunnerIDs(t, repository, beta.ID); len(ids) != 2 || ids[0] != first.ID || ids[1] != second.ID {
+		t.Fatalf("beta runners after reassign = %v", ids)
+	}
+
+	guard.err = errors.New("tenant database unavailable")
+	err = service.ReplaceTenantRunners(ctx, &testActor, beta.ID, []uint{second.ID})
+	if !errors.Is(err, guard.err) {
+		t.Fatalf("guard failure error = %v, want wrapped guard error", err)
+	}
+	if ids := ownedRunnerIDs(t, repository, beta.ID); len(ids) != 2 || ids[0] != first.ID || ids[1] != second.ID {
+		t.Fatalf("beta runners after guard error = %v", ids)
 	}
 }

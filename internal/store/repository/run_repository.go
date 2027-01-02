@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"sdlc-coordinator/internal/model"
@@ -187,6 +189,30 @@ func (r *RunRepository) ListTerminalWithActiveExecution(ctx context.Context, lim
 	return runs, nil
 }
 
+// ListInFlightForDisabledTenantCleanup 列出停用组织仍需收敛的在途 run：
+// run 自身仍为 running，或关联的 AgentExecution 仍处活跃状态。按更新时间
+// 与主键升序返回，供停用清理批量下发停止请求。
+func (r *RunRepository) ListInFlightForDisabledTenantCleanup(ctx context.Context, limit int) ([]model.Run, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	var runs []model.Run
+	if err := r.db.WithContext(ctx).
+		Where("runs.status = ? OR EXISTS (SELECT 1 FROM agent_executions ae WHERE ae.run_id = runs.run_id AND ae.status IN ?)",
+			model.RunStatusRunning,
+			[]model.AgentExecutionStatus{
+				model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted,
+				model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning,
+			}).
+		Order("runs.updated_at ASC").
+		Order("runs.id ASC").
+		Limit(limit).
+		Find(&runs).Error; err != nil {
+		return nil, fmt.Errorf("list in-flight runs for disabled tenant cleanup: %w", err)
+	}
+	return runs, nil
+}
+
 func (r *RunRepository) ListRunning(ctx context.Context, limit int) ([]model.Run, error) {
 	if limit <= 0 {
 		limit = 100
@@ -312,32 +338,43 @@ func (r *RunRepository) ListExpiredTerminalForDisabledTenantCleanup(ctx context.
 // HasResidualWorkspaces 检查是否仍有未清理的 Runner 工作区残留：在途 run、
 // 未闭合执行投影，或尚未打标清理且产生过工作区的 run。
 func (r *RunRepository) HasResidualWorkspaces(ctx context.Context) (bool, error) {
-	var count int64
-	if err := r.db.WithContext(ctx).Model(&model.Run{}).
-		Where("status = ?", model.RunStatusRunning).
-		Count(&count).Error; err != nil {
+	found, err := r.anyRowExist(ctx, r.db.WithContext(ctx).Model(&model.Run{}).
+		Where("status = ?", model.RunStatusRunning))
+	if err != nil {
 		return false, fmt.Errorf("check running runs for residual workspaces: %w", err)
 	}
-	if count > 0 {
+	if found {
 		return true, nil
 	}
-	if err := r.db.WithContext(ctx).Model(&model.AgentExecution{}).
+	found, err = r.anyRowExist(ctx, r.db.WithContext(ctx).Model(&model.AgentExecution{}).
 		Where("status IN ?", []model.AgentExecutionStatus{
 			model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted,
 			model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning,
-		}).
-		Count(&count).Error; err != nil {
+		}))
+	if err != nil {
 		return false, fmt.Errorf("check active executions for residual workspaces: %w", err)
 	}
-	if count > 0 {
+	if found {
 		return true, nil
 	}
-	if err := r.db.WithContext(ctx).Model(&model.Run{}).
-		Where("artifacts_purged_at IS NULL AND (TRIM(COALESCE(runner_workspace_path, '')) <> '' OR external_system = ?)", "agent-runner").
-		Count(&count).Error; err != nil {
+	found, err = r.anyRowExist(ctx, r.db.WithContext(ctx).Model(&model.Run{}).
+		Where("artifacts_purged_at IS NULL AND (TRIM(COALESCE(runner_workspace_path, '')) <> '' OR external_system = ?)", "agent-runner"))
+	if err != nil {
 		return false, fmt.Errorf("check unpurged workspaces: %w", err)
 	}
-	return count > 0, nil
+	return found, nil
+}
+
+func (r *RunRepository) anyRowExist(_ context.Context, query *gorm.DB) (bool, error) {
+	var row struct{ ID uint }
+	err := query.Select("id").Limit(1).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // MarkArtifactsPurgingIfUnclean 抢占未完成清理的 run；超期归属可被接管。
@@ -510,4 +547,76 @@ func (r *RunRepository) LoadReviewerBundle(ctx context.Context, runID string) (m
 	}
 	decision.Files = files
 	return decision, nil
+}
+
+// EndpointsInUse 返回给定端点集合中仍被占用的端点：存在 running run、
+// 活跃 AgentExecution，或尚未完成产物清理标记的 run。仅供 Runner 解绑
+// 前检查使用；输入端点按原样匹配，输出去重并排序。
+func (r *RunRepository) EndpointsInUse(ctx context.Context, endpoints []string) ([]string, error) {
+	candidates := make([]string, 0, len(endpoints))
+	seen := make(map[string]struct{}, len(endpoints))
+	for _, endpoint := range endpoints {
+		trimmed := strings.TrimSpace(endpoint)
+		if trimmed == "" {
+			continue
+		}
+		if _, duplicate := seen[trimmed]; duplicate {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		candidates = append(candidates, trimmed)
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	used := make(map[string]struct{})
+	var runningEndpoints []string
+	if err := r.db.WithContext(ctx).Model(&model.Run{}).
+		Where("status = ? AND runner_endpoint IN ?", model.RunStatusRunning, candidates).
+		Distinct().Pluck("runner_endpoint", &runningEndpoints).Error; err != nil {
+		return nil, fmt.Errorf("list running run endpoints for release check: %w", err)
+	}
+	for _, endpoint := range runningEndpoints {
+		used[endpoint] = struct{}{}
+	}
+	active := []model.AgentExecutionStatus{
+		model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted,
+		model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning,
+	}
+	var executionEndpoints []string
+	if err := r.db.WithContext(ctx).Model(&model.AgentExecution{}).
+		Where("status IN ? AND runner_endpoint IN ?", active, candidates).
+		Distinct().Pluck("runner_endpoint", &executionEndpoints).Error; err != nil {
+		return nil, fmt.Errorf("list active execution endpoints for release check: %w", err)
+	}
+	for _, endpoint := range executionEndpoints {
+		used[endpoint] = struct{}{}
+	}
+	var legacyExecutionEndpoints []string
+	if err := r.db.WithContext(ctx).
+		Table("agent_executions AS ae").
+		Joins("JOIN runs ON runs.run_id = ae.run_id").
+		Where("ae.status IN ? AND (ae.runner_endpoint IS NULL OR TRIM(ae.runner_endpoint) = '')", active).
+		Where("runs.runner_endpoint IN ?", candidates).
+		Distinct().Pluck("runs.runner_endpoint", &legacyExecutionEndpoints).Error; err != nil {
+		return nil, fmt.Errorf("list legacy active execution endpoints for release check: %w", err)
+	}
+	for _, endpoint := range legacyExecutionEndpoints {
+		used[endpoint] = struct{}{}
+	}
+	var unpurgedEndpoints []string
+	if err := r.db.WithContext(ctx).Model(&model.Run{}).
+		Where("artifacts_purged_at IS NULL AND runner_endpoint IN ?", candidates).
+		Distinct().Pluck("runner_endpoint", &unpurgedEndpoints).Error; err != nil {
+		return nil, fmt.Errorf("list unpurged run endpoints for release check: %w", err)
+	}
+	for _, endpoint := range unpurgedEndpoints {
+		used[endpoint] = struct{}{}
+	}
+	result := make([]string, 0, len(used))
+	for endpoint := range used {
+		result = append(result, endpoint)
+	}
+	sort.Strings(result)
+	return result, nil
 }

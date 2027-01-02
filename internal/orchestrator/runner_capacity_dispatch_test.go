@@ -230,8 +230,11 @@ func TestTickRecordsCapacityProbeAuthRejection(t *testing.T) {
 	if len(tick.DispatchedTasks) != 0 || len(tick.DispatchFailures) != 1 {
 		t.Fatalf("auth rejected probe must surface a dispatch failure: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
 	}
-	if !strings.Contains(tick.DispatchFailures[0].Error, "401") {
+	if !strings.Contains(tick.DispatchFailures[0].Error, "HTTP 401") {
 		t.Fatalf("dispatch failure lacks HTTP status: %#v", tick.DispatchFailures[0])
+	}
+	if strings.Contains(tick.DispatchFailures[0].Error, "runner-auth") {
+		t.Fatalf("dispatch failure leaked runner endpoint: %#v", tick.DispatchFailures[0])
 	}
 	stored, err := world.tasks.GetByTaskID(context.Background(), task.TaskID)
 	if err != nil {
@@ -246,6 +249,44 @@ func TestTickRecordsCapacityProbeAuthRejection(t *testing.T) {
 	}
 	if runs != 0 {
 		t.Fatalf("auth rejected probe created %d runs", runs)
+	}
+}
+
+func TestTickRecordsCapacityProbeChannelClosedRejection(t *testing.T) {
+	closed := &statefulCapacityClient{
+		endpoint: "http://internal-runner:8091",
+		capacityErr: &runner.HTTPError{
+			Method: http.MethodGet, Path: "/internal/capacity", StatusCode: http.StatusServiceUnavailable,
+			Body: `{"error":{"code":"channel_closed","message":"runner internal token is not configured"}}`,
+		},
+	}
+	router := &fakeTenantRouter{
+		attempt: RunnerAttempt{Client: closed, Endpoint: "http://internal-runner:8091"},
+		pinned:  map[string]ReviewerRunnerClient{"http://internal-runner:8091": closed},
+	}
+	world := newCapacityDispatchWorld(t, testDatabaseDSN(t), closed, WithTenantRunnerRouter(router))
+	task := world.createPendingDeveloperTask(t, "task-probe-channel-closed")
+
+	tick, err := world.orchestrator().Tick(context.Background(), TickRequest{DispatchLimit: 1})
+	if err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	if len(tick.DispatchedTasks) != 0 || len(tick.DispatchFailures) != 1 {
+		t.Fatalf("channel_closed probe must surface a dispatch failure: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
+	}
+	message := tick.DispatchFailures[0].Error
+	if !strings.Contains(message, "internal channel closed") || !strings.Contains(message, "1 candidate") {
+		t.Fatalf("dispatch failure lacks sanitized channel_closed diagnostic: %#v", tick.DispatchFailures[0])
+	}
+	if strings.Contains(message, "internal-runner") || strings.Contains(message, "8091") {
+		t.Fatalf("dispatch failure leaked runner endpoint: %#v", tick.DispatchFailures[0])
+	}
+	stored, err := world.tasks.GetByTaskID(context.Background(), task.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != model.TaskStatusPending || stored.AttemptCount != 0 || stored.CurrentRunID != nil {
+		t.Fatalf("rejected probe changed task: %+v", stored)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"sdlc-coordinator/internal/model"
+	"sdlc-coordinator/internal/runner"
 	"sdlc-coordinator/internal/store"
 	"sdlc-coordinator/internal/store/repository"
 )
@@ -139,5 +140,98 @@ func TestHasResidualWorkspacesDetectsRunningAndActiveExecution(t *testing.T) {
 	}
 	if residual, err := fixture.orch.HasResidualWorkspaces(ctx); err != nil || !residual {
 		t.Fatalf("active execution must be residual: residual=%v err=%v", residual, err)
+	}
+}
+
+func TestCleanupDisabledTenantArtifactsStopsInFlightRuns(t *testing.T) {
+	ctx := context.Background()
+	fixture := newArtifactCleanupFixture(t, t.TempDir())
+	if err := store.Migrate(fixture.db, &model.ActionAdmission{}, &model.MergeGateAudit{}); err != nil {
+		t.Fatalf("migrate cleanup tables: %v", err)
+	}
+	executionRepo := repository.NewAgentExecutionRepository(fixture.db)
+	fixture.orch.stops = repository.NewStopRepository(fixture.db)
+	fixture.orch.workItemLeases = repository.NewWorkItemLeaseRepository(fixture.db)
+	fixture.orch.dispatchIntentSettler = executionRepo
+
+	seedInFlight := func(suffix string, executionStatus model.AgentExecutionStatus) (*model.Task, *model.Run) {
+		taskID, runID := "task-"+suffix, "run-"+suffix
+		if err := fixture.tasks.Create(ctx, &model.Task{
+			TaskID: taskID, DedupeKey: taskID, Type: "review_mr", Role: "ReviewerWorker",
+			Status: model.TaskStatusRunning, CurrentRunID: &runID,
+		}); err != nil {
+			t.Fatalf("create task %s: %v", suffix, err)
+		}
+		run := &model.Run{
+			RunID: runID, TaskID: taskID, WorkerRole: "ReviewerWorker", Status: model.RunStatusRunning,
+			RunnerEndpoint: "http://runner-a", ExternalID: runID,
+		}
+		if err := fixture.runs.Create(ctx, run); err != nil {
+			t.Fatalf("create run %s: %v", suffix, err)
+		}
+		if err := executionRepo.Create(ctx, &model.AgentExecution{
+			RunID: runID, ExecutionID: runID, Provider: "codex-cli", Status: executionStatus,
+			RequestHash: "hash-" + suffix, RunnerEndpoint: "http://runner-a",
+		}); err != nil {
+			t.Fatalf("create execution %s: %v", suffix, err)
+		}
+		return &model.Task{TaskID: taskID}, run
+	}
+	_, dispatchRun := seedInFlight("dispatch", model.AgentExecutionStatusDispatching)
+	_, runningRun := seedInFlight("running", model.AgentExecutionStatusRunning)
+
+	now := fixture.now
+	fixture.orch.stopRunnerResolver = func(string) (StopRunnerClient, error) {
+		return stopRunnerFunc(func(_ context.Context, executionID string, request runner.CancellationRequest) (*runner.CancellationAck, error) {
+			if executionID == "run-dispatch" {
+				return nil, errors.New("runner offline")
+			}
+			finished := now
+			return &runner.CancellationAck{
+				StopID: request.StopID, TaskID: request.TaskID, ExecutionID: executionID,
+				CancelIntentPersisted: true, FutureCreateBlocked: true, ExecutionPresent: true, ExitConfirmed: true,
+				Execution: &runner.Execution{
+					ExecutionID: executionID, TaskID: request.TaskID, Status: runner.StatusInterrupted,
+					RequestHash: "hash-running", FinishedAt: &finished,
+				},
+			}, nil
+		}), nil
+	}
+
+	results, residual, err := fixture.orch.CleanupDisabledTenantArtifacts(ctx)
+	if err != nil {
+		t.Fatalf("cleanup disabled tenant artifacts: %v", err)
+	}
+	if residual {
+		t.Fatalf("stopped in-flight runs must not remain residual: results=%+v", results)
+	}
+	for _, run := range []*model.Run{dispatchRun, runningRun} {
+		stored, err := fixture.runs.GetByRunID(ctx, run.RunID)
+		if err != nil {
+			t.Fatalf("reload run %s: %v", run.RunID, err)
+		}
+		if stored.Status != model.RunStatusInterrupted || stored.CompletedAt == nil {
+			t.Fatalf("run %s not converged to interrupted: %+v", run.RunID, stored)
+		}
+	}
+	var stops []model.StopRequest
+	if err := fixture.db.Where("requested_by = ?", "system:tenant-disabled").Order("task_id ASC").Find(&stops).Error; err != nil {
+		t.Fatalf("list stop requests: %v", err)
+	}
+	if len(stops) != 2 {
+		t.Fatalf("stop requests = %+v, want 2", stops)
+	}
+	for _, stop := range stops {
+		if stop.Reason != "tenant disabled" {
+			t.Fatalf("stop reason = %q, want tenant disabled", stop.Reason)
+		}
+	}
+	dispatchExecution, err := executionRepo.GetByRunID(ctx, dispatchRun.RunID)
+	if err != nil || dispatchExecution.Status != model.AgentExecutionStatusInterrupted || dispatchExecution.ErrorCode != "dispatch_intent_orphaned" {
+		t.Fatalf("orphaned dispatch intent not settled: %+v err=%v", dispatchExecution, err)
+	}
+	runningExecution, err := executionRepo.GetByRunID(ctx, runningRun.RunID)
+	if err != nil || runningExecution.Status != model.AgentExecutionStatusInterrupted || runningExecution.FinishedAt == nil {
+		t.Fatalf("running execution not converged: %+v err=%v", runningExecution, err)
 	}
 }

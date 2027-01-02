@@ -206,13 +206,13 @@ func TestProbeRunnerCapacityDiagnosesAuthRejectedEndpoints(t *testing.T) {
 		if errors.Is(err, ErrRunnerCapacityExhausted) {
 			t.Fatalf("statuses %v: auth rejection folded into capacity exhaustion: %v", statuses, err)
 		}
-		for i, status := range statuses {
-			if !strings.Contains(err.Error(), fmt.Sprintf("%d", status)) {
+		for _, status := range statuses {
+			if !strings.Contains(err.Error(), fmt.Sprintf("HTTP %d", status)) {
 				t.Fatalf("statuses %v: error lacks HTTP %d: %v", statuses, status, err)
 			}
-			if !strings.Contains(err.Error(), fmt.Sprintf("http://runner-%d", i)) {
-				t.Fatalf("statuses %v: error lacks endpoint %d: %v", statuses, i, err)
-			}
+		}
+		if strings.Contains(err.Error(), "http://runner-") || strings.Contains(err.Error(), "runner-0") || strings.Contains(err.Error(), "runner-1") {
+			t.Fatalf("statuses %v: diagnostic error leaked runner endpoint: %v", statuses, err)
 		}
 	}
 }
@@ -358,5 +358,39 @@ func TestIsRunnerCapacityExhaustedClassification(t *testing.T) {
 				t.Fatalf("isRunnerCapacityExhausted(%v) = %v, want %v", test.err, got, test.want)
 			}
 		})
+	}
+}
+
+func TestProbeRunnerCapacityTreatsChannelClosedAsDeterministicRejection(t *testing.T) {
+	closed := &runner.HTTPError{
+		Method: http.MethodGet, Path: "/internal/capacity", StatusCode: http.StatusServiceUnavailable,
+		Body: `{"error":{"code":"channel_closed","message":"runner internal token is not configured"}}`,
+	}
+	first := &capacityProbeClient{
+		scriptedRunnerClient: scriptedRunnerClient{endpoint: "http://internal-runner-a:8091"},
+		capacityErr:          closed,
+	}
+	second := &capacityProbeClient{
+		scriptedRunnerClient: scriptedRunnerClient{endpoint: "http://internal-runner-b:8092"},
+		capacityErr:          closed,
+	}
+	attempt := chainAttempts(
+		RunnerAttempt{Client: first, Endpoint: "http://internal-runner-a:8091"},
+		RunnerAttempt{Client: second, Endpoint: "http://internal-runner-b:8092"},
+	)
+	coordinator := newCapacityProbeCoordinator(&fakeTenantRouter{attempt: attempt}, &scriptedRunnerClient{})
+	_, err := coordinator.probeRunnerCapacity(context.Background(), probeTask())
+	if err == nil {
+		t.Fatal("channel_closed probe error is nil")
+	}
+	if errors.Is(err, ErrRunnerCapacityExhausted) {
+		t.Fatalf("channel_closed folded into silent capacity exhaustion: %v", err)
+	}
+	message := err.Error()
+	if !strings.Contains(message, "internal channel closed") || !strings.Contains(message, "2 candidates") {
+		t.Fatalf("channel_closed diagnostic = %q", message)
+	}
+	if strings.Contains(message, "internal-runner") || strings.Contains(message, "8091") || strings.Contains(message, "8092") {
+		t.Fatalf("channel_closed diagnostic leaked endpoint: %q", message)
 	}
 }

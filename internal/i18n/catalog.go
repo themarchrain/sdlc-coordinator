@@ -69,6 +69,7 @@ const (
 	KeyAuthRunnerEndpointAssigned Key = "auth.runnerEndpointAssigned"
 	KeyAuthRunnerEndpointExists   Key = "auth.runnerEndpointExists"
 	KeyAuthRunnerAssigned         Key = "auth.runnerAssigned"
+	KeyAuthRunnerInUse            Key = "auth.runnerInUse"
 	KeyAuthRunnerNotFound         Key = "auth.runnerNotFound"
 	KeyAuthNoAvailableRunner      Key = "auth.noAvailableRunner"
 	KeyAuthMembershipExists       Key = "auth.membershipExists"
@@ -414,6 +415,7 @@ var catalog = map[Key]catalogEntry{
 	KeyAuthRunnerEndpointAssigned: {zh: "Runner 端点已指派给其他组织", en: "Runner endpoint is already assigned to another organization."},
 	KeyAuthRunnerEndpointExists:   {zh: "Runner 端点已登记", en: "Runner endpoint is already registered."},
 	KeyAuthRunnerAssigned:         {zh: "Runner 已分配给组织，不能删除", en: "The runner is assigned to an organization and cannot be deleted."},
+	KeyAuthRunnerInUse:            {zh: "Runner 仍有在途执行或未清理工作区，不能解绑", en: "The runner still has in-flight runs or uncleaned workspaces and cannot be unassigned."},
 	KeyAuthRunnerNotFound:         {zh: "Runner 不存在", en: "Runner not found."},
 	KeyAuthNoAvailableRunner:      {zh: "当前可用 Runner 数量为 0，暂不可用", en: "No Runner is currently available."},
 	KeyAuthMembershipExists:       {zh: "该成员关系已存在", en: "Membership already exists."},

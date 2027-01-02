@@ -159,6 +159,27 @@ func (service *Service) ReplaceTenantRunners(ctx context.Context, actor *Actor, 
 		if _, err := service.repo(ctx).GetTenantForUpdate(ctx, tenantID); err != nil {
 			return err
 		}
+		if service.runnerReleaseGuard != nil {
+			current, err := service.repo(ctx).ListTenantRunnerInstances(ctx, tenantID)
+			if err != nil {
+				return err
+			}
+			removedEndpoints := make([]string, 0, len(current))
+			for _, runner := range current {
+				if _, keep := seen[runner.ID]; !keep {
+					removedEndpoints = append(removedEndpoints, runner.EndpointURL)
+				}
+			}
+			if len(removedEndpoints) > 0 {
+				inUse, err := service.runnerReleaseGuard.EndpointsInUse(ctx, tenantID, removedEndpoints)
+				if err != nil {
+					return fmt.Errorf("check runner endpoints in use: %w", err)
+				}
+				if len(inUse) > 0 {
+					return fmt.Errorf("%w: %s", ErrRunnerInUse, strings.Join(inUse, ","))
+				}
+			}
+		}
 		now := service.now().UTC()
 		if _, err := service.repo(ctx).ReleaseTenantRunnersExcept(ctx, tenantID, cleaned, now); err != nil {
 			return err
@@ -204,27 +225,6 @@ func (service *Service) ReplaceTenantRunners(ctx context.Context, actor *Actor, 
 	})
 }
 
-func (service *Service) precheckRunnerAvailability(ctx context.Context, preferredRunnerID uint) error {
-	if preferredRunnerID != 0 {
-		runner, err := service.repo(ctx).GetRunnerInstance(ctx, preferredRunnerID)
-		if err != nil {
-			return err
-		}
-		if runner.TenantID != nil {
-			return fmt.Errorf("%w: runner %d is assigned to tenant %d", ErrRunnerEndpointAssigned, runner.ID, *runner.TenantID)
-		}
-		return nil
-	}
-	count, err := service.repo(ctx).CountAvailableRunnerInstances(ctx)
-	if err != nil {
-		return err
-	}
-	if count == 0 {
-		return ErrNoAvailableRunner
-	}
-	return nil
-}
-
 func (service *Service) claimRunnerInTx(ctx context.Context, tenantID, preferredRunnerID uint, now time.Time) (*RunnerInstance, error) {
 	if preferredRunnerID != 0 {
 		runner, err := service.repo(ctx).GetRunnerInstanceForUpdate(ctx, preferredRunnerID)
@@ -267,8 +267,8 @@ func (service *Service) claimRunnerInTx(ctx context.Context, tenantID, preferred
 }
 
 // CreateTenantWithRunner 建组织并在同一事务内原子绑定 1 台空闲 Runner：
-// 无空闲 Runner 或指定 Runner 被占时在建库前拦截；开通后最终认领失败会
-// 回滚事务并触发已建目录的清理钩子。
+// 先插入登记行并完成 Runner 认领，认领失败直接回滚且不触碰数据面；认领
+// 成功后才开通数据面，其后任一步失败都在事务内清理半成品目录再回滚。
 func (service *Service) CreateTenantWithRunner(ctx context.Context, actor *Actor, input TenantInput) (*Tenant, *RunnerInstance, error) {
 	slug, displayName, ok := validTenantInput(input.Slug, input.DisplayName)
 	if !ok {
@@ -276,7 +276,6 @@ func (service *Service) CreateTenantWithRunner(ctx context.Context, actor *Actor
 	}
 	var tenant *Tenant
 	var assigned *RunnerInstance
-	var provisionedTenantID uint
 	err := service.inTx(ctx, func(ctx context.Context) error {
 		existing, err := service.repo(ctx).GetTenantBySlug(ctx, slug)
 		if err != nil {
@@ -285,9 +284,6 @@ func (service *Service) CreateTenantWithRunner(ctx context.Context, actor *Actor
 		if existing != nil {
 			return ErrSlugTaken
 		}
-		if err := service.precheckRunnerAvailability(ctx, input.PreferredRunnerID); err != nil {
-			return err
-		}
 		tenant = &Tenant{
 			Slug: slug, DisplayName: displayName,
 			Status: TenantStatusActive, DMLocator: tenantDMLocator(slug),
@@ -295,27 +291,31 @@ func (service *Service) CreateTenantWithRunner(ctx context.Context, actor *Actor
 		if err := service.repo(ctx).CreateTenant(ctx, tenant); err != nil {
 			return err
 		}
-		if service.tenantProvisioner != nil {
-			if err := service.tenantProvisioner.ProvisionTenant(ctx, tenant); err != nil {
-				return err
-			}
-			provisionedTenantID = tenant.ID
-			if err := service.repo(ctx).SaveTenant(ctx, tenant); err != nil {
-				return err
-			}
-		}
 		assigned, err = service.claimRunnerInTx(ctx, tenant.ID, input.PreferredRunnerID, service.now().UTC())
 		if err != nil {
 			return err
 		}
+		if service.tenantProvisioner != nil {
+			if err := service.tenantProvisioner.ProvisionTenant(ctx, tenant); err != nil {
+				service.discardFailedProvision(ctx, tenant.ID)
+				return err
+			}
+			if err := service.repo(ctx).SaveTenant(ctx, tenant); err != nil {
+				service.discardFailedProvision(ctx, tenant.ID)
+				return err
+			}
+		}
 		detail := fmt.Sprintf("slug=%s display_name=%s runner_id=%d runner_endpoint=%s",
 			slug, displayName, assigned.ID, assigned.EndpointURL)
-		return service.writeAudit(ctx, actor, tenant.ID, "tenant.created", detail)
+		if err := service.writeAudit(ctx, actor, tenant.ID, "tenant.created", detail); err != nil {
+			if service.tenantProvisioner != nil {
+				service.discardFailedProvision(ctx, tenant.ID)
+			}
+			return err
+		}
+		return nil
 	})
 	if err != nil {
-		if provisionedTenantID != 0 {
-			service.discardFailedProvision(ctx, provisionedTenantID)
-		}
 		return nil, nil, err
 	}
 	return tenant, assigned, nil

@@ -44,8 +44,8 @@ type UnmanagedResolver interface {
 	// EnsureDatabase 确保数据面容器存在（MySQL：库；SQLite：目录）并返回
 	// 规范 locator；幂等、可并发（内部串行保护）。不做 schema 迁移。
 	EnsureDatabase(ctx context.Context, tenantID uint) (string, error)
-	// DiscardFailedProvision 处置开通失败后的半成品：SQLite 清理目录（登记行
-	// 由外层事务回滚兜底）；MySQL 只失效句柄缓存，库保留给幂等重试接管。
+	// DiscardFailedProvision 处置开通失败后的半成品：SQLite 清理目录、MySQL
+	// 失效句柄缓存并删除孤儿库；登记行由外层事务回滚兜底。
 	DiscardFailedProvision(tenantID uint)
 	IsProvisioned(locator string) bool
 	// Locator 返回该租户的规范 locator（不开通、不连接）。

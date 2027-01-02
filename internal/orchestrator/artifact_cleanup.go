@@ -82,10 +82,12 @@ func (o *Orchestrator) cleanupExpiredArtifacts(ctx context.Context) []ArtifactCl
 	return results
 }
 
-// CleanupDisabledTenantArtifacts 对停用组织执行工作区过期清理：先跑标准清理，
-// 再补清过期终态 run；仅当清理过程无报错且无残留工作区时返回 false。
+// CleanupDisabledTenantArtifacts 对停用组织执行在途收敛与工作区过期清理：
+// 先停止仍在途的 run 并推进停止对账，再跑标准清理与过期终态清理；仅当
+// 清理过程无报错且无残留工作区时返回 false。
 func (o *Orchestrator) CleanupDisabledTenantArtifacts(ctx context.Context) ([]ArtifactCleanupResult, bool, error) {
-	results := o.cleanupExpiredArtifacts(ctx)
+	results := o.convergeDisabledTenantInFlight(ctx)
+	results = append(results, o.cleanupExpiredArtifacts(ctx)...)
 	terminal, err := o.cleanupExpiredTerminalArtifacts(ctx)
 	if err != nil {
 		results = append(results, ArtifactCleanupResult{Error: err.Error()})
@@ -100,6 +102,64 @@ func (o *Orchestrator) CleanupDisabledTenantArtifacts(ctx context.Context) ([]Ar
 		return results, true, nil
 	}
 	return results, residual, nil
+}
+
+const disabledTenantConvergenceLimit = 100
+
+type disabledTenantInFlightRunLister interface {
+	ListInFlightForDisabledTenantCleanup(context.Context, int) ([]model.Run, error)
+}
+
+type taskStopRequestLookup interface {
+	GetForTask(context.Context, string) (*model.StopRequest, error)
+}
+
+// convergeDisabledTenantInFlight 复用既有停止入口收敛停用组织在途执行：
+// 对尚无停止请求的 run 幂等下发 StopRun，推进远端取消对账，再结算孤儿
+// dispatching 意图。无在途 run 时仍结算孤儿意图，保证重复调用幂等。
+func (o *Orchestrator) convergeDisabledTenantInFlight(ctx context.Context) []ArtifactCleanupResult {
+	results := []ArtifactCleanupResult{}
+	if o.stops != nil {
+		if lister, ok := o.runs.(disabledTenantInFlightRunLister); ok {
+			runs, err := lister.ListInFlightForDisabledTenantCleanup(ctx, disabledTenantConvergenceLimit)
+			if err != nil {
+				results = append(results, ArtifactCleanupResult{Error: err.Error()})
+			} else {
+				lookup, hasLookup := o.stops.(taskStopRequestLookup)
+				for _, run := range runs {
+					if ctx.Err() != nil {
+						results = append(results, ArtifactCleanupResult{Error: ctx.Err().Error()})
+						break
+					}
+					if hasLookup {
+						if _, lookupErr := lookup.GetForTask(ctx, run.TaskID); lookupErr == nil {
+							continue
+						} else if !errors.Is(lookupErr, repository.ErrNotFound) {
+							results = append(results, ArtifactCleanupResult{RunID: run.RunID, Error: fmt.Sprintf("lookup stop request: %v", lookupErr)})
+							continue
+						}
+					}
+					if _, stopErr := o.StopRun(ctx, run.RunID, StopActor{UserID: "system:tenant-disabled"}, "tenant disabled"); stopErr != nil {
+						if errors.Is(stopErr, repository.ErrStopNotCurrentRun) || errors.Is(stopErr, repository.ErrStopAlreadyTerminal) || errors.Is(stopErr, repository.ErrNotFound) {
+							continue
+						}
+						results = append(results, ArtifactCleanupResult{RunID: run.RunID, Error: fmt.Sprintf("stop in-flight run: %v", stopErr)})
+					}
+				}
+				if len(runs) > 0 {
+					if reconcileErr := o.ReconcileStops(ctx, 20); reconcileErr != nil {
+						results = append(results, ArtifactCleanupResult{Error: fmt.Sprintf("reconcile stops: %v", reconcileErr)})
+					}
+				}
+			}
+		}
+	}
+	if o.dispatchIntentSettler != nil {
+		if _, settleErr := o.dispatchIntentSettler.SettleOrphanedDispatchIntents(ctx, o.now()); settleErr != nil {
+			results = append(results, ArtifactCleanupResult{Error: fmt.Sprintf("settle orphaned dispatch intents: %v", settleErr)})
+		}
+	}
+	return results
 }
 
 // HasResidualWorkspaces 检查是否仍有未清理的 Runner 工作区残留。

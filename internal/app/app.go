@@ -140,6 +140,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 		shared.dispatchRevisionGuard = configuration.NewRepository(db)
 	}
 	pool := newEnginePool(tenantStores, controlPlaneService, shared, logger)
+	controlPlaneService.SetTenantRunnerReleaseGuard(tenantRunnerReleaseGuard{pool: pool})
 	// 系统配置保存的消费者校验与在途拦截经这两个只读视图读取租户侧数据。
 	if configurationService != nil {
 		configurationService.SetConsumerGuard(runnerConsumerGuard{pool: pool})

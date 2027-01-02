@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"sdlc-coordinator/internal/store"
 	"sdlc-coordinator/internal/store/storetest"
@@ -123,5 +124,69 @@ func TestReleaseDisabledTenantRunnersRacesRestoreTenantMySQL(t *testing.T) {
 	}
 	if ids := ownedRunnerIDs(t, repository, tenant.ID); len(ids) != 1 {
 		t.Fatalf("restored tenant runners = %v, want exactly one", ids)
+	}
+}
+
+func TestCreateTenantConcurrentLastRunnerProvisionsOnlyWinnerMySQL(t *testing.T) {
+	service, repository := newRunnerPoolMySQLService(t)
+	ctx := context.Background()
+	registerTestRunner(t, service, "only", "http://runner-1:8081")
+	provisioner := &trackingTenantProvisioner{entered: make(chan uint, 4), release: make(chan struct{})}
+	service.SetTenantProvisioner(provisioner)
+
+	const tenants = 3
+	results := make([]*RunnerInstance, tenants)
+	errs := make([]error, tenants)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < tenants; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			_, runner, err := service.CreateTenantWithRunner(ctx, &testActor, TenantInput{
+				Slug: fmt.Sprintf("org-%d", i), DisplayName: fmt.Sprintf("Org %d", i),
+			})
+			results[i] = runner
+			errs[i] = err
+		}(i)
+	}
+	close(start)
+	select {
+	case <-provisioner.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no creation reached provisioning")
+	}
+	// 给竞争请求留出推进到认领锁的窗口：先认领者尚未提交通知前其余请求会被挡住。
+	time.Sleep(150 * time.Millisecond)
+	close(provisioner.release)
+	wg.Wait()
+
+	successes := 0
+	for i := range results {
+		if errs[i] == nil {
+			successes++
+			continue
+		}
+		if !errors.Is(errs[i], ErrNoAvailableRunner) {
+			t.Fatalf("create tenant %d: %v", i, errs[i])
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("successful creates = %d, want 1; errs=%v", successes, errs)
+	}
+	if provisioned := provisioner.provisionedIDs(); len(provisioned) != 1 {
+		t.Fatalf("only winner may provision: %v", provisioned)
+	}
+	if cleaned := provisioner.cleanedIDs(); len(cleaned) != 0 {
+		t.Fatalf("losers must not provision or clean: %v", cleaned)
+	}
+	var tenantCount int64
+	if err := repository.db.Model(&Tenant{}).Count(&tenantCount).Error; err != nil || tenantCount != 1 {
+		t.Fatalf("persisted tenants = %d err=%v", tenantCount, err)
+	}
+	var assigned int64
+	if err := repository.db.Model(&RunnerInstance{}).Where("tenant_id IS NOT NULL").Count(&assigned).Error; err != nil || assigned != 1 {
+		t.Fatalf("assigned runners = %d err=%v", assigned, err)
 	}
 }
