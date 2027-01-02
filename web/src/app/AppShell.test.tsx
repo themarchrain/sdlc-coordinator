@@ -169,6 +169,7 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: /系统配置/ })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: /系统总览/ })).toHaveAttribute('href', '/')
     expect(screen.getByRole('link', { name: /组织管理/ })).toHaveAttribute('href', '/super-admin/tenants')
+    expect(screen.getByRole('link', { name: /Runner 池/ })).toHaveAttribute('href', '/super-admin/runners')
     expect(screen.getByRole('link', { name: /审计日志/ })).toHaveAttribute('href', '/super-admin/audit-log')
     // 业务视图与 Agent 观测组对超管整体退出；管理组不再挂组织级页面。
     expect(screen.queryByRole('link', { name: /运行总览/ })).not.toBeInTheDocument()

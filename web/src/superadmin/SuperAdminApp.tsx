@@ -5,6 +5,7 @@ import { Spin } from 'antd'
 import { portalApi, type PortalSessionPayload } from '../api/portal'
 
 const AuditLogPage = lazy(() => import('./AuditLogPage').then((module) => ({ default: module.AuditLogPage })))
+const RunnersPage = lazy(() => import('./RunnersPage').then((module) => ({ default: module.RunnersPage })))
 const TenantDetailPage = lazy(() => import('./TenantDetailPage').then((module) => ({ default: module.TenantDetailPage })))
 const TenantsPage = lazy(() => import('./TenantsPage').then((module) => ({ default: module.TenantsPage })))
 
@@ -67,9 +68,11 @@ export function SuperAdminApp() {
         <Route element={<SuperAdminSessionGate />}>
           <Route path="tenants" element={<TenantsPage />} />
           <Route path="tenants/:id" element={<TenantDetailPage />} />
+          <Route path="runners" element={<RunnersPage />} />
           <Route path="audit-log" element={<AuditLogPage />} />
           <Route path="super-admin/tenants" element={<TenantsPage />} />
           <Route path="super-admin/tenants/:id" element={<TenantDetailPage />} />
+          <Route path="super-admin/runners" element={<RunnersPage />} />
           <Route path="super-admin/audit-log" element={<AuditLogPage />} />
           <Route index element={<EntryNormalize />} />
           <Route path="*" element={<EntryNormalize />} />

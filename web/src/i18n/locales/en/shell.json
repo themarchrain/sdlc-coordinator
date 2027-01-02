@@ -18,6 +18,7 @@
     "reviewTemplates": "Review templates",
     "agentSettings": "Agent Settings",
     "orgManagement": "Organizations",
+    "runnerPool": "Runner pool",
     "systemOverview": "System overview",
     "auditLog": "Audit log"
   },

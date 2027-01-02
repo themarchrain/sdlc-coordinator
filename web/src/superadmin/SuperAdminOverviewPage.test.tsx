@@ -10,8 +10,8 @@ import { SuperAdminOverviewPage } from './SuperAdminOverviewPage'
 afterEach(() => vi.restoreAllMocks())
 
 const tenants: PortalTenantSummary[] = [
-  { id: 101, slug: 'acme', display_name: 'Acme 组织', status: 'active', member_count: 5, created_at: '2026-09-01T00:00:00Z' },
-  { id: 102, slug: 'beta', display_name: 'Beta 组织', status: 'disabled', member_count: 3, created_at: '2026-09-02T00:00:00Z' },
+  { id: 101, slug: 'acme', display_name: 'Acme 组织', status: 'active', member_count: 5, runner_count: 1, created_at: '2026-09-01T00:00:00Z' },
+  { id: 102, slug: 'beta', display_name: 'Beta 组织', status: 'disabled', member_count: 3, runner_count: 0, created_at: '2026-09-02T00:00:00Z' },
 ]
 
 describe('SuperAdminOverviewPage', () => {

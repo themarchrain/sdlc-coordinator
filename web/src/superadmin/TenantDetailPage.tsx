@@ -1,4 +1,4 @@
-import { Button, Form, Input, Modal, Popconfirm, Space, Table, Typography } from 'antd'
+import { Alert, Button, Checkbox, Form, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +7,7 @@ import {
   portalApi,
   type PortalInviteCodeRecord,
   type PortalMember,
-  type PortalRunnerAssignment,
+  type PortalRunner,
 } from '../api/portal'
 import { PageHeading } from '../components/PageHeading'
 import { StatusTag } from '../components/StatusTag'
@@ -25,22 +25,23 @@ export function TenantDetailPage() {
   const { locale } = useAppLocale()
   const [members, setMembers] = useState<PortalMember[]>([])
   const [inviteCodes, setInviteCodes] = useState<PortalInviteCodeRecord[]>([])
-  const [assignments, setAssignments] = useState<PortalRunnerAssignment[]>([])
+  const [runners, setRunners] = useState<PortalRunner[]>([])
+  const [selectedRunnerIds, setSelectedRunnerIds] = useState<number[]>([])
   const [provisioning, setProvisioning] = useState(false)
   const [provisioned, setProvisioned] = useState<{ username: string; initialPassword: string } | null>(null)
-  const [runnerDraft, setRunnerDraft] = useState('')
   const [username, setUsername] = useState('')
 
   const reload = useCallback(async () => {
-    const [memberPayload, invitePayload, runnerPayload] = await Promise.all([
+    const [memberPayload, invitePayload, runnerPayload, poolPayload] = await Promise.all([
       portalApi.superListTenantMembers(tenantId),
       portalApi.superListInviteCodes(tenantId),
       portalApi.superListRunnerAssignments(tenantId),
+      portalApi.superListRunners(),
     ])
     setMembers(memberPayload.members)
     setInviteCodes(invitePayload.invite_codes)
-    setAssignments(runnerPayload.runner_assignments)
-    setRunnerDraft(runnerPayload.runner_assignments.map((item) => item.endpoint_url).join('\n'))
+    setRunners(poolPayload.runners)
+    setSelectedRunnerIds(runnerPayload.runner_assignments.map((item) => item.id))
   }, [tenantId])
 
   useEffect(() => {
@@ -90,15 +91,24 @@ export function TenantDetailPage() {
   }
 
   const saveRunners = async () => {
-    const endpoints = runnerDraft.split('\n').map((line) => line.trim()).filter(Boolean)
+    const runnerIds = [...selectedRunnerIds].sort((left, right) => left - right)
     try {
-      await portalApi.superReplaceRunnerAssignments(tenantId, endpoints)
+      await portalApi.superReplaceRunnerAssignments(tenantId, runnerIds)
       feedback.message.success(uiText('superadmin:detail.runnersSaved'))
       await reload()
     } catch (reason) {
       feedback.message.error(displayRequestError(reason, 'superadmin:detail.saveFailed'))
     }
   }
+
+  const toggleRunner = (runnerId: number, checked: boolean) => {
+    setSelectedRunnerIds((current) => {
+      if (checked) return current.includes(runnerId) ? current : [...current, runnerId]
+      return current.filter((id) => id !== runnerId)
+    })
+  }
+
+  const hasIdleRunner = runners.some((runner) => runner.tenant_id === null)
 
   return (
     <div className="panel-stack">
@@ -210,7 +220,31 @@ export function TenantDetailPage() {
           <Button onClick={() => void saveRunners()}>{t('superadmin:detail.save')}</Button>
         </div>
         <p className="mb-2 text-sm text-muted">{t('superadmin:detail.runnerHint')}</p>
-        <Input.TextArea rows={4} value={runnerDraft} onChange={(event) => setRunnerDraft(event.target.value)} />
+        {!hasIdleRunner ? (
+          <Alert className="mb-3" type="info" showIcon message={t('superadmin:detail.noIdleRunner')} />
+        ) : null}
+        <div className="flex flex-col gap-2">
+          {runners.map((runner) => {
+            const occupiedByOther = runner.tenant_id !== null && runner.tenant_id !== tenantId
+            const owner = runner.tenant_display_name || runner.tenant_slug || `#${runner.tenant_id}`
+            return (
+              <Checkbox
+                key={runner.id}
+                checked={selectedRunnerIds.includes(runner.id)}
+                disabled={occupiedByOther}
+                onChange={(event) => toggleRunner(runner.id, event.target.checked)}
+              >
+                <Space size="small" wrap>
+                  <span>{runner.name || runner.endpoint_url}</span>
+                  {runner.name ? <span className="mono text-muted">{runner.endpoint_url}</span> : null}
+                  {occupiedByOther ? <Tag>{t('superadmin:detail.occupiedBy', { name: owner })}</Tag> : null}
+                  {runner.tenant_id === null ? <Tag>{t('superadmin:detail.idleTag')}</Tag> : null}
+                  {runner.tenant_id === tenantId ? <Tag color="processing">{t('superadmin:detail.currentTag')}</Tag> : null}
+                </Space>
+              </Checkbox>
+            )
+          })}
+        </div>
       </section>
 
       <Modal open={provisioned !== null} title={t('superadmin:detail.provisionedTitle')} footer={null} onCancel={() => setProvisioned(null)}>

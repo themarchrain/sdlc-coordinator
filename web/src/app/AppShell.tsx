@@ -6,6 +6,7 @@ import {
   AuditOutlined,
   BankOutlined,
   BulbOutlined,
+  CloudServerOutlined,
   ControlOutlined,
   DatabaseOutlined,
   DownOutlined,
@@ -57,6 +58,7 @@ const superAdminWorkspaces = [
 const superAdminAdminWorkspaces = [
   { to: '/settings', labelKey: 'shell:nav.settings', icon: <SettingOutlined /> },
   { to: '/super-admin/tenants', labelKey: 'shell:nav.orgManagement', icon: <BankOutlined /> },
+  { to: '/super-admin/runners', labelKey: 'shell:nav.runnerPool', icon: <CloudServerOutlined /> },
   { to: '/super-admin/audit-log', labelKey: 'shell:nav.auditLog', icon: <AuditOutlined /> },
 ]
 

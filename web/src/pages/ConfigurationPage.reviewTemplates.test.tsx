@@ -12,7 +12,6 @@ const configuration: ConfigurationView = {
   revision: 2,
   config: {
     agent_runner: {
-      service_url: 'http://agent-runner:8081',
       provider: 'codex-cli',
       connections: {
         'openai-responses': { base_url: 'https://gateway.example', model: 'deepseek-v4-flash-0731' },
