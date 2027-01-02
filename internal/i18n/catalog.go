@@ -67,6 +67,10 @@ const (
 	KeyAuthCannotRemoveSelf       Key = "auth.cannotRemoveSelf"
 	KeyAuthUsernameTaken          Key = "auth.usernameTaken"
 	KeyAuthRunnerEndpointAssigned Key = "auth.runnerEndpointAssigned"
+	KeyAuthRunnerEndpointExists   Key = "auth.runnerEndpointExists"
+	KeyAuthRunnerAssigned         Key = "auth.runnerAssigned"
+	KeyAuthRunnerNotFound         Key = "auth.runnerNotFound"
+	KeyAuthNoAvailableRunner      Key = "auth.noAvailableRunner"
 	KeyAuthMembershipExists       Key = "auth.membershipExists"
 	KeyAuthSlugTaken              Key = "auth.slugTaken"
 	KeyAuthStateConflict          Key = "auth.stateConflict"
@@ -79,6 +83,9 @@ const (
 	KeySuperAdminTenantName      Key = "superadmin.tenantName"
 	KeySuperAdminUsername        Key = "superadmin.username"
 	KeySuperAdminRunnerEndpoints Key = "superadmin.runnerEndpoints"
+	KeySuperAdminRunnerInput     Key = "superadmin.runnerInput"
+	KeySuperAdminRunnerName      Key = "superadmin.runnerName"
+	KeySuperAdminRunnerIDs       Key = "superadmin.runnerIDs"
 	KeyRepositoryNotFound        Key = "repository.notFound"
 
 	KeyObservabilitySummaryQueryFailed Key = "observability.summaryQueryFailed"
@@ -405,6 +412,10 @@ var catalog = map[Key]catalogEntry{
 	KeyAuthCannotRemoveSelf:       {zh: "不能移除自己的成员关系", en: "You cannot remove your own membership."},
 	KeyAuthUsernameTaken:          {zh: "用户名已被占用", en: "Username is already taken."},
 	KeyAuthRunnerEndpointAssigned: {zh: "Runner 端点已指派给其他组织", en: "Runner endpoint is already assigned to another organization."},
+	KeyAuthRunnerEndpointExists:   {zh: "Runner 端点已登记", en: "Runner endpoint is already registered."},
+	KeyAuthRunnerAssigned:         {zh: "Runner 已分配给组织，不能删除", en: "The runner is assigned to an organization and cannot be deleted."},
+	KeyAuthRunnerNotFound:         {zh: "Runner 不存在", en: "Runner not found."},
+	KeyAuthNoAvailableRunner:      {zh: "当前可用 Runner 数量为 0，暂不可用", en: "No Runner is currently available."},
 	KeyAuthMembershipExists:       {zh: "该成员关系已存在", en: "Membership already exists."},
 	KeyAuthSlugTaken:              {zh: "组织标识已被占用", en: "Organization slug is already taken."},
 	KeyAuthStateConflict:          {zh: "组织状态已处于目标状态", en: "Organization is already in the target state."},
@@ -416,6 +427,9 @@ var catalog = map[Key]catalogEntry{
 	KeySuperAdminTenantName:       {zh: "请填写组织名称", en: "Enter the organization name."},
 	KeySuperAdminUsername:         {zh: "请填写用户名", en: "Enter the username."},
 	KeySuperAdminRunnerEndpoints:  {zh: "请提供 runner 端点列表", en: "Provide the runner endpoint list."},
+	KeySuperAdminRunnerInput:      {zh: "请填写 Runner 地址", en: "Enter the runner endpoint URL."},
+	KeySuperAdminRunnerName:       {zh: "请填写 Runner 名称", en: "Enter the runner name."},
+	KeySuperAdminRunnerIDs:        {zh: "请提供 runner_ids 列表", en: "Provide the runner_ids list."},
 	KeyRepositoryNotFound:         {zh: "仓库不存在", en: "Repository not found."},
 
 	KeyObservabilitySummaryQueryFailed: {zh: "查询 Agent 执行摘要失败", en: "Failed to query the agent execution summary."},

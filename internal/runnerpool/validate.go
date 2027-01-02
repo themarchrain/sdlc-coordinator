@@ -10,9 +10,8 @@ import (
 
 // 启动校验的失败类别（errors.Is 可判）；错误信息附带租户 ID 与端点值便于排障。
 var (
-	// ErrSharedEndpoint 同一端点被指派给多个租户，或默认保底端点被显式指派
-	// 给某个租户的同时仍有其他租户回退使用该端点。
-	ErrSharedEndpoint = runnerendpoint.ErrSharedEndpoint
+	// ErrSharedEndpoint 同一端点被登记或指派给多个租户。
+	ErrSharedEndpoint = errors.New("runner endpoint assigned to multiple tenants")
 	// ErrMissingTenant 指派引用了不存在的租户（孤儿行：租户已删或数据漂移）。
 	ErrMissingTenant = errors.New("runner assignment references missing tenant")
 	// ErrInvalidEndpointURL 端点非绝对 http(s) URL 或缺 host。
@@ -30,11 +29,11 @@ func NormalizeEndpointURL(raw string) (string, error) {
 	return runnerendpoint.Normalize(raw)
 }
 
-// ValidateAssignments 校验已存在的 runner 指派行（启动校验，
+// ValidateAssignments 校验已存在的 runner 实例行（启动校验，
 // fail-fast 与 ErrControlPlaneNotConfigured 同风格）。任一命中即拒绝启动。
 //
-// 空表=合法放行——存量部署从未配置过指派，空表判非法会把全部
-// 存量部署搞成拒启动。三类校验仅对「已存在的行」生效。
+// 空表=合法放行；三条校验仅对已存在的行生效：规范化 URL 合法、无规范化
+// 重复、每个非空 tenant_id 对应存在组织。
 func ValidateAssignments(assignments []AssignmentShape, knownTenants map[uint]bool) error {
 	byEndpoint := map[string][]uint{}
 	for _, assignment := range assignments {
@@ -42,7 +41,7 @@ func ValidateAssignments(assignments []AssignmentShape, knownTenants map[uint]bo
 		if err != nil {
 			return fmt.Errorf("tenant %d endpoint %q: %w", assignment.TenantID, assignment.EndpointURL, err)
 		}
-		if !knownTenants[assignment.TenantID] {
+		if assignment.TenantID != 0 && !knownTenants[assignment.TenantID] {
 			return fmt.Errorf("tenant %d: %w", assignment.TenantID, ErrMissingTenant)
 		}
 		byEndpoint[endpoint] = append(byEndpoint[endpoint], assignment.TenantID)
@@ -59,18 +58,4 @@ func ValidateAssignments(assignments []AssignmentShape, knownTenants map[uint]bo
 		}
 	}
 	return nil
-}
-
-// ValidateAssignmentsWithDefault 在 ValidateAssignments 基础上校验默认保底
-// 地址跨组织不变量：默认端点被某组织显式指派时，不得再存在其他无指派
-// （会回退使用默认端点）的组织。
-func ValidateAssignmentsWithDefault(assignments []AssignmentShape, knownTenants map[uint]bool, defaultEndpoint string) error {
-	if err := ValidateAssignments(assignments, knownTenants); err != nil {
-		return err
-	}
-	shapes := make([]runnerendpoint.AssignmentShape, 0, len(assignments))
-	for _, assignment := range assignments {
-		shapes = append(shapes, runnerendpoint.AssignmentShape{TenantID: assignment.TenantID, EndpointURL: assignment.EndpointURL})
-	}
-	return runnerendpoint.DefaultEndpointConflict(shapes, knownTenants, defaultEndpoint)
 }

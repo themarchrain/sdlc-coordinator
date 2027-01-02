@@ -203,7 +203,8 @@ func TestNewWiresEnabledScheduler(t *testing.T) {
 func TestNewWiresReviewerDispatchToConfiguredAgentRunner(t *testing.T) {
 	reviewerBaseURL, headSHA := createAppReviewerOrigin(t)
 	workspaceRoot := t.TempDir()
-	runnerService, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"codex-cli": appReviewerProvider{}}, runner.WithWorkspaceRoot(workspaceRoot))
+	slot := runner.NewExecutionSlot()
+	runnerService, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"codex-cli": appReviewerProvider{}}, runner.WithWorkspaceRoot(workspaceRoot), runner.WithExecutionSlot(slot))
 	if err != nil {
 		t.Fatalf("new runner service: %v", err)
 	}
@@ -213,7 +214,7 @@ func TestNewWiresReviewerDispatchToConfiguredAgentRunner(t *testing.T) {
 		runnerService.Shutdown(ctx)
 	}()
 	ops, err := runner.NewWorkspaceOps(runner.WorkspaceOpsConfig{
-		DataRoot: t.TempDir(), WorkspaceRoot: workspaceRoot,
+		DataRoot: t.TempDir(), WorkspaceRoot: workspaceRoot, ExecutionSlot: slot,
 		Authorize: func(context.Context, workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error) {
 			return workspaceproto.AuthorizationDecision{Authorized: true}, nil
 		},
@@ -226,7 +227,7 @@ func TestNewWiresReviewerDispatchToConfiguredAgentRunner(t *testing.T) {
 	defer runnerServer.Close()
 	cfg := config.Config{HTTPAddr: ":0"}
 	cfg.AgentRunner = config.AgentRunnerSettings{
-		ServiceURL: runnerServer.URL, Provider: "codex-cli",
+		Provider: "codex-cli",
 		Connections: map[string]config.ConnectionSettings{
 			"openai-responses": {APIFormat: "openai-responses", BaseURL: "https://responses.example", APIKey: "runner-key", Model: "model-a"},
 		},
@@ -237,9 +238,13 @@ func TestNewWiresReviewerDispatchToConfiguredAgentRunner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new app: %v", err)
 	}
+	registeredRunner, err := application.ControlPlane.RegisterRunnerInstance(context.Background(), nil, "reviewer runner", runnerServer.URL)
+	if err != nil {
+		t.Fatalf("register test runner: %v", err)
+	}
 	// 经服务建组织（provisioner 同步迁移租户库业务表），仓行种进租户库，
 	// dispatch 全程走租户引擎——平台库没有业务引擎。
-	tenant, err := application.ControlPlane.CreateTenant(context.Background(), nil, controlplane.TenantInput{Slug: "acme-it", DisplayName: "Acme IT"})
+	tenant, err := application.ControlPlane.CreateTenant(context.Background(), nil, controlplane.TenantInput{Slug: "acme-it", DisplayName: "Acme IT", PreferredRunnerID: registeredRunner.ID})
 	if err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}

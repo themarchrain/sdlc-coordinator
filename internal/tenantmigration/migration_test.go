@@ -15,9 +15,8 @@ import (
 )
 
 // 存量迁移：主库**复制**为「默认组织」租户库
-// （slug tenant-one），主库原位保留为平台库；存量 runner 端点写入该组织
-// runner_assignments；存量注册仓写穿 repo_route_index。幂等：租户库文件即
-// 迁移标记；回滚 = 删租户目录后可重跑。
+// （slug tenant-one），主库原位保留为平台库；存量注册仓写穿
+// repo_route_index。幂等：租户库文件即迁移标记；回滚 = 删租户目录后可重跑。
 func newMigrationWorld(t *testing.T) (Deps, *gorm.DB) {
 	t.Helper()
 	mainDB, err := store.Open("file:" + filepath.ToSlash(filepath.Join(t.TempDir(), "platform.db")))
@@ -46,10 +45,9 @@ func newMigrationWorld(t *testing.T) (Deps, *gorm.DB) {
 		t.Fatalf("migrate control plane: %v", err)
 	}
 	return Deps{
-		MainDB:               mainDB,
-		ControlPlane:         repository,
-		TenantsRoot:          t.TempDir(),
-		LegacyRunnerEndpoint: "http://legacy-runner:8081",
+		MainDB:       mainDB,
+		ControlPlane: repository,
+		TenantsRoot:  t.TempDir(),
 	}, mainDB
 }
 
@@ -102,9 +100,9 @@ func TestRunCopiesPlatformDatabaseToDefaultTenant(t *testing.T) {
 		t.Fatalf("legacy task must be copied into the tenant database: %v", err)
 	}
 
-	assignments, err := repository.ListRunnerAssignments(context.Background(), tenant.ID)
-	if err != nil || len(assignments) != 1 || assignments[0].EndpointURL != "http://legacy-runner:8081" {
-		t.Fatalf("legacy runner endpoint must be seeded: %#v err=%v", assignments, err)
+	assignments, err := repository.ListTenantRunnerInstances(context.Background(), tenant.ID)
+	if err != nil || len(assignments) != 0 {
+		t.Fatalf("legacy migration must not seed runner instances: %#v err=%v", assignments, err)
 	}
 
 	routes, err := repository.ListRepoRouteIndex(context.Background(), tenant.ID)
@@ -130,9 +128,9 @@ func TestRunIsIdempotentOnRerun(t *testing.T) {
 	}
 	repository := deps.ControlPlane
 	tenant, _ := repository.GetTenantBySlug(ctx, "tenant-one")
-	assignments, err := repository.ListRunnerAssignments(ctx, tenant.ID)
-	if err != nil || len(assignments) != 1 {
-		t.Fatalf("assignments must not duplicate on rerun: %#v err=%v", assignments, err)
+	assignments, err := repository.ListTenantRunnerInstances(ctx, tenant.ID)
+	if err != nil || len(assignments) != 0 {
+		t.Fatalf("legacy migration must not seed runner instances on rerun: %#v err=%v", assignments, err)
 	}
 }
 

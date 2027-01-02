@@ -7,9 +7,6 @@ import (
 	"strings"
 	"time"
 
-	runnerendpoint "sdlc-coordinator/internal/runnerpool/endpoint"
-	"sdlc-coordinator/internal/store"
-
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -22,6 +19,7 @@ type TenantSummary struct {
 	Status      string
 	DMLocator   string
 	MemberCount int64
+	RunnerCount int64
 	CreatedAt   time.Time
 }
 
@@ -240,131 +238,6 @@ func (service *Service) ListAuditLogs(ctx context.Context, filter AuditFilter) (
 		filter.PageSize = maxAuditPageSize
 	}
 	return service.repo(ctx).ListAuditLogs(ctx, filter)
-}
-
-// ListRunnerAssignments 返回组织 runner 静态指派（Phase 1 形态）。
-func (service *Service) ListRunnerAssignments(ctx context.Context, tenantID uint) ([]RunnerAssignment, error) {
-	return service.repo(ctx).ListRunnerAssignments(ctx, tenantID)
-}
-
-// ListAllRunnerAssignments 跨租户全量列举指派行（启动校验消费端）。
-func (service *Service) ListAllRunnerAssignments(ctx context.Context) ([]RunnerAssignment, error) {
-	return service.repo(ctx).ListAllRunnerAssignments(ctx)
-}
-
-func (service *Service) ClaimRunnerPool(ctx context.Context, tenantID uint) ([]RunnerAssignment, uint64, error) {
-	return service.repo(ctx).ClaimRunnerPool(ctx, tenantID)
-}
-
-// ReplaceRunnerAssignments 整表替换组织 runner 端点列表：仅接受绝对
-// http/https URL（含 host，与消费端启动校验同口径），去重、上限 20 条；
-// 写 runner_assignments.updated 审计。
-func (service *Service) ReplaceRunnerAssignments(ctx context.Context, actor *Actor, tenantID uint, endpoints []string) error {
-	cleaned := make([]string, 0, len(endpoints))
-	seen := map[string]struct{}{}
-	for _, endpoint := range endpoints {
-		normalized, err := runnerendpoint.Normalize(endpoint)
-		if err != nil {
-			return ErrInvalidInput
-		}
-		if _, duplicate := seen[normalized]; duplicate {
-			continue
-		}
-		seen[normalized] = struct{}{}
-		cleaned = append(cleaned, normalized)
-	}
-	if len(cleaned) > maxRunnerAssignments {
-		return ErrInvalidInput
-	}
-	err := service.inTx(ctx, func(ctx context.Context) error {
-		if err := service.repo(ctx).LockRunnerAssignmentValidation(ctx); err != nil {
-			return err
-		}
-		if _, err := service.repo(ctx).GetTenant(ctx, tenantID); err != nil {
-			return err
-		}
-		if err := service.validateReplaceRunnerAssignments(ctx, tenantID, cleaned); err != nil {
-			return err
-		}
-		if err := service.repo(ctx).ReplaceRunnerAssignments(ctx, tenantID, cleaned); err != nil {
-			return err
-		}
-		return service.writeAudit(ctx, actor, tenantID, "runner_assignments.updated",
-			fmt.Sprintf("count=%d endpoints=%s", len(cleaned), strings.Join(cleaned, ",")))
-	})
-	if store.IsDuplicateKey(err) {
-		// 双 %w：哨兵与底层重复键错误都保持可判（handlers 层 errors.Is
-		// 认哨兵、日志/上层 IsDuplicateKey 认驱动码）。
-		return fmt.Errorf("%w: %w", ErrRunnerEndpointAssigned, err)
-	}
-	return err
-}
-
-func (service *Service) validateReplaceRunnerAssignments(ctx context.Context, tenantID uint, endpoints []string) error {
-	rows, err := service.repo(ctx).ListAllRunnerAssignments(ctx)
-	if err != nil {
-		return err
-	}
-	current := make(map[string]struct{}, len(endpoints))
-	for _, endpoint := range endpoints {
-		current[endpoint] = struct{}{}
-	}
-	shapes := make([]runnerendpoint.AssignmentShape, 0, len(rows)+len(endpoints))
-	for _, row := range rows {
-		if row.TenantID == tenantID {
-			continue
-		}
-		normalized, err := runnerendpoint.Normalize(row.EndpointURL)
-		if err != nil {
-			return fmt.Errorf("tenant %d endpoint %q: %w", row.TenantID, row.EndpointURL, err)
-		}
-		// 原样相同的端点留给唯一索引裁决，保留重复键错误分类。
-		if _, conflict := current[normalized]; conflict && row.EndpointURL != normalized {
-			return fmt.Errorf("%w: endpoint %q is already assigned to tenant %d", ErrRunnerEndpointAssigned, normalized, row.TenantID)
-		}
-		shapes = append(shapes, runnerendpoint.AssignmentShape{TenantID: row.TenantID, EndpointURL: normalized})
-	}
-	defaultEndpoint := strings.TrimSpace(service.defaultRunnerEndpoint)
-	if defaultEndpoint == "" {
-		return nil
-	}
-	summaries, err := service.repo(ctx).ListTenantSummaries(ctx)
-	if err != nil {
-		return err
-	}
-	knownTenants := make(map[uint]bool, len(summaries))
-	for _, summary := range summaries {
-		knownTenants[summary.ID] = true
-	}
-	for _, endpoint := range endpoints {
-		shapes = append(shapes, runnerendpoint.AssignmentShape{TenantID: tenantID, EndpointURL: endpoint})
-	}
-	if err := runnerendpoint.DefaultEndpointConflict(shapes, knownTenants, defaultEndpoint); err != nil {
-		return fmt.Errorf("%w: %w", ErrRunnerEndpointAssigned, err)
-	}
-	return nil
-}
-
-func (service *Service) rejectCreateTenantDefaultEndpointConflict(ctx context.Context) error {
-	defaultEndpoint := strings.TrimSpace(service.defaultRunnerEndpoint)
-	if defaultEndpoint == "" {
-		return nil
-	}
-	rows, err := service.repo(ctx).ListAllRunnerAssignments(ctx)
-	if err != nil {
-		return err
-	}
-	for _, row := range rows {
-		normalized, err := runnerendpoint.Normalize(row.EndpointURL)
-		if err != nil {
-			continue
-		}
-		if normalized == defaultEndpoint {
-			return fmt.Errorf("%w: default runner endpoint %q is already explicitly assigned to tenant %d; remove it from that tenant or change AGENT_RUNNER_SERVICE_URL before creating a new tenant",
-				ErrRunnerEndpointAssigned, defaultEndpoint, row.TenantID)
-		}
-	}
-	return nil
 }
 
 // ListTenantInviteCodes 超管视角的组织邀请码列表（租户级吊销管理）。

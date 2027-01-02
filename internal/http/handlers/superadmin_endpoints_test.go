@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,6 +47,11 @@ func newSuperWorld(t *testing.T) (*portalWorld, uint, string) {
 	superHandler.RegisterRoutes(superGroup)
 
 	ctx := context.Background()
+	for i := 0; i < 4; i++ {
+		if _, err := service.RegisterRunnerInstance(ctx, nil, "", fmt.Sprintf("http://pool-runner-%d.test:8081", i)); err != nil {
+			t.Fatalf("seed runner pool: %v", err)
+		}
+	}
 	superID, err := service.CreateSuperAdminUser(ctx, "root", "test-super-password")
 	if err != nil {
 		t.Fatalf("seed super admin: %v", err)
@@ -217,37 +223,127 @@ func TestSuperAdminInviteCodesAndRunnerAssignments(t *testing.T) {
 		t.Fatalf("super revoke invite status = %d body=%s", revoked.Code, revoked.Body.String())
 	}
 
+	createRunner := func(name, endpoint string) uint {
+		t.Helper()
+		response := world.do(t, http.MethodPost, "/api/super-admin/runners", superToken, map[string]string{
+			"name": name, "endpoint_url": endpoint,
+		})
+		if response.Code != http.StatusOK {
+			t.Fatalf("register runner %s status = %d body=%s", endpoint, response.Code, response.Body.String())
+		}
+		var payload struct {
+			Runner struct {
+				ID uint `json:"id"`
+			} `json:"runner"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil || payload.Runner.ID == 0 {
+			t.Fatalf("decode registered runner: %v body=%s", err, response.Body.String())
+		}
+		return payload.Runner.ID
+	}
+	runnerA := createRunner("runner-a", "http://runner-acme:8081")
+	runnerB := createRunner("runner-b", "http://runner-acme-2:8081")
+
+	duplicate := world.do(t, http.MethodPost, "/api/super-admin/runners", superToken, map[string]string{
+		"name": "dup", "endpoint_url": "HTTP://RUNNER-ACME:8081/",
+	})
+	if duplicate.Code != http.StatusConflict || !strings.Contains(duplicate.Body.String(), "runner_endpoint_exists") {
+		t.Fatalf("duplicate endpoint should conflict, got %d body=%s", duplicate.Code, duplicate.Body.String())
+	}
+	invalid := world.do(t, http.MethodPost, "/api/super-admin/runners", superToken, map[string]string{
+		"name": "bad", "endpoint_url": "http://user:pass@runner.invalid:8081",
+	})
+	if invalid.Code != http.StatusBadRequest {
+		t.Fatalf("invalid endpoint should be rejected, got %d body=%s", invalid.Code, invalid.Body.String())
+	}
+
 	assigned := world.do(t, http.MethodPut, "/api/super-admin/tenants/"+fmtUint(tenantID)+"/runner-assignments", superToken, map[string]any{
-		"endpoints": []string{"http://runner-acme:8081", "http://runner-acme-2:8081"},
+		"runner_ids": []uint{runnerA, runnerB},
 	})
 	if assigned.Code != http.StatusOK {
 		t.Fatalf("assign runners status = %d body=%s", assigned.Code, assigned.Body.String())
 	}
-	invalid := world.do(t, http.MethodPut, "/api/super-admin/tenants/"+fmtUint(tenantID)+"/runner-assignments", superToken, map[string]any{
-		"endpoints": []string{"ftp://not-allowed"},
-	})
-	if invalid.Code != http.StatusBadRequest {
-		t.Fatalf("invalid endpoint should be rejected, got %d", invalid.Code)
+	missingIDs := world.do(t, http.MethodPut, "/api/super-admin/tenants/"+fmtUint(tenantID)+"/runner-assignments", superToken, map[string]any{})
+	if missingIDs.Code != http.StatusBadRequest {
+		t.Fatalf("missing runner_ids should be rejected, got %d body=%s", missingIDs.Code, missingIDs.Body.String())
 	}
 	listedRunners := world.do(t, http.MethodGet, "/api/super-admin/tenants/"+fmtUint(tenantID)+"/runner-assignments", superToken, nil)
 	if listedRunners.Code != http.StatusOK {
 		t.Fatalf("list runners status = %d", listedRunners.Code)
 	}
 	var runnerPayload struct {
-		Endpoints []map[string]any `json:"runner_assignments"`
+		Assignments []map[string]any `json:"runner_assignments"`
 	}
 	_ = json.Unmarshal(listedRunners.Body.Bytes(), &runnerPayload)
-	if len(runnerPayload.Endpoints) != 2 {
-		t.Fatalf("expected 2 runner assignments, got %d", len(runnerPayload.Endpoints))
+	if len(runnerPayload.Assignments) != 2 || runnerPayload.Assignments[0]["name"] == nil || runnerPayload.Assignments[0]["endpoint_url"] == nil || runnerPayload.Assignments[0]["created_at"] == nil {
+		t.Fatalf("expected 2 runner assignments with full fields, got %#v", runnerPayload.Assignments)
 	}
 
-	// 端点跨租户独占：第二租户抢注已占用端点 → 409 runner_endpoint_assigned。
+	renamed := world.do(t, http.MethodPatch, "/api/super-admin/runners/"+fmtUint(runnerA), superToken, map[string]string{"name": "renamed-runner"})
+	if renamed.Code != http.StatusOK || !strings.Contains(renamed.Body.String(), `"name":"renamed-runner"`) {
+		t.Fatalf("rename runner status = %d body=%s", renamed.Code, renamed.Body.String())
+	}
+	pool := world.do(t, http.MethodGet, "/api/super-admin/runners", superToken, nil)
+	if pool.Code != http.StatusOK {
+		t.Fatalf("list runner pool status = %d body=%s", pool.Code, pool.Body.String())
+	}
+	var poolPayload struct {
+		Runners []map[string]any `json:"runners"`
+		Summary map[string]any   `json:"summary"`
+	}
+	_ = json.Unmarshal(pool.Body.Bytes(), &poolPayload)
+	if len(poolPayload.Runners) == 0 || poolPayload.Summary["total"] == nil || poolPayload.Summary["available_count"] == nil || poolPayload.Summary["assigned_count"] == nil {
+		t.Fatalf("unexpected runner pool payload: %s", pool.Body.String())
+	}
+	assignedDelete := world.do(t, http.MethodDelete, "/api/super-admin/runners/"+fmtUint(runnerA), superToken, nil)
+	if assignedDelete.Code != http.StatusConflict || !strings.Contains(assignedDelete.Body.String(), "runner_assigned") {
+		t.Fatalf("deleting assigned runner should conflict, got %d body=%s", assignedDelete.Code, assignedDelete.Body.String())
+	}
+	freeRunner := createRunner("free", "http://runner-free:8081")
+	deleted := world.do(t, http.MethodDelete, "/api/super-admin/runners/"+fmtUint(freeRunner), superToken, nil)
+	if deleted.Code != http.StatusOK {
+		t.Fatalf("delete free runner status = %d body=%s", deleted.Code, deleted.Body.String())
+	}
+	missingDelete := world.do(t, http.MethodDelete, "/api/super-admin/runners/999999", superToken, nil)
+	if missingDelete.Code != http.StatusNotFound {
+		t.Fatalf("delete missing runner should 404, got %d body=%s", missingDelete.Code, missingDelete.Body.String())
+	}
+
+	// 已占用 Runner 跨组织抢占 → 409 runner_endpoint_assigned。
 	other := world.seedTenant(t, fmt.Sprintf("globex-%d", time.Now().UnixNano()))
 	conflict := world.do(t, http.MethodPut, "/api/super-admin/tenants/"+fmtUint(other)+"/runner-assignments", superToken, map[string]any{
-		"endpoints": []string{"http://runner-acme:8081"},
+		"runner_ids": []uint{runnerA},
 	})
 	if conflict.Code != http.StatusConflict {
-		t.Fatalf("cross-tenant endpoint assignment should conflict, got %d body=%s", conflict.Code, conflict.Body.String())
+		t.Fatalf("cross-tenant runner assignment should conflict, got %d body=%s", conflict.Code, conflict.Body.String())
+	}
+}
+
+func TestSuperAdminCreateTenantRequiresAvailableRunner(t *testing.T) {
+	world, _, superToken := newSuperWorld(t)
+	for i := 0; i < 4; i++ {
+		created := world.do(t, http.MethodPost, "/api/super-admin/tenants", superToken, map[string]string{
+			"slug": fmt.Sprintf("pool-%d", i), "display_name": "Pool",
+		})
+		if created.Code != http.StatusOK {
+			t.Fatalf("create tenant %d status = %d body=%s", i, created.Code, created.Body.String())
+		}
+	}
+	blocked := world.do(t, http.MethodPost, "/api/super-admin/tenants", superToken, map[string]string{
+		"slug": "needs-runner", "display_name": "Needs Runner",
+	})
+	if blocked.Code != http.StatusConflict || !strings.Contains(blocked.Body.String(), "no_available_runner") {
+		t.Fatalf("create tenant without runner should 409 no_available_runner, got %d body=%s", blocked.Code, blocked.Body.String())
+	}
+	listed := world.do(t, http.MethodGet, "/api/super-admin/tenants", superToken, nil)
+	var payload struct {
+		Tenants []map[string]any `json:"tenants"`
+	}
+	_ = json.Unmarshal(listed.Body.Bytes(), &payload)
+	for _, tenant := range payload.Tenants {
+		if tenant["slug"] == "needs-runner" {
+			t.Fatalf("blocked tenant must not be persisted: %#v", tenant)
+		}
 	}
 }
 

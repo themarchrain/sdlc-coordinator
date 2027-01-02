@@ -19,7 +19,6 @@ import (
 	"sdlc-coordinator/internal/orgconfig"
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/runner"
-	"sdlc-coordinator/internal/runnerpool"
 	"sdlc-coordinator/internal/workspaceproto"
 )
 
@@ -67,7 +66,7 @@ func TestTenantTickPreflightUsesRoleProviderSelection(t *testing.T) {
 	applied := configuration.RuntimeConfig{
 		Scheduler: configuration.SchedulerConfig{CallbackBaseURL: "https://coordinator.example"},
 		AgentRunner: configuration.AgentRunnerConfig{
-			ServiceURL: remote.URL, Provider: "codex-cli",
+			Provider: "codex-cli",
 			Connections: map[string]configuration.ConnectionSlot{
 				responses: {BaseURL: "https://responses.example", APIKey: "synthetic-responses-key", Model: "responses-model"},
 			},
@@ -107,10 +106,9 @@ func TestTenantTickPreflightUsesRoleProviderSelection(t *testing.T) {
 	if err := tenantDB.Create(task).Error; err != nil {
 		t.Fatal(err)
 	}
-	client := agentrunner.NewClient(remote.URL, nil)
 	engine, err := buildTenantEngine(tenantDB, 0, engineShared{
-		cfg: effective, logger: zap.NewNop(), defaultRunner: client,
-		poolSource: runnerpool.NewControlPlanePoolSource(nil, []string{remote.URL}),
+		cfg: effective, logger: zap.NewNop(),
+		poolSource: staticPoolSource(remote.URL),
 		runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
 			return agentrunner.NewClient(endpoint, nil)
 		},
@@ -232,7 +230,7 @@ func TestTenantTickChecksPendingRunnerConfigurationBeforePreparing(t *testing.T)
 			applied := configuration.RuntimeConfig{
 				Scheduler: configuration.SchedulerConfig{CallbackBaseURL: "https://coordinator.example"},
 				AgentRunner: configuration.AgentRunnerConfig{
-					ServiceURL: remote.URL, Provider: "pi-cli",
+					Provider: "pi-cli",
 					Connections: map[string]configuration.ConnectionSlot{
 						completions: {BaseURL: "https://completions.example", APIKey: "test-completions-key", Model: "completions-model"},
 						responses:   {BaseURL: "https://responses.example", APIKey: "test-responses-key", Model: "responses-model"},
@@ -278,10 +276,9 @@ func TestTenantTickChecksPendingRunnerConfigurationBeforePreparing(t *testing.T)
 			if err := tenantDB.Create(task).Error; err != nil {
 				t.Fatal(err)
 			}
-			client := agentrunner.NewClient(remote.URL, nil)
-			engine, err := buildTenantEngine(tenantDB, 0, engineShared{
-				cfg: effective, logger: zap.NewNop(), defaultRunner: client,
-				poolSource: runnerpool.NewControlPlanePoolSource(nil, []string{remote.URL}),
+			engine, err := buildTenantEngine(tenantDB, 7, engineShared{
+				cfg: effective, logger: zap.NewNop(),
+				poolSource: staticPoolSource(remote.URL),
 				runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
 					return agentrunner.NewClient(endpoint, nil)
 				},

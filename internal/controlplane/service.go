@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	runnerendpoint "sdlc-coordinator/internal/runnerpool/endpoint"
-
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -30,6 +28,10 @@ var (
 	ErrCannotRemoveSelf       = errors.New("cannot remove self")
 	ErrReasonRequired         = errors.New("reason required")
 	ErrRunnerEndpointAssigned = errors.New("runner endpoint already assigned to another tenant")
+	ErrRunnerEndpointExists   = errors.New("runner endpoint already registered")
+	ErrRunnerAssigned         = errors.New("runner is assigned to a tenant")
+	ErrRunnerNotFound         = errors.New("runner not found")
+	ErrNoAvailableRunner      = errors.New("no available runner")
 	ErrPasswordChangeRequired = errors.New("password change required")
 	ErrForbidden              = errors.New("forbidden")
 )
@@ -43,10 +45,11 @@ type Actor struct {
 	Username string
 }
 
-// TenantInput 是组织创建入参。
+// TenantInput 是组织创建入参；PreferredRunnerID 为 0 时原子绑定首个空闲 Runner。
 type TenantInput struct {
-	Slug        string
-	DisplayName string
+	Slug              string
+	DisplayName       string
+	PreferredRunnerID uint
 }
 
 // Service 是控制面门面：认证/会话（auth.go）、组织与成员管理（tenant.go）、
@@ -66,9 +69,6 @@ type Service struct {
 	// 组织的同一事务内建目录建库并迁移，失败整体回滚登记行；nil = 无数据面
 	// 开通（当前形态，只落 db_locator 串）。
 	tenantProvisioner TenantProvisioner
-	// defaultRunnerEndpoint 是归一化后的默认保底 Runner 地址：空串跳过
-	// 跨组织默认地址重合校验。
-	defaultRunnerEndpoint string
 }
 
 // Repository 返回底层仓储：仅供装配与存量迁移等系统级路径使用；业务动作
@@ -83,25 +83,21 @@ type TenantProvisioner interface {
 	ProvisionTenant(ctx context.Context, tenant *Tenant) error
 }
 
+// TenantProvisionCleaner 是数据面开通后的补偿清理钩子：当事务在开通成功
+// 后仍因后续步骤失败而回滚时，清理已创建但不会被登记行引用的租户目录。
+type TenantProvisionCleaner interface {
+	DiscardFailedProvision(ctx context.Context, tenantID uint)
+}
+
 // SetTenantProvisioner 注入数据面开通钩子（装配期调用）。
 func (service *Service) SetTenantProvisioner(provisioner TenantProvisioner) {
 	service.tenantProvisioner = provisioner
 }
 
-// SetDefaultRunnerEndpoint 注入默认保底 Runner 地址（装配期调用）；空串
-// 表示跳过保底地址跨组织重合校验。
-func (service *Service) SetDefaultRunnerEndpoint(endpoint string) {
-	endpoint = strings.TrimSpace(endpoint)
-	if endpoint == "" {
-		service.defaultRunnerEndpoint = ""
-		return
+func (service *Service) discardFailedProvision(ctx context.Context, tenantID uint) {
+	if cleaner, ok := service.tenantProvisioner.(TenantProvisionCleaner); ok && cleaner != nil {
+		cleaner.DiscardFailedProvision(ctx, tenantID)
 	}
-	normalized, err := runnerendpoint.Normalize(endpoint)
-	if err != nil {
-		service.defaultRunnerEndpoint = endpoint
-		return
-	}
-	service.defaultRunnerEndpoint = normalized
 }
 
 type Option func(*Service)
@@ -157,52 +153,6 @@ func tenantDMLocator(slug string) string {
 	return "sqlite://data/tenants/" + slug + "/db.sqlite"
 }
 
-// CreateTenant 建组织：slug 全局唯一、状态 active、落 db_locator 串，
-// 写 tenant.created 审计（与插入同事务）。
-func (service *Service) CreateTenant(ctx context.Context, actor *Actor, input TenantInput) (*Tenant, error) {
-	slug, displayName, ok := validTenantInput(input.Slug, input.DisplayName)
-	if !ok {
-		return nil, ErrInvalidInput
-	}
-	return inTxValue(service, ctx, func(ctx context.Context) (*Tenant, error) {
-		existing, err := service.repo(ctx).GetTenantBySlug(ctx, slug)
-		if err != nil {
-			return nil, err
-		}
-		if existing != nil {
-			return nil, ErrSlugTaken
-		}
-		if strings.TrimSpace(service.defaultRunnerEndpoint) != "" {
-			if err := service.repo(ctx).LockRunnerAssignmentValidation(ctx); err != nil {
-				return nil, err
-			}
-			if err := service.rejectCreateTenantDefaultEndpointConflict(ctx); err != nil {
-				return nil, err
-			}
-		}
-		tenant := &Tenant{
-			Slug: slug, DisplayName: displayName,
-			Status: TenantStatusActive, DMLocator: tenantDMLocator(slug),
-		}
-		if err := service.repo(ctx).CreateTenant(ctx, tenant); err != nil {
-			return nil, err
-		}
-		if service.tenantProvisioner != nil {
-			// 同事务开通数据面：建库/迁移失败 → 事务回滚登记行，slug 释放可重试。
-			if err := service.tenantProvisioner.ProvisionTenant(ctx, tenant); err != nil {
-				return nil, err
-			}
-			if err := service.repo(ctx).SaveTenant(ctx, tenant); err != nil {
-				return nil, err
-			}
-		}
-		if err := service.writeAudit(ctx, actor, tenant.ID, "tenant.created", "slug="+slug+" display_name="+displayName); err != nil {
-			return nil, err
-		}
-		return tenant, nil
-	})
-}
-
 // UpdateTenant 修改 display_name，写 tenant.updated 审计。
 func (service *Service) UpdateTenant(ctx context.Context, actor *Actor, tenantID uint, displayName string) (*Tenant, error) {
 	return inTxValue(service, ctx, func(ctx context.Context) (*Tenant, error) {
@@ -252,27 +202,6 @@ func (service *Service) DisableTenant(ctx context.Context, actor *Actor, tenantI
 		// 组织恢复后 webhook 立即可路由，停用窗口内身份也不会被其他组织
 		// 抢注（对账侧同样冻结这些行）。
 		if err := service.writeAudit(ctx, actor, tenant.ID, "tenant.disabled", "slug="+tenant.Slug); err != nil {
-			return nil, err
-		}
-		return tenant, nil
-	})
-}
-
-// RestoreTenant 恢复组织并写 tenant.restored 审计。
-func (service *Service) RestoreTenant(ctx context.Context, actor *Actor, tenantID uint) (*Tenant, error) {
-	return inTxValue(service, ctx, func(ctx context.Context) (*Tenant, error) {
-		tenant, err := service.repo(ctx).GetTenant(ctx, tenantID)
-		if err != nil {
-			return nil, err
-		}
-		if tenant.Status != TenantStatusDisabled {
-			return nil, ErrTenantNotDisabled
-		}
-		tenant.Status = TenantStatusActive
-		if err := service.repo(ctx).SaveTenant(ctx, tenant); err != nil {
-			return nil, err
-		}
-		if err := service.writeAudit(ctx, actor, tenant.ID, "tenant.restored", "slug="+tenant.Slug); err != nil {
 			return nil, err
 		}
 		return tenant, nil

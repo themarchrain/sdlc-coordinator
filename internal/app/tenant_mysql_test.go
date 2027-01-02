@@ -49,6 +49,12 @@ func mysqlTenantWorld(t *testing.T) (*controlplane.Service, *tenantdb.MySQLDatab
 		resolver.Close()
 		storetest.DropDatabasesWithPrefix(t, admin, prefix)
 	})
+	for index := 0; index < 4; index++ {
+		endpoint := "http://mysql-test-runner-" + string(rune('a'+index)) + ".local:8081"
+		if _, err := control.RegisterRunnerInstance(context.Background(), nil, "", endpoint); err != nil {
+			t.Fatalf("seed mysql test runner: %v", err)
+		}
+	}
 	return control, resolver, prefix
 }
 

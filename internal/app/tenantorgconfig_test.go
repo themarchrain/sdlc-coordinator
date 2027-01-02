@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-	"time"
+	"time"
 
 	"sdlc-coordinator/internal/adapters/agentrunner"
 	"sdlc-coordinator/internal/config"
@@ -19,7 +19,6 @@ import (
 	"sdlc-coordinator/internal/orgconfig"
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/runner"
-	"sdlc-coordinator/internal/runnerpool"
 	"sdlc-coordinator/internal/store"
 	"sdlc-coordinator/internal/workspaceproto"
 
@@ -404,7 +403,7 @@ func TestTenantEnginePinnedEffortSurvivesRoleEffortConfigOnReplay(t *testing.T) 
 	}
 
 	settings := config.AgentRunnerSettings{
-		ServiceURL: remote.URL, Provider: "codex-cli", ProviderConfigRevision: 1,
+		Provider: "codex-cli", ProviderConfigRevision: 1,
 		Connections: map[string]config.ConnectionSettings{
 			configuration.APIFormatOpenAIResponses: {
 				BaseURL: "https://responses.example", APIKey: "synthetic-responses-key", Model: "responses-model",
@@ -413,8 +412,7 @@ func TestTenantEnginePinnedEffortSurvivesRoleEffortConfigOnReplay(t *testing.T) 
 	}
 	engine, err := buildTenantEngine(db, 7, engineShared{
 		cfg: config.Config{AgentRunner: settings}, logger: zap.NewNop(),
-		defaultRunner: agentrunner.NewClient(remote.URL, nil),
-		poolSource:    runnerpool.NewControlPlanePoolSource(nil, []string{remote.URL}),
+		poolSource: staticPoolSource(remote.URL),
 		runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
 			return agentrunner.NewClient(endpoint, nil)
 		},

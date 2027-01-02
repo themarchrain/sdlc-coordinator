@@ -78,7 +78,7 @@ func TestUpdateConflictMappedTo409(t *testing.T) {
 func TestCapabilitiesEndpoint(t *testing.T) {
 	completionsOnly := configuration.RuntimeConfig{
 		AgentRunner: configuration.AgentRunnerConfig{
-			ServiceURL: "http://agent-runner:8081", Provider: "pi-cli",
+			Provider: "pi-cli",
 			Connections: map[string]configuration.ConnectionSlot{
 				configuration.APIFormatOpenAICompletions: {BaseURL: "https://completions.example", APIKey: "completions-key", Model: "completions-model"},
 			},
@@ -309,7 +309,7 @@ func TestAdminConfigurationRevisionDetailMasksAndMapsNotFound(t *testing.T) {
 	if strings.Contains(body, "runner-key") {
 		t.Fatalf("revision detail leaked secret value: %s", body)
 	}
-	for _, flag := range []string{`"revision":1`, `"restorable":true`, `"api_key_configured":true`, "http://agent-runner:8081"} {
+	for _, flag := range []string{`"revision":1`, `"restorable":true`, `"api_key_configured":true`, "https://gateway.example"} {
 		if !strings.Contains(body, flag) {
 			t.Fatalf("missing revision detail field %s: %s", flag, body)
 		}
@@ -606,7 +606,7 @@ func newAdminConfigurationHandlerWithConfig(t *testing.T, runtimeConfig configur
 func configurationHandlerRuntimeConfig() configuration.RuntimeConfig {
 	return configuration.RuntimeConfig{
 		AgentRunner: configuration.AgentRunnerConfig{
-			ServiceURL: "http://agent-runner:8081", Provider: "claude-cli",
+			Provider: "claude-cli",
 			Connections: map[string]configuration.ConnectionSlot{
 				configuration.APIFormatAnthropicMessages: {BaseURL: "https://gateway.example", APIKey: "runner-key", Model: "model-a"},
 			},

@@ -7,7 +7,12 @@ import (
 
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/runner"
+
+	"go.uber.org/zap"
 )
+
+// ErrRunnerPoolEmpty 报告任务所属租户没有可派发的 Runner 端点。
+var ErrRunnerPoolEmpty = errors.New("runner pool is empty")
 
 // TenantRunnerRouter 是租户 runner 池的派发路由端口：
 // 任务 → 租户 → 端点池 → 池内轮询。实现方保证同一租户的池互不交叉
@@ -61,12 +66,20 @@ type RunnerCoordinatorOption func(*runnerCoordinatorOptions)
 
 type runnerCoordinatorOptions struct {
 	router TenantRunnerRouter
+	logger *zap.Logger
 }
 
 // WithTenantRunnerRouter 把租户池路由接入协调器核心；nil 保留单端点直连。
 func WithTenantRunnerRouter(router TenantRunnerRouter) RunnerCoordinatorOption {
 	return func(options *runnerCoordinatorOptions) {
 		options.router = router
+	}
+}
+
+// WithRunnerCoordinatorLogger 向 runner 协调器核心注入结构化日志。
+func WithRunnerCoordinatorLogger(logger *zap.Logger) RunnerCoordinatorOption {
+	return func(options *runnerCoordinatorOptions) {
+		options.logger = logger
 	}
 }
 

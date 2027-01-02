@@ -13,17 +13,17 @@ import (
 )
 
 // 租户 runner 池：任务 → 租户 → 池 → 池内轮询。
-// 头条断言：租户 A 的池不含租户 B 的端点（派发隔离）；未指派
-// 租户回退默认池（单 runner 存量部署行为等价）。
+// 头条断言：租户 A 的池不含租户 B 的端点（派发隔离）；未绑定 Runner
+// 的租户池为空，派发返回 ErrRunnerPoolEmpty。
 
 type fakePoolLookup struct {
 	mu    sync.Mutex
-	pools map[uint][]controlplane.RunnerAssignment
+	pools map[uint][]controlplane.RunnerInstance
 	slots map[uint]uint64
 	err   error
 }
 
-func (f *fakePoolLookup) ClaimRunnerPool(_ context.Context, tenantID uint) ([]controlplane.RunnerAssignment, uint64, error) {
+func (f *fakePoolLookup) ClaimRunnerPool(_ context.Context, tenantID uint) ([]controlplane.RunnerInstance, uint64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -34,7 +34,7 @@ func (f *fakePoolLookup) ClaimRunnerPool(_ context.Context, tenantID uint) ([]co
 	}
 	slot := f.slots[tenantID]
 	f.slots[tenantID]++
-	return append([]controlplane.RunnerAssignment(nil), f.pools[tenantID]...), slot, nil
+	return append([]controlplane.RunnerInstance(nil), f.pools[tenantID]...), slot, nil
 }
 
 type fakePoolSource struct {
@@ -96,8 +96,7 @@ func newTestRouter(tenants TaskTenantResolver, source PoolSource) *Router {
 }
 
 func TestStaticTenantResolverAlwaysYieldsNoTenant(t *testing.T) {
-	// 占位语义=恒「无租户」（tenantID=0），派发回退默认池；
-	// 真实现（仓→租户）归后续批次。
+	// 占位语义=恒无租户（tenantID=0），空池语义。
 	tenant, err := StaticTenantResolver{}.ResolveTenant(context.Background(), &model.Task{TaskID: "task-1"})
 	if err != nil || tenant != 0 {
 		t.Fatalf("static resolver must yield no tenant, got tenant=%d err=%v", tenant, err)
@@ -135,20 +134,6 @@ func TestRoutersShareTenantPoolCursor(t *testing.T) {
 		if err != nil || attempt.Endpoint != item.want {
 			t.Fatalf("shared pool slot selected %q, want %q, err=%v", attempt.Endpoint, item.want, err)
 		}
-	}
-}
-
-// 默认池是单端点常量：派发不该为它开游标事务。
-func TestDefaultPoolDoesNotClaimCursor(t *testing.T) {
-	lookup := &fakePoolLookup{}
-	source := NewControlPlanePoolSource(lookup, []string{"http://default-runner"})
-	if _, slot, err := source.ClaimPool(context.Background(), 0); err != nil || slot != 0 {
-		t.Fatalf("no-tenant claim = slot %d, err %v", slot, err)
-	}
-	lookup.mu.Lock()
-	defer lookup.mu.Unlock()
-	if len(lookup.slots) != 0 {
-		t.Fatalf("default pool dispatch consumed cursor slots: %v", lookup.slots)
 	}
 }
 
@@ -218,8 +203,8 @@ func TestRouterAttemptWrapsAfterLastEndpoint(t *testing.T) {
 
 func TestRouterRejectsEmptyPool(t *testing.T) {
 	router := newTestRouter(&fakeTaskTenants{tenant: 7}, &fakePoolSource{pools: map[uint][]string{7: {}}})
-	if _, err := router.AttemptForTask(context.Background(), &model.Task{TaskID: "task"}); err == nil {
-		t.Fatalf("empty pool must fail dispatch")
+	if _, err := router.AttemptForTask(context.Background(), &model.Task{TaskID: "task"}); !errors.Is(err, ErrRunnerPoolEmpty) {
+		t.Fatalf("empty pool error = %v, want ErrRunnerPoolEmpty", err)
 	}
 }
 
@@ -251,36 +236,34 @@ func TestRouterPinsClientForEndpoint(t *testing.T) {
 	}
 }
 
-func TestControlPlanePoolSourceFallsBackToDefaultPool(t *testing.T) {
-	// A1 行为等价锚点：无租户（0）或未指派租户 → 默认池；指派租户 → 控制面
-	// 行（保序）；查询失败透传。
+func TestControlPlanePoolSourceUsesTenantInstancesOnly(t *testing.T) {
 	source := NewControlPlanePoolSource(&fakePoolLookup{
-		pools: map[uint][]controlplane.RunnerAssignment{
+		pools: map[uint][]controlplane.RunnerInstance{
 			7: {
-				{TenantID: 7, EndpointURL: "http://second"},
-				{TenantID: 7, EndpointURL: "http://first"},
+				{ID: 2, EndpointURL: "http://second"},
+				{ID: 1, EndpointURL: "http://first"},
 			},
 		},
-	}, []string{"http://default-runner"})
+	})
 
 	endpoints, slot, err := source.ClaimPool(context.Background(), 0)
-	if err != nil || slot != 0 || len(endpoints) != 1 || endpoints[0] != "http://default-runner" {
-		t.Fatalf("no-tenant dispatch must use default pool: %v %d %v", endpoints, slot, err)
+	if err != nil || slot != 0 || len(endpoints) != 0 {
+		t.Fatalf("no-tenant dispatch must yield empty pool: %v %d %v", endpoints, slot, err)
 	}
 	endpoints, slot, err = source.ClaimPool(context.Background(), 9)
-	if err != nil || slot != 0 || len(endpoints) != 1 || endpoints[0] != "http://default-runner" {
-		t.Fatalf("unassigned tenant must use default pool: %v %d %v", endpoints, slot, err)
+	if err != nil || slot != 0 || len(endpoints) != 0 {
+		t.Fatalf("unbound tenant dispatch must yield empty pool: %v %d %v", endpoints, slot, err)
 	}
 	endpoints, _, err = source.ClaimPool(context.Background(), 7)
 	if err != nil || len(endpoints) != 2 || endpoints[0] != "http://second" || endpoints[1] != "http://first" {
-		t.Fatalf("assigned tenant must use control plane rows in order: %v %v", endpoints, err)
+		t.Fatalf("bound tenant must use control plane rows in order: %v %v", endpoints, err)
 	}
 	endpoints[0] = "mutated"
 	again, _, err := source.ClaimPool(context.Background(), 7)
 	if err != nil || again[0] != "http://second" {
 		t.Fatalf("pool source must hand out copies: %v %v", again, err)
 	}
-	source = NewControlPlanePoolSource(&fakePoolLookup{err: errors.New("db down")}, []string{"http://default-runner"})
+	source = NewControlPlanePoolSource(&fakePoolLookup{err: errors.New("db down")})
 	if _, _, err := source.ClaimPool(context.Background(), 7); err == nil {
 		t.Fatalf("lookup failure must surface")
 	}

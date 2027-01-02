@@ -40,6 +40,9 @@ func newControlPlaneRouter(t *testing.T) (*gin.Engine, *controlplane.Service, *c
 	router := NewRouter(nil, WithControlPlaneService(service))
 
 	ctx := context.Background()
+	if _, err := service.RegisterRunnerInstance(ctx, nil, "", "http://acme.runner.test:8081"); err != nil {
+		t.Fatalf("seed runner: %v", err)
+	}
 	superID, err := service.CreateSuperAdminUser(ctx, "root", "test-super-password")
 	if err != nil {
 		t.Fatalf("seed super admin: %v", err)

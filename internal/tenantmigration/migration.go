@@ -8,8 +8,7 @@
 //     「默认组织」，不并入既有组织（存量平台时代数据语义上不属于它们）。
 //
 // 幂等：租户库文件即迁移标记；目录存在 = 已迁移，重跑为 no-op。
-// 配套：存量 runner 端点写入该组织 runner_assignments（派发行为不变）；
-// 存量注册仓写穿 repo_route_index（写穿不等对账）。
+// 配套：存量注册仓写穿 repo_route_index（写穿不等对账）。
 package tenantmigration
 
 import (
@@ -37,12 +36,10 @@ const (
 type Deps struct {
 	// MainDB 是平台主库（只读源；迁移不改写其中任何数据）。
 	MainDB *gorm.DB
-	// ControlPlane 承接组织登记、runner 指派与路由索引。
+	// ControlPlane 承接组织登记与路由索引。
 	ControlPlane *controlplane.Repository
 	// TenantsRoot 是租户数据根（与装配的 TENANT_DATA_DIR 同值）。
 	TenantsRoot string
-	// LegacyRunnerEndpoint 是存量 agent_runner.service_url（空 = 不种指派）。
-	LegacyRunnerEndpoint string
 }
 
 // Run 执行迁移。返回 migrated=true 表示本次发生了迁移；false 表示跳过
@@ -75,11 +72,6 @@ func Run(ctx context.Context, deps Deps) (bool, error) {
 	if err := migrateCopiedDatabase(tenantFile); err != nil {
 		_ = os.RemoveAll(tenantDir)
 		return false, fmt.Errorf("migrate copied tenant database: %w", err)
-	}
-	if deps.LegacyRunnerEndpoint != "" {
-		if err := deps.ControlPlane.ReplaceRunnerAssignments(ctx, tenant.ID, []string{deps.LegacyRunnerEndpoint}); err != nil {
-			return false, fmt.Errorf("seed legacy runner assignment: %w", err)
-		}
 	}
 	if err := backfillRepoRouteIndex(ctx, deps, tenant.ID); err != nil {
 		return false, err

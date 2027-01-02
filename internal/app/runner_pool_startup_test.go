@@ -65,8 +65,11 @@ func seedInvalidRunnerAssignments(t *testing.T, settings config.ControlPlaneSett
 			t.Fatalf("create tenant %s: %v", tenant.Slug, err)
 		}
 	}
-	// 指派引用不存在的租户（孤儿行）：启动守卫必须拒绝启动。
-	if err := repository.ReplaceRunnerAssignments(ctx, 999, []string{"http://shared-runner:8081"}); err != nil {
-		t.Fatalf("seed orphan assignment: %v", err)
+	// 指向不存在的租户（孤儿行）：启动守卫必须拒绝启动。
+	orphanTenantID := uint(999)
+	if err := repository.CreateRunnerInstance(ctx, &controlplane.RunnerInstance{
+		Name: "orphan", EndpointURL: "http://shared-runner:8081", TenantID: &orphanTenantID,
+	}); err != nil {
+		t.Fatalf("seed orphan runner instance: %v", err)
 	}
 }

@@ -92,12 +92,13 @@ func TestRemoteDeliveryTakeoverFencesStaleCoordinatorOnMySQL(t *testing.T) {
 	var commitOwner string
 	var commitGeneration uint64
 	var authMu sync.Mutex
-	service, err := runner.NewService(t.TempDir(), map[string]runner.Provider{})
+	slot := runner.NewExecutionSlot()
+	service, err := runner.NewService(t.TempDir(), map[string]runner.Provider{}, runner.WithExecutionSlot(slot))
 	if err != nil {
 		t.Fatalf("runner service: %v", err)
 	}
 	ops, err := runner.NewWorkspaceOps(runner.WorkspaceOpsConfig{
-		DataRoot: t.TempDir(),
+		DataRoot: t.TempDir(), ExecutionSlot: slot,
 		Authorize: func(ctx context.Context, request workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error) {
 			decision, authErr := authorizer.AuthorizeRunnerWorkspaceOperation(ctx, request)
 			if authErr == nil && (request.Kind == workspaceproto.KindDeveloperCommit || request.Kind == workspaceproto.KindDeveloperPush) {
