@@ -258,6 +258,7 @@ func TestProbeRunnerCapacityStopsOnCanceledContext(t *testing.T) {
 	}}
 	second := &capacityProbeClient{}
 	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
 	attempt := chainAttempts(
 		RunnerAttempt{Client: canceling, Endpoint: "http://runner-a"},
 		RunnerAttempt{Client: second, Endpoint: "http://runner-b"},
