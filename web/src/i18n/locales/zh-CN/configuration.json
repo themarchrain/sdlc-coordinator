@@ -297,10 +297,13 @@
     "fields": {
       "defaultAgent": "默认 Agent",
       "defaultEffort": "默认思考强度",
-      "taskTimeout": "单任务超时（分钟）"
+      "taskTimeout": "单任务超时",
+      "taskTimeoutAria": "单任务超时（分钟）",
+      "timeoutUnit": "分"
     },
     "options": {
       "followSystemDefault": "跟随系统默认",
+      "defaultShort": "默认",
       "reason": "（{{reason}}）",
       "effort": {
         "low": "低",
@@ -322,10 +325,14 @@
     },
     "controls": {
       "roleAgent": "{{role}} Agent",
-      "roleEffort": "{{role}}思考强度"
+      "roleEffort": "{{role}}思考强度",
+      "roleTimeout": "{{role}}超时（分钟）"
+    },
+    "legend": {
+      "override": "角色覆盖",
+      "inherit": "继承默认"
     },
     "effective": {
-      "title": "当前生效结果",
       "sources": {
         "role": "角色覆盖",
         "organization": "组织默认",
@@ -338,7 +345,8 @@
       "description": "无法读取当前支持的 CLI 列表；Agent 选择暂不可修改，思考强度与超时仍可编辑。"
     },
     "validation": {
-      "fieldErrorsTitle": "以下字段未通过校验"
+      "fieldErrorsTitle": "以下字段未通过校验",
+      "timeoutRange": "1–240 整数"
     },
     "save": {
       "saved": "智能体设置已保存并生效",

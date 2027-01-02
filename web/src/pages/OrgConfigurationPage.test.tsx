@@ -432,6 +432,7 @@ describe('OrgConfigurationPage', () => {
       effort: 'high' as const,
       role_providers: { developer: 'codex-cli' as const, reviewer: '' as const, tester: 'pi-cli' as const },
       role_efforts: { developer: 'low' as const, reviewer: 'xhigh' as const, tester: '' as const },
+      role_task_timeouts: { developer: '90m', reviewer: '2h', tester: '45m' },
       task_timeout: '30m',
     }
     const withRunner: TenantConfigurationView = {
