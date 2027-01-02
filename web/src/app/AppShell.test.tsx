@@ -95,8 +95,29 @@ describe('AppShell', () => {
     expect(titles).toEqual([
       '运行总览', '需求管理', '仓库管理', '任务查询', '数据查询',
       'Agent 运行',
-      '人员资产', '审查模板', '安全操作', '连接器实例', '组织管理',
+      '人员资产', '审查模板', '智能体设置', '安全操作', '连接器实例', '组织管理',
     ])
+  })
+
+  it('keeps agent settings directly after people when review templates are off', () => {
+    mockRepositories()
+    const { container } = render(
+      <MemoryRouter initialEntries={['/people']}>
+        <ConfigurationStatusProvider value={{ status: { mode: 'ready', revision: 1, review_templates_enabled: false }, sync: () => undefined }}>
+          <WorkspaceSessionProvider value={tenantAdminWorkspace}>
+            <AppShell><div>人员内容</div></AppShell>
+          </WorkspaceSessionProvider>
+        </ConfigurationStatusProvider>
+      </MemoryRouter>,
+    )
+
+    const titles = [...container.querySelectorAll('.workspace-nav a')].map((link) => link.getAttribute('title'))
+    expect(titles).toEqual([
+      '运行总览', '需求管理', '仓库管理', '任务查询', '数据查询',
+      'Agent 运行',
+      '人员资产', '智能体设置', '安全操作', '连接器实例', '组织管理',
+    ])
+    expect(screen.getByRole('link', { name: /智能体设置/ })).toHaveAttribute('href', '/org/settings/agents')
   })
 
   it('keeps review templates right after people for a support-session super admin', () => {
@@ -115,11 +136,34 @@ describe('AppShell', () => {
     expect(titles).toEqual([
       '运行总览', '需求管理', '仓库管理', '任务查询', '数据查询',
       'Agent 运行',
-      '人员资产', '审查模板', '系统配置', '安全操作', '连接器实例', '组织管理',
+      '人员资产', '审查模板', '智能体设置', '系统配置', '安全操作', '连接器实例', '组织管理',
     ])
   })
 
-  it('converges the super admin menu to system-level entries only', () => {    mockRepositories()
+  it('hides agent settings from members and non-support super admins', () => {
+    mockRepositories()
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/']}>
+        <WorkspaceSessionProvider value={memberWorkspace}>
+          <AppShell><div>成员内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('link', { name: /智能体设置/ })).not.toBeInTheDocument()
+    unmount()
+
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <WorkspaceSessionProvider value={superAdminWorkspace}>
+          <AppShell><div>超管内容</div></AppShell>
+        </WorkspaceSessionProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('link', { name: /智能体设置/ })).not.toBeInTheDocument()
+  })
+
+  it('converges the super admin menu to system-level entries only', () => {
+    mockRepositories()
     render(<MemoryRouter initialEntries={['/settings']}><WorkspaceSessionProvider value={superAdminWorkspace}><AppShell><div>超管内容</div></AppShell></WorkspaceSessionProvider></MemoryRouter>)
 
     expect(screen.getByRole('link', { name: /系统配置/ })).toHaveAttribute('aria-current', 'page')
@@ -153,7 +197,7 @@ describe('AppShell', () => {
     expect(titles).toEqual([
       '运行总览', '需求管理', '仓库管理', '任务查询', '数据查询',
       'Agent 运行',
-      '人员资产', '安全操作', '连接器实例', '组织管理',
+      '人员资产', '智能体设置', '安全操作', '连接器实例', '组织管理',
     ])
     expect(screen.getByRole('link', { name: /仓库管理/ })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: /连接器实例/ })).toHaveAttribute('href', '/connectors')
@@ -274,8 +318,8 @@ describe('AppShell', () => {
     expect(container.querySelector('.control-room')).toHaveClass('control-room--collapsed')
     expect(window.getComputedStyle(toggle).marginTop).toBe('auto')
 	    expect(screen.getByTitle('运行总览')).toHaveAttribute('href', '/')
-	    expect(container.querySelectorAll('.workspace-nav a [role="img"]')).toHaveLength(10)
-	    expect(container.querySelectorAll('.workspace-nav .nav-label')).toHaveLength(10)
+	    expect(container.querySelectorAll('.workspace-nav a [role="img"]')).toHaveLength(11)
+	    expect(container.querySelectorAll('.workspace-nav .nav-label')).toHaveLength(11)
 
     fireEvent.click(screen.getByRole('button', { name: '展开侧边栏' }))
     expect(container.querySelector('.control-room')).not.toHaveClass('control-room--collapsed')

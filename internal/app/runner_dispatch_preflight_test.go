@@ -23,6 +23,125 @@ import (
 	"sdlc-coordinator/internal/workspaceproto"
 )
 
+func TestTenantTickPreflightUsesRoleProviderSelection(t *testing.T) {
+	const responses = configuration.APIFormatOpenAIResponses
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	platformDB := openAppTestDB(t)
+	platformSQL, err := platformDB.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer platformSQL.Close()
+	platform := configuration.NewRepository(platformDB)
+	if err := platform.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	var prepares atomic.Int32
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "POST /internal/workspace/prepare":
+			prepares.Add(1)
+			var req workspaceproto.PrepareRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(workspaceproto.PrepareResult{OperationID: req.OperationID, RunID: req.RunID, WorkspacePath: "/work/" + req.RunID, BaselineSHA: strings.Repeat("a", 40), DeliveryBranch: req.DeliveryBranch})
+		case "POST /internal/workspace/bundle":
+			var req workspaceproto.TaskBundleRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(workspaceproto.TaskBundleResult{OperationID: req.OperationID, WorkspacePath: "/work/" + req.RunID})
+		case "POST /api/v1/executions":
+			t.Error("unsupported role CLI must be rejected before any execution is created")
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			t.Errorf("unexpected Runner request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer remote.Close()
+	applied := configuration.RuntimeConfig{
+		Scheduler: configuration.SchedulerConfig{CallbackBaseURL: "https://coordinator.example"},
+		AgentRunner: configuration.AgentRunnerConfig{
+			ServiceURL: remote.URL, Provider: "codex-cli",
+			Connections: map[string]configuration.ConnectionSlot{
+				responses: {BaseURL: "https://responses.example", APIKey: "synthetic-responses-key", Model: "responses-model"},
+			},
+		},
+	}
+	snapshot, err := platform.Save(ctx, configuration.StatusReady, configuration.SourceUI, applied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	effective, err := configuration.ToEffectiveConfig(config.BootstrapConfig{}, applied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	effective.AgentRunner.ProviderConfigRevision = snapshot.Revision
+	tenantDB := openRecoveryTenantDB(t)
+	if _, err := orgconfig.NewStore(tenantDB).Save(ctx, orgconfig.Config{
+		Runner: orgconfig.RunnerConfig{
+			Provider:      "codex-cli",
+			RoleProviders: orgconfig.RoleProviderConfig{Developer: "claude-cli"},
+		},
+	}, 0); err != nil {
+		t.Fatal(err)
+	}
+	repoID := "role-preflight"
+	if err := registeredrepo.NewStore(tenantDB).Create(ctx, &registeredrepo.RegisteredRepository{
+		RepositoryID: repoID, DisplayName: "Role preflight", Provider: "github", BaseURL: "https://forge.example",
+		PathWithNamespace: "group/project", Status: registeredrepo.StatusEnabled,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	task := &model.Task{
+		TaskID: "role-preflight-task", DedupeKey: "role-preflight-task", Type: "develop_from_issue", Role: "DeveloperWorker",
+		TargetRepo: "group/project", SourceRepo: "group/project", RepositoryID: &repoID,
+		DeliveryBranch: "agent/role-preflight-task", Status: model.TaskStatusPending,
+		ContextJSON: `{"project":{"path":"group/project"},"repos":[{"name":"project","url":"https://forge.example/group/project.git","branch":"main","access":"writable"}]}`,
+	}
+	if err := tenantDB.Create(task).Error; err != nil {
+		t.Fatal(err)
+	}
+	client := agentrunner.NewClient(remote.URL, nil)
+	engine, err := buildTenantEngine(tenantDB, 0, engineShared{
+		cfg: effective, logger: zap.NewNop(), defaultRunner: client,
+		poolSource: runnerpool.NewControlPlanePoolSource(nil, []string{remote.URL}),
+		runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
+			return agentrunner.NewClient(endpoint, nil)
+		},
+		resultTokenSecret:     []byte("synthetic-test-result-channel-secret"),
+		dispatchRevisionGuard: platform,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := engine.orch.Tick(ctx, orchestrator.TickRequest{DispatchLimit: 1})
+	if err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	if len(result.DispatchedTasks) != 0 || len(result.DispatchFailures) != 1 {
+		t.Fatalf("role provider preflight must reject the dispatch: %+v", result)
+	}
+	var runCount int64
+	if err := tenantDB.Model(&model.Run{}).Count(&runCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if runCount != 0 || prepares.Load() != 0 {
+		t.Fatalf("rejected preflight must not create a run or prepare a workspace: runs=%d prepares=%d", runCount, prepares.Load())
+	}
+	if err := tenantDB.Where("task_id = ?", task.TaskID).Take(task).Error; err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != model.TaskStatusPending || task.AttemptCount != 0 {
+		t.Fatalf("rejected preflight must leave the task queued: status=%s attempts=%d", task.Status, task.AttemptCount)
+	}
+}
+
 func TestTenantTickChecksPendingRunnerConfigurationBeforePreparing(t *testing.T) {
 	const completions, responses = configuration.APIFormatOpenAICompletions, configuration.APIFormatOpenAIResponses
 	for _, tc := range []struct {

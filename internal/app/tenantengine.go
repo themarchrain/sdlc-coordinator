@@ -147,7 +147,9 @@ func buildTenantEngine(db *gorm.DB, tenantID uint, shared engineShared) (*tenant
 		ResolveRepository: runnerRepositoryResolver(repoStore),
 	}
 	providerResolver := runnerProviderResolver(shared.cfg.AgentRunner)
-	runnerProviderLookup := tenantRunnerProviderLookup(orgConfig, shared.logger, tenantID)
+	runnerProviderLookup := func(ctx context.Context, role string) orchestrator.RunnerSelection {
+		return tenantRunnerProviderLookupForRole(orgConfig, shared.logger, tenantID, role)(ctx)
+	}
 	opts = append(opts, orchestrator.WithRunnerDispatchPreflight(shared.dispatchRevisionGuard, runnerProviderLookup, providerResolver))
 	recoveryReader := &orchestrator.RecoverySafetyReader{
 		Store:            taskRecoveryRepo,

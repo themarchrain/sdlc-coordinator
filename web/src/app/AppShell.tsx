@@ -147,6 +147,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       : [
           ...visibleAdminWorkspaces.slice(0, 1),
           ...(role === 'tenant_admin' && reviewTemplatesEnabled ? [{ to: '/review-templates', labelKey: 'shell:nav.reviewTemplates', icon: <ReadOutlined /> }] : []),
+          ...(role === 'tenant_admin' ? [{ to: '/org/settings/agents', labelKey: 'shell:nav.agentSettings', icon: <RobotOutlined /> }] : []),
           ...visibleAdminWorkspaces.slice(1),
           ...(role === 'tenant_admin' ? [{ to: '/org', labelKey: 'shell:nav.orgManagement', icon: <BankOutlined /> }] : []),
         ]
