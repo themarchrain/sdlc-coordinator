@@ -4,11 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
-
-	"sdlc-coordinator/internal/store"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -22,6 +19,7 @@ type TenantSummary struct {
 	Status      string
 	DMLocator   string
 	MemberCount int64
+	RunnerCount int64
 	CreatedAt   time.Time
 }
 
@@ -240,59 +238,6 @@ func (service *Service) ListAuditLogs(ctx context.Context, filter AuditFilter) (
 		filter.PageSize = maxAuditPageSize
 	}
 	return service.repo(ctx).ListAuditLogs(ctx, filter)
-}
-
-// ListRunnerAssignments 返回组织 runner 静态指派（Phase 1 形态）。
-func (service *Service) ListRunnerAssignments(ctx context.Context, tenantID uint) ([]RunnerAssignment, error) {
-	return service.repo(ctx).ListRunnerAssignments(ctx, tenantID)
-}
-
-// ListAllRunnerAssignments 跨租户全量列举指派行（启动校验消费端）。
-func (service *Service) ListAllRunnerAssignments(ctx context.Context) ([]RunnerAssignment, error) {
-	return service.repo(ctx).ListAllRunnerAssignments(ctx)
-}
-
-func (service *Service) ClaimRunnerPool(ctx context.Context, tenantID uint) ([]RunnerAssignment, uint64, error) {
-	return service.repo(ctx).ClaimRunnerPool(ctx, tenantID)
-}
-
-// ReplaceRunnerAssignments 整表替换组织 runner 端点列表：仅接受绝对
-// http/https URL（含 host，与消费端启动校验同口径），去重、上限 20 条；
-// 写 runner_assignments.updated 审计。
-func (service *Service) ReplaceRunnerAssignments(ctx context.Context, actor *Actor, tenantID uint, endpoints []string) error {
-	cleaned := make([]string, 0, len(endpoints))
-	seen := map[string]struct{}{}
-	for _, endpoint := range endpoints {
-		endpoint = strings.TrimSpace(endpoint)
-		parsed, err := url.Parse(endpoint)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return ErrInvalidInput
-		}
-		if _, duplicate := seen[endpoint]; duplicate {
-			continue
-		}
-		seen[endpoint] = struct{}{}
-		cleaned = append(cleaned, endpoint)
-	}
-	if len(cleaned) > maxRunnerAssignments {
-		return ErrInvalidInput
-	}
-	err := service.inTx(ctx, func(ctx context.Context) error {
-		if _, err := service.repo(ctx).GetTenant(ctx, tenantID); err != nil {
-			return err
-		}
-		if err := service.repo(ctx).ReplaceRunnerAssignments(ctx, tenantID, cleaned); err != nil {
-			return err
-		}
-		return service.writeAudit(ctx, actor, tenantID, "runner_assignments.updated",
-			fmt.Sprintf("count=%d endpoints=%s", len(cleaned), strings.Join(cleaned, ",")))
-	})
-	if store.IsDuplicateKey(err) {
-		// 双 %w：哨兵与底层重复键错误都保持可判（handlers 层 errors.Is
-		// 认哨兵、日志/上层 IsDuplicateKey 认驱动码）。
-		return fmt.Errorf("%w: %w", ErrRunnerEndpointAssigned, err)
-	}
-	return err
 }
 
 // ListTenantInviteCodes 超管视角的组织邀请码列表（租户级吊销管理）。

@@ -59,8 +59,6 @@ services:
       GIN_MODE: release
       RESULT_CHANNEL_SECRET: "${MULTI_SECRET:?set MULTI_SECRET to a 64-char hex string}"
       AGENT_RUNNER_INTERNAL_TOKEN: "${MULTI_SECRET:?set MULTI_SECRET to a 64-char hex string}"
-      # 默认 runner 端点：未指派租户回退此池，两个副本保持一致。
-      AGENT_RUNNER_SERVICE_URL: "${MULTI_DEFAULT_RUNNER_URL:-http://runner-a:8081}"
       AGENT_RUNNER_PROVIDER: "codex-cli"
     volumes:
       - coordinator-a-logs:/app/logs
@@ -89,8 +87,6 @@ services:
       GIN_MODE: release
       RESULT_CHANNEL_SECRET: "${MULTI_SECRET:?set MULTI_SECRET to a 64-char hex string}"
       AGENT_RUNNER_INTERNAL_TOKEN: "${MULTI_SECRET:?set MULTI_SECRET to a 64-char hex string}"
-      # 运行配置存入共享 MySQL；首次向导保存的默认地址会由双副本共用。
-      AGENT_RUNNER_SERVICE_URL: "${MULTI_DEFAULT_RUNNER_URL:-http://runner-a:8081}"
       AGENT_RUNNER_PROVIDER: "codex-cli"
     volumes:
       - coordinator-b-logs:/app/logs

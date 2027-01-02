@@ -58,6 +58,7 @@ type TaskRepository interface {
 	Claim(context.Context, string, string, time.Time) error
 	StartRunAtomic(context.Context, string, *model.Run, time.Time, time.Time) (*model.Task, error)
 	DeferRunnerDispatch(ctx context.Context, taskID, runID, reason string) error
+	DeferCapacityRejectedDispatch(ctx context.Context, taskID, runID, reason string) error
 	RenewActiveLease(context.Context, string, string, time.Time) error
 	HasActiveReviewerTaskForDedupePrefix(context.Context, string, string) (bool, error)
 	ListByDeliveryBranch(context.Context, string) ([]model.Task, error)
@@ -95,6 +96,9 @@ type RunRepository interface {
 	// PinRunnerEndpointIfEmpty / PinRunnerWorkspacePathIfEmpty 钉住 run 归属
 	// 端点与 Runner 侧工作区路径（列级条件写；空值语义 = 尚未钉住）。
 	PinRunnerEndpointIfEmpty(ctx context.Context, runID, endpoint string) error
+	// ClearRunnerEndpointIfMatch 在端点仍等于给定值时清除钉住（复核发现端点
+	// 已改派时的回滚写；条件匹配不覆盖并发方的新值）。
+	ClearRunnerEndpointIfMatch(ctx context.Context, runID, endpoint string) error
 	PinRunnerWorkspacePathIfEmpty(ctx context.Context, runID, path string) error
 	// MarkArtifactsPurgingIfUnclean 抢占 run 的清理归属（跨实例栅栏；
 	// staleBefore 之前的哨兵可被接管）。
@@ -112,6 +116,11 @@ type RunRepository interface {
 	ListRunningAfter(context.Context, uint, int) ([]model.Run, error)
 	ListTerminalWithActiveExecution(context.Context, int) ([]model.Run, error)
 	ListSucceededForArtifactCleanup(context.Context, repository.ArtifactRetentionScope, time.Time, int) ([]model.Run, error)
+	// ListExpiredTerminalForDisabledTenantCleanup 列出停用组织已过保留期且
+	// 无在途执行、无活跃交付租约的终态 run。
+	ListExpiredTerminalForDisabledTenantCleanup(ctx context.Context, scope repository.ArtifactRetentionScope, staleBefore, now time.Time, limit int) ([]model.Run, error)
+	// HasResidualWorkspaces 报告是否仍有未清理的 Runner 工作区残留。
+	HasResidualWorkspaces(ctx context.Context) (bool, error)
 	// ListReviewSkillSnapshotsForRetention / DeleteReviewSkillSnapshots 按
 	// 保留期回收失败终态 run 的模板快照（run 行与决定列保留审计）。
 	ListReviewSkillSnapshotsForRetention(ctx context.Context, scope repository.ArtifactRetentionScope, limit int) ([]string, error)
@@ -249,16 +258,22 @@ type ReviewerRunnerExecutionCoordinator interface {
 	// PreflightReviewBundle 在 run 创建之前复演模板纯读段；派发层把系统级
 	// 预检失败按延后处理，不落 run、不 clone、不消耗尝试额度。
 	PreflightReviewBundle(ctx context.Context, task *model.Task) error
+	// ProbeRunnerAttempt 解析并探测本次派发候选端点（跳过忙/故障节点）。
+	ProbeRunnerAttempt(ctx context.Context, task *model.Task) (RunnerAttempt, error)
 }
 
 type DeveloperRunnerExecutionCoordinator interface {
 	Start(context.Context, DeveloperRunnerStartRequest) (*model.AgentExecution, error)
 	Reconcile(context.Context, string) (*DeveloperRunnerReconcileResult, error)
+	// ProbeRunnerAttempt 解析并探测本次派发候选端点（跳过忙/故障节点）。
+	ProbeRunnerAttempt(ctx context.Context, task *model.Task) (RunnerAttempt, error)
 }
 
 type TesterRunnerExecutionCoordinator interface {
 	Start(context.Context, TesterRunnerStartRequest) (*model.AgentExecution, error)
 	Reconcile(context.Context, string) (*ReviewerRunnerReconcileResult, error)
+	// ProbeRunnerAttempt 解析并探测本次派发候选端点（跳过忙/故障节点）。
+	ProbeRunnerAttempt(ctx context.Context, task *model.Task) (RunnerAttempt, error)
 }
 
 type AgentExecutionLookup interface {
@@ -780,15 +795,101 @@ type RecoveryResult struct {
 	Reason         string           `json:"reason,omitempty"`
 }
 
+func (o *Orchestrator) handleRunnerReconcileCapacityError(ctx context.Context, runID string, cause error) error {
+	run, err := o.runs.GetByRunID(ctx, runID)
+	if err != nil {
+		return fmt.Errorf("%w (load run for capacity rollback: %w)", cause, err)
+	}
+	task, err := o.tasks.GetByTaskID(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("%w (load task for capacity rollback: %w)", cause, err)
+	}
+	return o.handleRunnerStartError(ctx, task, run, capacityStageError(capacityStageCreate, cause))
+}
+
 func (o *Orchestrator) handleRunnerStartError(ctx context.Context, task *model.Task, run *model.Run, cause error) error {
-	if !errors.Is(cause, ErrDispatchRevisionStale) {
-		o.recordDispatchFailure(ctx, task, run, cause)
+	if errors.Is(cause, ErrDispatchRevisionStale) || errors.Is(cause, ErrRunnerEndpointReassigned) {
+		if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
+			return fmt.Errorf("defer runner dispatch for run %s: %w", run.RunID, err)
+		}
 		return cause
 	}
-	if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
-		return fmt.Errorf("defer runner dispatch for run %s: %w", run.RunID, err)
+	if errors.Is(cause, ErrRunnerCapacityExhausted) || isRunnerCapacityExhausted(cause) {
+		if runnerCapacityErrorStage(cause) == capacityStageCreate {
+			if err := o.tasks.DeferCapacityRejectedDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
+				return fmt.Errorf("defer capacity rejected dispatch for run %s: %w", run.RunID, err)
+			}
+			o.cleanupRolledBackCapacityWorkspace(ctx, task, run)
+			return cause
+		}
+		if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
+			return fmt.Errorf("defer runner dispatch for run %s: %w", run.RunID, err)
+		}
+		if runnerCapacityErrorStage(cause) == capacityStagePrepare {
+			o.cleanupRolledBackCapacityWorkspace(ctx, task, run)
+		}
+		return cause
 	}
+	o.recordDispatchFailure(ctx, task, run, cause)
 	return cause
+}
+
+const capacityRollbackCleanupTimeout = 5 * time.Second
+
+func (o *Orchestrator) cleanupRolledBackCapacityWorkspace(ctx context.Context, task *model.Task, run *model.Run) {
+	if o.runWorkspaceCleaner == nil || task == nil || run == nil {
+		return
+	}
+	updatedTask, err := o.tasks.GetByTaskID(ctx, task.TaskID)
+	if err != nil || updatedTask.Status != model.TaskStatusRetryPending || (updatedTask.CurrentRunID != nil && *updatedTask.CurrentRunID == run.RunID) {
+		return
+	}
+	updatedRun, err := o.runs.GetByRunID(ctx, run.RunID)
+	if err != nil || updatedRun.Status != model.RunStatusInterrupted {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), capacityRollbackCleanupTimeout)
+	defer cancel()
+	if err := o.runWorkspaceCleaner.RemoveRunWorkspace(cleanupCtx, task.TaskID, run.RunID); err != nil {
+		if o.logger != nil {
+			o.logger.Warn("cleanup capacity rejected workspace failed",
+				zap.String("task_id", task.TaskID),
+				zap.String("run_id", run.RunID),
+				zap.Error(err),
+			)
+		}
+		return
+	}
+	o.markCapacityRollbackArtifactsPurged(ctx, run.RunID)
+}
+
+func (o *Orchestrator) markCapacityRollbackArtifactsPurged(ctx context.Context, runID string) {
+	if o.runs == nil {
+		return
+	}
+	markCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), capacityRollbackCleanupTimeout)
+	defer cancel()
+	now := o.now().UTC()
+	claimID := model.NewID("purge")
+	applied, err := o.runs.MarkArtifactsPurgingIfUnclean(markCtx, runID, claimID, now, now.Add(-artifactPurgeLeaseWindow))
+	if err != nil {
+		if o.logger != nil {
+			o.logger.Warn("claim capacity rejected workspace artifacts cleanup failed",
+				zap.String("run_id", runID),
+				zap.Error(err),
+			)
+		}
+		return
+	}
+	if !applied {
+		return
+	}
+	if _, err := o.runs.CompleteArtifactsPurging(markCtx, runID, claimID, o.now().UTC()); err != nil && o.logger != nil {
+		o.logger.Warn("complete capacity rejected workspace artifacts cleanup failed",
+			zap.String("run_id", runID),
+			zap.Error(err),
+		)
+	}
 }
 
 func (o *Orchestrator) recordDispatchFailure(ctx context.Context, task *model.Task, run *model.Run, cause error) {

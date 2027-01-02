@@ -64,8 +64,9 @@ func newProbeRunnerEndpoint(t *testing.T) (*probeEndpointWorld, string) {
 	t.Helper()
 	dataRoot := t.TempDir()
 	provider := &bundleReadingProvider{}
+	slot := runner.NewExecutionSlot()
 	ops, err := runner.NewWorkspaceOps(runner.WorkspaceOpsConfig{
-		DataRoot: dataRoot,
+		DataRoot: dataRoot, ExecutionSlot: slot,
 		Authorize: func(context.Context, workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error) {
 			return workspaceproto.AuthorizationDecision{Authorized: true}, nil
 		},
@@ -73,7 +74,7 @@ func newProbeRunnerEndpoint(t *testing.T) (*probeEndpointWorld, string) {
 	if err != nil {
 		t.Fatalf("workspace ops: %v", err)
 	}
-	service, err := runner.NewService(filepath.Join(t.TempDir(), "executions"), map[string]runner.Provider{"probe-cli": provider}, runner.WithWorkspaceRoot(ops.WorkspaceRoot()))
+	service, err := runner.NewService(filepath.Join(t.TempDir(), "executions"), map[string]runner.Provider{"probe-cli": provider}, runner.WithWorkspaceRoot(ops.WorkspaceRoot()), runner.WithExecutionSlot(slot))
 	if err != nil {
 		t.Fatalf("runner service: %v", err)
 	}

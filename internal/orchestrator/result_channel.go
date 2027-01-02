@@ -16,6 +16,7 @@ import (
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/results"
 	"sdlc-coordinator/internal/runner"
+	"sdlc-coordinator/internal/store/repository"
 	"sdlc-coordinator/internal/workspace"
 )
 
@@ -101,10 +102,7 @@ func (c *ResultChannelCoordinator) SetDeliveryExecutionRight(leases WorkItemLeas
 	c.deliveryRight = leases
 }
 
-// developerDeliveryLeaseScope / TTL：交付执行权按 run 粒度，租期覆盖单次
-// 交付预算（finalize 上限）并留出对账余量。
-const developerDeliveryLeaseScope = "developer-delivery:"
-
+// 交付执行权按 run 粒度，租期覆盖单次交付预算（finalize 上限）并留出对账余量。
 const developerDeliveryLeaseTTL = 5 * time.Minute
 
 func (c *ResultChannelCoordinator) deliveryOwner() string {
@@ -115,7 +113,7 @@ func (c *ResultChannelCoordinator) acquireDeliveryRight(ctx context.Context, run
 	if c.deliveryRight == nil {
 		return model.WorkItemLease{}, true, nil
 	}
-	return c.deliveryRight.Acquire(ctx, developerDeliveryLeaseScope+runID, c.deliveryOwner(), "developer-delivery", developerDeliveryLeaseTTL)
+	return c.deliveryRight.Acquire(ctx, repository.DeveloperDeliveryLeaseScopePrefix+runID, c.deliveryOwner(), "developer-delivery", developerDeliveryLeaseTTL)
 }
 
 // verifyDeliveryRight 在 push 前核验权利仍在自己手上（被接管则不得推送）。

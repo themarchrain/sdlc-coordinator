@@ -103,16 +103,13 @@ func loadRecoverySnapshot(ctx context.Context, db *gorm.DB, taskID string) (*Rec
 
 // Lease keys that carry a task's execution rights. An exact scope list keeps
 // the read bounded without silently dropping a lease that sorts past a row limit.
-const (
-	developerDeliveryLeaseScope = "developer-delivery:"
-	mergeGateLeaseScope         = "merge-gate:"
-)
+const mergeGateLeaseScope = "merge-gate:"
 
 func recoveryLeaseScopes(taskID string, runIDs []string) []string {
 	scopes := make([]string, 0, len(runIDs)+1)
 	scopes = append(scopes, mergeGateLeaseScope+taskID)
 	for _, runID := range runIDs {
-		scopes = append(scopes, developerDeliveryLeaseScope+runID)
+		scopes = append(scopes, DeveloperDeliveryLeaseScopePrefix+runID)
 	}
 	return scopes
 }

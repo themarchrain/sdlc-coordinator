@@ -22,7 +22,7 @@ func TestResolverKeepsSetupPendingWhenLegacyEnvLacksSlots(t *testing.T) {
 	if result.Mode != ModeSetupPending || result.Snapshot != nil {
 		t.Fatalf("legacy environment without slots must stay setup pending: %#v", result)
 	}
-	if result.Prefill.AgentRunner.ServiceURL != "http://agent-runner:8081" {
+	if result.Prefill.AgentRunner.Provider != "codex-cli" {
 		t.Fatalf("prefill was not preserved: %#v", result.Prefill)
 	}
 	if _, err := repository.Latest(context.Background()); err != ErrSnapshotNotFound {
@@ -90,8 +90,7 @@ func TestResolverReturnsSetupPendingWithPartialLegacyPrefill(t *testing.T) {
 	repository := newConfigurationRepositoryTestDB(t)
 	legacy := config.Config{
 		AgentRunner: config.AgentRunnerSettings{
-			ServiceURL: "http://agent-runner:8081",
-			Provider:   "claude-cli",
+			Provider: "claude-cli",
 		},
 		Scheduler: completeLegacyConfig().Scheduler,
 	}
@@ -101,7 +100,7 @@ func TestResolverReturnsSetupPendingWithPartialLegacyPrefill(t *testing.T) {
 	if result.Mode != ModeSetupPending || result.Snapshot != nil {
 		t.Fatalf("unexpected resolution: %#v", result)
 	}
-	if result.Prefill.AgentRunner.ServiceURL != legacy.AgentRunner.ServiceURL {
+	if result.Prefill.AgentRunner.Provider != legacy.AgentRunner.Provider {
 		t.Fatalf("partial values were not preserved for prefill: %#v", result.Prefill)
 	}
 	if _, err := repository.Latest(context.Background()); err != ErrSnapshotNotFound {

@@ -29,47 +29,333 @@ type ArtifactCleanupResult struct {
 	Error       string `json:"error,omitempty"`
 }
 
-func (o *Orchestrator) cleanupExpiredArtifacts(ctx context.Context) []ArtifactCleanupResult {
-	if o.agentExecutions == nil || o.runnerArtifacts == nil || o.resultSubmissions == nil {
+type disabledTenantStatusCheck func(context.Context) (bool, error)
+
+func disabledTenantCheckFrom(checks []func(context.Context) (bool, error)) disabledTenantStatusCheck {
+	if len(checks) == 0 {
 		return nil
 	}
+	return disabledTenantStatusCheck(checks[0])
+}
+
+func tenantStillDisabled(ctx context.Context, check disabledTenantStatusCheck) (bool, error) {
+	if check == nil {
+		return true, nil
+	}
+	return check(ctx)
+}
+
+func (o *Orchestrator) cleanupExpiredArtifacts(ctx context.Context) []ArtifactCleanupResult {
+	results, _ := o.cleanupExpiredArtifactsGuarded(ctx, nil)
+	return results
+}
+
+func (o *Orchestrator) cleanupExpiredArtifactsGuarded(ctx context.Context, check disabledTenantStatusCheck) ([]ArtifactCleanupResult, bool) {
+	if o.agentExecutions == nil || o.runnerArtifacts == nil || o.resultSubmissions == nil {
+		return nil, false
+	}
 	if o.runWorkspaceCleaner == nil {
-		return nil
+		return nil, false
 	}
 	// 保留期读失败时本轮不清理：删除不可逆，猜一个天数可能误删在保期内
 	// 的产物。
 	retention, err := o.readArtifactRetention(ctx)
 	if err != nil {
-		return []ArtifactCleanupResult{{Error: err.Error()}}
+		return []ArtifactCleanupResult{{Error: err.Error()}}, false
 	}
 	repoRetentions, err := o.readRepoArtifactRetentions(ctx)
 	if err != nil {
-		return []ArtifactCleanupResult{{Error: err.Error()}}
+		return []ArtifactCleanupResult{{Error: err.Error()}}, false
 	}
 	now := o.now().UTC()
 	scope, warnings := buildArtifactRetentionScope(now, retention, repoRetentions)
 	results := append([]ArtifactCleanupResult(nil), warnings...)
+	stop := func() bool {
+		allowed, verifyErr := tenantStillDisabled(ctx, check)
+		if verifyErr != nil {
+			results = append(results, ArtifactCleanupResult{Error: fmt.Sprintf("verify tenant disabled status: %v", verifyErr)})
+			return true
+		}
+		return !allowed
+	}
+	if stop() {
+		return results, true
+	}
 	runs, err := o.runs.ListSucceededForArtifactCleanup(ctx, scope, now.Add(-artifactPurgeLeaseWindow), artifactCleanupBatchSize)
 	if err != nil {
-		return append(results, ArtifactCleanupResult{Error: err.Error()})
+		return append(results, ArtifactCleanupResult{Error: err.Error()}), false
 	}
 	for _, run := range runs {
+		if stop() {
+			return results, true
+		}
 		result := o.purgeSucceededRunArtifacts(ctx, run)
 		results = append(results, result)
 	}
 	if stops, ok := o.stops.(stoppedArtifactCleanupPort); ok {
+		if stop() {
+			return results, true
+		}
 		stopped, err := stops.ListCleanupReady(ctx, scope, now.Add(-artifactPurgeLeaseWindow), artifactCleanupBatchSize)
 		if err != nil {
-			return append(results, ArtifactCleanupResult{Error: err.Error()})
+			return append(results, ArtifactCleanupResult{Error: err.Error()}), false
 		}
 		for _, run := range stopped {
+			if stop() {
+				return results, true
+			}
 			results = append(results, o.purgeStoppedRunArtifacts(ctx, stops, run))
 		}
+	}
+	if capacityRuns, ok := o.runs.(capacityDeferredArtifactCleanupPort); ok {
+		if stop() {
+			return results, true
+		}
+		capacityDeferred, err := capacityRuns.ListCapacityDeferredForArtifactCleanup(ctx, scope, now.Add(-artifactPurgeLeaseWindow), now, artifactCleanupBatchSize)
+		if err != nil {
+			results = append(results, ArtifactCleanupResult{Error: err.Error()})
+		} else {
+			for _, run := range capacityDeferred {
+				if stop() {
+					return results, true
+				}
+				results = append(results, o.purgeCapacityDeferredRunArtifacts(ctx, run))
+			}
+		}
+	}
+	if stop() {
+		return results, true
 	}
 	if err := o.pruneExpiredReviewSnapshots(ctx, scope); err != nil {
 		results = append(results, ArtifactCleanupResult{Error: err.Error()})
 	}
-	return results
+	return results, false
+}
+
+// CleanupDisabledTenantArtifacts 对停用组织执行在途收敛与工作区过期清理：
+// 先停止仍在途的 run 并推进停止对账，再跑标准清理与过期终态清理；仅当
+// 清理过程无报错且无残留工作区时返回 false。传入的 stillDisabled 在停止
+// 在途 run、删除产物前复核组织仍为停用；复核返回 false 时立即中止，不
+// 停止活跃 run、不清理产物。
+func (o *Orchestrator) CleanupDisabledTenantArtifacts(ctx context.Context, stillDisabled ...func(context.Context) (bool, error)) ([]ArtifactCleanupResult, bool, error) {
+	check := disabledTenantCheckFrom(stillDisabled)
+	allowed, err := tenantStillDisabled(ctx, check)
+	if err != nil {
+		return []ArtifactCleanupResult{{Error: fmt.Sprintf("verify tenant disabled status: %v", err)}}, true, nil
+	}
+	if !allowed {
+		return nil, true, nil
+	}
+	results, aborted, err := o.convergeDisabledTenantInFlight(ctx, check)
+	if err != nil {
+		return results, true, err
+	}
+	if aborted {
+		return results, true, nil
+	}
+	cleanupResults, stopped := o.cleanupExpiredArtifactsGuarded(ctx, check)
+	results = append(results, cleanupResults...)
+	if stopped {
+		return results, true, nil
+	}
+	terminal, aborted, err := o.cleanupExpiredTerminalArtifacts(ctx, check)
+	if err != nil {
+		results = append(results, ArtifactCleanupResult{Error: err.Error()})
+		return results, true, nil
+	}
+	results = append(results, terminal...)
+	if aborted {
+		return results, true, nil
+	}
+	residual, err := o.HasResidualWorkspaces(ctx)
+	if err != nil {
+		return results, true, err
+	}
+	if artifactCleanupHasErrors(results) {
+		return results, true, nil
+	}
+	return results, residual, nil
+}
+
+const disabledTenantConvergenceLimit = 100
+
+type disabledTenantInFlightRunLister interface {
+	ListInFlightForDisabledTenantCleanup(context.Context, int) ([]model.Run, error)
+}
+
+type taskStopRequestLookup interface {
+	GetForTask(context.Context, string) (*model.StopRequest, error)
+}
+
+// convergeDisabledTenantInFlight 复用既有停止入口收敛停用组织在途执行：
+// 对尚无停止请求的 run 幂等下发 StopRun，推进远端取消对账，再结算孤儿
+// dispatching 意图。无在途 run 时仍结算孤儿意图，保证重复调用幂等。
+func (o *Orchestrator) convergeDisabledTenantInFlight(ctx context.Context, check disabledTenantStatusCheck) ([]ArtifactCleanupResult, bool, error) {
+	results := []ArtifactCleanupResult{}
+	verify := func() (bool, error) {
+		allowed, err := tenantStillDisabled(ctx, check)
+		if err != nil {
+			return false, fmt.Errorf("verify tenant disabled status: %w", err)
+		}
+		return allowed, nil
+	}
+	if o.stops != nil {
+		if lister, ok := o.runs.(disabledTenantInFlightRunLister); ok {
+			runs, err := lister.ListInFlightForDisabledTenantCleanup(ctx, disabledTenantConvergenceLimit)
+			if err != nil {
+				results = append(results, ArtifactCleanupResult{Error: err.Error()})
+			} else {
+				lookup, hasLookup := o.stops.(taskStopRequestLookup)
+				for _, run := range runs {
+					if ctx.Err() != nil {
+						results = append(results, ArtifactCleanupResult{Error: ctx.Err().Error()})
+						break
+					}
+					allowed, verifyErr := verify()
+					if verifyErr != nil {
+						results = append(results, ArtifactCleanupResult{Error: verifyErr.Error()})
+						return results, false, verifyErr
+					}
+					if !allowed {
+						return results, true, nil
+					}
+					if hasLookup {
+						if _, lookupErr := lookup.GetForTask(ctx, run.TaskID); lookupErr == nil {
+							continue
+						} else if !errors.Is(lookupErr, repository.ErrNotFound) {
+							results = append(results, ArtifactCleanupResult{RunID: run.RunID, Error: fmt.Sprintf("lookup stop request: %v", lookupErr)})
+							continue
+						}
+					}
+					if _, stopErr := o.StopRun(ctx, run.RunID, StopActor{UserID: "system:tenant-disabled"}, "tenant disabled"); stopErr != nil {
+						if errors.Is(stopErr, repository.ErrStopNotCurrentRun) || errors.Is(stopErr, repository.ErrStopAlreadyTerminal) || errors.Is(stopErr, repository.ErrNotFound) {
+							continue
+						}
+						results = append(results, ArtifactCleanupResult{RunID: run.RunID, Error: fmt.Sprintf("stop in-flight run: %v", stopErr)})
+					}
+				}
+			}
+		}
+		allowed, verifyErr := verify()
+		if verifyErr != nil {
+			results = append(results, ArtifactCleanupResult{Error: verifyErr.Error()})
+			return results, false, verifyErr
+		}
+		if !allowed {
+			return results, true, nil
+		}
+		if o.workItemLeases != nil {
+			if reconcileErr := o.ReconcileStops(ctx, 20); reconcileErr != nil {
+				results = append(results, ArtifactCleanupResult{Error: fmt.Sprintf("reconcile stops: %v", reconcileErr)})
+			}
+		}
+	}
+	allowed, verifyErr := verify()
+	if verifyErr != nil {
+		results = append(results, ArtifactCleanupResult{Error: verifyErr.Error()})
+		return results, false, verifyErr
+	}
+	if !allowed {
+		return results, true, nil
+	}
+	if o.dispatchIntentSettler != nil {
+		if _, settleErr := o.dispatchIntentSettler.SettleOrphanedDispatchIntents(ctx, o.now()); settleErr != nil {
+			results = append(results, ArtifactCleanupResult{Error: fmt.Sprintf("settle orphaned dispatch intents: %v", settleErr)})
+		}
+	}
+	return results, false, nil
+}
+
+// HasResidualWorkspaces 检查是否仍有未清理的 Runner 工作区残留。
+func (o *Orchestrator) HasResidualWorkspaces(ctx context.Context) (bool, error) {
+	if o == nil || o.runs == nil {
+		return false, errors.New("orchestrator run repository is required")
+	}
+	return o.runs.HasResidualWorkspaces(ctx)
+}
+
+func artifactCleanupHasErrors(results []ArtifactCleanupResult) bool {
+	for _, result := range results {
+		if strings.TrimSpace(result.Error) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (o *Orchestrator) cleanupExpiredTerminalArtifacts(ctx context.Context, check disabledTenantStatusCheck) ([]ArtifactCleanupResult, bool, error) {
+	if o.agentExecutions == nil || o.runnerArtifacts == nil || o.runWorkspaceCleaner == nil {
+		return nil, false, nil
+	}
+	retention, err := o.readArtifactRetention(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	repoRetentions, err := o.readRepoArtifactRetentions(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	now := o.now().UTC()
+	scope, warnings := buildArtifactRetentionScope(now, retention, repoRetentions)
+	results := append([]ArtifactCleanupResult(nil), warnings...)
+	runs, err := o.runs.ListExpiredTerminalForDisabledTenantCleanup(ctx, scope, now.Add(-artifactPurgeLeaseWindow), now, artifactCleanupBatchSize)
+	if err != nil {
+		return results, false, err
+	}
+	for _, run := range runs {
+		allowed, verifyErr := tenantStillDisabled(ctx, check)
+		if verifyErr != nil {
+			return results, false, fmt.Errorf("verify tenant disabled status: %w", verifyErr)
+		}
+		if !allowed {
+			return results, true, nil
+		}
+		results = append(results, o.purgeTerminalRunArtifacts(ctx, run))
+	}
+	return results, false, nil
+}
+
+func (o *Orchestrator) purgeCapacityDeferredRunArtifacts(ctx context.Context, run model.Run) ArtifactCleanupResult {
+	result := ArtifactCleanupResult{RunID: run.RunID}
+	now := o.now().UTC()
+	claimID := model.NewID("purge")
+	applied, err := o.runs.MarkArtifactsPurgingIfUnclean(ctx, run.RunID, claimID, now, now.Add(-artifactPurgeLeaseWindow))
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	if !applied {
+		return result
+	}
+	return o.deleteRunArtifacts(ctx, run, result, claimID)
+}
+
+func (o *Orchestrator) purgeTerminalRunArtifacts(ctx context.Context, run model.Run) ArtifactCleanupResult {
+	result := ArtifactCleanupResult{RunID: run.RunID, ExecutionID: run.ExternalID}
+	execution, err := o.agentExecutions.GetByRunID(ctx, run.RunID)
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		result.Error = err.Error()
+		return result
+	}
+	if execution != nil {
+		result.ExecutionID = execution.ExecutionID
+		switch execution.Status {
+		case model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted,
+			model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning:
+			return result
+		}
+	}
+	now := o.now().UTC()
+	claimID := model.NewID("purge")
+	applied, err := o.runs.MarkArtifactsPurgingIfUnclean(ctx, run.RunID, claimID, now, now.Add(-artifactPurgeLeaseWindow))
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	if !applied {
+		return result
+	}
+	return o.deleteRunArtifacts(ctx, run, result, claimID)
 }
 
 // readArtifactRetention 读产物保留时长；未装配来源时用内置默认。
@@ -217,6 +503,10 @@ func (o *Orchestrator) purgeSucceededRunArtifacts(ctx context.Context, run model
 		return result
 	}
 	return o.deleteRunArtifacts(ctx, run, result, claimID)
+}
+
+type capacityDeferredArtifactCleanupPort interface {
+	ListCapacityDeferredForArtifactCleanup(context.Context, repository.ArtifactRetentionScope, time.Time, time.Time, int) ([]model.Run, error)
 }
 
 type stoppedArtifactCleanupPort interface {

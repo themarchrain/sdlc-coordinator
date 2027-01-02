@@ -74,8 +74,7 @@ func newConsumerGuardConfigurationService(t *testing.T, guard configuration.Cons
 	}
 	initial := configuration.RuntimeConfig{
 		AgentRunner: configuration.AgentRunnerConfig{
-			ServiceURL: "http://agent-runner:8081",
-			Provider:   "codex-cli",
+			Provider: "codex-cli",
 			Connections: map[string]configuration.ConnectionSlot{
 				configuration.APIFormatAnthropicMessages: {BaseURL: "https://anthropic.example", APIKey: "synthetic-anthropic-key", Model: "anthropic-model"},
 				configuration.APIFormatOpenAIResponses:   {BaseURL: "https://responses.example", APIKey: "synthetic-responses-key", Model: "responses-model"},

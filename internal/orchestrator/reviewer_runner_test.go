@@ -260,16 +260,25 @@ func (f *fakeReviewerWorkspacePreparer) Prepare(_ context.Context, request works
 type fakeReviewerRunnerClient struct {
 	createCalls   int
 	createRequest runner.CreateExecutionRequest
+	beforeCreate  func(runner.CreateExecutionRequest)
+	createErr     error
 	execution     runner.Execution
 	events        []runner.Event
 	eventsAfter   int64
 	result        *runner.Result
 	resultCalls   int
+	releaseCalls  []string
 }
 
 func (f *fakeReviewerRunnerClient) Create(_ context.Context, request runner.CreateExecutionRequest) (*runner.Execution, error) {
 	f.createCalls++
 	f.createRequest = request
+	if f.beforeCreate != nil {
+		f.beforeCreate(request)
+	}
+	if f.createErr != nil {
+		return nil, f.createErr
+	}
 	hash, err := runner.RequestHash(request)
 	if err != nil {
 		return nil, err
@@ -280,6 +289,11 @@ func (f *fakeReviewerRunnerClient) Create(_ context.Context, request runner.Crea
 	}
 	copy := f.execution
 	return &copy, nil
+}
+
+func (f *fakeReviewerRunnerClient) ReleaseCapacity(_ context.Context, runID string) (bool, error) {
+	f.releaseCalls = append(f.releaseCalls, runID)
+	return true, nil
 }
 
 func (f *fakeReviewerRunnerClient) Get(_ context.Context, _ string) (*runner.Execution, error) {

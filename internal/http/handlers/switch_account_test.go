@@ -41,6 +41,9 @@ func newMultiAccountWorld(t *testing.T) (*portalWorld, string, string) {
 	}
 	world := &portalWorld{service: service, router: router, superActor: &controlplane.Actor{ID: superID, Username: "root"}, db: db}
 
+	if _, err := service.RegisterRunnerInstance(ctx, world.superActor, "", "http://switch-user.runner.test:8081"); err != nil {
+		t.Fatalf("seed runner: %v", err)
+	}
 	tenant, err := service.CreateTenant(ctx, world.superActor, controlplane.TenantInput{Slug: "acme", DisplayName: "acme 组织"})
 	if err != nil {
 		t.Fatalf("seed tenant: %v", err)

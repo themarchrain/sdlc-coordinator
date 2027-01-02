@@ -96,6 +96,11 @@ func TestAdminRecoveryUsesTheProductionEnginePool(t *testing.T) {
 		t.Fatalf("migrate control plane: %v", err)
 	}
 	control := controlplane.NewService(controlRepository)
+	for _, endpoint := range []string{"http://pool-runner-a.local:8081", "http://pool-runner-b.local:8081"} {
+		if _, err := control.RegisterRunnerInstance(ctx, nil, "", endpoint); err != nil {
+			t.Fatalf("seed runner %s: %v", endpoint, err)
+		}
+	}
 	rootID, err := control.CreateSuperAdminUser(ctx, "pool-root", "pool-test-password")
 	if err != nil {
 		t.Fatalf("seed super admin: %v", err)

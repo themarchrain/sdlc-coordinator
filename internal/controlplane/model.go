@@ -1,5 +1,5 @@
 // Package controlplane 实现多租户控制面：用户、组织（租户）、成员关系、
-// 邀请码、runner 指派与审计日志。控制面持有独立 sqlite 单文件，
+// 邀请码、平台 Runner 登记池与审计日志。控制面持有独立 sqlite 单文件，
 // 与租户面业务库物理分离；本包不含任何租户业务数据。
 package controlplane
 
@@ -88,16 +88,26 @@ type InviteCode struct {
 
 func (InviteCode) TableName() string { return "invite_codes" }
 
-// RunnerAssignment 是租户 runner 池的 Phase 1 静态配置形态；
-// 本阶段仅提供模型与超管 list/replace 端点，派发消费归后续租户化改造。
-type RunnerAssignment struct {
+// RunnerInstance 是平台已部署 Runner 的登记行。EndpointURL 经严格归一化后
+// 由唯一索引保证全局唯一；TenantID 为空表示空闲，非空表示由该组织独占。
+type RunnerInstance struct {
 	ID          uint   `gorm:"primaryKey"`
-	TenantID    uint   `gorm:"not null;index"`
-	EndpointURL string `gorm:"not null;uniqueIndex:idx_runner_assignments_endpoint;size:512"`
+	Name        string `gorm:"not null;default:'';size:128"`
+	EndpointURL string `gorm:"not null;uniqueIndex:idx_runner_instances_endpoint;size:512"`
+	TenantID    *uint  `gorm:"index:idx_runner_instances_tenant"`
 	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
-func (RunnerAssignment) TableName() string { return "runner_assignments" }
+func (RunnerInstance) TableName() string { return "runner_instances" }
+
+// RunnerInstanceView 是平台 Runner 池列表行：实例字段附带当前归属组织信息。
+type RunnerInstanceView struct {
+	RunnerInstance
+	TenantSlug        string `gorm:"column:tenant_slug"`
+	TenantDisplayName string `gorm:"column:tenant_display_name"`
+	TenantStatus      string `gorm:"column:tenant_status"`
+}
 
 type RunnerPoolCursor struct {
 	TenantID uint   `gorm:"primaryKey;autoIncrement:false"`

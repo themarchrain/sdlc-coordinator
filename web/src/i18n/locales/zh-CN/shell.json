@@ -18,6 +18,7 @@
     "reviewTemplates": "审查模板",
     "agentSettings": "智能体设置",
     "orgManagement": "组织管理",
+    "runnerPool": "Runner 池",
     "systemOverview": "系统总览",
     "auditLog": "审计日志"
   },

@@ -12,24 +12,61 @@ import (
 	"strings"
 	"time"
 
+	"go.uber.org/zap"
+
 	"sdlc-coordinator/internal/runner"
 )
 
-const defaultHTTPTimeout = 30 * time.Second
+const (
+	defaultHTTPTimeout     = 30 * time.Second
+	capacityCheckTimeout   = 3 * time.Second
+	capacityReleaseTimeout = 5 * time.Second
+)
 
 type Client struct {
 	baseURL string
 	http    *http.Client
 	// internalToken 是 Runner 内部通信的部署级令牌（协调器专属，覆盖执行面
 	// 与受控工作区操作面）；空值表示未配置，服务端会以 503 fail-closed。
-	internalToken string
+	internalToken       string
+	capacityCheckHTTP   *http.Client
+	capacityReleaseHTTP *http.Client
+	logger              *zap.Logger
 }
 
 func NewClient(baseURL string, httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: defaultHTTPTimeout}
 	}
-	return &Client{baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"), http: httpClient}
+	return &Client{
+		baseURL:             strings.TrimRight(strings.TrimSpace(baseURL), "/"),
+		http:                httpClient,
+		capacityCheckHTTP:   clientWithTimeout(httpClient, capacityCheckTimeout),
+		capacityReleaseHTTP: clientWithTimeout(httpClient, capacityReleaseTimeout),
+		logger:              zap.NewNop(),
+	}
+}
+
+// WithLogger 注入客户端诊断日志；nil 回退 Nop。
+func (c *Client) WithLogger(logger *zap.Logger) *Client {
+	if c == nil {
+		return nil
+	}
+	if logger == nil {
+		c.logger = zap.NewNop()
+		return c
+	}
+	c.logger = logger
+	return c
+}
+
+func clientWithTimeout(base *http.Client, timeout time.Duration) *http.Client {
+	if base.Timeout > 0 && base.Timeout < timeout {
+		timeout = base.Timeout
+	}
+	copied := *base
+	copied.Timeout = timeout
+	return &copied
 }
 
 // NewAuthenticatedClient 返回执行面客户端：部署级内部令牌随请求头发送，
@@ -112,6 +149,10 @@ func (c *Client) Delete(ctx context.Context, executionID string) error {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, input, output any) error {
+	return c.doWithClient(ctx, c.http, method, path, input, output)
+}
+
+func (c *Client) doWithClient(ctx context.Context, client *http.Client, method, path string, input, output any) error {
 	var body io.Reader
 	if input != nil {
 		raw, err := json.Marshal(input)
@@ -130,7 +171,7 @@ func (c *Client) do(ctx context.Context, method, path string, input, output any)
 	if c.internalToken != "" {
 		request.Header.Set("Authorization", "Bearer "+c.internalToken)
 	}
-	response, err := c.http.Do(request)
+	response, err := client.Do(request)
 	if err != nil {
 		return err
 	}
@@ -140,6 +181,7 @@ func (c *Client) do(ctx context.Context, method, path string, input, output any)
 		return &runner.HTTPError{Method: method, Path: path, StatusCode: response.StatusCode, Body: strings.TrimSpace(string(raw))}
 	}
 	if output == nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
 		return nil
 	}
 	if err := json.NewDecoder(response.Body).Decode(output); err != nil {

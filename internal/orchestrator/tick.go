@@ -311,7 +311,7 @@ func (o *Orchestrator) Tick(ctx context.Context, req TickRequest) (*TickResult, 
 			// A concurrent Tick can list the same pending Task, but Claim is the
 			// atomic ownership boundary. Losing that race is expected, not a Tick
 			// failure and must not create another Run.
-			if errors.Is(err, repository.ErrTaskNotClaimable) || errors.Is(err, ErrDispatchRevisionStale) {
+			if errors.Is(err, repository.ErrTaskNotClaimable) || errors.Is(err, ErrDispatchRevisionStale) || errors.Is(err, ErrRunnerEndpointReassigned) {
 				continue
 			}
 			// 同 MR 有更早的活跃审查时派发被有意延后，等前序 settle 后下个
@@ -319,6 +319,24 @@ func (o *Orchestrator) Tick(ctx context.Context, req TickRequest) (*TickResult, 
 			if errors.Is(err, ErrReviewerDispatchDeferred) {
 				remaining++
 				continue
+			}
+			// runner 池满员或容量探测全部失败属于可恢复等待：不记失败、
+			// 不消耗重试，同轮不再拿后续任务重复探测同一满池。
+			if errors.Is(err, ErrRunnerCapacityExhausted) || isRunnerCapacityExhausted(err) {
+				break
+			}
+			// 组织没有可派发 Runner 属于池级空态：记一条派发失败后同轮停止
+			// 继续试探，任务尚未 Claim、不建空 run、不扣尝试次数。
+			if errors.Is(err, ErrRunnerPoolEmpty) {
+				failed := DispatchTickResult{TaskID: task.TaskID, Error: err.Error()}
+				if current, getErr := o.tasks.GetByTaskID(ctx, task.TaskID); getErr == nil {
+					failed.Status = current.Status
+					if current.CurrentRunID != nil {
+						failed.RunID = *current.CurrentRunID
+					}
+				}
+				result.DispatchFailures = append(result.DispatchFailures, failed)
+				break
 			}
 			failed := DispatchTickResult{TaskID: task.TaskID, Error: err.Error()}
 			if current, getErr := o.tasks.GetByTaskID(ctx, task.TaskID); getErr == nil {

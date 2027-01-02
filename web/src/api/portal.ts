@@ -86,10 +86,35 @@ export interface PortalAuditPage {
 
 export interface PortalTenantSummary extends PortalTenant {
   member_count: number
+  runner_count: number
+}
+
+export interface PortalRunner {
+  id: number
+  name: string
+  endpoint_url: string
+  tenant_id: number | null
+  tenant_slug: string
+  tenant_display_name: string
+  tenant_status: string
+  created_at: string
+  updated_at: string
+}
+
+export interface PortalRunnerSummary {
+  total: number
+  available_count: number
+  assigned_count: number
+}
+
+export interface PortalRunnerListPayload {
+  runners: PortalRunner[]
+  summary: PortalRunnerSummary
 }
 
 export interface PortalRunnerAssignment {
   id: number
+  name: string
   endpoint_url: string
   created_at: string
 }
@@ -192,8 +217,10 @@ export const portalApi = {
   superListTenants(): Promise<{ tenants: PortalTenantSummary[] }> {
     return portalRequest('GET', '/api/super-admin/tenants')
   },
-  superCreateTenant(slug: string, displayName: string): Promise<{ tenant: PortalTenant }> {
-    return portalRequest('POST', '/api/super-admin/tenants', { slug, display_name: displayName })
+  superCreateTenant(slug: string, displayName: string, runnerId?: number): Promise<{ tenant: PortalTenant; assigned_runner?: PortalRunner }> {
+    const body: { slug: string; display_name: string; runner_id?: number } = { slug, display_name: displayName }
+    if (runnerId !== undefined) body.runner_id = runnerId
+    return portalRequest('POST', '/api/super-admin/tenants', body)
   },
   superUpdateTenant(tenantId: number, displayName: string): Promise<{ tenant: PortalTenant }> {
     return portalRequest('PATCH', `/api/super-admin/tenants/${tenantId}`, { display_name: displayName })
@@ -201,8 +228,9 @@ export const portalApi = {
   superDisableTenant(tenantId: number): Promise<{ tenant: PortalTenant }> {
     return portalRequest('POST', `/api/super-admin/tenants/${tenantId}/disable`)
   },
-  superRestoreTenant(tenantId: number): Promise<{ tenant: PortalTenant }> {
-    return portalRequest('POST', `/api/super-admin/tenants/${tenantId}/restore`)
+  superRestoreTenant(tenantId: number, runnerId?: number): Promise<{ tenant: PortalTenant; assigned_runner?: PortalRunner }> {
+    if (runnerId === undefined) return portalRequest('POST', `/api/super-admin/tenants/${tenantId}/restore`)
+    return portalRequest('POST', `/api/super-admin/tenants/${tenantId}/restore`, { runner_id: runnerId })
   },
   superListTenantMembers(tenantId: number): Promise<{ members: PortalMember[] }> {
     return portalRequest('GET', `/api/super-admin/tenants/${tenantId}/members`)
@@ -222,8 +250,20 @@ export const portalApi = {
   superListRunnerAssignments(tenantId: number): Promise<{ runner_assignments: PortalRunnerAssignment[] }> {
     return portalRequest('GET', `/api/super-admin/tenants/${tenantId}/runner-assignments`)
   },
-  superReplaceRunnerAssignments(tenantId: number, endpoints: string[]): Promise<{ ok: boolean }> {
-    return portalRequest('PUT', `/api/super-admin/tenants/${tenantId}/runner-assignments`, { endpoints })
+  superReplaceRunnerAssignments(tenantId: number, runnerIds: number[]): Promise<{ ok: boolean }> {
+    return portalRequest('PUT', `/api/super-admin/tenants/${tenantId}/runner-assignments`, { runner_ids: runnerIds })
+  },
+  superListRunners(): Promise<PortalRunnerListPayload> {
+    return portalRequest('GET', '/api/super-admin/runners')
+  },
+  superCreateRunner(endpointUrl: string, name = ''): Promise<{ runner: PortalRunner }> {
+    return portalRequest('POST', '/api/super-admin/runners', { name, endpoint_url: endpointUrl })
+  },
+  superUpdateRunner(runnerId: number, name: string): Promise<{ runner: PortalRunner }> {
+    return portalRequest('PATCH', `/api/super-admin/runners/${runnerId}`, { name })
+  },
+  superDeleteRunner(runnerId: number): Promise<{ ok: boolean }> {
+    return portalRequest('DELETE', `/api/super-admin/runners/${runnerId}`)
   },
   superEnterSupportAccess(tenantId: number, reason: string): Promise<{ ok: boolean }> {
     return portalRequest('POST', `/api/super-admin/tenants/${tenantId}/support-access`, { reason })

@@ -30,6 +30,7 @@ type Service struct {
 	providers     map[string]Provider
 	runtime       map[string]*executionRuntime
 	cancellations map[string]cancellationRecord
+	slot          *ExecutionSlot
 	now           func() time.Time
 	logger        *zap.Logger
 }
@@ -53,6 +54,14 @@ func WithLogger(logger *zap.Logger) Option {
 func WithWorkspaceRoot(root string) Option {
 	return func(service *Service) {
 		service.workspaceRoot = strings.TrimSpace(root)
+	}
+}
+
+func WithExecutionSlot(slot *ExecutionSlot) Option {
+	return func(service *Service) {
+		if slot != nil {
+			service.slot = slot
+		}
 	}
 }
 
@@ -89,6 +98,9 @@ func NewService(dataRoot string, providers map[string]Provider, options ...Optio
 	// 序号异常)的诊断要进入注入的 logger,而不是丢进回退 Nop。
 	for _, option := range options {
 		option(service)
+	}
+	if service.slot == nil {
+		service.slot = NewExecutionSlot()
 	}
 	if service.logger == nil {
 		// 回退只存在于测试/最小装配:生产入口一律显式注入 logger。
@@ -145,6 +157,10 @@ func (s *Service) Create(_ context.Context, request CreateExecutionRequest) (*Ex
 		s.mu.Unlock()
 		return nil, fmt.Errorf("provider %q is not registered", normalized.Provider.Name)
 	}
+	if err := s.slot.promote(normalized.ExecutionID); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
 	createdAt := s.now().UTC()
 	runtime := &executionRuntime{execution: Execution{
 		ExecutionID: normalized.ExecutionID, TaskID: normalized.TaskID, Role: normalized.Role,
@@ -154,22 +170,26 @@ func (s *Service) Create(_ context.Context, request CreateExecutionRequest) (*Ex
 	executionRoot := s.executionRoot(normalized.ExecutionID)
 	if err := os.MkdirAll(executionRoot, 0o700); err != nil {
 		delete(s.runtime, normalized.ExecutionID)
+		s.slot.releaseActive(normalized.ExecutionID)
 		s.mu.Unlock()
 		return nil, err
 	}
 	if err := os.Chmod(executionRoot, 0o700); err != nil {
 		delete(s.runtime, normalized.ExecutionID)
+		s.slot.releaseActive(normalized.ExecutionID)
 		s.mu.Unlock()
 		return nil, err
 	}
 	if err := s.persistExecutionLocked(runtime); err != nil {
 		delete(s.runtime, normalized.ExecutionID)
+		s.slot.releaseActive(normalized.ExecutionID)
 		s.mu.Unlock()
 		return nil, err
 	}
 	if err := s.appendEventLocked(runtime, "accepted", nil); err != nil {
 		_ = os.RemoveAll(s.executionRoot(normalized.ExecutionID))
 		delete(s.runtime, normalized.ExecutionID)
+		s.slot.releaseActive(normalized.ExecutionID)
 		s.mu.Unlock()
 		return nil, fmt.Errorf("persist accepted event for %s: %w", normalized.ExecutionID, err)
 	}
@@ -183,6 +203,7 @@ func (s *Service) Create(_ context.Context, request CreateExecutionRequest) (*Ex
 }
 
 func (s *Service) run(ctx context.Context, provider Provider, runtime *executionRuntime) {
+	defer s.slot.releaseActive(runtime.execution.ExecutionID)
 	s.mu.Lock()
 	_, stopped := s.cancellations[runtime.execution.ExecutionID]
 	s.mu.Unlock()

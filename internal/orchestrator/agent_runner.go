@@ -14,6 +14,8 @@ import (
 	"sdlc-coordinator/internal/model"
 	"sdlc-coordinator/internal/runner"
 	"sdlc-coordinator/internal/store/repository"
+
+	"go.uber.org/zap"
 )
 
 type AgentRunnerObservation struct {
@@ -38,6 +40,11 @@ func (f RunTokenIssuerFunc) IssueRunToken(taskID, runID, role string, taskTimeou
 }
 
 var ErrDispatchRevisionStale = errors.New("dispatch configuration is being replaced")
+
+// ErrRunnerEndpointReassigned 报告 run 已钉住的 Runner 端点不再归属当前组织：
+// 解绑与改派发生在探针选路与钉住之间，派发必须中止并回滚，不得继续在已改派
+// 的 Runner 上准备或创建执行。
+var ErrRunnerEndpointReassigned = errors.New("runner endpoint is no longer owned by the tenant")
 
 type DispatchRevisionGuard interface {
 	CheckDispatchRevision(ctx context.Context, revision int64, provider, api string) error
@@ -64,6 +71,10 @@ type AgentRunnerCoordinator struct {
 	// providerResolver 按最终 CLI 从接入槽位现解析连接（app 装配注入）；
 	// nil 时沿用 fallback 携带的连接字段。
 	providerResolver func(string) (runner.ProviderConfig, error)
+	// endpointOwnershipVerifier 在钉住 run 端点后复核该端点仍归属当前组织；
+	// nil 跳过复核（单端点直连或未接入控制面池的装配）。
+	endpointOwnershipVerifier func(context.Context, string) (bool, error)
+	logger                    *zap.Logger
 }
 
 func (c *AgentRunnerCoordinator) SetActionAdmissions(admissions ActionAdmissionPort, leases WorkItemLeasePort) {
@@ -77,6 +88,11 @@ func (c *AgentRunnerCoordinator) SetDispatchRevisionGuard(guard DispatchRevision
 // SetRunnerProviderResolver 在装配期接入槽位选路闭包；nil 保持既有行为。
 func (c *AgentRunnerCoordinator) SetRunnerProviderResolver(resolver func(string) (runner.ProviderConfig, error)) {
 	c.providerResolver = resolver
+}
+
+// SetRunnerEndpointOwnershipVerifier 在装配期接入端点归属复核；nil 跳过。
+func (c *AgentRunnerCoordinator) SetRunnerEndpointOwnershipVerifier(verifier func(context.Context, string) (bool, error)) {
+	c.endpointOwnershipVerifier = verifier
 }
 
 func NewAgentRunnerCoordinator(tasks TaskRepository, runs RunRepository, executions AgentExecutionProjectionRepository, runnerClient ReviewerRunnerClient) *AgentRunnerCoordinator {
@@ -171,7 +187,7 @@ func resolveRunnerExecution(ctx context.Context, lookup func(context.Context) Ru
 	if resolver != nil {
 		connection, err := resolver(resolved.Name)
 		if err != nil {
-			return runner.ProviderConfig{}, 0, err
+			return runner.ProviderConfig{}, 0, fmt.Errorf("resolve runner provider %q: %w", resolved.Name, err)
 		}
 		connection.Effort = resolved.Effort
 		resolved = connection
@@ -202,8 +218,8 @@ func pinRunnerSelectionOnRun(ctx context.Context, runs RunRepository, run *model
 	}
 }
 
-// attemptForTask 解析派发尝试：nil 路由回退单端点直连（Endpoint 留空 =
-// projection 不记录端点，观测走默认客户端，与既有行为一致）。
+// attemptForTask 解析派发尝试：nil 路由使用单端点直连（Endpoint 留空 =
+// projection 不记录端点，观测走直连客户端，与既有行为一致）。
 func (c *AgentRunnerCoordinator) attemptForTask(ctx context.Context, task *model.Task) (RunnerAttempt, error) {
 	if c.router == nil {
 		return RunnerAttempt{Client: c.runner}, nil
@@ -214,9 +230,13 @@ func (c *AgentRunnerCoordinator) attemptForTask(ctx context.Context, task *model
 // resolveAndPinEndpoint 在准备之前解析并钉住 run 归属端点：准备、任务包
 // 投递、执行、commit/push、清理全链按同一端点寻址——独立卷下别的 runner
 // 既没有该 run 的仓库也没有 Agent 的修改。已有钉住值直接沿用（崩溃恢复/
-// 重建路径不换 runner）；单端点直连形态返回空串（默认端点语义）。条件写
-// 后重读以库内值为准（并发方可能已钉住）。
+// 重建路径不换 runner）；单端点直连形态返回空串（由直连客户端寻址，
+// 不写端点列）。条件写后重读以库内值为准（并发方可能已钉住）。
 func (c *AgentRunnerCoordinator) resolveAndPinEndpoint(ctx context.Context, task *model.Task, run *model.Run) (string, error) {
+	return c.resolveAndPinEndpointWithCandidate(ctx, task, run, nil)
+}
+
+func (c *AgentRunnerCoordinator) resolveAndPinEndpointWithCandidate(ctx context.Context, task *model.Task, run *model.Run, candidate *RunnerAttempt) (string, error) {
 	if run == nil {
 		return "", nil
 	}
@@ -226,9 +246,15 @@ func (c *AgentRunnerCoordinator) resolveAndPinEndpoint(ctx context.Context, task
 	if c.router == nil {
 		return "", nil
 	}
-	attempt, err := c.attemptForTask(ctx, task)
-	if err != nil {
-		return "", err
+	var attempt RunnerAttempt
+	if candidate != nil && candidate.Client != nil {
+		attempt = *candidate
+	} else {
+		var err error
+		attempt, err = c.attemptForTask(ctx, task)
+		if err != nil {
+			return "", err
+		}
 	}
 	endpoint := strings.TrimSpace(attempt.Endpoint)
 	if endpoint == "" {
@@ -241,8 +267,22 @@ func (c *AgentRunnerCoordinator) resolveAndPinEndpoint(ctx context.Context, task
 	if err != nil {
 		return "", fmt.Errorf("reload run %s after pinning endpoint: %w", run.RunID, err)
 	}
-	run.RunnerEndpoint = strings.TrimSpace(refreshed.RunnerEndpoint)
-	return run.RunnerEndpoint, nil
+	pinnedEndpoint := strings.TrimSpace(refreshed.RunnerEndpoint)
+	if c.endpointOwnershipVerifier != nil && pinnedEndpoint != "" {
+		owned, verifyErr := c.endpointOwnershipVerifier(ctx, pinnedEndpoint)
+		if verifyErr != nil {
+			return "", fmt.Errorf("verify runner endpoint ownership for run %s: %w", run.RunID, verifyErr)
+		}
+		if !owned {
+			if clearErr := c.runs.ClearRunnerEndpointIfMatch(ctx, run.RunID, pinnedEndpoint); clearErr != nil {
+				return "", fmt.Errorf("clear reassigned runner endpoint for run %s: %w", run.RunID, clearErr)
+			}
+			run.RunnerEndpoint = ""
+			return "", ErrRunnerEndpointReassigned
+		}
+	}
+	run.RunnerEndpoint = pinnedEndpoint
+	return pinnedEndpoint, nil
 }
 
 // errDispatchOutcomeUnknown 报告远端派发结果不确定（Create 歧义失败且
@@ -254,7 +294,8 @@ var errDispatchOutcomeUnknown = errors.New("dispatch outcome unknown")
 func runnerCreateDefinitelyRejected(err error) bool {
 	return runnerHTTPStatus(err, http.StatusBadRequest) ||
 		runnerHTTPStatus(err, http.StatusUnprocessableEntity) ||
-		runnerAuthenticationRejected(err)
+		runnerAuthenticationRejected(err) ||
+		isRunnerCapacityExhausted(err)
 }
 
 // runnerAuthenticationRejected 报告错误是否为部署令牌鉴权失败：401/403 由
@@ -305,6 +346,9 @@ func (c *AgentRunnerCoordinator) createOnPool(ctx context.Context, attempt Runne
 		}
 		if createErr == nil {
 			return remote, attempt.Endpoint, true, nil
+		}
+		if isRunnerCapacityExhausted(createErr) {
+			return nil, "", true, capacityStageError(capacityStageCreate, fmt.Errorf("create runner execution: %w", createErr))
 		}
 		if firstErr == nil {
 			firstErr = createErr
@@ -448,6 +492,10 @@ func (c *AgentRunnerCoordinator) reconcileIntentWithRequest(ctx context.Context,
 }
 
 func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, run *model.Run, request runner.CreateExecutionRequest) (*model.AgentExecution, error) {
+	return c.startWithCandidate(ctx, task, run, request, nil)
+}
+
+func (c *AgentRunnerCoordinator) startWithCandidate(ctx context.Context, task *model.Task, run *model.Run, request runner.CreateExecutionRequest, candidate *RunnerAttempt) (*model.AgentExecution, error) {
 	if err := c.validateDependencies(); err != nil {
 		return nil, err
 	}
@@ -481,13 +529,19 @@ func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, ru
 		request.ResultSubmission = &runner.ResultSubmissionChannel{EndpointURL: c.ingressEndpoint, BearerToken: token}
 	}
 	if found {
-		return c.reconcileIntentWithRequest(ctx, existing, &request)
+		reconciled, reconcileErr := c.reconcileIntentWithRequest(ctx, existing, &request)
+		if reconcileErr != nil && isRunnerCapacityExhausted(reconcileErr) {
+			return nil, capacityStageError(capacityStageCreate, reconcileErr)
+		}
+		return reconciled, reconcileErr
 	}
 	var attempt RunnerAttempt
 	if pinned := strings.TrimSpace(run.RunnerEndpoint); pinned != "" {
 		// 本 run 已钉住归属端点（准备/任务包投递已按它发生）：派发必须命中
 		// 同一端点，绝不轮换——独立卷下别的 runner 没有这份工作区与任务包。
 		attempt = c.attemptOnRecordedEndpoint(RunnerAttempt{Client: c.runner}, pinned)
+	} else if candidate != nil && candidate.Client != nil {
+		attempt = *candidate
 	} else {
 		attempt, err = c.attemptForTask(ctx, task)
 		if err != nil {
@@ -534,6 +588,9 @@ func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, ru
 			log.Printf("orchestrator: runner dispatch outcome unknown for run %s on %q: %v", run.RunID, intent.RunnerEndpoint, err)
 			return intent, nil
 		}
+		if isRunnerCapacityExhausted(err) {
+			return nil, capacityStageError(capacityStageCreate, err)
+		}
 		c.settleIntentFailure(ctx, intent, err)
 		return nil, err
 	}
@@ -550,7 +607,7 @@ func (c *AgentRunnerCoordinator) Start(ctx context.Context, task *model.Task, ru
 }
 
 // attemptOnRecordedEndpoint 把尝试改钉到已记录的端点：有池客户端用池客户端，
-// 否则回退默认直连；不含 Next（收敛路径禁止轮换）。
+// 否则使用单端点直连客户端；不含 Next（收敛路径禁止轮换）。
 func (c *AgentRunnerCoordinator) attemptOnRecordedEndpoint(attempt RunnerAttempt, endpoint string) RunnerAttempt {
 	endpoint = strings.TrimSpace(endpoint)
 	if endpoint == "" {
@@ -569,7 +626,7 @@ func (c *AgentRunnerCoordinator) attemptOnRecordedEndpoint(attempt RunnerAttempt
 }
 
 // executionClient 返回观测执行的客户端：优先按 projection 记录的端点钉住
-// （池亲和），无记录或路由未知时回退默认客户端。
+// （池亲和），无记录或路由未知时使用单端点直连客户端。
 func (c *AgentRunnerCoordinator) executionClient(stored *model.AgentExecution) ReviewerRunnerClient {
 	if c.router != nil && stored != nil {
 		if pinned, ok := c.router.ClientForEndpoint(stored.RunnerEndpoint); ok {
@@ -602,7 +659,7 @@ func (c *AgentRunnerCoordinator) Observe(ctx context.Context, runID string) (*Ag
 		if c.admissions != nil {
 			stored, err = c.reconcileIntent(ctx, stored)
 			if err != nil {
-				return nil, err
+				return nil, capacityStageError(capacityStageCreate, err)
 			}
 		} else {
 			remote, getErr := client.Get(ctx, stored.ExecutionID)
@@ -681,7 +738,7 @@ func (c *AgentRunnerCoordinator) Observe(ctx context.Context, runID string) (*Ag
 }
 
 func (c *AgentRunnerCoordinator) validateDependencies() error {
-	if c == nil || c.tasks == nil || c.runs == nil || c.executions == nil || c.runner == nil {
+	if c == nil || c.tasks == nil || c.runs == nil || c.executions == nil || (c.runner == nil && c.router == nil) {
 		return errors.New("agent runner coordinator dependencies are required")
 	}
 	return nil

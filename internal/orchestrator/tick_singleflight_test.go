@@ -18,6 +18,10 @@ func (f *blockingReviewerCoordinator) Start(_ context.Context, request ReviewerR
 	return &model.AgentExecution{RunID: request.Run.RunID, ExecutionID: request.Run.RunID, Status: model.AgentExecutionStatusAccepted, RequestHash: "request-hash"}, nil
 }
 
+func (*blockingReviewerCoordinator) ProbeRunnerAttempt(context.Context, *model.Task) (RunnerAttempt, error) {
+	return RunnerAttempt{}, nil
+}
+
 func (f *blockingReviewerCoordinator) Reconcile(context.Context, string) (*ReviewerRunnerReconcileResult, error) {
 	f.calls++
 	if f.calls == 1 {

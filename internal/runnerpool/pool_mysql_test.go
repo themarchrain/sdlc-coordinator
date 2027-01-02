@@ -39,13 +39,21 @@ func TestRoutersSharePoolSlotsAcrossMySQLConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 	serviceA := controlplane.NewService(repoA)
-	if err := serviceA.ReplaceRunnerAssignments(ctx, nil, 7, []string{"http://runner-a", "http://runner-b"}); err != nil {
+	runnerA, err := serviceA.RegisterRunnerInstance(ctx, nil, "a", "http://runner-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runnerB, err := serviceA.RegisterRunnerInstance(ctx, nil, "b", "http://runner-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := serviceA.ReplaceTenantRunners(ctx, nil, 7, []uint{runnerA.ID, runnerB.ID}); err != nil {
 		t.Fatal(err)
 	}
 	serviceB := controlplane.NewService(controlplane.NewRepository(dbB))
 	routers := []*Router{
-		newTestRouter(&fakeTaskTenants{tenant: 7}, NewControlPlanePoolSource(serviceA, nil)),
-		newTestRouter(&fakeTaskTenants{tenant: 7}, NewControlPlanePoolSource(serviceB, nil)),
+		newTestRouter(&fakeTaskTenants{tenant: 7}, NewControlPlanePoolSource(serviceA)),
+		newTestRouter(&fakeTaskTenants{tenant: 7}, NewControlPlanePoolSource(serviceB)),
 	}
 	type selected struct {
 		endpoint string
@@ -76,7 +84,11 @@ func TestRoutersSharePoolSlotsAcrossMySQLConnections(t *testing.T) {
 	if seen["http://runner-a"] != 1 || seen["http://runner-b"] != 1 {
 		t.Fatalf("two Coordinators did not split first tasks across Runners: %v", seen)
 	}
-	if err := serviceA.ReplaceRunnerAssignments(ctx, nil, 7, []string{"http://runner-a", "http://runner-b", "http://runner-c"}); err != nil {
+	runnerC, err := serviceA.RegisterRunnerInstance(ctx, nil, "c", "http://runner-c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := serviceA.ReplaceTenantRunners(ctx, nil, 7, []uint{runnerA.ID, runnerB.ID, runnerC.ID}); err != nil {
 		t.Fatal(err)
 	}
 	seen = map[string]int{}
@@ -90,7 +102,7 @@ func TestRoutersSharePoolSlotsAcrossMySQLConnections(t *testing.T) {
 	if len(seen) != 3 {
 		t.Fatalf("new Runner did not receive work after expansion: %v", seen)
 	}
-	if err := serviceA.ReplaceRunnerAssignments(ctx, nil, 7, []string{"http://runner-a", "http://runner-c"}); err != nil {
+	if err := serviceA.ReplaceTenantRunners(ctx, nil, 7, []uint{runnerA.ID, runnerC.ID}); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 4; i++ {

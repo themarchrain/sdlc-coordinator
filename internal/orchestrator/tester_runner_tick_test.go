@@ -238,6 +238,10 @@ type fakeTesterRunnerCoordinator struct {
 	reconcileResult *ReviewerRunnerReconcileResult
 }
 
+func (*fakeTesterRunnerCoordinator) ProbeRunnerAttempt(context.Context, *model.Task) (RunnerAttempt, error) {
+	return RunnerAttempt{}, nil
+}
+
 func (f *fakeTesterRunnerCoordinator) Start(_ context.Context, request TesterRunnerStartRequest) (*model.AgentExecution, error) {
 	f.startCalls++
 	f.startRequest = request

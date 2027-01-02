@@ -148,8 +148,7 @@ func TestMergeUpdatePerSlotSecrets(t *testing.T) {
 	request := UpdateRequest{
 		Config: EditableRuntimeConfig{
 			AgentRunner: EditableAgentRunnerConfig{
-				ServiceURL: current.AgentRunner.ServiceURL,
-				Provider:   current.AgentRunner.Provider,
+				Provider: current.AgentRunner.Provider,
 				Connections: map[string]EditableConnectionSlot{
 					APIFormatOpenAICompletions: {BaseURL: "https://completions.example", Model: "completions-model"},
 					APIFormatOpenAIResponses:   {BaseURL: "https://responses.example", Model: "responses-model"},
@@ -333,7 +332,7 @@ func TestServiceViewNeverContainsSecretValues(t *testing.T) {
 	if !view.Secrets.Connections[APIFormatOpenAIResponses].APIKeyConfigured || !view.Secrets.Connections[APIFormatOpenAIResponses].CustomHeadersConfigured {
 		t.Fatalf("configured flags are incomplete: %#v", view.Secrets)
 	}
-	if view.Config.AgentRunner.ServiceURL == "" || view.Config.AgentRunner.Connections[APIFormatOpenAIResponses].Model == "" {
+	if view.Config.AgentRunner.Connections[APIFormatOpenAIResponses].Model == "" {
 		t.Fatalf("non-secret agent runner values missing: %#v", view.Config.AgentRunner)
 	}
 }

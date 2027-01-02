@@ -113,12 +113,13 @@ func newRemoteDeliveryWorld(t *testing.T) *remoteDeliveryWorld {
 	t.Helper()
 	baseURL, pathWithNamespace, originDir, seedSHA := newRemoteDeliveryOrigin(t)
 
-	service, err := runner.NewService(t.TempDir(), map[string]runner.Provider{})
+	slot := runner.NewExecutionSlot()
+	service, err := runner.NewService(t.TempDir(), map[string]runner.Provider{}, runner.WithExecutionSlot(slot))
 	if err != nil {
 		t.Fatalf("runner service: %v", err)
 	}
 	ops, err := runner.NewWorkspaceOps(runner.WorkspaceOpsConfig{
-		DataRoot: t.TempDir(),
+		DataRoot: t.TempDir(), ExecutionSlot: slot,
 		Authorize: func(context.Context, workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error) {
 			return workspaceproto.AuthorizationDecision{Authorized: true}, nil
 		},

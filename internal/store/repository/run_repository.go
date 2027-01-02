@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"sdlc-coordinator/internal/model"
@@ -118,6 +120,19 @@ func (r *RunRepository) PinRunnerEndpointIfEmpty(ctx context.Context, runID, end
 	})
 }
 
+// ClearRunnerEndpointIfMatch 仅在 run 当前钉住的端点仍等于给定值时清除该列：
+// 端点归属复核发现改派时回滚本次钉住，条件匹配不覆盖并发方写入的新值。
+func (r *RunRepository) ClearRunnerEndpointIfMatch(ctx context.Context, runID, endpoint string) error {
+	return withLockedCurrentRun(ctx, r.db, runID, func(tx *gorm.DB, _ *model.Run) error {
+		if err := tx.Model(&model.Run{}).
+			Where("run_id = ? AND runner_endpoint = ?", runID, endpoint).
+			Update("runner_endpoint", "").Error; err != nil {
+			return fmt.Errorf("clear run runner endpoint: %w", err)
+		}
+		return nil
+	})
+}
+
 // PinRunnerWorkspacePathIfEmpty 仅在 run 尚未记录 runner 工作区路径时写入
 // （prepare 返回值）。恢复路径按该路径重建执行请求，两侧路径不共享时这是
 // 唯一权威来源。
@@ -187,6 +202,30 @@ func (r *RunRepository) ListTerminalWithActiveExecution(ctx context.Context, lim
 	return runs, nil
 }
 
+// ListInFlightForDisabledTenantCleanup 列出停用组织仍需收敛的在途 run：
+// run 自身仍为 running，或关联的 AgentExecution 仍处活跃状态。按更新时间
+// 与主键升序返回，供停用清理批量下发停止请求。
+func (r *RunRepository) ListInFlightForDisabledTenantCleanup(ctx context.Context, limit int) ([]model.Run, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	var runs []model.Run
+	if err := r.db.WithContext(ctx).
+		Where("runs.status = ? OR EXISTS (SELECT 1 FROM agent_executions ae WHERE ae.run_id = runs.run_id AND ae.status IN ?)",
+			model.RunStatusRunning,
+			[]model.AgentExecutionStatus{
+				model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted,
+				model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning,
+			}).
+		Order("runs.updated_at ASC").
+		Order("runs.id ASC").
+		Limit(limit).
+		Find(&runs).Error; err != nil {
+		return nil, fmt.Errorf("list in-flight runs for disabled tenant cleanup: %w", err)
+	}
+	return runs, nil
+}
+
 func (r *RunRepository) ListRunning(ctx context.Context, limit int) ([]model.Run, error) {
 	if limit <= 0 {
 		limit = 100
@@ -243,6 +282,118 @@ func (r *RunRepository) ListSucceededForArtifactCleanup(ctx context.Context, sco
 		return nil, fmt.Errorf("list succeeded runs for artifact cleanup: %w", err)
 	}
 	return runs, nil
+}
+
+// ListCapacityDeferredForArtifactCleanup 列出容量回滚遗留的 interrupted run：
+// 无 stop 请求、无执行投影、非当前 run、无活跃交付租约、无未终态
+// writeback/effect，且已到保留期、尚未完成产物清理。
+func (r *RunRepository) ListCapacityDeferredForArtifactCleanup(ctx context.Context, scope ArtifactRetentionScope, staleBefore, now time.Time, limit int) ([]model.Run, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	var runs []model.Run
+	query := applyCapacityRollbackCleanupEligibility(applyArtifactRetentionFilter(r.db.WithContext(ctx).Model(&model.Run{}), scope), r.db, now)
+	if err := query.
+		Where("runs.completed_at IS NOT NULL AND runs.artifacts_purged_at IS NULL AND (runs.artifacts_purge_started_at IS NULL OR runs.artifacts_purge_started_at <= ?)", staleBefore).
+		Order("runs.completed_at ASC").
+		Order("runs.id ASC").
+		Select("runs.*").
+		Limit(limit).
+		Find(&runs).Error; err != nil {
+		return nil, fmt.Errorf("list capacity-rejected runs for artifact cleanup: %w", err)
+	}
+	return runs, nil
+}
+
+// CapacityRollbackCleanupReady 报告容量回滚遗留的 interrupted run 是否满足
+// 立即清理条件：不是任务当前 run、无执行投影、无活跃交付租约、无未终态
+// writeback/effect。
+func (r *RunRepository) CapacityRollbackCleanupReady(ctx context.Context, runID string, now time.Time) (bool, error) {
+	if strings.TrimSpace(runID) == "" {
+		return false, nil
+	}
+	var run model.Run
+	err := r.db.WithContext(ctx).Select("run_id", "status").Where("run_id = ?", runID).Take(&run).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("load run for capacity rollback cleanup readiness: %w", err)
+	}
+	if run.Status != model.RunStatusInterrupted {
+		return false, nil
+	}
+	query := applyCapacityRollbackCleanupEligibility(r.db.WithContext(ctx).Model(&model.Run{}), r.db, now)
+	var count int64
+	if err := query.Where("runs.run_id = ?", runID).Count(&count).Error; err != nil {
+		return false, fmt.Errorf("check capacity rollback cleanup readiness: %w", err)
+	}
+	return count > 0, nil
+}
+
+// ListExpiredTerminalForDisabledTenantCleanup 列出停用组织已过保留期的终态
+// run：无在途执行、无活跃交付租约、尚未完成产物清理。
+func (r *RunRepository) ListExpiredTerminalForDisabledTenantCleanup(ctx context.Context, scope ArtifactRetentionScope, staleBefore, now time.Time, limit int) ([]model.Run, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	var runs []model.Run
+	query := withoutActiveDeveloperDeliveryLease(applyArtifactRetentionFilter(r.db.WithContext(ctx).Model(&model.Run{}), scope), r.db, now)
+	if err := query.
+		Where("runs.status IN ?", []model.RunStatus{model.RunStatusSucceeded, model.RunStatusFailed, model.RunStatusBlocked, model.RunStatusInterrupted}).
+		Where("runs.completed_at IS NOT NULL AND runs.artifacts_purged_at IS NULL AND (runs.artifacts_purge_started_at IS NULL OR runs.artifacts_purge_started_at <= ?)", staleBefore).
+		Where("NOT EXISTS (SELECT 1 FROM agent_executions ae WHERE ae.run_id = runs.run_id AND ae.status IN ?)",
+			[]model.AgentExecutionStatus{model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted, model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning}).
+		Order("runs.completed_at ASC").
+		Order("runs.id ASC").
+		Select("runs.*").
+		Limit(limit).
+		Find(&runs).Error; err != nil {
+		return nil, fmt.Errorf("list expired terminal runs for disabled tenant cleanup: %w", err)
+	}
+	return runs, nil
+}
+
+// HasResidualWorkspaces 检查是否仍有未清理的 Runner 工作区残留：在途 run、
+// 未闭合执行投影，或尚未打标清理且产生过工作区的 run。
+func (r *RunRepository) HasResidualWorkspaces(ctx context.Context) (bool, error) {
+	found, err := r.anyRowExist(ctx, r.db.WithContext(ctx).Model(&model.Run{}).
+		Where("status = ?", model.RunStatusRunning))
+	if err != nil {
+		return false, fmt.Errorf("check running runs for residual workspaces: %w", err)
+	}
+	if found {
+		return true, nil
+	}
+	found, err = r.anyRowExist(ctx, r.db.WithContext(ctx).Model(&model.AgentExecution{}).
+		Where("status IN ?", []model.AgentExecutionStatus{
+			model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted,
+			model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning,
+		}))
+	if err != nil {
+		return false, fmt.Errorf("check active executions for residual workspaces: %w", err)
+	}
+	if found {
+		return true, nil
+	}
+	found, err = r.anyRowExist(ctx, r.db.WithContext(ctx).Model(&model.Run{}).
+		Where("artifacts_purged_at IS NULL AND (TRIM(COALESCE(runner_workspace_path, '')) <> '' OR external_system = ?)", "agent-runner"))
+	if err != nil {
+		return false, fmt.Errorf("check unpurged workspaces: %w", err)
+	}
+	return found, nil
+}
+
+func (r *RunRepository) anyRowExist(_ context.Context, query *gorm.DB) (bool, error) {
+	var row struct{ ID uint }
+	err := query.Select("id").Limit(1).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // MarkArtifactsPurgingIfUnclean 抢占未完成清理的 run；超期归属可被接管。
@@ -415,4 +566,76 @@ func (r *RunRepository) LoadReviewerBundle(ctx context.Context, runID string) (m
 	}
 	decision.Files = files
 	return decision, nil
+}
+
+// EndpointsInUse 返回给定端点集合中仍被占用的端点：存在 running run、
+// 活跃 AgentExecution，或尚未完成产物清理标记的 run。仅供 Runner 解绑
+// 前检查使用；输入端点按原样匹配，输出去重并排序。
+func (r *RunRepository) EndpointsInUse(ctx context.Context, endpoints []string) ([]string, error) {
+	candidates := make([]string, 0, len(endpoints))
+	seen := make(map[string]struct{}, len(endpoints))
+	for _, endpoint := range endpoints {
+		trimmed := strings.TrimSpace(endpoint)
+		if trimmed == "" {
+			continue
+		}
+		if _, duplicate := seen[trimmed]; duplicate {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		candidates = append(candidates, trimmed)
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	used := make(map[string]struct{})
+	var runningEndpoints []string
+	if err := r.db.WithContext(ctx).Model(&model.Run{}).
+		Where("status = ? AND runner_endpoint IN ?", model.RunStatusRunning, candidates).
+		Distinct().Pluck("runner_endpoint", &runningEndpoints).Error; err != nil {
+		return nil, fmt.Errorf("list running run endpoints for release check: %w", err)
+	}
+	for _, endpoint := range runningEndpoints {
+		used[endpoint] = struct{}{}
+	}
+	active := []model.AgentExecutionStatus{
+		model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted,
+		model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning,
+	}
+	var executionEndpoints []string
+	if err := r.db.WithContext(ctx).Model(&model.AgentExecution{}).
+		Where("status IN ? AND runner_endpoint IN ?", active, candidates).
+		Distinct().Pluck("runner_endpoint", &executionEndpoints).Error; err != nil {
+		return nil, fmt.Errorf("list active execution endpoints for release check: %w", err)
+	}
+	for _, endpoint := range executionEndpoints {
+		used[endpoint] = struct{}{}
+	}
+	var legacyExecutionEndpoints []string
+	if err := r.db.WithContext(ctx).
+		Table("agent_executions AS ae").
+		Joins("JOIN runs ON runs.run_id = ae.run_id").
+		Where("ae.status IN ? AND (ae.runner_endpoint IS NULL OR TRIM(ae.runner_endpoint) = '')", active).
+		Where("runs.runner_endpoint IN ?", candidates).
+		Distinct().Pluck("runs.runner_endpoint", &legacyExecutionEndpoints).Error; err != nil {
+		return nil, fmt.Errorf("list legacy active execution endpoints for release check: %w", err)
+	}
+	for _, endpoint := range legacyExecutionEndpoints {
+		used[endpoint] = struct{}{}
+	}
+	var unpurgedEndpoints []string
+	if err := r.db.WithContext(ctx).Model(&model.Run{}).
+		Where("artifacts_purged_at IS NULL AND runner_endpoint IN ?", candidates).
+		Distinct().Pluck("runner_endpoint", &unpurgedEndpoints).Error; err != nil {
+		return nil, fmt.Errorf("list unpurged run endpoints for release check: %w", err)
+	}
+	for _, endpoint := range unpurgedEndpoints {
+		used[endpoint] = struct{}{}
+	}
+	result := make([]string, 0, len(used))
+	for endpoint := range used {
+		result = append(result, endpoint)
+	}
+	sort.Strings(result)
+	return result, nil
 }

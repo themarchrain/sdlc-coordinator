@@ -19,7 +19,6 @@ import (
 	"sdlc-coordinator/internal/orgconfig"
 	"sdlc-coordinator/internal/registeredrepo"
 	"sdlc-coordinator/internal/runner"
-	"sdlc-coordinator/internal/runnerpool"
 	"sdlc-coordinator/internal/workspaceproto"
 )
 
@@ -40,6 +39,8 @@ func TestTenantTickPreflightUsesRoleProviderSelection(t *testing.T) {
 	var prepares atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
+		case "GET /internal/capacity":
+			_ = json.NewEncoder(w).Encode(map[string]any{"busy": false, "state": "idle"})
 		case "POST /internal/workspace/prepare":
 			prepares.Add(1)
 			var req workspaceproto.PrepareRequest
@@ -67,7 +68,7 @@ func TestTenantTickPreflightUsesRoleProviderSelection(t *testing.T) {
 	applied := configuration.RuntimeConfig{
 		Scheduler: configuration.SchedulerConfig{CallbackBaseURL: "https://coordinator.example"},
 		AgentRunner: configuration.AgentRunnerConfig{
-			ServiceURL: remote.URL, Provider: "codex-cli",
+			Provider: "codex-cli",
 			Connections: map[string]configuration.ConnectionSlot{
 				responses: {BaseURL: "https://responses.example", APIKey: "synthetic-responses-key", Model: "responses-model"},
 			},
@@ -107,10 +108,9 @@ func TestTenantTickPreflightUsesRoleProviderSelection(t *testing.T) {
 	if err := tenantDB.Create(task).Error; err != nil {
 		t.Fatal(err)
 	}
-	client := agentrunner.NewClient(remote.URL, nil)
-	engine, err := buildTenantEngine(tenantDB, 0, engineShared{
-		cfg: effective, logger: zap.NewNop(), defaultRunner: client,
-		poolSource: runnerpool.NewControlPlanePoolSource(nil, []string{remote.URL}),
+	engine, err := buildTenantEngine(tenantDB, 7, engineShared{
+		cfg: effective, logger: zap.NewNop(),
+		poolSource: staticPoolSource(remote.URL),
 		runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
 			return agentrunner.NewClient(endpoint, nil)
 		},
@@ -126,6 +126,10 @@ func TestTenantTickPreflightUsesRoleProviderSelection(t *testing.T) {
 	}
 	if len(result.DispatchedTasks) != 0 || len(result.DispatchFailures) != 1 {
 		t.Fatalf("role provider preflight must reject the dispatch: %+v", result)
+	}
+	failure := result.DispatchFailures[0].Error
+	if !strings.Contains(failure, "claude-cli") || strings.Contains(failure, "runner pool is empty") {
+		t.Fatalf("role provider preflight failure = %q, want unsupported claude-cli error", failure)
 	}
 	var runCount int64
 	if err := tenantDB.Model(&model.Run{}).Count(&runCount).Error; err != nil {
@@ -179,6 +183,10 @@ func TestTenantTickChecksPendingRunnerConfigurationBeforePreparing(t *testing.T)
 			}
 			remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.Method + " " + r.URL.Path {
+				case "GET /internal/capacity":
+					_ = json.NewEncoder(w).Encode(map[string]any{"busy": false, "state": "idle"})
+				case "POST /internal/capacity/release":
+					_ = json.NewEncoder(w).Encode(map[string]any{"released": true})
 				case "POST /internal/workspace/prepare":
 					var req workspaceproto.PrepareRequest
 					if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -228,7 +236,7 @@ func TestTenantTickChecksPendingRunnerConfigurationBeforePreparing(t *testing.T)
 			applied := configuration.RuntimeConfig{
 				Scheduler: configuration.SchedulerConfig{CallbackBaseURL: "https://coordinator.example"},
 				AgentRunner: configuration.AgentRunnerConfig{
-					ServiceURL: remote.URL, Provider: "pi-cli",
+					Provider: "pi-cli",
 					Connections: map[string]configuration.ConnectionSlot{
 						completions: {BaseURL: "https://completions.example", APIKey: "test-completions-key", Model: "completions-model"},
 						responses:   {BaseURL: "https://responses.example", APIKey: "test-responses-key", Model: "responses-model"},
@@ -274,10 +282,9 @@ func TestTenantTickChecksPendingRunnerConfigurationBeforePreparing(t *testing.T)
 			if err := tenantDB.Create(task).Error; err != nil {
 				t.Fatal(err)
 			}
-			client := agentrunner.NewClient(remote.URL, nil)
-			engine, err := buildTenantEngine(tenantDB, 0, engineShared{
-				cfg: effective, logger: zap.NewNop(), defaultRunner: client,
-				poolSource: runnerpool.NewControlPlanePoolSource(nil, []string{remote.URL}),
+			engine, err := buildTenantEngine(tenantDB, 7, engineShared{
+				cfg: effective, logger: zap.NewNop(),
+				poolSource: staticPoolSource(remote.URL),
 				runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
 					return agentrunner.NewClient(endpoint, nil)
 				},

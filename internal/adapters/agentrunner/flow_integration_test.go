@@ -32,12 +32,13 @@ func TestReviewerFlowFromPreparedWorkspaceToCanonicalResult(t *testing.T) {
 	}
 	run := &model.Run{RunID: "run-flow", TaskID: task.TaskID, WorkerRole: task.Role}
 	task.CurrentRunID = &run.RunID
-	service, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"fake": fileCheckingProvider{}}, runner.WithWorkspaceRoot(root))
+	slot := runner.NewExecutionSlot()
+	service, err := runner.NewService(t.TempDir(), map[string]runner.Provider{"fake": fileCheckingProvider{}}, runner.WithWorkspaceRoot(root), runner.WithExecutionSlot(slot))
 	if err != nil {
 		t.Fatalf("new runner service: %v", err)
 	}
 	ops, err := runner.NewWorkspaceOps(runner.WorkspaceOpsConfig{
-		DataRoot: t.TempDir(), WorkspaceRoot: root,
+		DataRoot: t.TempDir(), WorkspaceRoot: root, ExecutionSlot: slot,
 		Authorize: func(context.Context, workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error) {
 			return workspaceproto.AuthorizationDecision{Authorized: true}, nil
 		},

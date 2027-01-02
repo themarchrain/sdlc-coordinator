@@ -1,13 +1,35 @@
 package app
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"sdlc-coordinator/internal/config"
+	"sdlc-coordinator/internal/controlplane"
+	"sdlc-coordinator/internal/runnerpool"
+	"sdlc-coordinator/internal/store"
 )
+
+type fixedPoolLookup struct {
+	endpoints []string
+}
+
+func (lookup fixedPoolLookup) ClaimRunnerPool(_ context.Context, _ uint) ([]controlplane.RunnerInstance, uint64, error) {
+	rows := make([]controlplane.RunnerInstance, 0, len(lookup.endpoints))
+	for index, endpoint := range lookup.endpoints {
+		rows = append(rows, controlplane.RunnerInstance{ID: uint(index + 1), EndpointURL: endpoint})
+	}
+	return rows, 0, nil
+}
+
+func staticPoolSource(endpoints ...string) *runnerpool.ControlPlanePoolSource {
+	return runnerpool.NewControlPlanePoolSource(fixedPoolLookup{endpoints: endpoints})
+}
 
 func testControlPlaneSettings(t *testing.T) config.ControlPlaneSettings {
 	t.Helper()
@@ -46,7 +68,34 @@ func withTestControlPlane(t *testing.T, cfg config.Config) config.Config {
 	if cfg.ResultChannelSecret == "" {
 		cfg.ResultChannelSecret = strings.Repeat("01", 32)
 	}
+	seedTestRunnerPool(t, cfg.ControlPlane)
 	return cfg
+}
+
+// seedTestRunnerPool 为测试控制面预置空闲 Runner，满足新建组织必须原子
+// 绑定 1 台空闲 Runner 的约束；显式指定端点的用例仍可自行登记并指定绑定。
+func seedTestRunnerPool(t *testing.T, settings config.ControlPlaneSettings) {
+	t.Helper()
+	db, err := store.Open(settings.DSN)
+	if err != nil {
+		t.Fatalf("open control plane database for runner pool: %v", err)
+	}
+	defer func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	}()
+	repository := controlplane.NewRepository(db)
+	if err := repository.Migrate(); err != nil {
+		t.Fatalf("migrate control plane for runner pool: %v", err)
+	}
+	service := controlplane.NewService(repository)
+	for index := 0; index < 12; index++ {
+		endpoint := fmt.Sprintf("http://default-test-runner-%d.local:8081", index)
+		if _, err := service.RegisterRunnerInstance(context.Background(), nil, "", endpoint); err != nil && !errors.Is(err, controlplane.ErrRunnerEndpointExists) {
+			t.Fatalf("seed runner %s: %v", endpoint, err)
+		}
+	}
 }
 
 func withTestBootstrap(t *testing.T, cfg config.BootstrapConfig) config.BootstrapConfig {

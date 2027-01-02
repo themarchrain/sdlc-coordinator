@@ -195,9 +195,8 @@ func TestMySQLResolverHandleUnprovisioned(t *testing.T) {
 	if _, err := resolver.OpenUnmanaged(999); err == nil {
 		t.Fatal("unmanaged handle on unprovisioned tenant succeeded")
 	}
-	// DiscardFailedProvision 只失效缓存，不删库：随后 EnsureDatabase 仍成功。
 	if locator, err := resolver.EnsureDatabase(ctx, 999); err != nil {
-		t.Fatalf("ensure after discard: %v", err)
+		t.Fatalf("ensure before discard: %v", err)
 	} else if !resolver.IsProvisioned(locator) {
 		t.Fatalf("locator not provisioned: %q", locator)
 	}
@@ -205,8 +204,16 @@ func TestMySQLResolverHandleUnprovisioned(t *testing.T) {
 	if resolver.Has(999) {
 		t.Fatal("discard did not invalidate cached handle")
 	}
+	if _, err := resolver.Handle(ctx, 999); err == nil || !store.IsUnknownDatabase(err) {
+		t.Fatalf("discard must drop orphan database, handle error = %v", err)
+	}
+	if locator, err := resolver.EnsureDatabase(ctx, 999); err != nil {
+		t.Fatalf("ensure after discard: %v", err)
+	} else if !resolver.IsProvisioned(locator) {
+		t.Fatalf("locator not provisioned: %q", locator)
+	}
 	if _, err := resolver.Handle(ctx, 999); err != nil {
-		t.Fatalf("handle after discard: %v", err)
+		t.Fatalf("handle after reprovision: %v", err)
 	}
 }
 

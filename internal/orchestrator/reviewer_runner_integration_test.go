@@ -100,12 +100,13 @@ func testReviewerRunnerPersistedFlow(t *testing.T, providerName string, provider
 		WithCodeHostBackendResolver(backendResolverFor(fixtureRepositoryID, backend)),
 	)
 	workspaceRoot := t.TempDir()
-	runnerService, err := runner.NewService(t.TempDir(), map[string]runner.Provider{providerName: provider}, runner.WithWorkspaceRoot(workspaceRoot))
+	slot := runner.NewExecutionSlot()
+	runnerService, err := runner.NewService(t.TempDir(), map[string]runner.Provider{providerName: provider}, runner.WithWorkspaceRoot(workspaceRoot), runner.WithExecutionSlot(slot))
 	if err != nil {
 		t.Fatalf("new runner service: %v", err)
 	}
 	ops, err := runner.NewWorkspaceOps(runner.WorkspaceOpsConfig{
-		DataRoot: t.TempDir(), WorkspaceRoot: workspaceRoot,
+		DataRoot: t.TempDir(), WorkspaceRoot: workspaceRoot, ExecutionSlot: slot,
 		Authorize: func(context.Context, workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error) {
 			return workspaceproto.AuthorizationDecision{Authorized: true}, nil
 		},

@@ -154,11 +154,20 @@ func TestRunnerAuthorizationDecisions(t *testing.T) {
 		t.Fatalf("cleanup of a terminal run must be authorized: %+v", decision)
 	}
 
-	// 停用租户一律拒绝。
+	// 停用租户仅放行清理操作，其余操作拒绝。
 	if _, err := control.DisableTenant(ctx, nil, tenant.ID); err != nil {
 		t.Fatalf("disable tenant: %v", err)
 	}
-	if decision := decide(workspaceproto.KindCleanup, runStale.RunID); decision.Authorized {
-		t.Fatalf("disabled tenant operations must be denied: %+v", decision)
+	if decision := decide(workspaceproto.KindDeveloperCommit, runCurrent.RunID); decision.Authorized {
+		t.Fatalf("disabled tenant commit must be denied: %+v", decision)
+	}
+	if decision := decide(workspaceproto.KindWorkspacePrepare, runStale.RunID); decision.Authorized {
+		t.Fatalf("disabled tenant prepare must be denied: %+v", decision)
+	}
+	if decision := decide(workspaceproto.KindCleanup, runCurrent.RunID); !decision.Authorized {
+		t.Fatalf("disabled tenant terminal cleanup must be authorized: %+v", decision)
+	}
+	if decision := decide(workspaceproto.KindCleanup, runStale.RunID); !decision.Authorized {
+		t.Fatalf("disabled tenant superseded cleanup must be authorized: %+v", decision)
 	}
 }

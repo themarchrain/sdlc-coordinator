@@ -20,23 +20,24 @@ const (
 
 	KeyConfigurationGateNotReady Key = "configuration.gateNotReady"
 
-	KeyCommonInvalidJSON        Key = "common.invalidJSON"
-	KeyCommonSingleJSONObject   Key = "common.singleJSONObject"
-	KeyCommonInvalidInput       Key = "common.invalidInput"
-	KeyCommonResourceNotFound   Key = "common.resourceNotFound"
-	KeyCommonServiceUnavailable Key = "common.serviceUnavailable"
-	KeyCommonInvalidPathParam   Key = "common.invalidPathParam"
-	KeyCommonPagePositive       Key = "common.pagePositive"
-	KeyCommonPageSizePositive   Key = "common.pageSizePositive"
-	KeyCommonPageAndSize        Key = "common.pageAndSize"
-	KeyCommonRequestTooLarge8   Key = "common.requestTooLarge8"
-	KeyCommonRequestTooLarge4   Key = "common.requestTooLarge4"
-	KeyCommonPositiveIntNamed   Key = "common.positiveIntNamed"
-	KeyCommonRFC3339Named       Key = "common.rfc3339Named"
-	KeyCommonBooleanNamed       Key = "common.booleanNamed"
-	KeyCommonWindowInvalid      Key = "common.windowInvalid"
-	KeyCommonQueryFailed        Key = "common.queryFailed"
-	KeyCommonEntityNotFound     Key = "common.entityNotFound"
+	KeyCommonInvalidJSON         Key = "common.invalidJSON"
+	KeyCommonSingleJSONObject    Key = "common.singleJSONObject"
+	KeyCommonInvalidInput        Key = "common.invalidInput"
+	KeyCommonResourceNotFound    Key = "common.resourceNotFound"
+	KeyCommonServiceUnavailable  Key = "common.serviceUnavailable"
+	KeyCommonInvalidPathParam    Key = "common.invalidPathParam"
+	KeyCommonPagePositive        Key = "common.pagePositive"
+	KeyCommonPageSizePositive    Key = "common.pageSizePositive"
+	KeyCommonPageAndSize         Key = "common.pageAndSize"
+	KeyCommonRequestTooLarge8    Key = "common.requestTooLarge8"
+	KeyCommonRequestTooLarge4    Key = "common.requestTooLarge4"
+	KeyCommonRequestTooLarge8KiB Key = "common.requestTooLarge8KiB"
+	KeyCommonPositiveIntNamed    Key = "common.positiveIntNamed"
+	KeyCommonRFC3339Named        Key = "common.rfc3339Named"
+	KeyCommonBooleanNamed        Key = "common.booleanNamed"
+	KeyCommonWindowInvalid       Key = "common.windowInvalid"
+	KeyCommonQueryFailed         Key = "common.queryFailed"
+	KeyCommonEntityNotFound      Key = "common.entityNotFound"
 
 	KeyEntityAutomationMetrics Key = "entity.automationMetrics"
 	KeyEntityOverview          Key = "entity.overview"
@@ -67,6 +68,11 @@ const (
 	KeyAuthCannotRemoveSelf       Key = "auth.cannotRemoveSelf"
 	KeyAuthUsernameTaken          Key = "auth.usernameTaken"
 	KeyAuthRunnerEndpointAssigned Key = "auth.runnerEndpointAssigned"
+	KeyAuthRunnerEndpointExists   Key = "auth.runnerEndpointExists"
+	KeyAuthRunnerAssigned         Key = "auth.runnerAssigned"
+	KeyAuthRunnerInUse            Key = "auth.runnerInUse"
+	KeyAuthRunnerNotFound         Key = "auth.runnerNotFound"
+	KeyAuthNoAvailableRunner      Key = "auth.noAvailableRunner"
 	KeyAuthMembershipExists       Key = "auth.membershipExists"
 	KeyAuthSlugTaken              Key = "auth.slugTaken"
 	KeyAuthStateConflict          Key = "auth.stateConflict"
@@ -79,6 +85,9 @@ const (
 	KeySuperAdminTenantName      Key = "superadmin.tenantName"
 	KeySuperAdminUsername        Key = "superadmin.username"
 	KeySuperAdminRunnerEndpoints Key = "superadmin.runnerEndpoints"
+	KeySuperAdminRunnerInput     Key = "superadmin.runnerInput"
+	KeySuperAdminRunnerName      Key = "superadmin.runnerName"
+	KeySuperAdminRunnerIDs       Key = "superadmin.runnerIDs"
 	KeyRepositoryNotFound        Key = "repository.notFound"
 
 	KeyObservabilitySummaryQueryFailed Key = "observability.summaryQueryFailed"
@@ -358,23 +367,24 @@ var catalog = map[Key]catalogEntry{
 
 	KeyConfigurationGateNotReady: {zh: "Coordinator 尚未完成运行配置，当前入口不会推进状态机", en: "The coordinator has not finished runtime configuration; this entry point will not advance the state machine."},
 
-	KeyCommonInvalidJSON:        {zh: "请求 JSON 非法", en: "Request JSON is invalid."},
-	KeyCommonSingleJSONObject:   {zh: "请求只能包含一个 JSON 对象", en: "The request must contain exactly one JSON object."},
-	KeyCommonInvalidInput:       {zh: "输入不合法", en: "Invalid input."},
-	KeyCommonResourceNotFound:   {zh: "资源不存在", en: "Resource not found."},
-	KeyCommonServiceUnavailable: {zh: "服务暂不可用", en: "Service temporarily unavailable."},
-	KeyCommonInvalidPathParam:   {zh: "路径参数不合法", en: "Invalid path parameter."},
-	KeyCommonPagePositive:       {zh: "page 必须是不小于 1 的整数", en: "page must be an integer no less than 1."},
-	KeyCommonPageSizePositive:   {zh: "page_size 必须是不小于 1 的整数", en: "page_size must be an integer no less than 1."},
-	KeyCommonPageAndSize:        {zh: "page 和 page_size 必须是有效正整数，且 page_size 不超过 100", en: "page and page_size must be positive integers, and page_size must not exceed 100."},
-	KeyCommonRequestTooLarge8:   {zh: "请求体超过 8 MiB", en: "Request body exceeds 8 MiB."},
-	KeyCommonRequestTooLarge4:   {zh: "请求体超过 4 KiB", en: "Request body exceeds 4 KiB."},
-	KeyCommonPositiveIntNamed:   {zh: "%s 必须是正整数", en: "%s must be a positive integer."},
-	KeyCommonRFC3339Named:       {zh: "%s 必须是 RFC3339 时间", en: "%s must be an RFC3339 timestamp."},
-	KeyCommonBooleanNamed:       {zh: "%s 必须是布尔值", en: "%s must be a boolean."},
-	KeyCommonWindowInvalid:      {zh: "window 必须是 7d、30d 或 all", en: "window must be 7d, 30d, or all."},
-	KeyCommonQueryFailed:        {zh: "查询 %s 失败", en: "Failed to query %s."},
-	KeyCommonEntityNotFound:     {zh: "%s 不存在", en: "%s not found."},
+	KeyCommonInvalidJSON:         {zh: "请求 JSON 非法", en: "Request JSON is invalid."},
+	KeyCommonSingleJSONObject:    {zh: "请求只能包含一个 JSON 对象", en: "The request must contain exactly one JSON object."},
+	KeyCommonInvalidInput:        {zh: "输入不合法", en: "Invalid input."},
+	KeyCommonResourceNotFound:    {zh: "资源不存在", en: "Resource not found."},
+	KeyCommonServiceUnavailable:  {zh: "服务暂不可用", en: "Service temporarily unavailable."},
+	KeyCommonInvalidPathParam:    {zh: "路径参数不合法", en: "Invalid path parameter."},
+	KeyCommonPagePositive:        {zh: "page 必须是不小于 1 的整数", en: "page must be an integer no less than 1."},
+	KeyCommonPageSizePositive:    {zh: "page_size 必须是不小于 1 的整数", en: "page_size must be an integer no less than 1."},
+	KeyCommonPageAndSize:         {zh: "page 和 page_size 必须是有效正整数，且 page_size 不超过 100", en: "page and page_size must be positive integers, and page_size must not exceed 100."},
+	KeyCommonRequestTooLarge8:    {zh: "请求体超过 8 MiB", en: "Request body exceeds 8 MiB."},
+	KeyCommonRequestTooLarge4:    {zh: "请求体超过 4 KiB", en: "Request body exceeds 4 KiB."},
+	KeyCommonRequestTooLarge8KiB: {zh: "请求体超过 8 KiB", en: "Request body exceeds 8 KiB."},
+	KeyCommonPositiveIntNamed:    {zh: "%s 必须是正整数", en: "%s must be a positive integer."},
+	KeyCommonRFC3339Named:        {zh: "%s 必须是 RFC3339 时间", en: "%s must be an RFC3339 timestamp."},
+	KeyCommonBooleanNamed:        {zh: "%s 必须是布尔值", en: "%s must be a boolean."},
+	KeyCommonWindowInvalid:       {zh: "window 必须是 7d、30d 或 all", en: "window must be 7d, 30d, or all."},
+	KeyCommonQueryFailed:         {zh: "查询 %s 失败", en: "Failed to query %s."},
+	KeyCommonEntityNotFound:      {zh: "%s 不存在", en: "%s not found."},
 
 	KeyEntityAutomationMetrics: {zh: "自动化指标", en: "Automation metrics"},
 	KeyEntityOverview:          {zh: "Overview", en: "Overview"},
@@ -405,6 +415,11 @@ var catalog = map[Key]catalogEntry{
 	KeyAuthCannotRemoveSelf:       {zh: "不能移除自己的成员关系", en: "You cannot remove your own membership."},
 	KeyAuthUsernameTaken:          {zh: "用户名已被占用", en: "Username is already taken."},
 	KeyAuthRunnerEndpointAssigned: {zh: "Runner 端点已指派给其他组织", en: "Runner endpoint is already assigned to another organization."},
+	KeyAuthRunnerEndpointExists:   {zh: "Runner 端点已登记", en: "Runner endpoint is already registered."},
+	KeyAuthRunnerAssigned:         {zh: "Runner 已分配给组织，不能删除", en: "The runner is assigned to an organization and cannot be deleted."},
+	KeyAuthRunnerInUse:            {zh: "Runner 仍有在途执行或未清理工作区，不能解绑", en: "The runner still has in-flight runs or uncleaned workspaces and cannot be unassigned."},
+	KeyAuthRunnerNotFound:         {zh: "Runner 不存在", en: "Runner not found."},
+	KeyAuthNoAvailableRunner:      {zh: "当前可用 Runner 数量为 0，暂不可用", en: "No Runner is currently available."},
 	KeyAuthMembershipExists:       {zh: "该成员关系已存在", en: "Membership already exists."},
 	KeyAuthSlugTaken:              {zh: "组织标识已被占用", en: "Organization slug is already taken."},
 	KeyAuthStateConflict:          {zh: "组织状态已处于目标状态", en: "Organization is already in the target state."},
@@ -416,6 +431,9 @@ var catalog = map[Key]catalogEntry{
 	KeySuperAdminTenantName:       {zh: "请填写组织名称", en: "Enter the organization name."},
 	KeySuperAdminUsername:         {zh: "请填写用户名", en: "Enter the username."},
 	KeySuperAdminRunnerEndpoints:  {zh: "请提供 runner 端点列表", en: "Provide the runner endpoint list."},
+	KeySuperAdminRunnerInput:      {zh: "请填写 Runner 地址", en: "Enter the runner endpoint URL."},
+	KeySuperAdminRunnerName:       {zh: "请填写 Runner 名称", en: "Enter the runner name."},
+	KeySuperAdminRunnerIDs:        {zh: "请提供 runner_ids 列表", en: "Provide the runner_ids list."},
 	KeyRepositoryNotFound:         {zh: "仓库不存在", en: "Repository not found."},
 
 	KeyObservabilitySummaryQueryFailed: {zh: "查询 Agent 执行摘要失败", en: "Failed to query the agent execution summary."},

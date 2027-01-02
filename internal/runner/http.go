@@ -11,8 +11,17 @@ import (
 
 func NewHTTPHandler(service *Service, options ...HTTPOption) http.Handler {
 	opts := newHTTPOptions(options)
+	if service != nil {
+		if opts.workspaceOps != nil && opts.workspaceOps.slot != service.slot {
+			panic("runner HTTP handler requires service and workspace operations to share the same execution slot")
+		}
+		opts.executionSlot = service.slot
+	} else if opts.workspaceOps != nil {
+		opts.executionSlot = opts.workspaceOps.slot
+	}
 	mux := http.NewServeMux()
 	registerWorkspaceRoutes(mux, opts)
+	registerCapacityRoutes(mux, opts)
 	mux.HandleFunc("POST /internal/executions/{execution_id}/cancel", opts.authorizeInternal(func(w http.ResponseWriter, r *http.Request) {
 		var request CancellationRequest
 		if !decodeWorkspaceRequest(w, r, &request, workspaceBodyLimit) {
@@ -124,6 +133,8 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "not_purgeable", err)
 	case errors.Is(err, ErrNotReady):
 		writeError(w, http.StatusConflict, "result_not_ready", err)
+	case errors.Is(err, ErrTooManyOperations):
+		writeError(w, http.StatusServiceUnavailable, "capacity_exhausted", err)
 	default:
 		writeError(w, http.StatusUnprocessableEntity, "invalid_request", err)
 	}

@@ -84,10 +84,9 @@ func TestProviderBuildsSafeHeadlessCommandAndReturnsStructuredOutput(t *testing.
 	if configDirStatErr != nil {
 		t.Fatalf("CLAUDE_CONFIG_DIR does not point at a prepared directory when the child starts: %v", configDirStatErr)
 	}
-	for _, home := range []string{os.Getenv("HOME"), os.Getenv("USERPROFILE")} {
-		if home != "" && strings.Contains(configDir, home) {
-			t.Fatalf("CLAUDE_CONFIG_DIR must not live under the real home: %q", configDir)
-		}
+	relativeConfigDir, err := filepath.Rel(workspaceRoot, configDir)
+	if err != nil || relativeConfigDir == "." || relativeConfigDir == ".." || strings.HasPrefix(relativeConfigDir, ".."+string(filepath.Separator)) {
+		t.Fatalf("CLAUDE_CONFIG_DIR must stay inside the run workspace: %q", configDir)
 	}
 	if environment["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] != "1" {
 		t.Fatalf("claude nonessential traffic must be disabled: %#v", environment)

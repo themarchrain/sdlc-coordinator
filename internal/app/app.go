@@ -105,7 +105,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	// 逐库迁移（失败中止并列出失败租户）。
 	legacyMigrated, err := tenantmigration.Run(context.Background(), tenantmigration.Deps{
 		MainDB: db, ControlPlane: controlPlaneService.Repository(),
-		TenantsRoot: tenantDataDir, LegacyRunnerEndpoint: strings.TrimSpace(cfg.AgentRunner.ServiceURL),
+		TenantsRoot: tenantDataDir,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("legacy tenant migration: %w", err)
@@ -117,7 +117,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	if err := migrateTenantStores(context.Background(), controlPlaneService, tenantStores); err != nil {
 		return nil, err
 	}
-	// 租户 runner 池：先对已存在的指派行做启动校验（fail-fast，空表放行）。
+	// 租户 runner 池：先对已存在的实例登记做启动校验（fail-fast，空表放行）。
 	if err := validateRunnerAssignments(context.Background(), controlPlaneService); err != nil {
 		return nil, err
 	}
@@ -125,15 +125,13 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 	// 引擎池：只装配租户引擎（各租户承接其仓行的全部写路径
 	// 事件→任务→派发→回传→写回）；路由索引未命中在验签层即 401，
 	// 不存在平台兜底引擎。
-	defaultRunnerEndpoint := strings.TrimRight(strings.TrimSpace(cfg.AgentRunner.ServiceURL), "/")
 	shared := engineShared{
 		cfg:             cfg,
 		logger:          logger,
 		reviewTemplates: controlPlaneService,
-		poolSource:      runnerpool.NewControlPlanePoolSource(controlPlaneService, []string{defaultRunnerEndpoint}),
-		defaultRunner:   agentrunner.NewAuthenticatedClient(cfg.AgentRunner.ServiceURL, cfg.AgentRunner.InternalToken, nil),
+		poolSource:      runnerpool.NewControlPlanePoolSource(controlPlaneService),
 		runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
-			return agentrunner.NewAuthenticatedClient(endpoint, cfg.AgentRunner.InternalToken, nil)
+			return agentrunner.NewAuthenticatedClient(endpoint, cfg.AgentRunner.InternalToken, nil).WithLogger(logger)
 		},
 		resultTokenSecret: resultTokenSecret,
 		hotSettings:       controlPlaneService,
@@ -142,6 +140,7 @@ func NewReady(cfg config.Config, logger *zap.Logger, db *gorm.DB, configurationS
 		shared.dispatchRevisionGuard = configuration.NewRepository(db)
 	}
 	pool := newEnginePool(tenantStores, controlPlaneService, shared, logger)
+	controlPlaneService.SetTenantRunnerReleaseGuard(tenantRunnerReleaseGuard{pool: pool})
 	// 系统配置保存的消费者校验与在途拦截经这两个只读视图读取租户侧数据。
 	if configurationService != nil {
 		configurationService.SetConsumerGuard(runnerConsumerGuard{pool: pool})
@@ -416,6 +415,10 @@ func (p *tenantStoreProvisioner) ProvisionTenant(ctx context.Context, tenant *co
 	return nil
 }
 
+func (p *tenantStoreProvisioner) DiscardFailedProvision(_ context.Context, tenantID uint) {
+	p.resolver.DiscardFailedProvision(tenantID)
+}
+
 func closeTenantHandle(handle *tenantdb.Store) {
 	if handle == nil || handle.DB == nil {
 		return
@@ -423,12 +426,12 @@ func closeTenantHandle(handle *tenantdb.Store) {
 	_ = handle.Close()
 }
 
-// validateRunnerAssignments 在启动时校验控制面 runner 指派形态：同端点跨
-// 租户/孤儿租户/URL 非法任一命中即拒绝启动；空表放行。
+// validateRunnerAssignments 在启动时校验控制面 runner 实例形态：端点 URL
+// 非法/规范化后重复/孤儿租户任一命中即拒绝启动；空表放行。
 func validateRunnerAssignments(ctx context.Context, service *controlplane.Service) error {
-	rows, err := service.ListAllRunnerAssignments(ctx)
+	rows, _, err := service.ListRunnerInstances(ctx)
 	if err != nil {
-		return fmt.Errorf("load runner assignments: %w", err)
+		return fmt.Errorf("load runner instances: %w", err)
 	}
 	tenants, err := service.ListTenants(ctx)
 	if err != nil {
@@ -440,10 +443,14 @@ func validateRunnerAssignments(ctx context.Context, service *controlplane.Servic
 	}
 	shapes := make([]runnerpool.AssignmentShape, 0, len(rows))
 	for _, row := range rows {
-		shapes = append(shapes, runnerpool.AssignmentShape{TenantID: row.TenantID, EndpointURL: row.EndpointURL})
+		tenantID := uint(0)
+		if row.TenantID != nil {
+			tenantID = *row.TenantID
+		}
+		shapes = append(shapes, runnerpool.AssignmentShape{TenantID: tenantID, EndpointURL: row.EndpointURL})
 	}
 	if err := runnerpool.ValidateAssignments(shapes, known); err != nil {
-		return fmt.Errorf("validate runner assignments: %w", err)
+		return fmt.Errorf("validate runner instances: %w", err)
 	}
 	return nil
 }

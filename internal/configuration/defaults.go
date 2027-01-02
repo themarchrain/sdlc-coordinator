@@ -11,9 +11,6 @@ import (
 )
 
 func ApplyDefaults(cfg RuntimeConfig) RuntimeConfig {
-	if strings.TrimSpace(cfg.AgentRunner.ServiceURL) == "" {
-		cfg.AgentRunner.ServiceURL = "http://agent-runner:8081"
-	}
 	if strings.TrimSpace(cfg.AgentRunner.Provider) == "" {
 		cfg.AgentRunner.Provider = "codex-cli"
 	}
@@ -81,7 +78,6 @@ func ToEffectiveConfig(bootstrap config.BootstrapConfig, runtimeConfig RuntimeCo
 
 	result := config.Config{
 		AgentRunner: config.AgentRunnerSettings{
-			ServiceURL:  strings.TrimRight(strings.TrimSpace(runtimeConfig.AgentRunner.ServiceURL), "/"),
 			Provider:    agentProvider,
 			Connections: connections,
 			Effort:      strings.TrimSpace(runtimeConfig.AgentRunner.Effort),

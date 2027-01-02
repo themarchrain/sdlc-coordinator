@@ -523,7 +523,6 @@ export interface EditableConnectionSlot {
 
 export interface EditableRuntimeConfiguration {
   agent_runner: {
-    service_url: string
     provider: 'codex-cli' | 'claude-cli' | 'pi-cli'
     connections: Record<string, EditableConnectionSlot>
     effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max'

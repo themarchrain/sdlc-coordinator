@@ -24,6 +24,10 @@ const actionOptions = [
   { value: 'invite.issued', labelKey: 'superadmin:audit.inviteIssued' },
   { value: 'invite.revoked', labelKey: 'superadmin:audit.inviteRevoked' },
   { value: 'runner_assignments.updated', labelKey: 'superadmin:audit.runnerAssignmentsUpdated' },
+  { value: 'runner_instance.created', labelKey: 'superadmin:audit.runnerInstanceCreated' },
+  { value: 'runner_instance.updated', labelKey: 'superadmin:audit.runnerInstanceUpdated' },
+  { value: 'runner_instance.deleted', labelKey: 'superadmin:audit.runnerInstanceDeleted' },
+  { value: 'runner_instance.auto_released', labelKey: 'superadmin:audit.runnerInstanceAutoReleased' },
 ]
 
 // AuditLogPage 是超管后台的审计查看页（全量保留、分页浏览）。

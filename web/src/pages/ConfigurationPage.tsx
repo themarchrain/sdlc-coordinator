@@ -276,7 +276,6 @@ const historySourceLabels: Record<ConfigurationRevisionView['source'], string> =
 }
 
 const agentRunnerDiffLabels = [
-  ['service_url', 'configuration:history.fieldLabels.service_url'],
   ['provider', 'configuration:history.fieldLabels.provider'],
   ['effort', 'configuration:history.fieldLabels.effort'],
   ['task_timeout', 'configuration:history.fieldLabels.task_timeout'],
@@ -585,7 +584,6 @@ function AgentRunnerStep({ secrets, capabilities, capabilitiesFailed }: { secret
       description={t('configuration:agentRunner.capabilitiesFailedDescription')}
     /> : null}
     <div className="configuration-form-grid">
-      <Form.Item name={['agent_runner', 'service_url']} label={t('configuration:agentRunner.serviceUrlLabel')} rules={[{ required: true }, { validator: validateHTTPURL }]} extra={t('configuration:agentRunner.serviceUrlExtra')}><Input placeholder="http://agent-runner:8081" /></Form.Item>
       <Form.Item name={['agent_runner', 'provider']} label={t('configuration:agentRunner.providerLabel')} rules={[{ required: true }]} extra={t('configuration:agentRunner.providerExtra')}>
         <Select
           aria-label={t('configuration:agentRunner.providerLabel')}
@@ -658,7 +656,7 @@ function SummaryStep({ form, fieldErrors }: { form: FormInstance<ConfigurationFo
     <h2>{t('configuration:summary.title')}</h2>
     <p>{t('configuration:summary.description')}</p>
     <div className="configuration-summary-grid">
-      <div><span>{t('configuration:summary.agentRunner')}</span><strong>{values?.agent_runner?.provider ? `${agentProviderLabel(values.agent_runner.provider)} / ${values.agent_runner.service_url}` : t('configuration:summary.notFilled')}</strong></div>
+      <div><span>{t('configuration:summary.agentRunner')}</span><strong>{values?.agent_runner?.provider ? agentProviderLabel(values.agent_runner.provider) : t('configuration:summary.notFilled')}</strong></div>
       <div><span>{t('configuration:summary.scheduler')}</span><strong>{values?.scheduler?.enabled ? t('configuration:summary.every', { interval: values.scheduler.interval }) : t('configuration:summary.disabled')}</strong></div>
     </div>
     {Object.keys(fieldErrors).length > 0 ? <Alert type="error" showIcon message={t('configuration:summary.fieldErrorsTitle')} description={<ul>{Object.entries(fieldErrors).map(([field, detail]) => <li key={field}><code>{field}</code>{t('common:labelSeparator')}{detail}</li>)}</ul> } /> : null}

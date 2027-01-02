@@ -46,7 +46,6 @@ const configuration: ConfigurationView = {
   revision: 2,
   config: {
     agent_runner: {
-      service_url: 'http://agent-runner:8081',
       provider: 'codex-cli',
       connections: {
         'openai-responses': { base_url: 'https://gateway.example', model: 'deepseek-v4-flash-0731' },
@@ -81,7 +80,6 @@ const completionsOnlyView: ConfigurationView = {
   revision: 2,
   config: {
     agent_runner: {
-      service_url: 'http://agent-runner:8081',
       provider: 'pi-cli',
       connections: {
         'openai-completions': { base_url: 'https://completions.example', model: 'm-completions' },
@@ -118,6 +116,9 @@ describe('ConfigurationPage', () => {
     expect(screen.getAllByText('Agent Runner').length).toBeGreaterThan(0)
     expect(screen.getByText('调度')).toBeInTheDocument()
     expect(screen.getByText('保存启用')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Runner 服务地址')).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('默认 Runner 地址')
+    expect(screen.getByText('Codex')).toBeInTheDocument()
     // 组织段两步已移交组织管理员,系统向导不再出现。
     expect(screen.queryByText('代码仓库')).not.toBeInTheDocument()
     expect(screen.queryByText('通知')).not.toBeInTheDocument()
@@ -227,7 +228,6 @@ describe('ConfigurationPage', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     const payload = update.mock.calls[0][0]
     expect(payload.config.agent_runner).toEqual(expect.objectContaining({
-      service_url: 'http://agent-runner:8081',
       provider: 'codex-cli',
       effort: 'high',
       task_timeout: '30m',
@@ -237,6 +237,7 @@ describe('ConfigurationPage', () => {
     }))
     expect(payload.config.agent_runner).not.toHaveProperty('pi_api')
     expect(payload.config.agent_runner).not.toHaveProperty('provider_base_url')
+    expect(payload.config.agent_runner).not.toHaveProperty('service_url')
     expect(payload.secrets).toEqual({})
   })
 
@@ -303,7 +304,6 @@ describe('ConfigurationPage', () => {
       expected_revision: 0,
       config: expect.objectContaining({
         agent_runner: expect.objectContaining({
-          service_url: 'http://agent-runner:8081',
           provider: 'codex-cli',
           connections: expect.objectContaining({
             'openai-responses': { base_url: 'https://gateway.example', model: 'deepseek-v4-flash-0731' },
@@ -317,6 +317,7 @@ describe('ConfigurationPage', () => {
     const payload = update.mock.calls[0][0].config as unknown as Record<string, unknown>
     expect('codehost' in payload).toBe(false)
     expect('im' in payload).toBe(false)
+    expect(update.mock.calls[0][0].config.agent_runner).not.toHaveProperty('service_url')
     expect(restart).toHaveBeenCalledTimes(1)
   })
 

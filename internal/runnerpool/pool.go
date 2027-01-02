@@ -1,7 +1,7 @@
 // Package runnerpool 实现租户 runner 池：任务 →
-// 租户 → 端点池 → 共享游标轮询。控制面 runner_assignments 是唯一数据源；未指派
-// 租户回退默认池（单 runner 存量部署行为等价）。隔离红线：同一租户的池互
-// 不交叉，跨租户端点重合由启动校验拒绝。
+// 租户 → 端点池 → 共享游标轮询。控制面 runner_instances 是唯一数据源；未绑定
+// Runner 的租户池为空，派发返回 ErrRunnerPoolEmpty。隔离要求：同一租户的池互
+// 不交叉，同一 Runner 实例通过单一归属行物理独占。
 package runnerpool
 
 import (
@@ -16,14 +16,16 @@ import (
 	"sdlc-coordinator/internal/orchestrator"
 )
 
+// ErrRunnerPoolEmpty 报告任务所属租户没有可派发的 Runner 端点。
+var ErrRunnerPoolEmpty = orchestrator.ErrRunnerPoolEmpty
+
 // TaskTenantResolver 解析任务所属租户（派发路由第一跳）。
 type TaskTenantResolver interface {
 	ResolveTenant(ctx context.Context, task *model.Task) (uint, error)
 }
 
-// StaticTenantResolver 是占位实现：恒返回「无租户」（tenantID=0）→
-// 池回退默认池（占位语义=无租户；真实现仓→租户查 repo_route_index 归
-// 后续批次）。这是既有 SharedMainResolver 同款「结构先行、行为等价」模式。
+// StaticTenantResolver 是占位实现：恒返回无租户（tenantID=0）→
+// 空池语义。这是既有 SharedMainResolver 同款结构先行、行为等价模式。
 type StaticTenantResolver struct{}
 
 func (StaticTenantResolver) ResolveTenant(context.Context, *model.Task) (uint, error) {
@@ -35,44 +37,34 @@ type PoolSource interface {
 	ClaimPool(ctx context.Context, tenantID uint) ([]string, uint64, error)
 }
 
-// PoolLookup 是控制面指派查询的窄端口；*controlplane.Service 天然满足。
+// PoolLookup 是控制面 Runner 实例查询的窄端口；*controlplane.Service 天然满足。
 type PoolLookup interface {
-	ClaimRunnerPool(ctx context.Context, tenantID uint) ([]controlplane.RunnerAssignment, uint64, error)
+	ClaimRunnerPool(ctx context.Context, tenantID uint) ([]controlplane.RunnerInstance, uint64, error)
 }
 
-// ControlPlanePoolSource 租户池数据源：无租户（0）或未指派租户 → 默认池
-// （副本交付，调用方改动不回写）；指派租户 → 控制面行保序。
+// ControlPlanePoolSource 租户池数据源：只读取控制面归属行，不做默认回退。
 type ControlPlanePoolSource struct {
-	lookup   PoolLookup
-	fallback []string
+	lookup PoolLookup
 }
 
-func NewControlPlanePoolSource(lookup PoolLookup, fallback []string) *ControlPlanePoolSource {
-	return &ControlPlanePoolSource{lookup: lookup, fallback: fallback}
+// NewControlPlanePoolSource 构造仅读取控制面归属行的租户池数据源。
+func NewControlPlanePoolSource(lookup PoolLookup) *ControlPlanePoolSource {
+	return &ControlPlanePoolSource{lookup: lookup}
 }
 
 func (s *ControlPlanePoolSource) ClaimPool(ctx context.Context, tenantID uint) ([]string, uint64, error) {
 	if tenantID == 0 {
-		return s.defaultPool(), 0, nil
+		return nil, 0, nil
 	}
 	rows, slot, err := s.lookup.ClaimRunnerPool(ctx, tenantID)
 	if err != nil {
 		return nil, 0, err
-	}
-	if len(rows) == 0 {
-		return s.defaultPool(), 0, nil
 	}
 	endpoints := make([]string, 0, len(rows))
 	for _, row := range rows {
 		endpoints = append(endpoints, row.EndpointURL)
 	}
 	return endpoints, slot, nil
-}
-
-func (s *ControlPlanePoolSource) defaultPool() []string {
-	pool := make([]string, len(s.fallback))
-	copy(pool, s.fallback)
-	return pool
 }
 
 // Router 是 orchestrator.TenantRunnerRouter 的池实现：共享游标由控制面分配；
@@ -102,7 +94,7 @@ func (r *Router) AttemptForTask(ctx context.Context, task *model.Task) (orchestr
 		return orchestrator.RunnerAttempt{}, fmt.Errorf("claim runner pool: %w", err)
 	}
 	if len(endpoints) == 0 {
-		return orchestrator.RunnerAttempt{}, errors.New("runner pool is empty")
+		return orchestrator.RunnerAttempt{}, ErrRunnerPoolEmpty
 	}
 	return r.attempt(int(slot%uint64(len(endpoints))), endpoints), nil
 }

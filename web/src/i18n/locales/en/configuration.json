@@ -114,7 +114,6 @@
     "schemaExpired": "The history revision schema has expired and cannot be restored.",
     "restoreFailed": "Failed to restore the history revision.",
     "fieldLabels": {
-      "service_url": "Runner service URL",
       "provider": "Execution provider",
       "effort": "Reasoning effort",
       "task_timeout": "Task timeout",
@@ -149,11 +148,9 @@
   },
   "agentRunner": {
     "introTitle": "Reviewer and Developer execute through an independent Runner",
-    "introDescription": "Coordinator calls the Runner over HTTP; the Runner prepares repositories, executes, and delivers. Enter the default Runner address that Coordinator can reach. Connection settings are split into three slots by API format; each slot has its own base URL, API key, and model.",
+    "introDescription": "Coordinator calls the Runner over HTTP; the Runner prepares repositories, executes, and delivers. Connection settings are split into three slots by API format; each slot has its own base URL, API key, and model.",
     "capabilitiesFailedTitle": "Failed to load system capabilities",
     "capabilitiesFailedDescription": "The CLI list supported by the current slots cannot be read, so the default CLI cannot be changed. Refresh the page and try again.",
-    "serviceUrlLabel": "Runner service URL",
-    "serviceUrlExtra": "Use a reachable service name and port, for example http://agent-runner:8081. This is the default endpoint, not a list of Runner addresses.",
     "providerLabel": "Default execution CLI",
     "providerExtra": "Only CLIs supported by the current connection slots can be selected.",
     "piNote": "A bare agent that does not load personal Pi configuration, MCP, skills, or past sessions. The protocol is derived from slot priority (Completions first); see the read-only note below.",
@@ -197,7 +194,7 @@
   "summary": {
     "title": "Save the full configuration and restart",
     "description": "Saving adds a runtime configuration revision to the database. The current process does not hot-swap existing clients; the new revision is used after a restart. The Runner's actual working directory is managed by its deployment and does not change with this form.",
-    "agentRunner": "Agent Runner",
+    "agentRunner": "Default execution CLI",
     "scheduler": "Scheduler",
     "notFilled": "Not set",
     "every": "Every {{interval}}",

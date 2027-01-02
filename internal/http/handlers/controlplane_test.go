@@ -60,6 +60,9 @@ func newPortalWorld(t *testing.T) *portalWorld {
 // seedTenant 建组织并返回 id。
 func (world *portalWorld) seedTenant(t *testing.T, slug string) uint {
 	t.Helper()
+	if _, err := world.service.RegisterRunnerInstance(context.Background(), world.superActor, slug+" runner", "http://"+slug+".runner.test:8081"); err != nil {
+		t.Fatalf("seed runner for %s: %v", slug, err)
+	}
 	tenant, err := world.service.CreateTenant(context.Background(), world.superActor, controlplane.TenantInput{Slug: slug, DisplayName: slug + " 组织"})
 	if err != nil {
 		t.Fatalf("seed tenant %s: %v", slug, err)

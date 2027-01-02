@@ -81,11 +81,22 @@ func TestLoadAgentRunnerLegacyConnectionEnvIgnored(t *testing.T) {
 	if len(settings.Connections) != 0 {
 		t.Fatalf("connection environment variables must not produce slots: %#v", settings.Connections)
 	}
-	if settings.ServiceURL != "http://runner.internal:8081" || settings.Effort != "xhigh" {
+	if settings.Effort != "xhigh" {
 		t.Fatalf("non-connection agent runner environment not read: %#v", settings)
 	}
 	if settings.TaskTimeout != 45*time.Minute {
 		t.Fatalf("unexpected agent runner task timeout: %s", settings.TaskTimeout)
+	}
+}
+
+func TestLoadIgnoresAgentRunnerServiceURLEnv(t *testing.T) {
+	t.Setenv("AGENT_RUNNER_SERVICE_URL", "http://runner.internal:8081")
+	encoded, err := json.Marshal(Load().AgentRunner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "runner.internal") || strings.Contains(string(encoded), "ServiceURL") {
+		t.Fatalf("AGENT_RUNNER_SERVICE_URL must not be part of runtime config: %s", encoded)
 	}
 }
 

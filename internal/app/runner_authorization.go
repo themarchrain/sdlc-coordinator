@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"sdlc-coordinator/internal/controlplane"
 	"sdlc-coordinator/internal/model"
@@ -35,7 +36,9 @@ func (a *tenantRunnerAuthorizer) AuthorizeRunnerWorkspaceOperation(ctx context.C
 		return workspaceproto.AuthorizationDecision{}, fmt.Errorf("load tenant for authorization: %w", err)
 	}
 	if tenant.Status != controlplane.TenantStatusActive {
-		return deny("tenant is disabled")
+		if request.Kind != workspaceproto.KindCleanup {
+			return deny("tenant is disabled")
+		}
 	}
 	handle, err := a.resolver.Handle(ctx, request.TenantID)
 	if err != nil {
@@ -43,11 +46,6 @@ func (a *tenantRunnerAuthorizer) AuthorizeRunnerWorkspaceOperation(ctx context.C
 	}
 	return authorizeRunnerOperation(ctx, handle.DB, request)
 }
-
-// developerDeliveryLeaseScopeForAuthorization 必须与 orchestrator 的交付执行权
-// 作用域常量一致（"developer-delivery:"+runID）；本包不 import 编排器，字面
-// 重复由两侧的集成测试锁定。
-const developerDeliveryLeaseScopeForAuthorization = "developer-delivery:"
 
 // authorizeRunnerOperation 是与存储装配解耦的裁决核心（按租户库查询）。
 func authorizeRunnerOperation(ctx context.Context, db *gorm.DB, request workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error) {
@@ -93,7 +91,7 @@ func authorizeRunnerOperation(ctx context.Context, db *gorm.DB, request workspac
 		if strings.TrimSpace(request.Owner) == "" {
 			return deny("delivery execution right is required for commit and push")
 		}
-		valid, err := repository.NewWorkItemLeaseRepository(db).Verify(ctx, developerDeliveryLeaseScopeForAuthorization+run.RunID, request.Owner, request.Generation)
+		valid, err := repository.NewWorkItemLeaseRepository(db).Verify(ctx, repository.DeveloperDeliveryLeaseScopePrefix+run.RunID, request.Owner, request.Generation)
 		if err != nil {
 			return workspaceproto.AuthorizationDecision{}, fmt.Errorf("verify delivery execution right: %w", err)
 		}
@@ -106,6 +104,15 @@ func authorizeRunnerOperation(ctx context.Context, db *gorm.DB, request workspac
 		var stopCount int64
 		if err := db.WithContext(ctx).Model(&model.StopRequest{}).Where("run_id = ?", run.RunID).Count(&stopCount).Error; err != nil {
 			return workspaceproto.AuthorizationDecision{}, err
+		}
+		if stopCount == 0 && !(current && task.Status == model.TaskStatusInterrupted) {
+			allowed, err := repository.NewRunRepository(db).CapacityRollbackCleanupReady(ctx, run.RunID, time.Now().UTC())
+			if err != nil {
+				return workspaceproto.AuthorizationDecision{}, err
+			}
+			if allowed {
+				return workspaceproto.AuthorizationDecision{Authorized: true}, nil
+			}
 		}
 		if stopCount != 0 || run.Status == model.RunStatusInterrupted || (current && task.Status == model.TaskStatusInterrupted) {
 			ready, err := stops.CleanupReady(ctx, run.RunID)

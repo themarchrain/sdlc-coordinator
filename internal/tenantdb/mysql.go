@@ -164,10 +164,20 @@ func (resolver *MySQLDatabaseResolver) EnsureDatabase(ctx context.Context, tenan
 	return resolver.Locator(tenantID), nil
 }
 
-// DiscardFailedProvision 只失效句柄缓存：库保留给幂等重试接管（中断补偿
-// 不依赖删除回滚），未提交的迁移在下次尝试重新收敛。
+// DiscardFailedProvision 失效句柄缓存并删除本次开通产生的孤儿库：未提交的
+// 租户行回滚后该库不再有归属，保留会留下永久孤儿。
 func (resolver *MySQLDatabaseResolver) DiscardFailedProvision(tenantID uint) {
+	if resolver == nil || tenantID == 0 {
+		return
+	}
 	resolver.Invalidate(tenantID)
+	name, err := resolver.DatabaseName(tenantID)
+	if err != nil || resolver.admin == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = resolver.admin.WithContext(ctx).Exec("DROP DATABASE IF EXISTS `" + name + "`").Error
 }
 
 func (resolver *MySQLDatabaseResolver) Handle(ctx context.Context, tenantID uint) (*Store, error) {

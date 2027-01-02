@@ -1,15 +1,17 @@
-import { Button, Form, Input, Modal, Popconfirm, Space, Table } from 'antd'
+import { Alert, Button, Form, Input, Modal, Popconfirm, Select, Space, Spin, Table, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
-import { portalApi, type PortalTenantSummary } from '../api/portal'
+import { PortalApiError, portalApi, type PortalRunnerListPayload, type PortalTenantSummary } from '../api/portal'
 import { PageHeading } from '../components/PageHeading'
 import { StatusTag } from '../components/StatusTag'
 import { uiText } from '../i18n'
 import { displayRequestError } from '../i18n/requestError'
 import { feedback } from '../ui/feedback'
+
+type CreateFormValues = { slug: string; displayName: string; runnerId?: number }
 
 // TenantsPage 是超管后台的组织列表：生命周期管理（禁用/恢复，写审计）与
 // 带审计支持访问入口。
@@ -19,14 +21,30 @@ export function TenantsPage() {
   const [tenants, setTenants] = useState<PortalTenantSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [createOpen, setCreateOpen] = useState(false)
+  const [pool, setPool] = useState<PortalRunnerListPayload | null>(null)
+  const [poolLoading, setPoolLoading] = useState(false)
+  const [poolError, setPoolError] = useState<unknown>()
   const [supportTenant, setSupportTenant] = useState<PortalTenantSummary | null>(null)
-  const [createForm] = Form.useForm<{ slug: string; displayName: string }>()
+  const [createForm] = Form.useForm<CreateFormValues>()
   const [supportForm] = Form.useForm<{ reason: string }>()
 
   const reload = useCallback(async () => {
     const payload = await portalApi.superListTenants()
     setTenants(payload.tenants)
     setLoading(false)
+  }, [])
+
+  const loadRunnerPool = useCallback(async () => {
+    setPool(null)
+    setPoolError(undefined)
+    setPoolLoading(true)
+    try {
+      setPool(await portalApi.superListRunners())
+    } catch (reason) {
+      setPoolError(reason)
+    } finally {
+      setPoolLoading(false)
+    }
   }, [])
 
   useEffect(() => {
@@ -36,14 +54,35 @@ export function TenantsPage() {
     })
   }, [reload])
 
-  const create = async (values: { slug: string; displayName: string }) => {
+  const openCreate = () => {
+    createForm.resetFields()
+    setCreateOpen(true)
+    void loadRunnerPool()
+  }
+
+  const create = async (values: CreateFormValues) => {
+    const runnerId = values.runnerId && values.runnerId > 0 ? values.runnerId : undefined
     try {
-      await portalApi.superCreateTenant(values.slug, values.displayName)
+      if (runnerId === undefined) {
+        await portalApi.superCreateTenant(values.slug, values.displayName)
+      } else {
+        await portalApi.superCreateTenant(values.slug, values.displayName, runnerId)
+      }
       feedback.message.success(uiText('superadmin:tenants.created'))
       setCreateOpen(false)
       createForm.resetFields()
       await reload()
     } catch (reason) {
+      if (reason instanceof PortalApiError && (reason.code === 'no_available_runner' || reason.code === 'runner_endpoint_assigned')) {
+        if (reason.code === 'no_available_runner') {
+          feedback.message.error(uiText('superadmin:tenants.createNoRunner'))
+        } else {
+          feedback.message.error(displayRequestError(reason, 'superadmin:tenants.createFailed'))
+        }
+        createForm.setFieldValue('runnerId', 0)
+        void loadRunnerPool()
+        return
+      }
       feedback.message.error(displayRequestError(reason, 'superadmin:tenants.createFailed'))
     }
   }
@@ -59,6 +98,10 @@ export function TenantsPage() {
       }
       await reload()
     } catch (reason) {
+      if (reason instanceof PortalApiError && reason.code === 'no_available_runner') {
+        feedback.message.error(uiText('superadmin:tenants.restoreNoRunner'))
+        return
+      }
       feedback.message.error(displayRequestError(reason, 'superadmin:tenants.actionFailed'))
     }
   }
@@ -81,14 +124,14 @@ export function TenantsPage() {
       <PageHeading eyebrow={t('superadmin:tenants.title')} title={t('superadmin:tenants.title')} />
       <section className="surface-panel table-panel">
         <div className="table-toolbar">
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>{t('superadmin:tenants.create')}</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>{t('superadmin:tenants.create')}</Button>
         </div>
         <Table<PortalTenantSummary>
           rowKey="id"
           size="small"
           className="admin-table"
           tableLayout="fixed"
-          scroll={{ x: 900 }}
+          scroll={{ x: 1000 }}
           loading={loading}
           dataSource={tenants}
           pagination={false}
@@ -105,6 +148,12 @@ export function TenantsPage() {
               ),
             },
             { title: t('superadmin:tenants.memberCount'), dataIndex: 'member_count', width: 90 },
+            {
+              title: t('superadmin:tenants.runnerCount'),
+              dataIndex: 'runner_count',
+              width: 100,
+              render: (count: number) => count > 0 ? count : <Tag color="warning">{t('superadmin:tenants.unassigned')}</Tag>,
+            },
             {
               title: t('superadmin:tenants.actions'),
               key: 'actions',
@@ -136,7 +185,19 @@ export function TenantsPage() {
         onOk={() => createForm.submit()}
         okText={t('superadmin:tenants.createOk')}
         cancelText={t('superadmin:tenants.cancel')}
+        okButtonProps={{ disabled: poolLoading || poolError !== undefined || !pool || pool.summary.available_count === 0 }}
       >
+        {poolLoading ? <div className="mb-3"><Spin size="small" /></div> : null}
+        {poolError ? <Alert className="mb-3" type="error" showIcon message={t('superadmin:tenants.runnerPoolLoadFailed')} /> : null}
+        {pool && pool.summary.available_count === 0 ? (
+          <Alert
+            className="mb-3"
+            type="warning"
+            showIcon
+            message={t('superadmin:tenants.noAvailableRunner')}
+            description={<Link to="/super-admin/runners" onClick={() => setCreateOpen(false)}>{t('superadmin:tenants.goRunnerPool')}</Link>}
+          />
+        ) : null}
         <Form form={createForm} layout="vertical" onFinish={(values) => void create(values)}>
           <Form.Item
             label={t('superadmin:tenants.slugLabel')}
@@ -152,6 +213,25 @@ export function TenantsPage() {
           <Form.Item label={t('superadmin:tenants.nameLabel')} name="displayName" rules={[{ required: true, message: t('superadmin:tenants.nameRequired') }]}>
             <Input placeholder={t('superadmin:tenants.namePlaceholder')} />
           </Form.Item>
+          {pool && pool.summary.available_count > 0 ? (
+            <>
+              <p className="mb-2 text-sm text-muted">
+                {t('superadmin:tenants.availableRunners', { available: pool.summary.available_count })}
+              </p>
+              <Form.Item label={t('superadmin:tenants.runnerSelectLabel')} name="runnerId" initialValue={0}>
+                <Select
+                  aria-label={t('superadmin:tenants.runnerSelectLabel')}
+                  options={[
+                    { value: 0, label: t('superadmin:tenants.autoBindRunner') },
+                    ...pool.runners.filter((runner) => runner.tenant_id === null).map((runner) => ({
+                      value: runner.id,
+                      label: runner.name ? `${runner.name} · ${runner.endpoint_url}` : runner.endpoint_url,
+                    })),
+                  ]}
+                />
+              </Form.Item>
+            </>
+          ) : null}
         </Form>
       </Modal>
 

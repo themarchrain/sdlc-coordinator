@@ -10,7 +10,11 @@ import (
 // seedTenantWithAdmin 建组织 + 管理员用户 + tenant_admin 成员关系，返回二元 id。
 func seedTenantWithAdmin(t *testing.T, service *Service, slug string) (tenantID, adminID uint) {
 	t.Helper()
-	tenant, err := service.CreateTenant(context.Background(), &testActor, TenantInput{Slug: slug, DisplayName: slug})
+	ctx := context.Background()
+	if _, err := service.RegisterRunnerInstance(ctx, &testActor, "seed-"+slug, "http://seed-"+slug+":8081"); err != nil && !errors.Is(err, ErrRunnerEndpointExists) {
+		t.Fatalf("seed runner for tenant: %v", err)
+	}
+	tenant, err := service.CreateTenant(ctx, &testActor, TenantInput{Slug: slug, DisplayName: slug})
 	if err != nil {
 		t.Fatalf("seed tenant: %v", err)
 	}

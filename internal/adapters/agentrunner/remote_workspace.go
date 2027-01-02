@@ -2,6 +2,7 @@ package agentrunner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -12,8 +13,10 @@ import (
 	"sdlc-coordinator/internal/workspaceproto"
 )
 
-// EndpointResolver 按 run 解析其归属的 runner 端点（run 行 pin 列；空串=
-// 部署默认端点）。远端形态装配注入；nil = 恒用默认端点（单端点直连）。
+var errRunnerEndpointUnavailable = errors.New("runner endpoint unavailable")
+
+// EndpointResolver 按 run 解析其归属的 runner 端点（run 行 pin 列）。远端
+// 形态装配注入；nil = 恒用默认端点（仅当构造时给了 baseURL）。
 type EndpointResolver func(ctx context.Context, runID string) (string, error)
 
 // RemoteWorkspace 是受控工作区操作的远端实现：准备、任务包投递、commit/
@@ -31,12 +34,15 @@ type RemoteWorkspace struct {
 	clients map[string]*Client
 }
 
-// NewRemoteWorkspace 单端点形态：恒用 baseURL（既有测试与单 runner 部署）。
+// NewRemoteWorkspace 单端点形态：恒用 baseURL（既有测试与单 runner 部署）；
+// baseURL 为空时不装配默认客户端。
 func NewRemoteWorkspace(baseURL, internalToken string, tenantID uint, httpClient *http.Client) *RemoteWorkspace {
-	client := NewWorkspaceClient(baseURL, internalToken, httpClient)
 	workspace := &RemoteWorkspace{
-		base: client, token: strings.TrimSpace(internalToken), httpClient: httpClient,
+		token: strings.TrimSpace(internalToken), httpClient: httpClient,
 		tenantID: tenantID, clients: map[string]*Client{},
+	}
+	if strings.TrimSpace(baseURL) != "" {
+		workspace.base = NewWorkspaceClient(baseURL, internalToken, httpClient)
 	}
 	if httpClient != nil {
 		workspace.httpClient = httpClient
@@ -45,7 +51,7 @@ func NewRemoteWorkspace(baseURL, internalToken string, tenantID uint, httpClient
 }
 
 // NewRoutedRemoteWorkspace 按 run 归属端点寻址的形态：resolver 返回 run 行
-// 记录的端点（空=默认端点 baseURL）。多 runner 部署必须用本构造。
+// 记录的端点。多 runner 部署必须用本构造；baseURL 为空时不装配默认客户端。
 func NewRoutedRemoteWorkspace(baseURL, internalToken string, tenantID uint, httpClient *http.Client, resolver EndpointResolver) *RemoteWorkspace {
 	workspace := NewRemoteWorkspace(baseURL, internalToken, tenantID, httpClient)
 	workspace.resolver = resolver
@@ -53,9 +59,12 @@ func NewRoutedRemoteWorkspace(baseURL, internalToken string, tenantID uint, http
 }
 
 // clientFor 解析 run 归属端点并返回对应客户端：resolver 未装配或端点为空
-// 时回落默认客户端；端点客户端按 URL 缓存复用。
+// 时使用默认客户端（若装配）；否则返回显式错误。端点客户端按 URL 缓存复用。
 func (w *RemoteWorkspace) clientFor(ctx context.Context, runID string) (*Client, error) {
 	if w.resolver == nil {
+		if w.base == nil {
+			return nil, errRunnerEndpointUnavailable
+		}
 		return w.base, nil
 	}
 	endpoint, err := w.resolver(ctx, runID)
@@ -64,6 +73,9 @@ func (w *RemoteWorkspace) clientFor(ctx context.Context, runID string) (*Client,
 	}
 	endpoint = strings.TrimRight(strings.TrimSpace(endpoint), "/")
 	if endpoint == "" {
+		if w.base == nil {
+			return nil, errRunnerEndpointUnavailable
+		}
 		return w.base, nil
 	}
 	w.mu.Lock()
@@ -85,6 +97,9 @@ func (w *RemoteWorkspace) DeleteForRun(ctx context.Context, runID, executionID s
 }
 
 func (w *RemoteWorkspace) Delete(ctx context.Context, executionID string) error {
+	if w.base == nil {
+		return errRunnerEndpointUnavailable
+	}
 	return w.base.Delete(ctx, executionID)
 }
 

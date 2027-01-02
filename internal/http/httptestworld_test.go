@@ -136,6 +136,9 @@ func newFullyWiredWorld(t *testing.T, extra ...RouterOption) *fullyWiredWorld {
 func (world *fullyWiredWorld) seedTenant(t *testing.T, slug string) uint {
 	t.Helper()
 	actor := world.ensureSuperActor(t)
+	if _, err := world.ControlPlane.RegisterRunnerInstance(context.Background(), actor, slug+" runner", "http://"+slug+".runner.test:8081"); err != nil {
+		t.Fatalf("seed runner for %s: %v", slug, err)
+	}
 	tenant, err := world.ControlPlane.CreateTenant(context.Background(), actor, controlplane.TenantInput{
 		Slug: slug, DisplayName: slug + " 组织",
 	})

@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -11,6 +12,12 @@ func newTestService(t *testing.T) *Service {
 	repository := openTestControlPlane(t)
 	if err := repository.Migrate(); err != nil {
 		t.Fatalf("migrate control plane: %v", err)
+	}
+	for i := 1; i <= 20; i++ {
+		runner := &RunnerInstance{Name: fmt.Sprintf("test-runner-%d", i), EndpointURL: fmt.Sprintf("http://test-runner-%d:8081", i)}
+		if err := repository.CreateRunnerInstance(context.Background(), runner); err != nil {
+			t.Fatalf("seed runner %d: %v", i, err)
+		}
 	}
 	return NewService(repository)
 }

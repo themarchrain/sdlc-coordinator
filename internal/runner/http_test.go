@@ -204,6 +204,23 @@ func TestHTTPExecutionPlaneFailsClosedWithoutConfiguredToken(t *testing.T) {
 	}
 }
 
+func TestHTTPHandlerRejectsServiceAndWorkspaceOpsWithDifferentSlots(t *testing.T) {
+	service, err := runner.NewService(t.TempDir(), nil)
+	if err != nil {
+		t.Fatalf("new service: %v", err)
+	}
+	ops, err := runner.NewWorkspaceOps(runner.WorkspaceOpsConfig{DataRoot: t.TempDir()})
+	if err != nil {
+		t.Fatalf("new workspace ops: %v", err)
+	}
+	defer func() {
+		if recovered := recover(); recovered == nil {
+			t.Fatal("split execution slots must fail fast")
+		}
+	}()
+	runner.NewHTTPHandler(service, runner.WithWorkspaceOperations(ops, "deployment"))
+}
+
 func TestHTTPHealthzStaysPublic(t *testing.T) {
 	service, err := runner.NewService(t.TempDir(), nil)
 	if err != nil {

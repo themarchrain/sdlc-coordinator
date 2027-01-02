@@ -19,18 +19,10 @@ func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
 func (repository *Repository) Migrate() error {
 	if err := repository.db.AutoMigrate(
 		&User{}, &Tenant{}, &Membership{}, &InviteCode{},
-		&RunnerAssignment{}, &RunnerPoolCursor{}, &AuditLog{}, &Session{}, &RepoRouteIndex{},
+		&RunnerInstance{}, &RunnerPoolCursor{}, &AuditLog{}, &Session{}, &RepoRouteIndex{},
 		&LoginFailure{}, &LoginFailureCapacityGuard{}, &Setting{},
 	); err != nil {
 		return fmt.Errorf("migrate control plane: %w", err)
-	}
-	// v5 收敛：AutoMigrate 只增不删，v4 复合唯一索引会残留并伪装成仍
-	// 有效的约束面；端点独占约束以 idx_runner_assignments_endpoint 单一
-	// 承载，旧索引显式清除（幂等：不存在即跳过）。
-	if repository.db.Migrator().HasIndex(&RunnerAssignment{}, "idx_runner_assignments_tenant_endpoint") {
-		if err := repository.db.Migrator().DropIndex(&RunnerAssignment{}, "idx_runner_assignments_tenant_endpoint"); err != nil {
-			return fmt.Errorf("drop legacy runner assignment index: %w", err)
-		}
 	}
 	if err := repository.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&LoginFailureCapacityGuard{ID: 1}).Error; err != nil {
 		return fmt.Errorf("initialize login failure capacity guard: %w", err)
@@ -284,7 +276,7 @@ func (repository *Repository) ListTenantSummaries(ctx context.Context) ([]Tenant
 	var summaries []TenantSummary
 	if err := repository.db.WithContext(ctx).
 		Table("tenants").
-		Select("tenants.id AS id, tenants.slug AS slug, tenants.display_name AS display_name, tenants.status AS status, tenants.db_locator AS dm_locator, tenants.created_at AS created_at, COUNT(memberships.id) AS member_count").
+		Select("tenants.id AS id, tenants.slug AS slug, tenants.display_name AS display_name, tenants.status AS status, tenants.db_locator AS dm_locator, tenants.created_at AS created_at, COUNT(memberships.id) AS member_count, (SELECT COUNT(*) FROM runner_instances WHERE runner_instances.tenant_id = tenants.id) AS runner_count").
 		Joins("LEFT JOIN memberships ON memberships.tenant_id = tenants.id").
 		Group("tenants.id").
 		Order("tenants.id ASC").
@@ -325,79 +317,6 @@ func (repository *Repository) ListAuditLogs(ctx context.Context, filter AuditFil
 		return nil, 0, fmt.Errorf("list audit logs: %w", err)
 	}
 	return logs, total, nil
-}
-
-// ---- runner 指派 ----
-
-func (repository *Repository) ListRunnerAssignments(ctx context.Context, tenantID uint) ([]RunnerAssignment, error) {
-	var assignments []RunnerAssignment
-	if err := repository.db.WithContext(ctx).
-		Where("tenant_id = ?", tenantID).Order("endpoint_url ASC").Find(&assignments).Error; err != nil {
-		return nil, fmt.Errorf("list runner assignments: %w", err)
-	}
-	return assignments, nil
-}
-
-func (repository *Repository) ClaimRunnerPool(ctx context.Context, tenantID uint) ([]RunnerAssignment, uint64, error) {
-	var assignments []RunnerAssignment
-	var slot uint64
-	err := repository.withLockedRunnerPoolCursor(ctx, tenantID, func(tx *gorm.DB, cursor RunnerPoolCursor) error {
-		if err := tx.Where("tenant_id = ?", tenantID).Order("endpoint_url ASC").Find(&assignments).Error; err != nil {
-			return fmt.Errorf("list runner assignments: %w", err)
-		}
-		slot = cursor.NextSlot
-		if err := tx.Model(&RunnerPoolCursor{}).
-			Where("tenant_id = ?", tenantID).
-			UpdateColumn("next_slot", gorm.Expr("next_slot + 1")).Error; err != nil {
-			return fmt.Errorf("advance runner pool cursor: %w", err)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, 0, fmt.Errorf("claim runner pool: %w", err)
-	}
-	return assignments, slot, nil
-}
-
-func (repository *Repository) withLockedRunnerPoolCursor(ctx context.Context, tenantID uint, fn func(*gorm.DB, RunnerPoolCursor) error) error {
-	return repository.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		cursor := RunnerPoolCursor{TenantID: tenantID}
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&cursor).Error; err != nil {
-			return fmt.Errorf("initialize runner pool cursor: %w", err)
-		}
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("tenant_id = ?", tenantID).Take(&cursor).Error; err != nil {
-			return fmt.Errorf("lock runner pool cursor: %w", err)
-		}
-		return fn(tx, cursor)
-	})
-}
-
-// ListAllRunnerAssignments 跨租户全量列举指派行（启动校验消费端：需要
-// 全表形态判断，租户池路由按租户走 ListRunnerAssignments）。
-func (repository *Repository) ListAllRunnerAssignments(ctx context.Context) ([]RunnerAssignment, error) {
-	var assignments []RunnerAssignment
-	if err := repository.db.WithContext(ctx).
-		Order("tenant_id ASC, endpoint_url ASC").Find(&assignments).Error; err != nil {
-		return nil, fmt.Errorf("list all runner assignments: %w", err)
-	}
-	return assignments, nil
-}
-
-// ReplaceRunnerAssignments 事务内整表替换。
-func (repository *Repository) ReplaceRunnerAssignments(ctx context.Context, tenantID uint, endpoints []string) error {
-	return repository.withLockedRunnerPoolCursor(ctx, tenantID, func(tx *gorm.DB, _ RunnerPoolCursor) error {
-		if err := tx.Where("tenant_id = ?", tenantID).Delete(&RunnerAssignment{}).Error; err != nil {
-			return fmt.Errorf("clear runner assignments: %w", err)
-		}
-		for _, endpoint := range endpoints {
-			assignment := &RunnerAssignment{TenantID: tenantID, EndpointURL: endpoint}
-			if err := tx.Create(assignment).Error; err != nil {
-				return fmt.Errorf("create runner assignment: %w", err)
-			}
-		}
-		return nil
-	})
 }
 
 // ---- 会话 ----

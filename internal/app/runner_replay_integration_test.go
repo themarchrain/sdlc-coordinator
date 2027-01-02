@@ -126,7 +126,8 @@ func TestTenantEngineReplaysPiWithPinnedSlotCredentials(t *testing.T) {
 				t.Fatalf("new dispatch does not prefer Completions: %v", err)
 			}
 			engine, err := buildTenantEngine(db, 7, engineShared{
-				cfg: config.Config{AgentRunner: settings}, logger: zap.NewNop(), defaultRunner: agentrunner.NewClient(original.URL, nil),
+				cfg: config.Config{AgentRunner: settings}, logger: zap.NewNop(),
+				poolSource: staticPoolSource(original.URL),
 				runnerClientFactory: func(endpoint string) orchestrator.ReviewerRunnerClient {
 					if endpoint != original.URL {
 						t.Fatalf("replay did not use recorded Runner: %s", endpoint)

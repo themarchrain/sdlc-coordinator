@@ -31,6 +31,9 @@ func TestCreateTenantProvisionsDatabaseInTransaction(t *testing.T) {
 		t.Fatalf("migrate control plane: %v", err)
 	}
 	service := NewService(repository)
+	if _, err := service.RegisterRunnerInstance(context.Background(), nil, "runner-1", "http://runner-1:8081"); err != nil {
+		t.Fatalf("seed runner: %v", err)
+	}
 	provisioner := &fakeTenantProvisioner{locators: map[uint]string{}}
 	service.SetTenantProvisioner(provisioner)
 
@@ -56,6 +59,9 @@ func TestCreateTenantRollsBackRowWhenProvisioningFails(t *testing.T) {
 		t.Fatalf("migrate control plane: %v", err)
 	}
 	service := NewService(repository)
+	if _, err := service.RegisterRunnerInstance(context.Background(), nil, "runner-1", "http://runner-1:8081"); err != nil {
+		t.Fatalf("seed runner: %v", err)
+	}
 	provisioner := &fakeTenantProvisioner{locators: map[uint]string{}, err: errors.New("disk full")}
 	service.SetTenantProvisioner(provisioner)
 

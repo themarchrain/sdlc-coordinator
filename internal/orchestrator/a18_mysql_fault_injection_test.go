@@ -33,6 +33,10 @@ func (r *a18Runner) Start(_ context.Context, request DeveloperRunnerStartRequest
 	}, nil
 }
 
+func (*a18Runner) ProbeRunnerAttempt(context.Context, *model.Task) (RunnerAttempt, error) {
+	return RunnerAttempt{}, nil
+}
+
 func (*a18Runner) Reconcile(context.Context, string) (*DeveloperRunnerReconcileResult, error) {
 	return nil, nil
 }

@@ -26,6 +26,10 @@ func (o *Orchestrator) DispatchDeveloperTask(ctx context.Context, taskID string)
 	if task.Status != model.TaskStatusPending && task.Status != model.TaskStatusRetryPending {
 		return nil, repository.ErrTaskNotClaimable
 	}
+	candidate, err := o.developerRunner.ProbeRunnerAttempt(ctx, task)
+	if err != nil {
+		return nil, err
+	}
 	run, task, err := o.startRunnerRun(ctx, task, o.developerRunnerSettings)
 	if err != nil {
 		return nil, err
@@ -54,6 +58,7 @@ func (o *Orchestrator) DispatchDeveloperTask(ctx context.Context, taskID string)
 	execution, err := o.developerRunner.Start(ctx, DeveloperRunnerStartRequest{
 		Task: task, Run: run, Workspace: workspaceRequest,
 		Provider: o.developerRunnerSettings.Provider, Timeout: o.developerRunnerSettings.TaskTimeout,
+		CandidateAttempt: &candidate,
 	})
 	if err != nil {
 		return nil, o.handleRunnerStartError(ctx, task, run, err)
@@ -83,11 +88,18 @@ func (o *Orchestrator) ReconcileDeveloperRunner(ctx context.Context, runID strin
 	if errors.Is(err, repository.ErrNotFound) {
 		// 投影缺失时重建；已有派发意图的 Runner 404 属于结果未知，不能据此重发。
 		if _, repairErr := o.rebuildDeveloperRunnerProjection(ctx, runID); repairErr != nil {
-			return nil, fmt.Errorf("rebuild developer runner projection: %w", repairErr)
+			wrapped := fmt.Errorf("rebuild developer runner projection: %w", repairErr)
+			if isRunnerCapacityExhausted(repairErr) {
+				return nil, o.handleRunnerReconcileCapacityError(ctx, runID, wrapped)
+			}
+			return nil, wrapped
 		}
 		result, err = o.developerRunner.Reconcile(ctx, runID)
 	}
 	if err != nil {
+		if isRunnerCapacityExhausted(err) {
+			return nil, o.handleRunnerReconcileCapacityError(ctx, runID, err)
+		}
 		if runnerResultNeedsConvergence(err) && result != nil && result.Execution != nil && result.Execution.Status == model.AgentExecutionStatusSucceeded {
 			if blockErr := o.recordInvalidRunnerResult(ctx, runID, err); blockErr != nil {
 				return nil, blockErr

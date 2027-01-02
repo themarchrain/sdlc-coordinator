@@ -114,7 +114,6 @@
     "schemaExpired": "历史版本 schema 过期，无法恢复",
     "restoreFailed": "恢复历史版本失败",
     "fieldLabels": {
-      "service_url": "Runner 服务地址",
       "provider": "执行 Provider",
       "effort": "推理强度",
       "task_timeout": "任务超时",
@@ -149,11 +148,9 @@
   },
   "agentRunner": {
     "introTitle": "Reviewer 与 Developer 通过独立 Runner 执行",
-    "introDescription": "Coordinator 通过 HTTP 调用 Runner，仓库准备、执行和交付由 Runner 完成。这里填写 Coordinator 可访问的默认 Runner 地址；接入信息按 API 格式分成三个槽位，各槽位独立持有 base URL、API Key 与模型。",
+    "introDescription": "Coordinator 通过 HTTP 调用 Runner，仓库准备、执行和交付由 Runner 完成。接入信息按 API 格式分成三个槽位，各槽位独立持有 base URL、API Key 与模型。",
     "capabilitiesFailedTitle": "系统能力加载失败",
     "capabilitiesFailedDescription": "无法读取当前槽位支持的 CLI 列表，默认执行 CLI 暂不可修改；请刷新页面后重试。",
-    "serviceUrlLabel": "Runner 服务地址",
-    "serviceUrlExtra": "使用可达的服务名和端口，例如 http://agent-runner:8081。该地址是默认端点，不是多个 Runner 的地址列表。",
     "providerLabel": "默认执行 CLI",
     "providerExtra": "只能选择当前接入槽位支持的 CLI。",
     "piNote": "裸 Agent，不加载个人 Pi 配置、MCP、skills 或历史会话。协议按槽位优先级自动派生（Completions 优先），见下方只读提示。",
@@ -197,7 +194,7 @@
   "summary": {
     "title": "保存完整配置并重启",
     "description": "保存时会在数据库中新增一版运行配置。当前进程不会热替换已有 Client；重启后使用新版本。Runner 的实际工作目录由部署配置管理，不随此表单保存而改变。",
-    "agentRunner": "Agent Runner",
+    "agentRunner": "默认执行 CLI",
     "scheduler": "Scheduler",
     "notFilled": "未填写",
     "every": "每 {{interval}}",
