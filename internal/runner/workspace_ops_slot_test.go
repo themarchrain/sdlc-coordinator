@@ -144,6 +144,64 @@ func TestWorkspaceOpsTaskBundleRenewsAndFailureReleasesReservation(t *testing.T)
 	}
 }
 
+func TestWorkspaceOpsTaskBundleReReservesExpiredReservation(t *testing.T) {
+	origin, _ := createSeedOrigin(t)
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	slot := testExecutionSlot(&now)
+	ops, _ := newWorkspaceOpsWithSlotForTest(t, slot)
+	ctx := context.Background()
+
+	if _, err := ops.PrepareWorkspace(ctx, developerPrepareRequest(origin, "run-a", "op-prepare")); err != nil {
+		t.Fatalf("prepare run-a: %v", err)
+	}
+	now = now.Add(slotReservationTTL)
+	if snap := slot.snapshot(); snap.Busy || snap.State != slotStateIdle {
+		t.Fatalf("reservation must expire at the TTL boundary: %+v", snap)
+	}
+	bundle := workspaceproto.TaskBundleRequest{
+		OperationID: "op-bundle-after-expiry", TenantID: 1, TaskID: "task-run-a", RunID: "run-a",
+		Files: map[string]string{"task-context.json": "{}", "result-schema.json": "{}", "prompt.md": "prompt"},
+	}
+	if _, err := ops.PublishTaskBundle(ctx, bundle); err != nil {
+		t.Fatalf("publish bundle after expiry: %v", err)
+	}
+	if snap := slot.snapshot(); !snap.Busy || snap.State != slotStateReserved || !snap.ExpiresAt.Equal(now.Add(slotReservationTTL)) {
+		t.Fatalf("expired reservation was not re-reserved: %+v", snap)
+	}
+}
+
+func TestWorkspaceOpsTaskBundleRejectsWhenExpiredReservationIsOccupied(t *testing.T) {
+	origin, _ := createSeedOrigin(t)
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	slot := testExecutionSlot(&now)
+	ops, _ := newWorkspaceOpsWithSlotForTest(t, slot)
+	ctx := context.Background()
+
+	if _, err := ops.PrepareWorkspace(ctx, developerPrepareRequest(origin, "run-a", "op-prepare")); err != nil {
+		t.Fatalf("prepare run-a: %v", err)
+	}
+	now = now.Add(slotReservationTTL + time.Minute)
+	if err := slot.reserve("run-b"); err != nil {
+		t.Fatalf("reserve run-b after expiry: %v", err)
+	}
+	bundle := workspaceproto.TaskBundleRequest{
+		OperationID: "op-bundle-rejected", TenantID: 1, TaskID: "task-run-a", RunID: "run-a",
+		Files: map[string]string{"task-context.json": "{}", "result-schema.json": "{}", "prompt.md": "prompt"},
+	}
+	if _, err := ops.PublishTaskBundle(ctx, bundle); !errors.Is(err, ErrTooManyOperations) {
+		t.Fatalf("bundle err = %v, want ErrTooManyOperations", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(ops.opsRoot, "op-bundle-rejected.json")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("rejected bundle wrote operation record: %v", statErr)
+	}
+	if ops.InFlight() != 0 {
+		t.Fatalf("rejected bundle changed in-flight count: %d", ops.InFlight())
+	}
+	if !slot.releaseReservation("run-b") {
+		t.Fatal("rejected bundle changed the foreign reservation")
+	}
+}
+
 func TestWorkspaceOpsCleanupDoesNotRequireReservation(t *testing.T) {
 	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
 	slot := testExecutionSlot(&now)

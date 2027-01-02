@@ -12,6 +12,9 @@ import (
 func NewHTTPHandler(service *Service, options ...HTTPOption) http.Handler {
 	opts := newHTTPOptions(options)
 	if service != nil {
+		if opts.workspaceOps != nil && opts.workspaceOps.slot != service.slot {
+			panic("runner HTTP handler requires service and workspace operations to share the same execution slot")
+		}
 		opts.executionSlot = service.slot
 	} else if opts.workspaceOps != nil {
 		opts.executionSlot = opts.workspaceOps.slot

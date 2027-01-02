@@ -699,7 +699,12 @@ func runWorkspaceOp[T any](ctx context.Context, o *WorkspaceOps, kind, operation
 			return zero, false, err
 		}
 	} else if bundleKind {
-		o.slot.renewReservation(runID)
+		if !o.slot.renewReservation(runID) {
+			if err := o.slot.reserve(runID); err != nil {
+				o.mu.Unlock()
+				return zero, false, err
+			}
+		}
 	}
 	now := o.now().UTC()
 	record := &workspaceOperationRecord{
