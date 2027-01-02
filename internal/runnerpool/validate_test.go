@@ -75,6 +75,12 @@ func TestNormalizeEndpointURL(t *testing.T) {
 		{name: "http non-default port kept", raw: "http://runner-1:8081/", want: "http://runner-1:8081"},
 		{name: "https ipv6 default port stripped", raw: "https://[::1]:443/", want: "https://[::1]"},
 		{name: "http ipv6 non-default port kept", raw: "http://[::1]:8081/", want: "http://[::1]:8081"},
+		{name: "http leading zero default port stripped", raw: "HTTP://Runner-1:080/", want: "http://runner-1"},
+		{name: "http zero padded default port stripped", raw: "http://runner-1:00080", want: "http://runner-1"},
+		{name: "https leading zero default port stripped", raw: "https://runner-1:0443/", want: "https://runner-1"},
+		{name: "http leading zero non-default port canonicalized", raw: "http://runner-1:08081/", want: "http://runner-1:8081"},
+		{name: "expanded ipv6 literal canonicalized", raw: "http://[0:0:0:0:0:0:0:1]:8081/", want: "http://[::1]:8081"},
+		{name: "ipv4 mapped ipv6 literal canonicalized", raw: "http://[::ffff:127.0.0.1]:8081/", want: "http://127.0.0.1:8081"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := NormalizeEndpointURL(tc.raw)
@@ -86,7 +92,7 @@ func TestNormalizeEndpointURL(t *testing.T) {
 			}
 		})
 	}
-	for _, raw := range []string{"", "runner-1:8081", "ftp://runner-1:8081", "http://", "http:///path"} {
+	for _, raw := range []string{"", "runner-1:8081", "ftp://runner-1:8081", "http://", "http:///path", "http://runner-1:0", "http://runner-1:99999"} {
 		if _, err := NormalizeEndpointURL(raw); !errors.Is(err, ErrInvalidEndpointURL) {
 			t.Fatalf("normalize %q error = %v, want ErrInvalidEndpointURL", raw, err)
 		}
@@ -102,6 +108,8 @@ func TestValidateAssignmentsNormalizesDuplicates(t *testing.T) {
 		{name: "case and trailing slash", first: "HTTP://Shared-Runner:8081/", second: "http://shared-runner:8081"},
 		{name: "http default port", first: "http://runner-1", second: "http://runner-1:80"},
 		{name: "https default port", first: "https://runner-1", second: "https://runner-1:443"},
+		{name: "http leading zero default port", first: "http://runner-1", second: "http://runner-1:080"},
+		{name: "expanded ipv6 literal", first: "http://[::1]:8081", second: "http://[0:0:0:0:0:0:0:1]:8081"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assignments := []AssignmentShape{
@@ -194,6 +202,26 @@ func TestValidateAssignmentsWithDefault(t *testing.T) {
 			name:             "https explicit port with bare default endpoint",
 			assignedEndpoint: "https://runner-1:443",
 			defaultEndpoint:  "https://runner-1",
+		},
+		{
+			name:             "http leading zero default port with bare default endpoint",
+			assignedEndpoint: "http://runner-1:080",
+			defaultEndpoint:  "http://runner-1",
+		},
+		{
+			name:             "http bare endpoint with leading zero default port",
+			assignedEndpoint: "http://runner-1",
+			defaultEndpoint:  "http://runner-1:080",
+		},
+		{
+			name:             "expanded ipv6 with compressed default endpoint",
+			assignedEndpoint: "http://[0:0:0:0:0:0:0:1]:8081",
+			defaultEndpoint:  "http://[::1]:8081",
+		},
+		{
+			name:             "compressed ipv6 with expanded default endpoint",
+			assignedEndpoint: "http://[::1]:8081",
+			defaultEndpoint:  "http://[0:0:0:0:0:0:0:1]:8081",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

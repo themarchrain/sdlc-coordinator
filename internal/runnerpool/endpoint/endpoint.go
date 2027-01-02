@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -27,12 +28,23 @@ func Normalize(raw string) (string, error) {
 	}
 	scheme := strings.ToLower(parsed.Scheme)
 	host := strings.ToLower(parsed.Hostname())
+	if ip := net.ParseIP(host); ip != nil {
+		host = ip.String()
+	}
 	port := parsed.Port()
 	if (scheme != "http" && scheme != "https") || strings.TrimSpace(host) == "" {
 		return "", ErrInvalidEndpointURL
 	}
-	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
-		port = ""
+	if port != "" {
+		portNum, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || portNum == 0 {
+			return "", ErrInvalidEndpointURL
+		}
+		if (scheme == "http" && portNum == 80) || (scheme == "https" && portNum == 443) {
+			port = ""
+		} else {
+			port = strconv.FormatUint(portNum, 10)
+		}
 	}
 	switch {
 	case port != "":
