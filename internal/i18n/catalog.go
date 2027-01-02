@@ -20,23 +20,24 @@ const (
 
 	KeyConfigurationGateNotReady Key = "configuration.gateNotReady"
 
-	KeyCommonInvalidJSON        Key = "common.invalidJSON"
-	KeyCommonSingleJSONObject   Key = "common.singleJSONObject"
-	KeyCommonInvalidInput       Key = "common.invalidInput"
-	KeyCommonResourceNotFound   Key = "common.resourceNotFound"
-	KeyCommonServiceUnavailable Key = "common.serviceUnavailable"
-	KeyCommonInvalidPathParam   Key = "common.invalidPathParam"
-	KeyCommonPagePositive       Key = "common.pagePositive"
-	KeyCommonPageSizePositive   Key = "common.pageSizePositive"
-	KeyCommonPageAndSize        Key = "common.pageAndSize"
-	KeyCommonRequestTooLarge8   Key = "common.requestTooLarge8"
-	KeyCommonRequestTooLarge4   Key = "common.requestTooLarge4"
-	KeyCommonPositiveIntNamed   Key = "common.positiveIntNamed"
-	KeyCommonRFC3339Named       Key = "common.rfc3339Named"
-	KeyCommonBooleanNamed       Key = "common.booleanNamed"
-	KeyCommonWindowInvalid      Key = "common.windowInvalid"
-	KeyCommonQueryFailed        Key = "common.queryFailed"
-	KeyCommonEntityNotFound     Key = "common.entityNotFound"
+	KeyCommonInvalidJSON         Key = "common.invalidJSON"
+	KeyCommonSingleJSONObject    Key = "common.singleJSONObject"
+	KeyCommonInvalidInput        Key = "common.invalidInput"
+	KeyCommonResourceNotFound    Key = "common.resourceNotFound"
+	KeyCommonServiceUnavailable  Key = "common.serviceUnavailable"
+	KeyCommonInvalidPathParam    Key = "common.invalidPathParam"
+	KeyCommonPagePositive        Key = "common.pagePositive"
+	KeyCommonPageSizePositive    Key = "common.pageSizePositive"
+	KeyCommonPageAndSize         Key = "common.pageAndSize"
+	KeyCommonRequestTooLarge8    Key = "common.requestTooLarge8"
+	KeyCommonRequestTooLarge4    Key = "common.requestTooLarge4"
+	KeyCommonRequestTooLarge8KiB Key = "common.requestTooLarge8KiB"
+	KeyCommonPositiveIntNamed    Key = "common.positiveIntNamed"
+	KeyCommonRFC3339Named        Key = "common.rfc3339Named"
+	KeyCommonBooleanNamed        Key = "common.booleanNamed"
+	KeyCommonWindowInvalid       Key = "common.windowInvalid"
+	KeyCommonQueryFailed         Key = "common.queryFailed"
+	KeyCommonEntityNotFound      Key = "common.entityNotFound"
 
 	KeyEntityAutomationMetrics Key = "entity.automationMetrics"
 	KeyEntityOverview          Key = "entity.overview"
@@ -366,23 +367,24 @@ var catalog = map[Key]catalogEntry{
 
 	KeyConfigurationGateNotReady: {zh: "Coordinator 尚未完成运行配置，当前入口不会推进状态机", en: "The coordinator has not finished runtime configuration; this entry point will not advance the state machine."},
 
-	KeyCommonInvalidJSON:        {zh: "请求 JSON 非法", en: "Request JSON is invalid."},
-	KeyCommonSingleJSONObject:   {zh: "请求只能包含一个 JSON 对象", en: "The request must contain exactly one JSON object."},
-	KeyCommonInvalidInput:       {zh: "输入不合法", en: "Invalid input."},
-	KeyCommonResourceNotFound:   {zh: "资源不存在", en: "Resource not found."},
-	KeyCommonServiceUnavailable: {zh: "服务暂不可用", en: "Service temporarily unavailable."},
-	KeyCommonInvalidPathParam:   {zh: "路径参数不合法", en: "Invalid path parameter."},
-	KeyCommonPagePositive:       {zh: "page 必须是不小于 1 的整数", en: "page must be an integer no less than 1."},
-	KeyCommonPageSizePositive:   {zh: "page_size 必须是不小于 1 的整数", en: "page_size must be an integer no less than 1."},
-	KeyCommonPageAndSize:        {zh: "page 和 page_size 必须是有效正整数，且 page_size 不超过 100", en: "page and page_size must be positive integers, and page_size must not exceed 100."},
-	KeyCommonRequestTooLarge8:   {zh: "请求体超过 8 MiB", en: "Request body exceeds 8 MiB."},
-	KeyCommonRequestTooLarge4:   {zh: "请求体超过 4 KiB", en: "Request body exceeds 4 KiB."},
-	KeyCommonPositiveIntNamed:   {zh: "%s 必须是正整数", en: "%s must be a positive integer."},
-	KeyCommonRFC3339Named:       {zh: "%s 必须是 RFC3339 时间", en: "%s must be an RFC3339 timestamp."},
-	KeyCommonBooleanNamed:       {zh: "%s 必须是布尔值", en: "%s must be a boolean."},
-	KeyCommonWindowInvalid:      {zh: "window 必须是 7d、30d 或 all", en: "window must be 7d, 30d, or all."},
-	KeyCommonQueryFailed:        {zh: "查询 %s 失败", en: "Failed to query %s."},
-	KeyCommonEntityNotFound:     {zh: "%s 不存在", en: "%s not found."},
+	KeyCommonInvalidJSON:         {zh: "请求 JSON 非法", en: "Request JSON is invalid."},
+	KeyCommonSingleJSONObject:    {zh: "请求只能包含一个 JSON 对象", en: "The request must contain exactly one JSON object."},
+	KeyCommonInvalidInput:        {zh: "输入不合法", en: "Invalid input."},
+	KeyCommonResourceNotFound:    {zh: "资源不存在", en: "Resource not found."},
+	KeyCommonServiceUnavailable:  {zh: "服务暂不可用", en: "Service temporarily unavailable."},
+	KeyCommonInvalidPathParam:    {zh: "路径参数不合法", en: "Invalid path parameter."},
+	KeyCommonPagePositive:        {zh: "page 必须是不小于 1 的整数", en: "page must be an integer no less than 1."},
+	KeyCommonPageSizePositive:    {zh: "page_size 必须是不小于 1 的整数", en: "page_size must be an integer no less than 1."},
+	KeyCommonPageAndSize:         {zh: "page 和 page_size 必须是有效正整数，且 page_size 不超过 100", en: "page and page_size must be positive integers, and page_size must not exceed 100."},
+	KeyCommonRequestTooLarge8:    {zh: "请求体超过 8 MiB", en: "Request body exceeds 8 MiB."},
+	KeyCommonRequestTooLarge4:    {zh: "请求体超过 4 KiB", en: "Request body exceeds 4 KiB."},
+	KeyCommonRequestTooLarge8KiB: {zh: "请求体超过 8 KiB", en: "Request body exceeds 8 KiB."},
+	KeyCommonPositiveIntNamed:    {zh: "%s 必须是正整数", en: "%s must be a positive integer."},
+	KeyCommonRFC3339Named:        {zh: "%s 必须是 RFC3339 时间", en: "%s must be an RFC3339 timestamp."},
+	KeyCommonBooleanNamed:        {zh: "%s 必须是布尔值", en: "%s must be a boolean."},
+	KeyCommonWindowInvalid:       {zh: "window 必须是 7d、30d 或 all", en: "window must be 7d, 30d, or all."},
+	KeyCommonQueryFailed:         {zh: "查询 %s 失败", en: "Failed to query %s."},
+	KeyCommonEntityNotFound:      {zh: "%s 不存在", en: "%s not found."},
 
 	KeyEntityAutomationMetrics: {zh: "自动化指标", en: "Automation metrics"},
 	KeyEntityOverview:          {zh: "Overview", en: "Overview"},

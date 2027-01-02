@@ -73,8 +73,13 @@ export function TenantsPage() {
       createForm.resetFields()
       await reload()
     } catch (reason) {
-      if (reason instanceof PortalApiError && reason.code === 'no_available_runner') {
-        feedback.message.error(uiText('superadmin:tenants.createNoRunner'))
+      if (reason instanceof PortalApiError && (reason.code === 'no_available_runner' || reason.code === 'runner_endpoint_assigned')) {
+        if (reason.code === 'no_available_runner') {
+          feedback.message.error(uiText('superadmin:tenants.createNoRunner'))
+        } else {
+          feedback.message.error(displayRequestError(reason, 'superadmin:tenants.createFailed'))
+        }
+        createForm.setFieldValue('runnerId', 0)
         void loadRunnerPool()
         return
       }

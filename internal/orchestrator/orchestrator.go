@@ -795,11 +795,11 @@ type RecoveryResult struct {
 func (o *Orchestrator) handleRunnerReconcileCapacityError(ctx context.Context, runID string, cause error) error {
 	run, err := o.runs.GetByRunID(ctx, runID)
 	if err != nil {
-		return fmt.Errorf("%w (load run for capacity rollback: %v)", cause, err)
+		return fmt.Errorf("%w (load run for capacity rollback: %w)", cause, err)
 	}
 	task, err := o.tasks.GetByTaskID(ctx, run.TaskID)
 	if err != nil {
-		return fmt.Errorf("%w (load task for capacity rollback: %v)", cause, err)
+		return fmt.Errorf("%w (load task for capacity rollback: %w)", cause, err)
 	}
 	return o.handleRunnerStartError(ctx, task, run, capacityStageError(capacityStageCreate, cause))
 }
@@ -822,11 +822,16 @@ func (o *Orchestrator) handleRunnerStartError(ctx context.Context, task *model.T
 		if err := o.tasks.DeferRunnerDispatch(ctx, task.TaskID, run.RunID, cause.Error()); err != nil {
 			return fmt.Errorf("defer runner dispatch for run %s: %w", run.RunID, err)
 		}
+		if runnerCapacityErrorStage(cause) == capacityStagePrepare {
+			o.cleanupRolledBackCapacityWorkspace(ctx, task, run)
+		}
 		return cause
 	}
 	o.recordDispatchFailure(ctx, task, run, cause)
 	return cause
 }
+
+const capacityRollbackCleanupTimeout = 5 * time.Second
 
 func (o *Orchestrator) cleanupRolledBackCapacityWorkspace(ctx context.Context, task *model.Task, run *model.Run) {
 	if o.runWorkspaceCleaner == nil || task == nil || run == nil {
@@ -840,12 +845,45 @@ func (o *Orchestrator) cleanupRolledBackCapacityWorkspace(ctx context.Context, t
 	if err != nil || updatedRun.Status != model.RunStatusInterrupted {
 		return
 	}
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), capacityRollbackCleanupTimeout)
 	defer cancel()
-	if err := o.runWorkspaceCleaner.RemoveRunWorkspace(cleanupCtx, task.TaskID, run.RunID); err != nil && o.logger != nil {
-		o.logger.Warn("cleanup capacity rejected workspace failed",
-			zap.String("task_id", task.TaskID),
-			zap.String("run_id", run.RunID),
+	if err := o.runWorkspaceCleaner.RemoveRunWorkspace(cleanupCtx, task.TaskID, run.RunID); err != nil {
+		if o.logger != nil {
+			o.logger.Warn("cleanup capacity rejected workspace failed",
+				zap.String("task_id", task.TaskID),
+				zap.String("run_id", run.RunID),
+				zap.Error(err),
+			)
+		}
+		return
+	}
+	o.markCapacityRollbackArtifactsPurged(ctx, run.RunID)
+}
+
+func (o *Orchestrator) markCapacityRollbackArtifactsPurged(ctx context.Context, runID string) {
+	if o.runs == nil {
+		return
+	}
+	markCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), capacityRollbackCleanupTimeout)
+	defer cancel()
+	now := o.now().UTC()
+	claimID := model.NewID("purge")
+	applied, err := o.runs.MarkArtifactsPurgingIfUnclean(markCtx, runID, claimID, now, now.Add(-artifactPurgeLeaseWindow))
+	if err != nil {
+		if o.logger != nil {
+			o.logger.Warn("claim capacity rejected workspace artifacts cleanup failed",
+				zap.String("run_id", runID),
+				zap.Error(err),
+			)
+		}
+		return
+	}
+	if !applied {
+		return
+	}
+	if _, err := o.runs.CompleteArtifactsPurging(markCtx, runID, claimID, o.now().UTC()); err != nil && o.logger != nil {
+		o.logger.Warn("complete capacity rejected workspace artifacts cleanup failed",
+			zap.String("run_id", runID),
 			zap.Error(err),
 		)
 	}

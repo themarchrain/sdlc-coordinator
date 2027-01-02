@@ -15,7 +15,7 @@ import (
 
 // SuperAdminHandler 承载超管独立路由命名空间 /api/super-admin/*：
 // 组织 CRUD、管理员开通、跨组织邀请码管理、审计查看、带审计支持访问与
-// runner 静态指派。超管默认看不到任何组织业务数据。
+// Runner 实例池登记及组织绑定。超管默认看不到任何组织业务数据。
 type SuperAdminHandler struct{ service *controlplane.Service }
 
 func NewSuperAdminHandler(service *controlplane.Service) *SuperAdminHandler {
@@ -47,6 +47,33 @@ func (handler *SuperAdminHandler) RegisterRoutes(group *gin.RouterGroup) {
 	group.GET("/audit-log", handler.ListAuditLog)
 }
 
+const superAdminJSONMaxRequestBytes = 8 << 10
+
+func decodeSuperAdminJSON(c *gin.Context, target any, invalidKey i18n.Key, allowEmpty bool) bool {
+	if c.Request.Body == nil {
+		if allowEmpty {
+			return true
+		}
+		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", invalidKey)
+		return false
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, superAdminJSONMaxRequestBytes)
+	err := c.ShouldBindJSON(target)
+	if err == nil {
+		return true
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeLocalizedError(c, http.StatusRequestEntityTooLarge, "request_too_large", i18n.KeyCommonRequestTooLarge8KiB)
+		return false
+	}
+	if allowEmpty && errors.Is(err, io.EOF) {
+		return true
+	}
+	writeLocalizedError(c, http.StatusBadRequest, "invalid_request", invalidKey)
+	return false
+}
+
 type superTenantBody struct {
 	Slug        string `json:"slug"`
 	DisplayName string `json:"display_name"`
@@ -68,8 +95,7 @@ func (handler *SuperAdminHandler) ListTenants(c *gin.Context) {
 
 func (handler *SuperAdminHandler) CreateTenant(c *gin.Context) {
 	var body superTenantBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeySuperAdminTenantInput)
+	if !decodeSuperAdminJSON(c, &body, i18n.KeySuperAdminTenantInput, false) {
 		return
 	}
 	tenant, assigned, err := handler.service.CreateTenantWithRunner(c.Request.Context(), currentActor(c), controlplane.TenantInput{
@@ -88,8 +114,7 @@ func (handler *SuperAdminHandler) UpdateTenant(c *gin.Context) {
 		return
 	}
 	var body superTenantBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeySuperAdminTenantName)
+	if !decodeSuperAdminJSON(c, &body, i18n.KeySuperAdminTenantName, false) {
 		return
 	}
 	tenant, err := handler.service.UpdateTenant(c.Request.Context(), currentActor(c), tenantID, body.DisplayName)
@@ -119,11 +144,8 @@ func (handler *SuperAdminHandler) RestoreTenant(c *gin.Context) {
 		return
 	}
 	var body superTenantBody
-	if c.Request.Body != nil {
-		if err := c.ShouldBindJSON(&body); err != nil && !errors.Is(err, io.EOF) {
-			writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeyCommonInvalidInput)
-			return
-		}
+	if !decodeSuperAdminJSON(c, &body, i18n.KeyCommonInvalidInput, true) {
+		return
 	}
 	tenant, assigned, err := handler.service.RestoreTenantWithRunner(c.Request.Context(), currentActor(c), tenantID, body.RunnerID)
 	if err != nil {
@@ -261,7 +283,10 @@ func (handler *SuperAdminHandler) ReplaceRunnerAssignments(c *gin.Context) {
 		return
 	}
 	var body superRunnerAssignmentsBody
-	if err := c.ShouldBindJSON(&body); err != nil || body.RunnerIDs == nil {
+	if !decodeSuperAdminJSON(c, &body, i18n.KeySuperAdminRunnerIDs, false) {
+		return
+	}
+	if body.RunnerIDs == nil {
 		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeySuperAdminRunnerIDs)
 		return
 	}
@@ -299,8 +324,7 @@ type superRunnerBody struct {
 
 func (handler *SuperAdminHandler) CreateRunner(c *gin.Context) {
 	var body superRunnerBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeySuperAdminRunnerInput)
+	if !decodeSuperAdminJSON(c, &body, i18n.KeySuperAdminRunnerInput, false) {
 		return
 	}
 	runner, err := handler.service.RegisterRunnerInstance(c.Request.Context(), currentActor(c), body.Name, body.EndpointURL)
@@ -317,8 +341,7 @@ func (handler *SuperAdminHandler) UpdateRunner(c *gin.Context) {
 		return
 	}
 	var body superRunnerBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		writeLocalizedError(c, http.StatusBadRequest, "invalid_request", i18n.KeySuperAdminRunnerName)
+	if !decodeSuperAdminJSON(c, &body, i18n.KeySuperAdminRunnerName, false) {
 		return
 	}
 	runner, err := handler.service.UpdateRunnerInstance(c.Request.Context(), currentActor(c), runnerID, body.Name)

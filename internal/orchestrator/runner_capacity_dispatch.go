@@ -95,18 +95,34 @@ func (c *AgentRunnerCoordinator) releaseRunnerCapacity(ctx context.Context, run 
 	var client ReviewerRunnerClient
 	if c.router != nil {
 		if endpoint == "" {
+			c.runnerLogger().Warn("skip runner capacity release: run endpoint is empty", zap.String("run_id", run.RunID))
 			return
 		}
 		pinned, ok := c.router.ClientForEndpoint(endpoint)
 		if !ok {
+			c.runnerLogger().Warn("skip runner capacity release: router has no client for endpoint",
+				zap.String("run_id", run.RunID),
+				zap.String("endpoint", endpoint),
+			)
 			return
 		}
 		client = pinned
 	} else {
 		client = c.runner
 	}
+	if client == nil {
+		c.runnerLogger().Warn("skip runner capacity release: runner client is unavailable",
+			zap.String("run_id", run.RunID),
+			zap.String("endpoint", endpoint),
+		)
+		return
+	}
 	releaser, ok := client.(runnerCapacityReleaser)
 	if !ok {
+		c.runnerLogger().Warn("skip runner capacity release: runner client does not support capacity release",
+			zap.String("run_id", run.RunID),
+			zap.String("endpoint", endpoint),
+		)
 		return
 	}
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

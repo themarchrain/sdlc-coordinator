@@ -441,3 +441,36 @@ func TestSuperAdminRunnerAssignmentsRejectsInUseRunner(t *testing.T) {
 		t.Fatalf("runner binding must remain after rejected unassign: %d body=%s", listed.Code, listed.Body.String())
 	}
 }
+
+func TestSuperAdminWriteHandlersRejectOversizedJSON(t *testing.T) {
+	world, tenantID, superToken := newSuperWorld(t)
+	runners, _, err := world.service.ListRunnerInstances(context.Background())
+	if err != nil || len(runners) == 0 {
+		t.Fatalf("list runners: len=%d err=%v", len(runners), err)
+	}
+	oversized := map[string]string{
+		"slug":         "oversized",
+		"display_name": strings.Repeat("a", 9000),
+		"name":         strings.Repeat("a", 9000),
+		"endpoint_url": "http://runner-oversized.test:8081",
+	}
+	endpoints := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodPost, "/api/super-admin/tenants"},
+		{http.MethodPatch, "/api/super-admin/tenants/" + fmtUint(tenantID)},
+		{http.MethodPost, "/api/super-admin/tenants/" + fmtUint(tenantID) + "/restore"},
+		{http.MethodPut, "/api/super-admin/tenants/" + fmtUint(tenantID) + "/runner-assignments"},
+		{http.MethodPost, "/api/super-admin/runners"},
+		{http.MethodPatch, "/api/super-admin/runners/" + fmtUint(runners[0].ID)},
+	}
+	for _, endpoint := range endpoints {
+		t.Run(endpoint.method+" "+endpoint.path, func(t *testing.T) {
+			response := world.do(t, endpoint.method, endpoint.path, superToken, oversized)
+			if response.Code != http.StatusRequestEntityTooLarge || !strings.Contains(response.Body.String(), "request_too_large") {
+				t.Fatalf("oversized body status = %d body=%s", response.Code, response.Body.String())
+			}
+		})
+	}
+}

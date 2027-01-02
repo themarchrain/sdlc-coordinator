@@ -446,7 +446,7 @@ func (c *ReviewerRunnerCoordinator) finishReviewBundlePin(ctx context.Context, r
 func (c *ReviewerRunnerCoordinator) deliverRenderedTaskBundle(ctx context.Context, task *model.Task, run *model.Run, files map[string][]byte) (string, error) {
 	workspacePath, err := c.bundleSink.PublishTaskBundle(ctx, task.TaskID, run.RunID, files)
 	if err != nil {
-		return "", fmt.Errorf("publish task bundle: %w", err)
+		return "", fmt.Errorf("publish task bundle: %w", capacityStageError(capacityStagePrepare, err))
 	}
 	if strings.TrimSpace(workspacePath) == "" {
 		return "", errors.New("runner did not report the run workspace path for the task bundle")

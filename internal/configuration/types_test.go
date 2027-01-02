@@ -29,8 +29,8 @@ func TestValidateRequiresCoreIntegrationFields(t *testing.T) {
 	}
 }
 
-// TestValidateNoLongerRequiresWebhookSecret 运行配置不含全局 webhook_secret:
-// 字段已删,编组输出不含该键,配置也不要求该值。
+// TestSnapshotDecodeIgnoresLegacyServiceURL 旧快照中的 runner service_url
+// 字段已删除，解码时忽略且重编码不再出现。
 func TestSnapshotDecodeIgnoresLegacyServiceURL(t *testing.T) {
 	var cfg RuntimeConfig
 	raw := `{"agent_runner":{"service_url":"http://legacy-runner:8081","provider":"pi-cli","connections":{},"effort":"high","task_timeout":"45m"},"scheduler":{}}`
@@ -46,6 +46,8 @@ func TestSnapshotDecodeIgnoresLegacyServiceURL(t *testing.T) {
 	}
 }
 
+// TestValidateNoLongerRequiresWebhookSecret 运行配置不含全局 webhook_secret:
+// 字段已删,编组输出不含该键,配置也不要求该值。
 func TestValidateNoLongerRequiresWebhookSecret(t *testing.T) {
 	cfg := validRuntimeConfig()
 	encoded, err := json.Marshal(cfg)

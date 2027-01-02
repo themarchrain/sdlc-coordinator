@@ -430,7 +430,7 @@ func (c *DeveloperRunnerCoordinator) deliverTaskBundle(ctx context.Context, task
 	}
 	workspacePath, err := c.bundleSink.PublishTaskBundle(ctx, task.TaskID, run.RunID, files)
 	if err != nil {
-		return "", fmt.Errorf("publish developer task bundle: %w", err)
+		return "", fmt.Errorf("publish developer task bundle: %w", capacityStageError(capacityStagePrepare, err))
 	}
 	if strings.TrimSpace(workspacePath) == "" {
 		return "", errors.New("runner did not report the run workspace path for the task bundle")

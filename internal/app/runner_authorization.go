@@ -47,11 +47,6 @@ func (a *tenantRunnerAuthorizer) AuthorizeRunnerWorkspaceOperation(ctx context.C
 	return authorizeRunnerOperation(ctx, handle.DB, request)
 }
 
-// developerDeliveryLeaseScopeForAuthorization 必须与 orchestrator 的交付执行权
-// 作用域常量一致（"developer-delivery:"+runID）；本包不 import 编排器，字面
-// 重复由两侧的集成测试锁定。
-const developerDeliveryLeaseScopeForAuthorization = "developer-delivery:"
-
 // authorizeRunnerOperation 是与存储装配解耦的裁决核心（按租户库查询）。
 func authorizeRunnerOperation(ctx context.Context, db *gorm.DB, request workspaceproto.AuthorizationRequest) (workspaceproto.AuthorizationDecision, error) {
 	deny := func(reason string) (workspaceproto.AuthorizationDecision, error) {
@@ -96,7 +91,7 @@ func authorizeRunnerOperation(ctx context.Context, db *gorm.DB, request workspac
 		if strings.TrimSpace(request.Owner) == "" {
 			return deny("delivery execution right is required for commit and push")
 		}
-		valid, err := repository.NewWorkItemLeaseRepository(db).Verify(ctx, developerDeliveryLeaseScopeForAuthorization+run.RunID, request.Owner, request.Generation)
+		valid, err := repository.NewWorkItemLeaseRepository(db).Verify(ctx, repository.DeveloperDeliveryLeaseScopePrefix+run.RunID, request.Owner, request.Generation)
 		if err != nil {
 			return workspaceproto.AuthorizationDecision{}, fmt.Errorf("verify delivery execution right: %w", err)
 		}
@@ -111,7 +106,7 @@ func authorizeRunnerOperation(ctx context.Context, db *gorm.DB, request workspac
 			return workspaceproto.AuthorizationDecision{}, err
 		}
 		if stopCount == 0 && !(current && task.Status == model.TaskStatusInterrupted) {
-			allowed, err := capacityRollbackCleanupReady(ctx, db, run, current)
+			allowed, err := repository.NewRunRepository(db).CapacityRollbackCleanupReady(ctx, run.RunID, time.Now().UTC())
 			if err != nil {
 				return workspaceproto.AuthorizationDecision{}, err
 			}
@@ -139,40 +134,4 @@ func authorizeRunnerOperation(ctx context.Context, db *gorm.DB, request workspac
 	default:
 		return deny("operation kind is not eligible for authorization")
 	}
-}
-
-func capacityRollbackCleanupReady(ctx context.Context, db *gorm.DB, run *model.Run, current bool) (bool, error) {
-	if run.Status != model.RunStatusInterrupted || current {
-		return false, nil
-	}
-	var count int64
-	if err := db.WithContext(ctx).Model(&model.AgentExecution{}).Where("run_id = ?", run.RunID).Count(&count).Error; err != nil {
-		return false, err
-	}
-	if count != 0 {
-		return false, nil
-	}
-	if err := db.WithContext(ctx).Model(&model.Writeback{}).
-		Where("run_id = ? AND (status IS NULL OR status NOT IN ?)", run.RunID, []model.WritebackStatus{model.WritebackStatusSucceeded, model.WritebackStatusFailed, model.WritebackStatusSkipped}).
-		Count(&count).Error; err != nil {
-		return false, err
-	}
-	if count != 0 {
-		return false, nil
-	}
-	if err := db.WithContext(ctx).Model(&model.Effect{}).
-		Where("run_id = ? AND (status IS NULL OR status NOT IN ?)", run.RunID, []model.EffectStatus{model.EffectStatusSucceeded, model.EffectStatusFailed, model.EffectStatusSkipped, model.EffectStatusDeliveryUnverified}).
-		Count(&count).Error; err != nil {
-		return false, err
-	}
-	if count != 0 {
-		return false, nil
-	}
-	now := time.Now().UTC()
-	if err := db.WithContext(ctx).Model(&model.WorkItemLease{}).
-		Where("scope = ? AND lease_until > ?", developerDeliveryLeaseScopeForAuthorization+run.RunID, now).
-		Count(&count).Error; err != nil {
-		return false, err
-	}
-	return count == 0, nil
 }

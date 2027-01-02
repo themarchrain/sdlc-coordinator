@@ -18,6 +18,8 @@ import (
 	"sdlc-coordinator/internal/store/storetest"
 	"sdlc-coordinator/internal/workspace"
 
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 	"gorm.io/gorm"
 )
 
@@ -737,13 +739,15 @@ func (capacityReviewerErrorPreparer) Prepare(context.Context, workspace.Reviewer
 }
 
 type capacityRoleWorld struct {
-	db               *gorm.DB
-	tasks            *repository.TaskRepository
-	runs             *repository.RunRepository
-	executions       *repository.AgentExecutionRepository
-	createTask       func(t *testing.T, taskID string) *model.Task
-	setPreparer      func(ReviewerWorkspacePreparer)
-	makeOrchestrator func(opts ...Option) *Orchestrator
+	db                 *gorm.DB
+	tasks              *repository.TaskRepository
+	runs               *repository.RunRepository
+	executions         *repository.AgentExecutionRepository
+	root               string
+	createTask         func(t *testing.T, taskID string) *model.Task
+	setPreparer        func(ReviewerWorkspacePreparer)
+	setBundlePublisher func(TaskBundlePublisher)
+	makeOrchestrator   func(opts ...Option) *Orchestrator
 }
 
 func newCapacityRoleWorld(t *testing.T, role string, client ReviewerRunnerClient, opts ...RunnerCoordinatorOption) *capacityRoleWorld {
@@ -760,7 +764,7 @@ func newCapacityRoleWorld(t *testing.T, role string, client ReviewerRunnerClient
 	}
 	root := world.preparer.root
 	result := &capacityRoleWorld{
-		db: world.db, tasks: world.tasks, runs: world.runs, executions: world.executions,
+		db: world.db, tasks: world.tasks, runs: world.runs, executions: world.executions, root: root,
 	}
 	switch role {
 	case "reviewer":
@@ -768,6 +772,7 @@ func newCapacityRoleWorld(t *testing.T, role string, client ReviewerRunnerClient
 		coordinator := NewReviewerRunnerCoordinator(world.tasks, world.runs, world.executions, preparer, client, &recordingResultSubmitter{}, opts...)
 		coordinator.SetTaskBundlePublisher(fixtureRunnerWorkspace{root: root})
 		result.setPreparer = func(p ReviewerWorkspacePreparer) { coordinator.preparer = p }
+		result.setBundlePublisher = func(p TaskBundlePublisher) { coordinator.SetTaskBundlePublisher(p) }
 		result.createTask = func(t *testing.T, taskID string) *model.Task {
 			t.Helper()
 			task := reviewerRunnerTickTask(taskID, model.TaskStatusPending)
@@ -785,6 +790,7 @@ func newCapacityRoleWorld(t *testing.T, role string, client ReviewerRunnerClient
 		coordinator := NewTesterRunnerCoordinator(world.tasks, world.runs, world.executions, preparer, client, &recordingResultSubmitter{}, opts...)
 		coordinator.SetTaskBundlePublisher(fixtureRunnerWorkspace{root: root})
 		result.setPreparer = func(p ReviewerWorkspacePreparer) { coordinator.preparer = p }
+		result.setBundlePublisher = func(p TaskBundlePublisher) { coordinator.SetTaskBundlePublisher(p) }
 		result.createTask = func(t *testing.T, taskID string) *model.Task {
 			t.Helper()
 			task := testerVerificationTickTask(taskID, model.TaskStatusPending)
@@ -934,6 +940,238 @@ func TestReviewerAndTesterCreateCapacityRollsBackAtomically(t *testing.T) {
 			}
 			if len(releases) != 1 || releases[0] != runs[0].RunID {
 				t.Fatalf("create capacity rejection did not release reservation: %#v", releases)
+			}
+		})
+	}
+}
+
+type capacityFailingBundlePublisher struct{}
+
+func (capacityFailingBundlePublisher) PublishTaskBundle(context.Context, string, string, map[string][]byte) (string, error) {
+	return "", capacityRejectedHTTPError()
+}
+
+func TestCapacityBundleRejectionCleansPreparedWorkspace(t *testing.T) {
+	t.Run("developer", func(t *testing.T) {
+		client := &statefulCapacityClient{}
+		world := newCapacityDispatchWorld(t, testDatabaseDSN(t), client)
+		if err := store.Migrate(world.db, &model.RunReviewSkill{}); err != nil {
+			t.Fatalf("migrate review skills: %v", err)
+		}
+		world.coordinator.SetTaskBundlePublisher(capacityFailingBundlePublisher{})
+		task := world.createPendingDeveloperTask(t, "task-developer-bundle-capacity")
+		orch := New(world.tasks, world.runs,
+			WithDeveloperRunner(world.coordinator, world.settings),
+			WithRunWorkspaceCleaner(fixtureRunnerWorkspace{root: world.preparer.root}),
+		)
+		assertCapacityBundleRollback(t, world.db, world.tasks, world.runs, orch, task.TaskID, world.preparer.root, client.releaseSnapshot)
+	})
+	for _, role := range []string{"reviewer", "tester"} {
+		t.Run(role, func(t *testing.T) {
+			client := &statefulCapacityClient{}
+			world := newCapacityRoleWorld(t, role, client)
+			world.setBundlePublisher(capacityFailingBundlePublisher{})
+			task := world.createTask(t, "task-"+role+"-bundle-capacity")
+			orch := world.makeOrchestrator(WithRunWorkspaceCleaner(fixtureRunnerWorkspace{root: world.root}))
+			assertCapacityBundleRollback(t, world.db, world.tasks, world.runs, orch, task.TaskID, world.root, client.releaseSnapshot)
+		})
+	}
+}
+
+func assertCapacityBundleRollback(t *testing.T, db *gorm.DB, tasks *repository.TaskRepository, runs *repository.RunRepository, orch *Orchestrator, taskID, workspaceRoot string, releaseCalls func() []string) {
+	t.Helper()
+	tick, err := orch.Tick(context.Background(), TickRequest{DispatchLimit: 1})
+	if err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	if len(tick.DispatchedTasks) != 0 || len(tick.DispatchFailures) != 0 {
+		t.Fatalf("bundle capacity rejection must remain retry-pending: dispatched=%#v failures=%#v", tick.DispatchedTasks, tick.DispatchFailures)
+	}
+	current, err := tasks.GetByTaskID(context.Background(), taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.Status != model.TaskStatusRetryPending || current.AttemptCount != 0 || current.CurrentRunID != nil || current.LeaseUntil != nil {
+		t.Fatalf("bundle capacity rejection did not roll back task: %+v", current)
+	}
+	var storedRun model.Run
+	if err := db.Where("task_id = ?", taskID).First(&storedRun).Error; err != nil {
+		t.Fatalf("load run: %v", err)
+	}
+	if storedRun.Status != model.RunStatusInterrupted || storedRun.CompletedAt == nil {
+		t.Fatalf("bundle capacity rejection left unexpected run: %+v", storedRun)
+	}
+	if _, err := os.Stat(filepath.Join(workspaceRoot, "runs", storedRun.RunID)); !os.IsNotExist(err) {
+		t.Fatalf("bundle-rejected workspace still exists: %v", err)
+	}
+	if storedRun.ArtifactsPurgedAt == nil {
+		t.Fatalf("bundle-rejected workspace cleanup did not mark artifacts purged: %+v", storedRun)
+	}
+	releases := releaseCalls()
+	if len(releases) != 1 || releases[0] != storedRun.RunID {
+		t.Fatalf("bundle capacity rejection did not release reservation: %#v", releases)
+	}
+}
+
+func (c *statefulCapacityClient) releaseSnapshot() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.releaseCalls...)
+}
+
+func TestCleanupRolledBackCapacityWorkspaceMarksArtifactsPurged(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.RunReviewSkill{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	tasks := repository.NewTaskRepository(db)
+	runs := repository.NewRunRepository(db)
+	task := &model.Task{TaskID: "task-rollback-cleanup", DedupeKey: "rollback-cleanup", Type: "develop_from_issue", Role: "DeveloperWorker", Status: model.TaskStatusRetryPending}
+	if err := tasks.Create(ctx, task); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	completed := time.Now().UTC()
+	run := &model.Run{RunID: "run-rollback-cleanup", TaskID: task.TaskID, WorkerRole: task.Role, Status: model.RunStatusInterrupted, CompletedAt: &completed, ExternalSystem: "agent-runner", RunnerWorkspacePath: "/tmp/runner/run-rollback-cleanup"}
+	if err := runs.Create(ctx, run); err != nil {
+		t.Fatalf("create run: %v", err)
+	}
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "runs", run.RunID), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	orch := New(tasks, runs, WithRunWorkspaceCleaner(fixtureRunnerWorkspace{root: root}))
+	orch.cleanupRolledBackCapacityWorkspace(ctx, task, run)
+	if _, err := os.Stat(filepath.Join(root, "runs", run.RunID)); !os.IsNotExist(err) {
+		t.Fatalf("workspace still exists: %v", err)
+	}
+	stored, err := runs.GetByRunID(ctx, run.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.ArtifactsPurgedAt == nil || stored.ArtifactsPurgeStartedAt != nil || stored.ArtifactsPurgeClaimID != "" {
+		t.Fatalf("cleanup did not mark artifacts purged: %+v", stored)
+	}
+}
+
+type failingWorkspaceCleaner struct {
+	err     error
+	calls   int
+	lastCtx context.Context
+	onCall  func(context.Context)
+}
+
+func (c *failingWorkspaceCleaner) RemoveRunWorkspace(ctx context.Context, _, _ string) error {
+	c.calls++
+	c.lastCtx = ctx
+	if c.onCall != nil {
+		c.onCall(ctx)
+	}
+	return c.err
+}
+
+func TestCleanupRolledBackCapacityWorkspaceUsesBoundedTimeoutAndKeepsMarkerOnFailure(t *testing.T) {
+	if capacityRollbackCleanupTimeout != 5*time.Second {
+		t.Fatalf("capacity rollback cleanup timeout = %s, want 5s", capacityRollbackCleanupTimeout)
+	}
+	ctx := context.Background()
+	db, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := store.Migrate(db, &model.Task{}, &model.Run{}, &model.AgentExecution{}, &model.RunReviewSkill{}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	tasks := repository.NewTaskRepository(db)
+	runs := repository.NewRunRepository(db)
+	task := &model.Task{TaskID: "task-rollback-failure", DedupeKey: "rollback-failure", Type: "develop_from_issue", Role: "DeveloperWorker", Status: model.TaskStatusRetryPending}
+	if err := tasks.Create(ctx, task); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	completed := time.Now().UTC()
+	run := &model.Run{RunID: "run-rollback-failure", TaskID: task.TaskID, WorkerRole: task.Role, Status: model.RunStatusInterrupted, CompletedAt: &completed, ExternalSystem: "agent-runner"}
+	if err := runs.Create(ctx, run); err != nil {
+		t.Fatalf("create run: %v", err)
+	}
+	cleaner := &failingWorkspaceCleaner{err: errors.New("cleanup failed")}
+	orch := New(tasks, runs, WithRunWorkspaceCleaner(cleaner))
+	start := time.Now()
+	orch.cleanupRolledBackCapacityWorkspace(ctx, task, run)
+	if cleaner.calls != 1 {
+		t.Fatalf("cleaner calls = %d, want 1", cleaner.calls)
+	}
+	if deadline, ok := cleaner.lastCtx.Deadline(); !ok {
+		t.Fatal("cleanup context has no deadline")
+	} else if remaining := deadline.Sub(start); remaining > capacityRollbackCleanupTimeout+time.Second || remaining < capacityRollbackCleanupTimeout-time.Second {
+		t.Fatalf("cleanup deadline offset = %s, want ~%s", remaining, capacityRollbackCleanupTimeout)
+	}
+	stored, err := runs.GetByRunID(ctx, run.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.ArtifactsPurgedAt != nil {
+		t.Fatalf("failed cleanup must not mark artifacts purged: %+v", stored)
+	}
+}
+
+func TestReleaseRunnerCapacityLogsWarnOnSkippedBranches(t *testing.T) {
+	tests := []struct {
+		name   string
+		router TenantRunnerRouter
+		client ReviewerRunnerClient
+		run    *model.Run
+		field  string
+	}{
+		{
+			name:   "empty endpoint",
+			router: &fakeTenantRouter{pinned: map[string]ReviewerRunnerClient{}},
+			run:    &model.Run{RunID: "run-no-endpoint"},
+		},
+		{
+			name:   "router misses endpoint client",
+			router: &fakeTenantRouter{pinned: map[string]ReviewerRunnerClient{}},
+			run:    &model.Run{RunID: "run-missing-client", RunnerEndpoint: "http://runner-missing"},
+			field:  "endpoint",
+		},
+		{
+			name:   "client does not implement releaser",
+			client: &scriptedRunnerClient{},
+			run:    &model.Run{RunID: "run-no-releaser", RunnerEndpoint: "http://runner-a"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			core, logs := observer.New(zap.WarnLevel)
+			coordinator := NewAgentRunnerCoordinator(nil, nil, nil, test.client)
+			coordinator.logger = zap.New(core)
+			coordinator.router = test.router
+			coordinator.releaseRunnerCapacity(context.Background(), test.run)
+			if logs.Len() != 1 {
+				t.Fatalf("warn log count = %d, want 1: %#v", logs.Len(), logs.All())
+			}
+			entry := logs.All()[0]
+			if entry.Level != zap.WarnLevel || !strings.Contains(entry.Message, "skip runner capacity release") {
+				t.Fatalf("unexpected warning log: %+v", entry)
+			}
+			fields := entry.ContextMap()
+			if fields["run_id"] != test.run.RunID {
+				t.Fatalf("warning log run_id = %v, want %s", fields["run_id"], test.run.RunID)
+			}
+			if test.field != "" && fields[test.field] != test.run.RunnerEndpoint {
+				t.Fatalf("warning log %s = %v, want %s", test.field, fields[test.field], test.run.RunnerEndpoint)
 			}
 		})
 	}

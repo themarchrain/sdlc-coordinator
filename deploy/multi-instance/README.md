@@ -107,24 +107,32 @@ Runner 镜像自带 JDK 8/17/21（默认 21）、Node.js 24、npm、pnpm、Maven
    `mode=ready`、同一 `revision`，再执行后续业务操作。`/healthz` 的 200
    只表示进程存活。
 
-5. 初始化业务面（租户开通 + runner 指派）：
+5. 初始化业务面（租户开通 + Runner 池登记与绑定）：
 
    ```sh
    # 超管登录（会话为 http-only cookie）
    curl -c cookies.txt -X POST -H 'Content-Type: application/json' \
         -d '{"username":"superadmin","password":"<MULTI_SUPERADMIN_PASSWORD>"}' \
         http://127.0.0.1:8090/api/portal/auth/login
-   
-   # 指派 runner 池：租户 N 的任务轮询 runner-a/b 两个端点
+
+   # 登记 Runner 实例（返回 runner.id 供下一步绑定）
+   curl -b cookies.txt -X POST -H 'Content-Type: application/json' \
+        -d '{"name":"runner-a","endpoint_url":"http://runner-a:8081"}' \
+        http://127.0.0.1:8090/api/super-admin/runners
+   curl -b cookies.txt -X POST -H 'Content-Type: application/json' \
+        -d '{"name":"runner-b","endpoint_url":"http://runner-b:8081"}' \
+        http://127.0.0.1:8090/api/super-admin/runners
+
+   # 组织绑定 Runner 池：租户 N 的任务轮询 runner-a/b 两台实例
    curl -b cookies.txt -X PUT \
         -H 'Content-Type: application/json' \
-        -d '{"endpoints":["http://runner-a:8081","http://runner-b:8081"]}' \
+        -d '{"runner_ids":[<RUNNER_A_ID>,<RUNNER_B_ID>]}' \
         http://127.0.0.1:8090/api/super-admin/tenants/<TENANT_ID>/runner-assignments
    ```
 
-   单租户联调也可以只指派一个端点。运行配置保存在共享 MySQL 中，
-   因此未指派租户在两个 Coordinator 上回退同一个默认 Runner（样例为
-   runner-a）；需要两台 Runner 都承载业务时，应显式指派租户池。
+   单租户联调可以只绑定其中一台 Runner。Runner 池为空或不包含任何空闲
+   Runner 时创建组织返回 409 `no_available_runner`；未绑定 Runner 的组织
+   不会回退默认端点，必须先通过 Runner 池登记并向组织显式绑定。
 
 ## 测试替身 codex（无模型凭据联调）
 
@@ -191,10 +199,12 @@ A18 MySQL 断连/死锁/锁超时均报告
   MySQL、同一 `RESULT_CHANNEL_SECRET`），加入 nginx upstream，reload 即可。
   多实例无主从之分，调度、事件、恢复、限流全部经共享库竞争收敛。
 - **加 Runner**：起容器（独立命名卷、`AGENT_RUNNER_INTERNAL_TOKEN` 同值、
-  `AGENT_RUNNER_AUTHORIZATION_URL` 指向 LB），然后 `PUT runner-assignments`
-  把新端点追加进租户池。池内轮询立刻生效，无需重启协调器。
-- **缩容 Runner**：先从租户池移除该端点（不再接新任务），等在途执行收尾
-  （或按恢复策略被另一实例接管）后再停容器。
+  `AGENT_RUNNER_AUTHORIZATION_URL` 指向 LB），先 `POST /api/super-admin/runners`
+  登记新实例并取得 `runner.id`，再用 `PUT /api/super-admin/tenants/<TENANT_ID>/runner-assignments`
+  提交包含新 `runner_id` 的完整 `runner_ids` 集合。池内轮询立刻生效，无需重启协调器。
+- **缩容 Runner**：先用 `PUT runner-assignments` 从租户池移除该实例（不再接新任务），
+  等其上的在途执行收尾且工作区清理完成后再停容器；存在在途执行或未清理工作区时
+  解绑会返回 409 `runner_in_use`。
 - **缩容 Coordinator**：从 nginx upstream 摘除后 `stop`。注意 LB 探活/摘除
   先于停容器，避免 502 窗口。
 
@@ -211,9 +221,11 @@ A18 MySQL 断连/死锁/锁超时均报告
   Runner 先行是因为在途 CLI 执行只能由其所在 Runner 收尾。
 - **schema 迁移**：迁移经 MySQL 全局锁（GET_LOCK）串行化，双协调器同时启动
   只有一个执行迁移、另一个等待；先启动的实例承担迁移。滚动升级顺序：
-  1. 停一个协调器 → 替换镜像 → 启动（此时它执行新 schema 迁移）；
-  2. 确认健康后，逐台替换其余协调器；
-  3. Runner 镜像最后滚动替换（runner 协议随协调器兼容窗口验证）。
+  1. 先滚动替换全部 `agent-runner` 实例，并逐个验证 `GET /internal/capacity`
+     返回 200；
+  2. 再逐台替换 Coordinator：停一个协调器 → 替换镜像 → 启动（首个新实例执行
+     schema 迁移），确认健康后替换其余；
+  3. 升级后在超管 Runner 池确认实例登记与组织绑定。
   降级（新 schema → 旧代码）不在支持范围：先回滚代码再回滚 schema。
 - **MySQL 维护**：短暂重启协调器可自愈（连接池重建）；长维护建议全栈停机。
 
@@ -237,8 +249,9 @@ A18 MySQL 断连/死锁/锁超时均报告
 密钥只从环境注入（`.env` 不入库）；轮换 `MULTI_SECRET` 需滚动重启全部成员
 （会话 cookie 与在途回传 token 在旧密钥签发窗口内失效，属预期边界）。
 令牌不一致或 Runner 未配置时，受控通道与执行面按 fail-closed 返回 401/503，
-协调器把这类派发判为失败并记录原因。升级必须先替换 Coordinator 再替换
-Runner：旧 Coordinator 不发送执行面令牌，接上新 Runner 会得到 401。
+协调器把这类派发判为失败并记录原因。升级必须先升级 `agent-runner` 并验证
+`GET /internal/capacity` 返回 200，再升级 Coordinator：新 Coordinator 会探测
+Runner 容量，旧 Runner 缺少该路由返回 404 会被诊断为拒绝。
 
 ## 跨机部署差异
 
@@ -254,7 +267,6 @@ Runner：旧 Coordinator 不发送执行面令牌，接上新 Runner 会得到 4
    ```sh
    export MULTI_MYSQL_HOST=mysql.internal
    export MULTI_MYSQL_PORT=3306
-   export MULTI_DEFAULT_RUNNER_URL=http://runner-a.internal:8081
    export MULTI_RUNNER_AUTHORIZATION_URL=http://lb.internal/runner-authorization
    export MULTI_COORDINATOR_A_UPSTREAM=coordinator-a.internal:8080
    export MULTI_COORDINATOR_B_UPSTREAM=coordinator-b.internal:8080

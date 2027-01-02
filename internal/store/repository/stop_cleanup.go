@@ -8,16 +8,9 @@ import (
 )
 
 func stoppedCleanupQuery(db *gorm.DB, now time.Time) *gorm.DB {
-	leaseScope := "? || runs.run_id"
-	var leaseNow any = now
-	if db.Dialector.Name() == "mysql" {
-		leaseScope = "CONCAT(?, runs.run_id)"
-		leaseNow = gorm.Expr("NOW(6)")
-	}
-	return db.Model(&model.Run{}).
+	return withoutActiveDeveloperDeliveryLease(db.Model(&model.Run{}), db, now).
 		Where("runs.status IN ?", []model.RunStatus{model.RunStatusInterrupted, model.RunStatusSucceeded, model.RunStatusFailed, model.RunStatusBlocked}).
 		Where("EXISTS (SELECT 1 FROM stop_requests s WHERE s.run_id = runs.run_id AND s.task_id = runs.task_id AND s.delivery_status = ? AND s.confirmation_kind IN ?)", model.StopDeliveryConfirmed, []model.StopConfirmationKind{model.StopConfirmationNoRemoteTarget, model.StopConfirmationCreateBlocked, model.StopConfirmationExecutionExited}).
-		Where("NOT EXISTS (SELECT 1 FROM work_item_leases l WHERE l.scope = "+leaseScope+" AND l.lease_until > ?)", "developer-delivery:", leaseNow).
 		Where("NOT EXISTS (SELECT 1 FROM action_admissions a WHERE a.run_id = runs.run_id AND a.kind IN ? AND a.not_sent_at IS NULL AND a.completed_at IS NULL)", []model.ActionKind{model.ActionGitCommit, model.ActionGitPush}).
 		Where("NOT EXISTS (SELECT 1 FROM action_admissions a WHERE a.run_id = runs.run_id AND a.kind = ? AND a.not_sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM merge_gate_audits m WHERE m.task_id = a.task_id AND m.run_id = a.run_id AND m.decision = ?))", model.ActionAutoMerge, "merged").
 		Where("NOT EXISTS (SELECT 1 FROM action_admissions a WHERE a.run_id = runs.run_id AND a.kind = ? AND a.not_sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM writebacks w WHERE w.dedupe_key = a.action_key AND w.task_id = a.task_id AND w.run_id = a.run_id AND w.status = ?))", model.ActionWriteback, model.WritebackStatusSucceeded).

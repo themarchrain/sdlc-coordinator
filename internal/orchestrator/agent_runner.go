@@ -205,8 +205,8 @@ func pinRunnerSelectionOnRun(ctx context.Context, runs RunRepository, run *model
 	}
 }
 
-// attemptForTask 解析派发尝试：nil 路由回退单端点直连（Endpoint 留空 =
-// projection 不记录端点，观测走默认客户端，与既有行为一致）。
+// attemptForTask 解析派发尝试：nil 路由使用单端点直连（Endpoint 留空 =
+// projection 不记录端点，观测走直连客户端，与既有行为一致）。
 func (c *AgentRunnerCoordinator) attemptForTask(ctx context.Context, task *model.Task) (RunnerAttempt, error) {
 	if c.router == nil {
 		return RunnerAttempt{Client: c.runner}, nil
@@ -217,8 +217,8 @@ func (c *AgentRunnerCoordinator) attemptForTask(ctx context.Context, task *model
 // resolveAndPinEndpoint 在准备之前解析并钉住 run 归属端点：准备、任务包
 // 投递、执行、commit/push、清理全链按同一端点寻址——独立卷下别的 runner
 // 既没有该 run 的仓库也没有 Agent 的修改。已有钉住值直接沿用（崩溃恢复/
-// 重建路径不换 runner）；单端点直连形态返回空串（默认端点语义）。条件写
-// 后重读以库内值为准（并发方可能已钉住）。
+// 重建路径不换 runner）；单端点直连形态返回空串（由直连客户端寻址，
+// 不写端点列）。条件写后重读以库内值为准（并发方可能已钉住）。
 func (c *AgentRunnerCoordinator) resolveAndPinEndpoint(ctx context.Context, task *model.Task, run *model.Run) (string, error) {
 	return c.resolveAndPinEndpointWithCandidate(ctx, task, run, nil)
 }
@@ -580,7 +580,7 @@ func (c *AgentRunnerCoordinator) startWithCandidate(ctx context.Context, task *m
 }
 
 // attemptOnRecordedEndpoint 把尝试改钉到已记录的端点：有池客户端用池客户端，
-// 否则回退默认直连；不含 Next（收敛路径禁止轮换）。
+// 否则使用单端点直连客户端；不含 Next（收敛路径禁止轮换）。
 func (c *AgentRunnerCoordinator) attemptOnRecordedEndpoint(attempt RunnerAttempt, endpoint string) RunnerAttempt {
 	endpoint = strings.TrimSpace(endpoint)
 	if endpoint == "" {
@@ -599,7 +599,7 @@ func (c *AgentRunnerCoordinator) attemptOnRecordedEndpoint(attempt RunnerAttempt
 }
 
 // executionClient 返回观测执行的客户端：优先按 projection 记录的端点钉住
-// （池亲和），无记录或路由未知时回退默认客户端。
+// （池亲和），无记录或路由未知时使用单端点直连客户端。
 func (c *AgentRunnerCoordinator) executionClient(stored *model.AgentExecution) ReviewerRunnerClient {
 	if c.router != nil && stored != nil {
 		if pinned, ok := c.router.ClientForEndpoint(stored.RunnerEndpoint); ok {

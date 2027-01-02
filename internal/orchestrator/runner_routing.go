@@ -16,13 +16,14 @@ var ErrRunnerPoolEmpty = errors.New("runner pool is empty")
 
 // TenantRunnerRouter 是租户 runner 池的派发路由端口：
 // 任务 → 租户 → 端点池 → 池内轮询。实现方保证同一租户的池互不交叉
-// （隔离红线测试），未指派租户回退默认池。nil 路由 = 单端点
-// 直连（既有行为）。
+// （隔离红线测试）；租户池为空时返回 ErrRunnerPoolEmpty，不回退默认
+// 端点。nil 路由 = 单端点直连（既有行为）。
 type TenantRunnerRouter interface {
 	// AttemptForTask 返回任务派发的首个端点尝试。
 	AttemptForTask(ctx context.Context, task *model.Task) (RunnerAttempt, error)
-	// ClientForEndpoint 返回钉在指定端点上的客户端（观测亲和）；端点未知
-	// 时 ok=false，调用方回退默认客户端。
+	// ClientForEndpoint 返回钉在指定端点上的客户端（观测亲和）；池实现
+	// 按 URL 缓存构造客户端，非空端点均命中，空端点或实现无法识别时
+	// ok=false。
 	ClientForEndpoint(endpoint string) (ReviewerRunnerClient, bool)
 }
 

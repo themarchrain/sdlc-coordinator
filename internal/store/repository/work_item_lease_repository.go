@@ -11,6 +11,10 @@ import (
 	"gorm.io/gorm"
 )
 
+// DeveloperDeliveryLeaseScopePrefix 是交付执行权租约作用域前缀；每个 run 的
+// 作用域为前缀 + runID。
+const DeveloperDeliveryLeaseScopePrefix = "developer-delivery:"
+
 type WorkItemLeaseRepository struct {
 	db *gorm.DB
 }

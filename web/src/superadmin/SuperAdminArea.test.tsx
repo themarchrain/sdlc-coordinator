@@ -697,3 +697,96 @@ describe('portal gate for super admins', () => {
     expect(await screen.findByText('组织信息')).toBeInTheDocument()
   })
 })
+
+describe('SuperAdmin runner error paths', () => {
+  it('refreshes the runner pool and resets the selected runner after assignment conflict', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(portalApi, 'superListTenants').mockResolvedValue({ tenants })
+    const idleB: PortalRunner = { ...availableRunner, id: 12, name: 'runner-b', endpoint_url: 'http://runner-b:8081' }
+    const assignedA: PortalRunner = {
+      ...availableRunner, tenant_id: 2, tenant_slug: 'beta', tenant_display_name: 'Beta 组织', tenant_status: 'disabled',
+    }
+    const listRunners = vi.spyOn(portalApi, 'superListRunners')
+      .mockResolvedValueOnce(runnerPool([availableRunner]))
+      .mockResolvedValueOnce(runnerPool([assignedA, idleB]))
+    const created = vi.spyOn(portalApi, 'superCreateTenant').mockRejectedValue(
+      new PortalApiError(409, 'runner_endpoint_assigned', 'runner endpoint already assigned'),
+    )
+    const errorFeedback = vi.spyOn(feedback.message, 'error')
+    render(
+      <MemoryRouter initialEntries={['/super-admin/tenants']}>
+        <Routes>
+          <Route path="/super-admin/tenants" element={<TenantsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await user.click(await screen.findByRole('button', { name: /新建组织/ }))
+    expect(await screen.findByText('当前空闲 Runner：1 台')).toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '绑定 Runner' }))
+    fireEvent.click(await screen.findByText('runner-a · http://runner-a:8081'))
+    await user.type(await screen.findByLabelText('组织标识'), 'gamma')
+    await user.type(screen.getByLabelText('组织名称'), 'Gamma 组织')
+    await user.click(screen.getByRole('button', { name: /创\s*建/ }))
+
+    await waitFor(() => expect(created).toHaveBeenCalledWith('gamma', 'Gamma 组织', 10))
+    await waitFor(() => expect(listRunners).toHaveBeenCalledTimes(2))
+    expect(errorFeedback).toHaveBeenCalled()
+    expect(await screen.findByText('当前空闲 Runner：1 台')).toBeInTheDocument()
+    const selection = screen.getByRole('combobox', { name: '绑定 Runner' }).closest('.ant-select')
+    expect(selection?.textContent).toContain('自动绑定 1 台空闲 Runner')
+  })
+
+  it('loads tenant detail sections independently and retries the failed section', async () => {
+    const user = userEvent.setup()
+    const members = vi.spyOn(portalApi, 'superListTenantMembers')
+      .mockRejectedValueOnce(new Error('members unavailable'))
+      .mockResolvedValueOnce({
+        members: [{ user_id: 11, username: 'admin', role: 'tenant_admin', created_at: '2026-09-01T00:00:00Z' }],
+      })
+    vi.spyOn(portalApi, 'superListInviteCodes').mockResolvedValue({ invite_codes: [] })
+    vi.spyOn(portalApi, 'superListRunnerAssignments').mockResolvedValue({ runner_assignments: [] })
+    vi.spyOn(portalApi, 'superListRunners').mockResolvedValue(runnerPool([availableRunner]))
+
+    render(
+      <MemoryRouter initialEntries={['/super-admin/tenants/1']}>
+        <Routes>
+          <Route path="/super-admin/tenants/:id" element={<TenantDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    expect(await screen.findByRole('checkbox', { name: /runner-a/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '重新加载' }))
+    expect(await screen.findByText('admin')).toBeInTheDocument()
+    expect(members).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps save success separate from a failed post-save reload', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(portalApi, 'superListTenantMembers').mockResolvedValue({ members: [] })
+    vi.spyOn(portalApi, 'superListInviteCodes').mockResolvedValue({ invite_codes: [] })
+    vi.spyOn(portalApi, 'superListRunnerAssignments')
+      .mockResolvedValueOnce({ runner_assignments: [] })
+      .mockRejectedValueOnce(new Error('reload unavailable'))
+    vi.spyOn(portalApi, 'superListRunners').mockResolvedValue(runnerPool([availableRunner]))
+    const replace = vi.spyOn(portalApi, 'superReplaceRunnerAssignments').mockResolvedValue({ ok: true })
+    const success = vi.spyOn(feedback.message, 'success')
+    const error = vi.spyOn(feedback.message, 'error')
+
+    render(
+      <MemoryRouter initialEntries={['/super-admin/tenants/1']}>
+        <Routes>
+          <Route path="/super-admin/tenants/:id" element={<TenantDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await user.click(await screen.findByRole('checkbox', { name: /runner-a/ }))
+    await user.click(screen.getByRole('button', { name: /保\s*存/ }))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(1, [10]))
+    await waitFor(() => expect(success).toHaveBeenCalledWith('Runner 指派已更新'))
+    expect(await screen.findByText('数据加载失败')).toBeInTheDocument()
+    expect(error).not.toHaveBeenCalledWith('更新失败')
+  })
+})

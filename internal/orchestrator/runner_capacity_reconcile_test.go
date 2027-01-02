@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 
 	"sdlc-coordinator/internal/model"
@@ -191,5 +192,70 @@ func TestObserveReplayCapacityRejectionUsesCreateStage(t *testing.T) {
 	stored, lookupErr := w.executions.GetByRunID(ctx, w.run.RunID)
 	if lookupErr != nil || stored.Status != model.AgentExecutionStatusDispatching {
 		t.Fatalf("observe replay must leave intent for orchestrator rollback: %+v err=%v", stored, lookupErr)
+	}
+}
+
+type failingRunLookupRepository struct {
+	RunRepository
+	err error
+}
+
+func (r failingRunLookupRepository) GetByRunID(context.Context, string) (*model.Run, error) {
+	return nil, r.err
+}
+
+type staticRunLookupRepository struct {
+	RunRepository
+	run *model.Run
+}
+
+func (r staticRunLookupRepository) GetByRunID(context.Context, string) (*model.Run, error) {
+	return r.run, nil
+}
+
+type failingTaskLookupRepository struct {
+	TaskRepository
+	err error
+}
+
+func (r failingTaskLookupRepository) GetByTaskID(context.Context, string) (*model.Task, error) {
+	return nil, r.err
+}
+
+func TestHandleRunnerReconcileCapacityErrorPreservesLookupErrorChain(t *testing.T) {
+	errRunLookup := errors.New("run lookup failed")
+	errTaskLookup := errors.New("task lookup failed")
+	tests := []struct {
+		name string
+		runs RunRepository
+		want error
+	}{
+		{name: "run lookup", runs: failingRunLookupRepository{err: errRunLookup}, want: errRunLookup},
+		{
+			name: "task lookup",
+			runs: staticRunLookupRepository{run: &model.Run{RunID: "run-chain", TaskID: "task-chain", Status: model.RunStatusRunning}},
+			want: errTaskLookup,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			tasks := failingTaskLookupRepository{err: errTaskLookup}
+			orch := New(tasks, test.runs)
+			cause := capacityStageError(capacityStageCreate, capacityRejectedHTTPError())
+			err := orch.handleRunnerReconcileCapacityError(context.Background(), "run-chain", cause)
+			if !errors.Is(err, ErrRunnerCapacityExhausted) {
+				t.Fatalf("err = %v, want ErrRunnerCapacityExhausted", err)
+			}
+			if !isRunnerCapacityExhausted(err) {
+				t.Fatalf("err = %v, want capacity error chain", err)
+			}
+			if !errors.Is(err, test.want) {
+				t.Fatalf("err = %v, want errors.Is(%v)", err, test.want)
+			}
+			var httpErr *runner.HTTPError
+			if !errors.As(err, &httpErr) || httpErr.StatusCode != http.StatusServiceUnavailable {
+				t.Fatalf("err = %v, want 503 HTTPError in chain", err)
+			}
+		})
 	}
 }

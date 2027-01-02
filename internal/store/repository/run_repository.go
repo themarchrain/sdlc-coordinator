@@ -278,23 +278,10 @@ func (r *RunRepository) ListCapacityDeferredForArtifactCleanup(ctx context.Conte
 	if limit <= 0 {
 		limit = 10
 	}
-	leaseScope := "? || runs.run_id"
-	var leaseNow any = now
-	if r.db.Dialector.Name() == "mysql" {
-		leaseScope = "CONCAT(?, runs.run_id)"
-		leaseNow = gorm.Expr("NOW(6)")
-	}
 	var runs []model.Run
-	query := applyArtifactRetentionFilter(r.db.WithContext(ctx).Model(&model.Run{}), scope)
+	query := applyCapacityRollbackCleanupEligibility(applyArtifactRetentionFilter(r.db.WithContext(ctx).Model(&model.Run{}), scope), r.db, now)
 	if err := query.
-		Where("runs.status = ?", model.RunStatusInterrupted).
 		Where("runs.completed_at IS NOT NULL AND runs.artifacts_purged_at IS NULL AND (runs.artifacts_purge_started_at IS NULL OR runs.artifacts_purge_started_at <= ?)", staleBefore).
-		Where("NOT EXISTS (SELECT 1 FROM stop_requests s WHERE s.run_id = runs.run_id)").
-		Where("NOT EXISTS (SELECT 1 FROM agent_executions ae WHERE ae.run_id = runs.run_id)").
-		Where("NOT EXISTS (SELECT 1 FROM tasks current_tasks WHERE current_tasks.task_id = runs.task_id AND current_tasks.current_run_id = runs.run_id)").
-		Where("NOT EXISTS (SELECT 1 FROM work_item_leases l WHERE l.scope = "+leaseScope+" AND l.lease_until > ?)", "developer-delivery:", leaseNow).
-		Where("NOT EXISTS (SELECT 1 FROM writebacks wb WHERE wb.run_id = runs.run_id AND (wb.status IS NULL OR wb.status NOT IN ?))", []model.WritebackStatus{model.WritebackStatusSucceeded, model.WritebackStatusFailed, model.WritebackStatusSkipped}).
-		Where("NOT EXISTS (SELECT 1 FROM effects e WHERE e.run_id = runs.run_id AND (e.status IS NULL OR e.status NOT IN ?))", []model.EffectStatus{model.EffectStatusSucceeded, model.EffectStatusFailed, model.EffectStatusSkipped, model.EffectStatusDeliveryUnverified}).
 		Order("runs.completed_at ASC").
 		Order("runs.id ASC").
 		Select("runs.*").
@@ -305,26 +292,45 @@ func (r *RunRepository) ListCapacityDeferredForArtifactCleanup(ctx context.Conte
 	return runs, nil
 }
 
+// CapacityRollbackCleanupReady 报告容量回滚遗留的 interrupted run 是否满足
+// 立即清理条件：不是任务当前 run、无执行投影、无活跃交付租约、无未终态
+// writeback/effect。
+func (r *RunRepository) CapacityRollbackCleanupReady(ctx context.Context, runID string, now time.Time) (bool, error) {
+	if strings.TrimSpace(runID) == "" {
+		return false, nil
+	}
+	var run model.Run
+	err := r.db.WithContext(ctx).Select("run_id", "status").Where("run_id = ?", runID).Take(&run).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("load run for capacity rollback cleanup readiness: %w", err)
+	}
+	if run.Status != model.RunStatusInterrupted {
+		return false, nil
+	}
+	query := applyCapacityRollbackCleanupEligibility(r.db.WithContext(ctx).Model(&model.Run{}), r.db, now)
+	var count int64
+	if err := query.Where("runs.run_id = ?", runID).Count(&count).Error; err != nil {
+		return false, fmt.Errorf("check capacity rollback cleanup readiness: %w", err)
+	}
+	return count > 0, nil
+}
+
 // ListExpiredTerminalForDisabledTenantCleanup 列出停用组织已过保留期的终态
 // run：无在途执行、无活跃交付租约、尚未完成产物清理。
 func (r *RunRepository) ListExpiredTerminalForDisabledTenantCleanup(ctx context.Context, scope ArtifactRetentionScope, staleBefore, now time.Time, limit int) ([]model.Run, error) {
 	if limit <= 0 {
 		limit = 10
 	}
-	leaseScope := "? || runs.run_id"
-	var leaseNow any = now
-	if r.db.Dialector.Name() == "mysql" {
-		leaseScope = "CONCAT(?, runs.run_id)"
-		leaseNow = gorm.Expr("NOW(6)")
-	}
 	var runs []model.Run
-	query := applyArtifactRetentionFilter(r.db.WithContext(ctx).Model(&model.Run{}), scope)
+	query := withoutActiveDeveloperDeliveryLease(applyArtifactRetentionFilter(r.db.WithContext(ctx).Model(&model.Run{}), scope), r.db, now)
 	if err := query.
 		Where("runs.status IN ?", []model.RunStatus{model.RunStatusSucceeded, model.RunStatusFailed, model.RunStatusBlocked, model.RunStatusInterrupted}).
 		Where("runs.completed_at IS NOT NULL AND runs.artifacts_purged_at IS NULL AND (runs.artifacts_purge_started_at IS NULL OR runs.artifacts_purge_started_at <= ?)", staleBefore).
 		Where("NOT EXISTS (SELECT 1 FROM agent_executions ae WHERE ae.run_id = runs.run_id AND ae.status IN ?)",
 			[]model.AgentExecutionStatus{model.AgentExecutionStatusDispatching, model.AgentExecutionStatusAccepted, model.AgentExecutionStatusStarting, model.AgentExecutionStatusRunning}).
-		Where("NOT EXISTS (SELECT 1 FROM work_item_leases l WHERE l.scope = "+leaseScope+" AND l.lease_until > ?)", "developer-delivery:", leaseNow).
 		Order("runs.completed_at ASC").
 		Order("runs.id ASC").
 		Select("runs.*").

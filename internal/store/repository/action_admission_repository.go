@@ -179,7 +179,7 @@ func ActionAdmissionScope(request ActionAdmissionRequest) (string, error) {
 	case model.ActionExecutionCreate:
 		return "execution-create:" + request.ActionKey, nil
 	case model.ActionGitCommit, model.ActionGitPush:
-		return "developer-delivery:" + request.RunID, nil
+		return DeveloperDeliveryLeaseScopePrefix + request.RunID, nil
 	case model.ActionWriteback:
 		return "codehost-writeback:" + request.ActionKey, nil
 	case model.ActionIMMessage:
