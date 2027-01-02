@@ -3,6 +3,7 @@ package endpoint
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"sort"
 	"strings"
@@ -25,12 +26,23 @@ func Normalize(raw string) (string, error) {
 		return "", fmt.Errorf("%w: %w", ErrInvalidEndpointURL, err)
 	}
 	scheme := strings.ToLower(parsed.Scheme)
-	host := strings.ToLower(parsed.Host)
+	host := strings.ToLower(parsed.Hostname())
+	port := parsed.Port()
 	if (scheme != "http" && scheme != "https") || strings.TrimSpace(host) == "" {
 		return "", ErrInvalidEndpointURL
 	}
+	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
+		port = ""
+	}
+	switch {
+	case port != "":
+		parsed.Host = net.JoinHostPort(host, port)
+	case strings.Contains(host, ":"):
+		parsed.Host = "[" + host + "]"
+	default:
+		parsed.Host = host
+	}
 	parsed.Scheme = scheme
-	parsed.Host = host
 	parsed.Path = strings.TrimRight(parsed.Path, "/")
 	parsed.RawPath = ""
 	return parsed.String(), nil

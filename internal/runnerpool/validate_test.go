@@ -70,6 +70,11 @@ func TestNormalizeEndpointURL(t *testing.T) {
 		{name: "uppercase scheme host and trailing slash", raw: " HTTP://Runner-1:8081/ ", want: "http://runner-1:8081"},
 		{name: "path trailing slashes trimmed", raw: "HTTPS://Runner.Example:8443/api///", want: "https://runner.example:8443/api"},
 		{name: "plain endpoint unchanged", raw: "http://runner-1:8081", want: "http://runner-1:8081"},
+		{name: "http default port stripped", raw: "HTTP://Runner-1:80/", want: "http://runner-1"},
+		{name: "https default port stripped", raw: "HTTPS://Runner-1:443/", want: "https://runner-1"},
+		{name: "http non-default port kept", raw: "http://runner-1:8081/", want: "http://runner-1:8081"},
+		{name: "https ipv6 default port stripped", raw: "https://[::1]:443/", want: "https://[::1]"},
+		{name: "http ipv6 non-default port kept", raw: "http://[::1]:8081/", want: "http://[::1]:8081"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := NormalizeEndpointURL(tc.raw)
@@ -89,13 +94,25 @@ func TestNormalizeEndpointURL(t *testing.T) {
 }
 
 func TestValidateAssignmentsNormalizesDuplicates(t *testing.T) {
-	assignments := []AssignmentShape{
-		{TenantID: 7, EndpointURL: "HTTP://Shared-Runner:8081/"},
-		{TenantID: 8, EndpointURL: "http://shared-runner:8081"},
-	}
-	err := ValidateAssignments(assignments, map[uint]bool{7: true, 8: true})
-	if !errors.Is(err, ErrSharedEndpoint) {
-		t.Fatalf("normalized duplicate endpoint error = %v, want ErrSharedEndpoint", err)
+	for _, tc := range []struct {
+		name   string
+		first  string
+		second string
+	}{
+		{name: "case and trailing slash", first: "HTTP://Shared-Runner:8081/", second: "http://shared-runner:8081"},
+		{name: "http default port", first: "http://runner-1", second: "http://runner-1:80"},
+		{name: "https default port", first: "https://runner-1", second: "https://runner-1:443"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assignments := []AssignmentShape{
+				{TenantID: 7, EndpointURL: tc.first},
+				{TenantID: 8, EndpointURL: tc.second},
+			}
+			err := ValidateAssignments(assignments, map[uint]bool{7: true, 8: true})
+			if !errors.Is(err, ErrSharedEndpoint) {
+				t.Fatalf("normalized duplicate endpoint error = %v, want ErrSharedEndpoint", err)
+			}
+		})
 	}
 }
 
@@ -153,4 +170,38 @@ func TestValidateAssignmentsWithDefault(t *testing.T) {
 			t.Fatalf("normalized default collision error = %v, want ErrSharedEndpoint", err)
 		}
 	})
+	for _, tc := range []struct {
+		name             string
+		assignedEndpoint string
+		defaultEndpoint  string
+	}{
+		{
+			name:             "http default endpoint with explicit port",
+			assignedEndpoint: "http://runner-1",
+			defaultEndpoint:  "http://runner-1:80",
+		},
+		{
+			name:             "http explicit port with bare default endpoint",
+			assignedEndpoint: "http://runner-1:80",
+			defaultEndpoint:  "http://runner-1",
+		},
+		{
+			name:             "https default endpoint with explicit port",
+			assignedEndpoint: "https://runner-1",
+			defaultEndpoint:  "https://runner-1:443",
+		},
+		{
+			name:             "https explicit port with bare default endpoint",
+			assignedEndpoint: "https://runner-1:443",
+			defaultEndpoint:  "https://runner-1",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assignments := []AssignmentShape{{TenantID: 7, EndpointURL: tc.assignedEndpoint}}
+			err := ValidateAssignmentsWithDefault(assignments, tenants, tc.defaultEndpoint)
+			if !errors.Is(err, ErrSharedEndpoint) || !strings.Contains(err.Error(), "default runner endpoint") {
+				t.Fatalf("equivalent default endpoint collision error = %v, want ErrSharedEndpoint naming default runner endpoint", err)
+			}
+		})
+	}
 }

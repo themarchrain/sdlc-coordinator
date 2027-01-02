@@ -277,15 +277,13 @@ func (service *Service) ReplaceRunnerAssignments(ctx context.Context, actor *Act
 		return ErrInvalidInput
 	}
 	err := service.inTx(ctx, func(ctx context.Context) error {
-		if strings.TrimSpace(service.defaultRunnerEndpoint) != "" {
-			if err := service.repo(ctx).LockRunnerAssignmentValidation(ctx); err != nil {
-				return err
-			}
+		if err := service.repo(ctx).LockRunnerAssignmentValidation(ctx); err != nil {
+			return err
 		}
 		if _, err := service.repo(ctx).GetTenant(ctx, tenantID); err != nil {
 			return err
 		}
-		if err := service.validateReplaceRunnerAssignmentsDefaultEndpoint(ctx, tenantID, cleaned); err != nil {
+		if err := service.validateReplaceRunnerAssignments(ctx, tenantID, cleaned); err != nil {
 			return err
 		}
 		if err := service.repo(ctx).ReplaceRunnerAssignments(ctx, tenantID, cleaned); err != nil {
@@ -302,14 +300,33 @@ func (service *Service) ReplaceRunnerAssignments(ctx context.Context, actor *Act
 	return err
 }
 
-func (service *Service) validateReplaceRunnerAssignmentsDefaultEndpoint(ctx context.Context, tenantID uint, endpoints []string) error {
-	defaultEndpoint := strings.TrimSpace(service.defaultRunnerEndpoint)
-	if defaultEndpoint == "" {
-		return nil
-	}
+func (service *Service) validateReplaceRunnerAssignments(ctx context.Context, tenantID uint, endpoints []string) error {
 	rows, err := service.repo(ctx).ListAllRunnerAssignments(ctx)
 	if err != nil {
 		return err
+	}
+	current := make(map[string]struct{}, len(endpoints))
+	for _, endpoint := range endpoints {
+		current[endpoint] = struct{}{}
+	}
+	shapes := make([]runnerendpoint.AssignmentShape, 0, len(rows)+len(endpoints))
+	for _, row := range rows {
+		if row.TenantID == tenantID {
+			continue
+		}
+		normalized, err := runnerendpoint.Normalize(row.EndpointURL)
+		if err != nil {
+			return fmt.Errorf("tenant %d endpoint %q: %w", row.TenantID, row.EndpointURL, err)
+		}
+		// 原样相同的端点留给唯一索引裁决，保留重复键错误分类。
+		if _, conflict := current[normalized]; conflict && row.EndpointURL != normalized {
+			return fmt.Errorf("%w: endpoint %q is already assigned to tenant %d", ErrRunnerEndpointAssigned, normalized, row.TenantID)
+		}
+		shapes = append(shapes, runnerendpoint.AssignmentShape{TenantID: row.TenantID, EndpointURL: normalized})
+	}
+	defaultEndpoint := strings.TrimSpace(service.defaultRunnerEndpoint)
+	if defaultEndpoint == "" {
+		return nil
 	}
 	summaries, err := service.repo(ctx).ListTenantSummaries(ctx)
 	if err != nil {
@@ -318,13 +335,6 @@ func (service *Service) validateReplaceRunnerAssignmentsDefaultEndpoint(ctx cont
 	knownTenants := make(map[uint]bool, len(summaries))
 	for _, summary := range summaries {
 		knownTenants[summary.ID] = true
-	}
-	shapes := make([]runnerendpoint.AssignmentShape, 0, len(rows)+len(endpoints))
-	for _, row := range rows {
-		if row.TenantID == tenantID {
-			continue
-		}
-		shapes = append(shapes, runnerendpoint.AssignmentShape{TenantID: row.TenantID, EndpointURL: row.EndpointURL})
 	}
 	for _, endpoint := range endpoints {
 		shapes = append(shapes, runnerendpoint.AssignmentShape{TenantID: tenantID, EndpointURL: endpoint})
