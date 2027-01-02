@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { ConfigProvider } from 'antd'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,6 +21,7 @@ const baseView: TenantConfigurationView = {
       effort: 'high',
       role_providers: { developer: 'claude-cli', reviewer: '', tester: 'pi-cli' },
       role_efforts: { developer: '', reviewer: 'xhigh', tester: '' },
+      role_task_timeouts: { developer: '120m', reviewer: '', tester: '30m' },
       task_timeout: '45m',
     },
   },
@@ -43,6 +45,7 @@ const richView: TenantConfigurationView = {
       effort: 'high',
       role_providers: { developer: 'claude-cli', reviewer: '', tester: 'pi-cli' },
       role_efforts: { developer: '', reviewer: 'xhigh', tester: '' },
+      role_task_timeouts: { developer: '120m', reviewer: '', tester: '30m' },
       task_timeout: '45m',
     },
   },
@@ -67,6 +70,14 @@ function effective(role: 'developer' | 'reviewer' | 'tester') {
   return roleRow(role).querySelector('.agent-role-effective') as HTMLElement
 }
 
+function effectiveChips(role: 'developer' | 'reviewer' | 'tester') {
+  return [...effective(role).querySelectorAll('.agent-effective-chip')] as HTMLElement[]
+}
+
+function timeoutField(input: HTMLElement) {
+  return input.closest('.agent-timeout-field') as HTMLElement
+}
+
 async function choose(triggerName: string, optionLabel: string) {
   fireEvent.click(trigger(triggerName))
   const listbox = await screen.findByRole('listbox')
@@ -87,7 +98,7 @@ describe('OrgAgentSettingsPage', () => {
 
     const { container } = renderPage()
     expect(await screen.findByText('组织默认配置')).toBeInTheDocument()
-    expect(container.querySelector('.page-heading__eyebrow')).toHaveTextContent('智能体设置')
+    expect(container.querySelector('.page-heading__eyebrow')).toHaveTextContent('组织管理')
     expect(screen.queryByRole('heading', { name: '智能体设置' })).not.toBeInTheDocument()
     expect(screen.queryByText('组织管理 / 组织配置')).not.toBeInTheDocument()
     expect(screen.getByText('默认 Agent')).toBeInTheDocument()
@@ -95,13 +106,18 @@ describe('OrgAgentSettingsPage', () => {
     expect(screen.getByLabelText('单任务超时（分钟）')).toBeInTheDocument()
 
     expect(trigger('默认 Agent')).toHaveTextContent('Codex')
+    expect(trigger('审查 Agent')).toHaveTextContent(/^默认$/)
     const effortTrigger = trigger('默认思考强度')
     expect(effortTrigger).toHaveTextContent('高')
     const brain = effortTrigger.querySelector('svg[aria-hidden="true"]')
     expect(brain).toBeTruthy()
     expect(brain).toHaveAttribute('stroke', 'currentColor')
+    expect(brain?.querySelectorAll('path')).toHaveLength(8)
+    expect(brain?.querySelector('path')).toHaveAttribute('d', 'M12 18V5')
 
     expect(screen.getByText('按角色独立覆盖')).toBeInTheDocument()
+    expect(screen.getByText('角色覆盖')).toBeInTheDocument()
+    expect(screen.getByText('继承默认')).toBeInTheDocument()
     const rolesCard = screen.getByText('按角色独立覆盖').closest('section') as HTMLElement
     expect(rolesCard.querySelector('p')).toBeNull()
     for (const roleName of ['DeveloperWorker（开发）', 'ReviewerWorker（审查）', 'TesterWorker（测试）']) {
@@ -124,29 +140,57 @@ describe('OrgAgentSettingsPage', () => {
     renderPage()
     await screen.findByText('组织默认配置')
 
-    expect(within(effective('developer')).getByText('Claude Code')).toBeInTheDocument()
-    expect(within(effective('developer')).getByText('角色覆盖')).toBeInTheDocument()
-    expect(within(effective('developer')).getByText('高')).toBeInTheDocument()
-    expect(within(effective('developer')).getByText('组织默认')).toBeInTheDocument()
-    expect(within(effective('reviewer')).getByText('Codex')).toBeInTheDocument()
-    expect(within(effective('reviewer')).getByText('组织默认')).toBeInTheDocument()
-    expect(within(effective('reviewer')).getByText('超高')).toBeInTheDocument()
-    expect(within(effective('reviewer')).getByText('角色覆盖')).toBeInTheDocument()
-    expect(within(effective('tester')).getByText('Pi')).toBeInTheDocument()
-    expect(within(effective('tester')).getByText('高')).toBeInTheDocument()
+    const developerChips = effectiveChips('developer')
+    expect(developerChips).toHaveLength(3)
+    expect(developerChips[0]).toHaveTextContent('Claude Code')
+    expect(developerChips[0]).toHaveAttribute('title', '角色覆盖')
+    expect(developerChips[0]).toHaveClass('agent-effective-chip--override')
+    expect(developerChips[1]).toHaveTextContent('高')
+    expect(developerChips[1]).toHaveAttribute('title', '组织默认')
+    expect(developerChips[1]).not.toHaveClass('agent-effective-chip--override')
+    expect(developerChips[2]).toHaveTextContent('120m')
+    expect(developerChips[2]).toHaveAttribute('title', '角色覆盖')
+    expect(developerChips[2]).toHaveClass('agent-effective-chip--override')
+
+    const reviewerChips = effectiveChips('reviewer')
+    expect(reviewerChips[0]).toHaveTextContent('Codex')
+    expect(reviewerChips[0]).toHaveAttribute('title', '组织默认')
+    expect(reviewerChips[1]).toHaveTextContent('超高')
+    expect(reviewerChips[1]).toHaveAttribute('title', '角色覆盖')
+    expect(reviewerChips[2]).toHaveTextContent('45m')
+    expect(reviewerChips[2]).toHaveAttribute('title', '组织默认')
+    expect(reviewerChips[2]).not.toHaveClass('agent-effective-chip--override')
+
+    const testerChips = effectiveChips('tester')
+    expect(testerChips[0]).toHaveTextContent('Pi')
+    expect(testerChips[0]).toHaveAttribute('title', '角色覆盖')
+    expect(testerChips[1]).toHaveTextContent('高')
+    expect(testerChips[1]).toHaveAttribute('title', '组织默认')
+    expect(testerChips[2]).toHaveTextContent('30m')
+    expect(testerChips[2]).toHaveAttribute('title', '角色覆盖')
 
     await choose('默认 Agent', 'Pi')
-    expect(within(effective('reviewer')).getByText('Pi')).toBeInTheDocument()
+    expect(effectiveChips('reviewer')[0]).toHaveTextContent('Pi')
+    expect(effectiveChips('reviewer')[0]).toHaveAttribute('title', '组织默认')
 
     await choose('开发 Agent', '跟随系统默认')
-    expect(within(effective('developer')).getByText('Pi')).toBeInTheDocument()
-    expect(within(effective('developer')).getAllByText('组织默认')).toHaveLength(2)
+    expect(effectiveChips('developer')[0]).toHaveTextContent('Pi')
+    expect(effectiveChips('developer')[0]).toHaveAttribute('title', '组织默认')
+    expect(effectiveChips('developer')[1]).toHaveAttribute('title', '组织默认')
 
     await choose('默认 Agent', '跟随系统默认')
     await choose('默认思考强度', '跟随系统默认')
-    expect(within(effective('reviewer')).getByText('跟随系统默认')).toBeInTheDocument()
-    expect(within(effective('reviewer')).getByText('系统默认')).toBeInTheDocument()
-    expect(within(effective('reviewer')).getByText('超高')).toBeInTheDocument()
+    expect(effectiveChips('reviewer')[0]).toHaveTextContent('跟随系统默认')
+    expect(effectiveChips('reviewer')[0]).toHaveAttribute('title', '系统默认')
+    expect(effectiveChips('reviewer')[1]).toHaveTextContent('超高')
+    expect(effectiveChips('reviewer')[1]).toHaveAttribute('title', '角色覆盖')
+
+    fireEvent.change(screen.getByLabelText('审查超时（分钟）'), { target: { value: '60' } })
+    expect(effectiveChips('reviewer')[2]).toHaveTextContent('60m')
+    expect(effectiveChips('reviewer')[2]).toHaveAttribute('title', '角色覆盖')
+    fireEvent.change(screen.getByLabelText('审查超时（分钟）'), { target: { value: '' } })
+    expect(effectiveChips('reviewer')[2]).toHaveTextContent('45m')
+    expect(effectiveChips('reviewer')[2]).toHaveAttribute('title', '组织默认')
   })
 
   it('toggles agent and effort capsules independently and closes with Escape', async () => {
@@ -166,7 +210,7 @@ describe('OrgAgentSettingsPage', () => {
 
     await choose('开发 Agent', 'Codex')
     expect(agentTrigger).toHaveTextContent('Codex')
-    expect(effortTrigger).toHaveTextContent('跟随系统默认')
+    expect(effortTrigger).toHaveTextContent(/^默认$/)
 
     fireEvent.keyDown(effortTrigger, { key: 'ArrowDown' })
     expect(screen.getByRole('listbox')).toBeInTheDocument()
@@ -227,7 +271,7 @@ describe('OrgAgentSettingsPage', () => {
     expect(claude).toHaveAttribute('aria-disabled', 'true')
     expect(within(listbox).getByRole('option', { name: 'Pi' })).not.toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(codex)
-    expect(trigger('默认 Agent')).toHaveTextContent('跟随系统默认')
+    expect(trigger('默认 Agent')).toHaveTextContent(/^默认$/)
     fireEvent.keyDown(trigger('默认 Agent'), { key: 'Escape' })
 
     const warning = within(effective('developer')).getByText('Claude Code 当前未接入系统')
@@ -374,6 +418,7 @@ describe('OrgAgentSettingsPage', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     const request = update.mock.calls[0][0]
     expect(request.config.runner.task_timeout).toBe(rawTimeout)
+    expect(request.config.runner.role_task_timeouts).toEqual({ developer: '120m', reviewer: '', tester: '30m' })
     expect(request.config.runner.role_providers?.reviewer).toBe('pi-cli')
   })
 
@@ -431,5 +476,177 @@ describe('OrgAgentSettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存设置' }))
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     expect(update.mock.calls[0][0].config.runner.task_timeout).toBe('90s')
+  })
+
+  it('shows short follow-default trigger labels while keeping full menu labels', async () => {
+    const view: TenantConfigurationView = {
+      ...baseView,
+      config: {
+        ...baseView.config,
+        runner: {
+          ...baseView.config.runner,
+          provider: '',
+          effort: '',
+          role_providers: { developer: '', reviewer: '', tester: '' },
+          role_efforts: { developer: '', reviewer: '', tester: '' },
+        },
+      },
+    }
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+
+    renderPage()
+    await screen.findByText('组织默认配置')
+    expect(trigger('默认 Agent')).toHaveTextContent(/^默认$/)
+    expect(trigger('默认思考强度')).toHaveTextContent(/^默认$/)
+    expect(trigger('开发 Agent')).toHaveTextContent(/^默认$/)
+    expect(trigger('开发思考强度')).toHaveTextContent(/^默认$/)
+
+    fireEvent.click(trigger('默认 Agent'))
+    const listbox = await screen.findByRole('listbox')
+    expect(within(listbox).getByRole('option', { name: '跟随系统默认' })).toBeInTheDocument()
+    fireEvent.keyDown(trigger('默认 Agent'), { key: 'Escape' })
+  })
+
+  it('renders timeout inputs as native antd affix inputs with suffix and error status', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(baseView)
+
+    renderPage()
+    await screen.findByText('组织默认配置')
+    const input = screen.getByLabelText('单任务超时（分钟）')
+    const wrapper = input.closest('.ant-input-affix-wrapper') as HTMLElement | null
+    expect(wrapper).not.toBeNull()
+    const affix = wrapper as HTMLElement
+    expect(affix).toHaveTextContent('分')
+    fireEvent.change(input, { target: { value: '12.5' } })
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(affix).toHaveClass('ant-input-status-error')
+  })
+
+  it('drives capsule trigger, menu, and option radii from antd theme tokens', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(baseView)
+
+    render(
+      <ConfigProvider theme={{ token: { borderRadius: 11, borderRadiusSM: 7, borderRadiusLG: 15 } }}>
+        <MemoryRouter initialEntries={['/org/settings/agents']}>
+          <OrgAgentSettingsPage />
+        </MemoryRouter>
+      </ConfigProvider>,
+    )
+    await screen.findByText('组织默认配置')
+
+    const agentTrigger = trigger('默认 Agent')
+    expect(agentTrigger).toHaveStyle({ borderRadius: '11px' })
+    fireEvent.click(agentTrigger)
+    const listbox = await screen.findByRole('listbox')
+    expect(listbox).toHaveStyle({ borderRadius: '15px' })
+    expect(within(listbox).getAllByRole('option')[0]).toHaveStyle({ borderRadius: '7px' })
+  })
+
+  it('validates default and role timeout inputs as integers in range and blocks saving', async () => {
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(baseView)
+    const validate = vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockResolvedValue(baseView)
+
+    renderPage()
+    await screen.findByText('组织默认配置')
+    const fields = [
+      { label: '单任务超时（分钟）', invalid: '12.5' },
+      { label: '开发超时（分钟）', invalid: '0' },
+      { label: '审查超时（分钟）', invalid: '241' },
+      { label: '测试超时（分钟）', invalid: 'abc' },
+    ]
+    for (const { label, invalid } of fields) {
+      const input = screen.getByLabelText(label)
+      fireEvent.change(input, { target: { value: invalid } })
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      expect(within(timeoutField(input)).getByText('1–240 整数')).toBeInTheDocument()
+      const save = screen.getByRole('button', { name: '保存设置' })
+      expect(save).toBeDisabled()
+      fireEvent.click(save)
+      expect(validate).not.toHaveBeenCalled()
+      expect(update).not.toHaveBeenCalled()
+
+      fireEvent.change(input, { target: { value: '' } })
+      expect(input).not.toHaveAttribute('aria-invalid')
+      expect(within(timeoutField(input)).queryByText('1–240 整数')).not.toBeInTheDocument()
+    }
+
+    fireEvent.change(screen.getByLabelText('单任务超时（分钟）'), { target: { value: '30' } })
+    expect(screen.getByRole('button', { name: '保存设置' })).toBeEnabled()
+  })
+
+  it('preserves unedited raw role timeouts and submits edited minutes', async () => {
+    const view: TenantConfigurationView = {
+      ...richView,
+      config: {
+        ...richView.config,
+        runner: {
+          ...richView.config.runner,
+          task_timeout: '1h30m',
+          role_task_timeouts: { developer: '90s', reviewer: '1h', tester: '' },
+        },
+      },
+    }
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockImplementation(async (request: TenantConfigurationUpdateRequest) => ({
+      ...view,
+      revision: 4,
+      config: request.config,
+    }))
+
+    renderPage()
+    await screen.findByText('组织默认配置')
+    expect(screen.getByLabelText('开发超时（分钟）')).toHaveValue('2')
+    expect(screen.getByLabelText('审查超时（分钟）')).toHaveValue('60')
+    expect(screen.getByLabelText('测试超时（分钟）')).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('开发超时（分钟）'), { target: { value: '30' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }))
+
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.calls[0][0].config.runner.task_timeout).toBe('1h30m')
+    expect(update.mock.calls[0][0].config.runner.role_task_timeouts).toEqual({
+      developer: '30m',
+      reviewer: '1h',
+      tester: '',
+    })
+  })
+
+  it('restores raw role timeouts and clears edited markers on discard', async () => {
+    const view: TenantConfigurationView = {
+      ...richView,
+      config: {
+        ...richView.config,
+        runner: {
+          ...richView.config.runner,
+          role_task_timeouts: { developer: '90s', reviewer: '1h', tester: '' },
+        },
+      },
+    }
+    vi.spyOn(adminApi, 'tenantConfiguration').mockResolvedValue(view)
+    vi.spyOn(adminApi, 'validateTenantConfiguration').mockResolvedValue({ valid: true, field_errors: {} })
+    const update = vi.spyOn(adminApi, 'updateTenantConfiguration').mockImplementation(async (request: TenantConfigurationUpdateRequest) => ({
+      ...view,
+      revision: 4,
+      config: request.config,
+    }))
+
+    renderPage()
+    await screen.findByText('组织默认配置')
+    fireEvent.change(screen.getByLabelText('开发超时（分钟）'), { target: { value: '15' } })
+    fireEvent.change(screen.getByLabelText('审查超时（分钟）'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: '撤销修改' }))
+    expect(screen.getByLabelText('开发超时（分钟）')).toHaveValue('2')
+    expect(screen.getByLabelText('审查超时（分钟）')).toHaveValue('60')
+    expect(screen.getByRole('button', { name: '保存设置' })).toBeDisabled()
+
+    await choose('审查 Agent', 'Pi')
+    fireEvent.click(screen.getByRole('button', { name: '保存设置' }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.calls[0][0].config.runner.role_task_timeouts).toEqual({
+      developer: '90s',
+      reviewer: '1h',
+      tester: '',
+    })
   })
 })

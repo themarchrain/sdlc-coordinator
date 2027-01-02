@@ -10,6 +10,7 @@ import { DEFAULT_THEME } from '../themes/registry'
 import { AgentObservabilityPage, eventTypeColor } from './AgentObservabilityPage'
 
 const initialMatchMedia = window.matchMedia
+const RING_CIRCUMFERENCE = 2 * Math.PI * 20
 
 const summary: AgentExecutionSummary = {
   total_executions: 2, status_counts: { succeeded: 1, failed: 1 }, average_duration_seconds: 42,
@@ -702,10 +703,83 @@ describe('AgentExecutionDrawer live timeline', () => {
     expect(secondNode.querySelector('.timeline-entry')).not.toHaveClass('timeline-entry--entering')
     expect(within(drawer).getByText('#3').closest('.timeline-entry')).toHaveClass('timeline-entry--entering')
     const jumpButton = drawer.querySelector('.agent-jump-bottom')
-    expect(jumpButton).toHaveClass('agent-jump-bottom--terminal')
-    expect(jumpButton?.querySelector('.agent-jump-bottom__ring')).toBeInTheDocument()
+    expect(jumpButton?.querySelector('svg.agent-jump-bottom__ring')).toBeInTheDocument()
+    expect(jumpButton?.querySelector('.agent-jump-bottom__progress')).toBeInTheDocument()
     await advance(4000)
     expect(get).toHaveBeenCalledTimes(3)
+  })
+
+  it('opens the drawer at the top without scrolling to the latest event', async () => {
+    vi.useFakeTimers()
+    let resolveLoad!: (detail: AgentExecutionDetail) => void
+    vi.spyOn(adminApi, 'getAgentExecution').mockImplementation(() => new Promise((resolve) => { resolveLoad = resolve }))
+
+    render(pageTree())
+    await settle()
+    const scroller = document.querySelector('.agent-drawer-scroll') as HTMLElement
+    let scrollTop = 0
+    const scrollTo = vi.fn()
+    Object.defineProperties(scroller, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 300 },
+      scrollTop: { configurable: true, get: () => scrollTop, set: (value: number) => { scrollTop = value } },
+    })
+    Object.defineProperty(scroller, 'scrollTo', { configurable: true, writable: true, value: scrollTo })
+
+    await act(async () => {
+      resolveLoad(makeDetail({ events: [executionEvent(1), executionEvent(2)] }))
+    })
+    await settle()
+
+    expect(scrollTop).toBe(0)
+    expect(scrollTo).not.toHaveBeenCalled()
+    expect(screen.getByText('#2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '回到最新事件' })).toBeInTheDocument()
+  })
+
+  it('updates the SVG scroll progress ring from the real scroll position', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(adminApi, 'getAgentExecution').mockResolvedValue(makeDetail())
+
+    render(pageTree())
+    await settle()
+    const scroller = document.querySelector('.agent-drawer-scroll') as HTMLElement
+    let scrollTop = 350
+    Object.defineProperties(scroller, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 300 },
+      scrollTop: { configurable: true, get: () => scrollTop, set: (value: number) => { scrollTop = value } },
+    })
+    fireEvent.scroll(scroller)
+
+    const jump = screen.getByRole('button', { name: '回到最新事件' })
+    const ring = jump.querySelector('svg.agent-jump-bottom__ring') as SVGSVGElement
+    expect(ring).toBeInTheDocument()
+    expect(ring).toHaveStyle({ transform: 'rotate(-90deg)' })
+    const circles = ring.querySelectorAll('circle')
+    expect(circles).toHaveLength(2)
+    circles.forEach((circle) => { expect(circle).toHaveAttribute('r', '20') })
+    expect(ring.querySelector('.agent-jump-bottom__track')).toBeInTheDocument()
+    const progress = ring.querySelector('.agent-jump-bottom__progress') as SVGCircleElement
+    expect(progress).toHaveAttribute('stroke-dasharray', String(RING_CIRCUMFERENCE))
+    expect(Number(progress.getAttribute('stroke-dashoffset'))).toBeCloseTo(RING_CIRCUMFERENCE / 2, 5)
+  })
+
+  it('keeps the jump button hidden when content cannot scroll', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(adminApi, 'getAgentExecution').mockResolvedValue(makeDetail())
+
+    render(pageTree())
+    await settle()
+    const scroller = document.querySelector('.agent-drawer-scroll') as HTMLElement
+    Object.defineProperties(scroller, {
+      scrollHeight: { configurable: true, value: 300 },
+      clientHeight: { configurable: true, value: 300 },
+      scrollTop: { configurable: true, writable: true, value: 0 },
+    })
+    fireEvent.scroll(scroller)
+
+    expect(screen.queryByRole('button', { name: '回到最新事件' })).not.toBeInTheDocument()
   })
 
   it('auto-scrolls smoothly when new events arrive while within 60px of the bottom', async () => {
@@ -755,8 +829,9 @@ describe('AgentExecutionDrawer live timeline', () => {
     const jump = screen.getByRole('button', { name: '回到最新事件' })
     expect(jump).toHaveClass('agent-jump-bottom--visible')
     expect(jump).toHaveClass('agent-jump-bottom')
-    expect(jump).not.toHaveClass('agent-jump-bottom--terminal')
-    expect(jump.querySelector('.agent-jump-bottom__ring')).toBeInTheDocument()
+    expect(jump.querySelector('svg.agent-jump-bottom__ring')).toBeInTheDocument()
+    const progress = jump.querySelector('.agent-jump-bottom__progress') as SVGCircleElement
+    expect(Number(progress.getAttribute('stroke-dashoffset'))).toBeCloseTo(RING_CIRCUMFERENCE * (1 - 500 / 700), 5)
     expect(jump).toHaveTextContent('')
     expect(jump.querySelector('.ant-badge')).toBeNull()
 
@@ -799,6 +874,8 @@ describe('AgentExecutionDrawer live timeline', () => {
     Object.defineProperty(scroller, 'scrollTo', { configurable: true, writable: true, value: scrollTo })
 
     fireEvent.scroll(scroller)
+    const progress = document.querySelector('.agent-jump-bottom__progress') as SVGCircleElement
+    expect(Number(progress.getAttribute('stroke-dashoffset'))).toBeCloseTo(RING_CIRCUMFERENCE * (1 - 400 / 700), 5)
     fireEvent.click(screen.getByRole('button', { name: '回到最新事件' }))
     expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: 'auto' })
   })

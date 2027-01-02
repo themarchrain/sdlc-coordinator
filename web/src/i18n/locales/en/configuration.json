@@ -297,10 +297,13 @@
     "fields": {
       "defaultAgent": "Default agent",
       "defaultEffort": "Default reasoning effort",
-      "taskTimeout": "Task timeout (minutes)"
+      "taskTimeout": "Task timeout",
+      "taskTimeoutAria": "Task timeout (minutes)",
+      "timeoutUnit": "min"
     },
     "options": {
       "followSystemDefault": "Follow system default",
+      "defaultShort": "Default",
       "reason": " ({{reason}})",
       "effort": {
         "low": "Low",
@@ -322,10 +325,14 @@
     },
     "controls": {
       "roleAgent": "{{role}} agent",
-      "roleEffort": "{{role}} reasoning effort"
+      "roleEffort": "{{role}} reasoning effort",
+      "roleTimeout": "{{role}} timeout (minutes)"
+    },
+    "legend": {
+      "override": "Role override",
+      "inherit": "Inherits default"
     },
     "effective": {
-      "title": "Effective result",
       "sources": {
         "role": "Role override",
         "organization": "Organization default",
@@ -338,7 +345,8 @@
       "description": "The CLI list supported by the system cannot be read; agent selection cannot be changed, while reasoning effort and timeout remain editable."
     },
     "validation": {
-      "fieldErrorsTitle": "The following fields failed validation"
+      "fieldErrorsTitle": "The following fields failed validation",
+      "timeoutRange": "Integer 1–240"
     },
     "save": {
       "saved": "Agent settings saved and applied.",

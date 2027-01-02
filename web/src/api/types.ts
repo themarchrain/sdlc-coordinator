@@ -601,6 +601,11 @@ export interface TenantConfigurationConfig {
       reviewer: RunnerEffortOption
       tester: RunnerEffortOption
     }
+    role_task_timeouts?: {
+      developer: string
+      reviewer: string
+      tester: string
+    }
     task_timeout: string
   }
 }

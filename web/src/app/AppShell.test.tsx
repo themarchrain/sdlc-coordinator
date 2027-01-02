@@ -117,7 +117,10 @@ describe('AppShell', () => {
       'Agent 运行',
       '人员资产', '智能体设置', '安全操作', '连接器实例', '组织管理',
     ])
-    expect(screen.getByRole('link', { name: /智能体设置/ })).toHaveAttribute('href', '/org/settings/agents')
+    const agentSettings = screen.getByRole('link', { name: /智能体设置/ })
+    expect(agentSettings).toHaveAttribute('href', '/org/settings/agents')
+    expect(agentSettings.querySelector('.anticon-deployment-unit')).toBeInTheDocument()
+    expect(agentSettings.querySelector('.anticon-robot')).toBeNull()
   })
 
   it('keeps review templates right after people for a support-session super admin', () => {

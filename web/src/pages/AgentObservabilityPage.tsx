@@ -30,6 +30,8 @@ const BOTTOM_THRESHOLD_PX = 60
 const NON_TERMINAL_STATUSES = new Set(['accepted', 'starting', 'running', 'dispatching'])
 const LIVE_LOADING_ITEM_KEY = '__live_loading__'
 const SCROLL_GUARD_MS = 600
+const RING_RADIUS = 20
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
 export function AgentObservabilityPage() {
   const { t } = useTranslation()
@@ -159,11 +161,12 @@ function AgentExecutionDrawerContent({ executionID, tenantID }: { executionID: s
   const [reloadToken, setReloadToken] = useState(0)
   const [enteringSeqs, setEnteringSeqs] = useState<Set<number>>(() => new Set())
   const [nearBottom, setNearBottom] = useState(true)
+  const [scrollRatio, setScrollRatio] = useState(0)
   const [pageHidden, setPageHidden] = useState(() => typeof document !== 'undefined' && document.hidden)
 
   const snapshotRef = useRef<AgentExecutionDetail | undefined>(undefined)
   const seenSeqsRef = useRef<Set<number>>(new Set())
-  const pendingScrollRef = useRef<'instant' | 'smooth' | null>(null)
+  const pendingScrollRef = useRef<'smooth' | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const ownerRef = useRef({ executionID, tenantID })
   const previousHiddenRef = useRef(pageHidden)
@@ -176,8 +179,10 @@ function AgentExecutionDrawerContent({ executionID, tenantID }: { executionID: s
     setReloadToken((value) => value + 1)
   }, [])
 
-  const updateNearBottom = useCallback(() => {
-    setNearBottom(isNearBottomElement(scrollRef.current))
+  const updateScrollState = useCallback(() => {
+    const element = scrollRef.current
+    setNearBottom(isNearBottomElement(element))
+    setScrollRatio(scrollRatioForElement(element))
   }, [])
 
   useEffect(() => {
@@ -226,7 +231,6 @@ function AgentExecutionDrawerContent({ executionID, tenantID }: { executionID: s
         if (previous === undefined) {
           seenSeqsRef.current = new Set(detail.events.map((event) => event.seq))
           setEnteringSeqs(new Set())
-          pendingScrollRef.current = 'instant'
         } else {
           const newSeqs = detail.events.map((event) => event.seq).filter((seq) => !seenSeqsRef.current.has(seq))
           newSeqs.forEach((seq) => seenSeqsRef.current.add(seq))
@@ -265,22 +269,20 @@ function AgentExecutionDrawerContent({ executionID, tenantID }: { executionID: s
 
   useEffect(() => {
     const action = pendingScrollRef.current
-    if (!action) return
-    pendingScrollRef.current = null
     const element = scrollRef.current
-    if (!element) return
-    if (action === 'instant') {
-      element.scrollTop = element.scrollHeight
-      setNearBottom(true)
+    if (!action) {
+      updateScrollState()
       return
     }
+    pendingScrollRef.current = null
+    if (!element) return
     setNearBottom(true)
     programmaticScrollRef.current = true
     if (programmaticTimerRef.current !== undefined) clearTimeout(programmaticTimerRef.current)
     programmaticTimerRef.current = setTimeout(() => {
       programmaticTimerRef.current = undefined
       programmaticScrollRef.current = false
-      updateNearBottom()
+      updateScrollState()
     }, SCROLL_GUARD_MS)
     frameCancelRef.current?.()
     frameCancelRef.current = scheduleFrame(() => {
@@ -288,7 +290,7 @@ function AgentExecutionDrawerContent({ executionID, tenantID }: { executionID: s
       if (!element.isConnected) return
       scrollElementToBottom(element, prefersReducedMotion() ? 'auto' : 'smooth')
     })
-  }, [snapshot, updateNearBottom])
+  }, [snapshot, updateScrollState])
 
   useEffect(() => () => {
     frameCancelRef.current?.()
@@ -296,7 +298,9 @@ function AgentExecutionDrawerContent({ executionID, tenantID }: { executionID: s
   }, [])
 
   const handleScroll = useCallback(() => {
-    const near = isNearBottomElement(scrollRef.current)
+    const element = scrollRef.current
+    const near = isNearBottomElement(element)
+    setScrollRatio(scrollRatioForElement(element))
     if (programmaticScrollRef.current) {
       if (near) {
         programmaticScrollRef.current = false
@@ -319,13 +323,13 @@ function AgentExecutionDrawerContent({ executionID, tenantID }: { executionID: s
     programmaticTimerRef.current = setTimeout(() => {
       programmaticTimerRef.current = undefined
       programmaticScrollRef.current = false
-      updateNearBottom()
+      updateScrollState()
     }, SCROLL_GUARD_MS)
     frameCancelRef.current?.()
     scrollElementToBottom(element, prefersReducedMotion() ? 'auto' : 'smooth')
-  }, [updateNearBottom])
+  }, [updateScrollState])
 
-  const live = isNonTerminalStatus(snapshot?.status)
+  const ringDashOffset = RING_CIRCUMFERENCE * (1 - scrollRatio)
   return <>
     <div className="agent-drawer-scroll" ref={scrollRef} onScroll={handleScroll}>
       {loading ? <LoadingState /> : error ? <ErrorState error={error} onRetry={reload} /> : snapshot ? <>
@@ -335,13 +339,16 @@ function AgentExecutionDrawerContent({ executionID, tenantID }: { executionID: s
     </div>
     {snapshot ? <button
       type="button"
-      className={`agent-jump-bottom${nearBottom ? '' : ' agent-jump-bottom--visible'}${live ? '' : ' agent-jump-bottom--terminal'}`}
+      className={`agent-jump-bottom${nearBottom ? '' : ' agent-jump-bottom--visible'}`}
       aria-label={t('observability:agent.detail.jumpToLatest')}
       aria-hidden={nearBottom}
       tabIndex={nearBottom ? -1 : 0}
       onClick={jumpToLatest}
     >
-      <span className="agent-jump-bottom__ring" aria-hidden="true" />
+      <svg className="agent-jump-bottom__ring" viewBox="0 0 44 44" aria-hidden="true" style={{ transform: 'rotate(-90deg)' }}>
+        <circle className="agent-jump-bottom__track" cx="22" cy="22" r={RING_RADIUS} />
+        <circle className="agent-jump-bottom__progress" cx="22" cy="22" r={RING_RADIUS} strokeDasharray={RING_CIRCUMFERENCE} strokeDashoffset={ringDashOffset} />
+      </svg>
       <ArrowDownOutlined />
     </button> : null}
   </>
@@ -461,6 +468,12 @@ function isNonTerminalStatus(status?: string) {
 function isNearBottomElement(element: HTMLElement | null) {
   if (!element) return true
   return element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_THRESHOLD_PX
+}
+function scrollRatioForElement(element: HTMLElement | null) {
+  if (!element) return 0
+  const maxScroll = element.scrollHeight - element.clientHeight
+  if (maxScroll <= 0) return 0
+  return Math.min(1, Math.max(0, element.scrollTop / maxScroll))
 }
 function prefersReducedMotion() {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'

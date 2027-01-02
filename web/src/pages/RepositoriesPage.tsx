@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Button, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tag } from 'antd'
+import { Alert, Button, Checkbox, Form, Input, Modal, Select, Space, Switch, Table, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 
 import { adminApi } from '../api/client'
@@ -160,6 +160,18 @@ const platformBaseURLPlaceholder: Record<string, string> = {
   github: 'https://github.example.com',
 }
 
+type RepositoryFormValues = Omit<RepositoryCreateInput, 'artifact_retention_hours'> & { tester_enabled: boolean }
+
+const DEFAULT_RETENTION_DAYS = 7
+
+function isRetentionInputValid(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed) return true
+  if (!/^\d+$/.test(trimmed)) return false
+  const value = Number(trimmed)
+  return Number.isInteger(value) && value >= 24 && value <= 2160
+}
+
 async function validateBaseURL(_rule: unknown, value: string) {
   if (!value) {
     return
@@ -176,10 +188,10 @@ async function validateBaseURL(_rule: unknown, value: string) {
 
 function RepositoryForm({ repository, onClose, onSaved }: { repository: RegisteredRepository | 'new'; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation()
-  const [form] = Form.useForm<RepositoryCreateInput & { tester_enabled: boolean }>()
+  const [form] = Form.useForm<RepositoryFormValues>()
   const [saving, setSaving] = useState(false)
-  const [retentionInputInvalid, setRetentionInputInvalid] = useState(false)
   const creating = repository === 'new'
+  const [retentionText, setRetentionText] = useState(() => creating ? '' : (repository.artifact_retention_hours != null ? String(repository.artifact_retention_hours) : ''))
   const configuration = useRemote(() => adminApi.tenantConfiguration(), [])
   const reviewTemplatesEnabled = useReviewTemplatesEnabled()
   const templates = useRemote(() => adminApi.listReviewTemplates(), [reviewTemplatesEnabled], reviewTemplatesEnabled)
@@ -200,17 +212,16 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
   }, [templates.data, currentMount, t])
   const provider = Form.useWatch('provider', form) || 'gitlab'
   const testerEnabled = Form.useWatch('tester_enabled', form) ?? (creating ? true : !repository.tester_disabled)
-  const retentionValue = Form.useWatch('artifact_retention_hours', form)
-  let retentionDaysHint = ''
-  if (typeof retentionValue === 'number' && Number.isInteger(retentionValue) && retentionValue >= 24 && retentionValue <= 2160) {
-    const days = retentionValue / 24
-    retentionDaysHint = Number.isInteger(days)
-      ? t('integrations:repositories.retentionDaysHint', { hours: retentionValue, days })
-      : t('integrations:repositories.retentionDaysApproxHint', { hours: retentionValue, days: Number(days.toFixed(1)) })
-  }
+  const retentionTrimmed = retentionText.trim()
+  const retentionInvalid = !isRetentionInputValid(retentionText)
+  const retentionHint = retentionTrimmed === ''
+    ? t('integrations:repositories.retentionDefaultDays', { days: DEFAULT_RETENTION_DAYS })
+    : retentionInvalid
+      ? ''
+      : t('integrations:repositories.retentionApproxDays', { days: Number((Number(retentionTrimmed) / 24).toFixed(1)) })
   const initialValues = creating
-    ? { display_name: '', path_with_namespace: '', provider: 'gitlab', base_url: '', token: '', token_scope_attested: false, webhook_secret: '', tester_enabled: true, verify_command: '', artifact_retention_hours: null, git_author_name: '', git_author_email: '', review_template_id: '' }
-    : { display_name: repository.display_name, path_with_namespace: repository.path_with_namespace, provider: repository.provider, base_url: repository.base_url, token: '', token_scope_attested: false, webhook_secret: '', tester_enabled: !repository.tester_disabled, verify_command: repository.verify_command ?? '', artifact_retention_hours: repository.artifact_retention_hours ?? null, git_author_name: repository.git_author_name ?? '', git_author_email: repository.git_author_email ?? '', review_template_id: currentMount }
+    ? { display_name: '', path_with_namespace: '', provider: 'gitlab', base_url: '', token: '', token_scope_attested: false, webhook_secret: '', tester_enabled: true, verify_command: '', git_author_name: '', git_author_email: '', review_template_id: '' }
+    : { display_name: repository.display_name, path_with_namespace: repository.path_with_namespace, provider: repository.provider, base_url: repository.base_url, token: '', token_scope_attested: false, webhook_secret: '', tester_enabled: !repository.tester_disabled, verify_command: repository.verify_command ?? '', git_author_name: repository.git_author_name ?? '', git_author_email: repository.git_author_email ?? '', review_template_id: currentMount }
 
   // 组织段 codehost 配置作为注册表单默认值:仅创建时注入,运行时不再消费。
   useEffect(() => {
@@ -223,17 +234,24 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
   }, [creating, configuration.data, form])
 
   const save = async () => {
-    const values = await form.validateFields()
+    let values: RepositoryFormValues
+    try {
+      values = await form.validateFields()
+    } catch {
+      return
+    }
+    if (!isRetentionInputValid(retentionText)) return
+    const nextRetention = retentionTrimmed === '' ? null : Number(retentionTrimmed)
     setSaving(true)
     try {
       if (creating) {
-        const { tester_enabled, artifact_retention_hours, ...fields } = values
+        const { tester_enabled, ...fields } = values
         const input: RepositoryCreateInput = { ...fields, tester_disabled: !tester_enabled }
         if (!tester_enabled) {
           delete input.verify_command
         }
-        if (artifact_retention_hours !== undefined && artifact_retention_hours !== null) {
-          input.artifact_retention_hours = artifact_retention_hours
+        if (nextRetention !== null) {
+          input.artifact_retention_hours = nextRetention
         }
         await adminApi.createRepository(input)
         feedback.message.success(uiText('integrations:repositories.created'))
@@ -256,7 +274,6 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
           patch.verify_command = values.verify_command
         }
         const initialRetention = repository.artifact_retention_hours ?? null
-        const nextRetention = values.artifact_retention_hours ?? null
         if (nextRetention !== initialRetention) {
           patch.artifact_retention_hours = nextRetention
         }
@@ -278,113 +295,127 @@ function RepositoryForm({ repository, onClose, onSaved }: { repository: Register
   }
 
   return (
-    <Modal title={creating ? t('integrations:repositories.createTitle') : t('integrations:repositories.editTitle')} open onCancel={onClose} onOk={save} okText={t('integrations:repositories.save')} cancelText={t('integrations:repositories.cancel')} confirmLoading={saving} destroyOnClose width={640}>
-      <Form form={form} layout="vertical" preserve={false} initialValues={initialValues}>
-        <Form.Item name="display_name" label={t('integrations:repositories.nameLabel')} rules={[{ required: true, message: t('integrations:repositories.nameRequired') }]}><Input /></Form.Item>
-        <Form.Item name="provider" label={t('integrations:repositories.providerLabel')} rules={[{ required: true, message: t('integrations:repositories.providerRequired') }]}>
-          <Select options={platformOptions} />
-        </Form.Item>
-        <Form.Item name="base_url" label={t('integrations:repositories.baseUrlLabel')} rules={[{ required: true, message: t('integrations:repositories.baseUrlRequired') }, { validator: validateBaseURL }]}>
-          <Input className="mono" placeholder={platformBaseURLPlaceholder[provider] ?? 'https://gitlab.example.com'} />
-        </Form.Item>
-        <Form.Item name="path_with_namespace" label={t('integrations:repositories.pathLabel')} rules={[{ required: true, message: t('integrations:repositories.pathRequired') }]}><Input className="mono" placeholder="group/repository" /></Form.Item>
-        {reviewTemplatesEnabled ? <>
-          <Form.Item name="review_template_id" label={<span>{t('integrations:repositories.templateLabel')}<TermHint title={t('integrations:repositories.templateLabel')} content={t('integrations:repositories.templateHint')} /></span>}>
-            <Select options={templateOptions} />
-          </Form.Item>
+    <Modal
+      className="repository-modal"
+      title={creating ? t('integrations:repositories.createTitle') : t('integrations:repositories.editTitle')}
+      open
+      onCancel={onClose}
+      onOk={save}
+      okText={t('integrations:repositories.save')}
+      cancelText={t('integrations:repositories.cancel')}
+      confirmLoading={saving}
+      destroyOnClose
+      width={680}
+    >
+      <Form form={form} layout="vertical" preserve={false} initialValues={initialValues} className="repository-form">
+        <div className="repository-form-section">
+          <div className="repository-form-grid">
+            <Form.Item name="display_name" label={t('integrations:repositories.nameLabel')} rules={[{ required: true, message: t('integrations:repositories.nameRequired') }]}><Input /></Form.Item>
+            <Form.Item name="provider" label={t('integrations:repositories.providerLabel')} rules={[{ required: true, message: t('integrations:repositories.providerRequired') }]}>
+              <Select options={platformOptions} />
+            </Form.Item>
+            <Form.Item name="base_url" label={t('integrations:repositories.baseUrlLabel')} rules={[{ required: true, message: t('integrations:repositories.baseUrlRequired') }, { validator: validateBaseURL }]}>
+              <Input className="mono" placeholder={platformBaseURLPlaceholder[provider] ?? 'https://gitlab.example.com'} />
+            </Form.Item>
+            <Form.Item name="path_with_namespace" label={t('integrations:repositories.pathLabel')} rules={[{ required: true, message: t('integrations:repositories.pathRequired') }]}><Input className="mono" placeholder="group/repository" /></Form.Item>
+          </div>
+        </div>
+
+        <div className="repository-form-section">
+          <div className="repository-form-grid">
+            <Form.Item
+              name="token"
+              label={<SecretConfiguredLabel label={provider === 'gitea' ? t('integrations:repositories.tokenGitea') : t('integrations:repositories.tokenProject')} configured={!creating && repository.token_configured} />}
+              rules={creating ? [{ required: true, message: provider === 'gitea' ? t('integrations:repositories.tokenRequiredGitea') : t('integrations:repositories.tokenRequiredProject') }] : undefined}
+            >
+              <Input.Password autoComplete="new-password" placeholder={creating ? '' : t('integrations:repositories.tokenKeep')} />
+            </Form.Item>
+            <Form.Item
+              name="webhook_secret"
+              label={<Space size={4}><SecretConfiguredLabel label={t('integrations:repositories.webhookLabel')} configured={!creating && repository.webhook_secret_configured} /><TermHint title={t('integrations:repositories.webhookLabel')} content={t('integrations:repositories.webhookHint')} /></Space>}
+              rules={creating ? [{ required: true, message: t('integrations:repositories.webhookRequired') }] : undefined}
+            >
+              <Input.Password autoComplete="new-password" placeholder={creating ? t('integrations:repositories.webhookPlaceholder') : t('integrations:repositories.webhookKeep')} />
+            </Form.Item>
+          </div>
+          {provider === 'gitea' ? null : (
+            <Form.Item
+              name="token_scope_attested"
+              valuePropName="checked"
+              className="repository-check-field"
+              rules={[{
+                validator: async (_, value) => {
+                  if (creating || form.getFieldValue('token')) {
+                    if (!value) throw new Error(t('integrations:repositories.confirmProjectToken'))
+                  }
+                },
+              }]}
+            >
+              <Checkbox>
+                {t('integrations:repositories.projectTokenNote')}
+              </Checkbox>
+            </Form.Item>
+          )}
+        </div>
+
+        <div className="repository-form-section">
+          <div className="repository-form-grid">
+            {reviewTemplatesEnabled ? (
+              <Form.Item name="review_template_id" label={<span>{t('integrations:repositories.templateLabel')}<TermHint title={t('integrations:repositories.templateLabel')} content={t('integrations:repositories.templateHint')} /></span>}>
+                <Select options={templateOptions} />
+              </Form.Item>
+            ) : null}
+            <Form.Item label={t('integrations:repositories.retentionLabel')} className="repository-retention-item">
+              <div className="repository-retention-field">
+                <div className="repository-retention-control">
+                  <Input
+                    className="repository-retention-input"
+                    aria-label={t('integrations:repositories.retentionInputAria')}
+                    aria-invalid={retentionInvalid || undefined}
+                    inputMode="numeric"
+                    placeholder={t('integrations:repositories.retentionPlaceholder')}
+                    suffix={t('integrations:repositories.retentionUnit')}
+                    status={retentionInvalid ? 'error' : undefined}
+                    value={retentionText}
+                    onChange={(event) => setRetentionText(event.target.value)}
+                  />
+                  {retentionHint ? <span className="repository-retention-hint">{retentionHint}</span> : null}
+                </div>
+                {retentionInvalid ? <span className="repository-field-error">{t('integrations:repositories.retentionRange')}</span> : null}
+              </div>
+            </Form.Item>
+          </div>
           {archivedMount ? <Alert
+            className="repository-archived-alert"
             type="warning"
             showIcon
-            style={{ marginBottom: 16 }}
             message={t('integrations:repositories.archivedWarning')}
             description={t('integrations:repositories.archivedDescription')}
           /> : null}
-        </> : null}
-        <Form.Item
-          name="token"
-          label={<SecretConfiguredLabel label={provider === 'gitea' ? t('integrations:repositories.tokenGitea') : t('integrations:repositories.tokenProject')} configured={!creating && repository.token_configured} />}
-          rules={creating ? [{ required: true, message: provider === 'gitea' ? t('integrations:repositories.tokenRequiredGitea') : t('integrations:repositories.tokenRequiredProject') }] : undefined}
-        >
-          <Input.Password autoComplete="new-password" placeholder={creating ? '' : t('integrations:repositories.tokenKeep')} />
-        </Form.Item>
-        <Form.Item
-          name="webhook_secret"
-          label={<Space size={4}><SecretConfiguredLabel label={t('integrations:repositories.webhookLabel')} configured={!creating && repository.webhook_secret_configured} /><TermHint title={t('integrations:repositories.webhookLabel')} content={t('integrations:repositories.webhookHint')} /></Space>}
-          rules={creating ? [{ required: true, message: t('integrations:repositories.webhookRequired') }] : undefined}
-        >
-          <Input.Password autoComplete="new-password" placeholder={creating ? t('integrations:repositories.webhookPlaceholder') : t('integrations:repositories.webhookKeep')} />
-        </Form.Item>
-        {provider === 'gitea' ? null : (
-          <Form.Item
-            name="token_scope_attested"
-            valuePropName="checked"
-            rules={[{
-              validator: async (_, value) => {
-                if (creating || form.getFieldValue('token')) {
-                  if (!value) throw new Error(t('integrations:repositories.confirmProjectToken'))
-                }
-              },
-            }]}
-          >
-            <Checkbox>
-              {t('integrations:repositories.projectTokenNote')}
-            </Checkbox>
-          </Form.Item>
-        )}
-        <Form.Item name="tester_enabled" label={<span>{t('integrations:repositories.testerEnabledLabel')}<TermHint title={t('integrations:repositories.testerEnabledLabel')} content={t('integrations:repositories.testerEnabledHint')} /></span>} valuePropName="checked">
-          <Switch aria-label={t('integrations:repositories.testerEnabledLabel')} />
-        </Form.Item>
-        {testerEnabled ? (
-          <Form.Item name="verify_command" preserve label={<span>{t('integrations:repositories.verifyLabel')}<TermHint title={t('integrations:repositories.verifyLabel')} content={t('integrations:repositories.verifyHint')} /></span>}>
-            <Input className="mono" placeholder={t('integrations:repositories.verifyPlaceholder')} maxLength={512} />
-          </Form.Item>
-        ) : null}
-        <Form.Item
-          name="artifact_retention_hours"
-          label={t('integrations:repositories.retentionLabel')}
-          validateStatus={retentionInputInvalid ? 'error' : undefined}
-          help={retentionInputInvalid ? t('integrations:repositories.retentionRange') : undefined}
-          rules={[{
-            validator: async (_, value) => {
-              if (value === null || value === undefined) {
-                return
-              }
-              if (typeof value !== 'number' || !Number.isInteger(value) || value < 24 || value > 2160) {
-                throw new Error(t('integrations:repositories.retentionRange'))
-              }
-            },
-          }]}
-          extra={<div>
-            <div>{t('integrations:repositories.retentionHint')}</div>
-            {retentionDaysHint ? <div>{retentionDaysHint}</div> : null}
-          </div>}
-        >
-          <InputNumber
-            min={24}
-            max={2160}
-            precision={0}
-            step={24}
-            style={{ width: '100%' }}
-            placeholder={t('integrations:repositories.retentionPlaceholder')}
-            onInput={(raw) => {
-              const trimmed = String(raw).trim()
-              if (trimmed === '') {
-                setRetentionInputInvalid(false)
-                return
-              }
-              const numeric = Number(trimmed)
-              setRetentionInputInvalid(!/^\d+$/.test(trimmed) || !Number.isInteger(numeric) || numeric < 24 || numeric > 2160)
-            }}
-            onChange={() => setRetentionInputInvalid(false)}
-          />
-        </Form.Item>
-        <Form.Item name="git_author_name" label={<span>{t('integrations:repositories.gitAuthorName')}<TermHint title={t('integrations:repositories.gitAuthorHintTitle')} content={t('integrations:repositories.gitAuthorHint')} /></span>} rules={[{ max: 128, message: t('integrations:repositories.gitAuthorNameMax') }]}>
-          <Input maxLength={128} disabled={!creating && repository.status === 'enabled'} />
-        </Form.Item>
-        <Form.Item name="git_author_email" label={t('integrations:repositories.gitAuthorEmail')} rules={[{ max: 254, message: t('integrations:repositories.gitAuthorEmailMax') }]}>
-          <Input className="mono" maxLength={254} disabled={!creating && repository.status === 'enabled'} />
-        </Form.Item>
-        {!creating && repository.status === 'enabled' ? <p className="form-note">{t('integrations:repositories.gitAuthorReadonly')}</p> : null}
+          <div className="repository-check-row">
+            <Form.Item name="tester_enabled" valuePropName="checked" noStyle>
+              <Checkbox>{t('integrations:repositories.testerEnabledLabel')}</Checkbox>
+            </Form.Item>
+            <TermHint title={t('integrations:repositories.testerEnabledLabel')} content={t('integrations:repositories.testerEnabledHint')} />
+          </div>
+          {testerEnabled ? (
+            <Form.Item name="verify_command" preserve className="repository-verify-field" label={<span>{t('integrations:repositories.verifyLabel')}<TermHint title={t('integrations:repositories.verifyLabel')} content={t('integrations:repositories.verifyHint')} /></span>}>
+              <Input className="mono" placeholder={t('integrations:repositories.verifyPlaceholder')} maxLength={512} />
+            </Form.Item>
+          ) : null}
+        </div>
+
+        <div className="repository-form-section">
+          <div className="repository-form-grid">
+            <Form.Item name="git_author_name" label={<span>{t('integrations:repositories.gitAuthorName')}<TermHint title={t('integrations:repositories.gitAuthorHintTitle')} content={t('integrations:repositories.gitAuthorHint')} /></span>} rules={[{ max: 128, message: t('integrations:repositories.gitAuthorNameMax') }]}>
+              <Input maxLength={128} disabled={!creating && repository.status === 'enabled'} />
+            </Form.Item>
+            <Form.Item name="git_author_email" label={t('integrations:repositories.gitAuthorEmail')} rules={[{ max: 254, message: t('integrations:repositories.gitAuthorEmailMax') }]}>
+              <Input className="mono" maxLength={254} disabled={!creating && repository.status === 'enabled'} />
+            </Form.Item>
+          </div>
+          {!creating && repository.status === 'enabled' ? <p className="repository-readonly-note">{t('integrations:repositories.gitAuthorReadonly')}</p> : null}
+        </div>
       </Form>
     </Modal>
   )

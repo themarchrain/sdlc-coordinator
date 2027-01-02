@@ -110,7 +110,7 @@ describe('RepositoriesPage', () => {
     // Gitea 只有账号级 PAT,表单改为“访问令牌”,且不出现项目级确认框。
     expect(within(dialog).getByLabelText('访问令牌')).toBeInTheDocument()
     expect(within(dialog).queryByLabelText('项目级 Token')).not.toBeInTheDocument()
-    expect(within(dialog).queryByRole('checkbox', { name: /项目级（repository 级）token/ })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('checkbox', { name: '确认为仓库级 Token' })).not.toBeInTheDocument()
     // 全局 codehost 配置降级为表单默认值:新表单预填配置中的平台与地址。
     await waitFor(() => expect(within(dialog).getByLabelText('平台地址')).toHaveValue('https://gitea.example.com'))
   })
@@ -123,8 +123,24 @@ describe('RepositoriesPage', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText('项目级 Token')).toBeInTheDocument()
     expect(within(dialog).queryByLabelText('访问令牌')).not.toBeInTheDocument()
-    expect(within(dialog).getByRole('checkbox', { name: /项目级（repository 级）token/ })).toBeInTheDocument()
-    expect(within(dialog).getByText(/操作者确认这是该平台项目级（repository 级）token，不是用户\/组\/实例 token/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: '确认为仓库级 Token' })).toBeInTheDocument()
+  })
+
+  it('requires the project token attestation before creating on non-Gitea platforms', async () => {
+    renderPage([], 'gitlab')
+    const create = vi.spyOn(adminApi, 'createRepository').mockResolvedValue(repositories[0])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByLabelText('平台地址')).toHaveValue('https://gitea.example.com'))
+    fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'GitLab 仓' } })
+    fireEvent.change(within(dialog).getByLabelText('仓库路径'), { target: { value: 'group/gitlab-repo' } })
+    fireEvent.change(within(dialog).getByLabelText('项目级 Token'), { target: { value: 'token-input' } })
+    fireEvent.change(within(dialog).getByLabelText('Webhook Secret'), { target: { value: 'hook-secret' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+
+    expect(await within(dialog).findByText('请确认这是仓库级 Token')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
   })
 
   it('submits per-repository platform identity on create', async () => {
@@ -189,7 +205,7 @@ describe('RepositoriesPage', () => {
     expect(within(dialog).queryByText(/Token 只用于创建或轮换/)).not.toBeInTheDocument()
     expect(within(dialog).queryByText(/验证命令是自动验证的测试面下限/)).not.toBeInTheDocument()
     expect(within(dialog).queryByText(/提交身份成对生效/)).not.toBeInTheDocument()
-    expect(within(dialog).queryByText(/仓库启用中，提交身份只读/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/启用状态下只读/)).not.toBeInTheDocument()
 
     fireEvent.mouseEnter(within(dialog).getByRole('button', { name: '关于 Webhook Secret' }))
     expect(await screen.findByText(/平台侧 webhook 的 secret 需与此处一致/)).toBeInTheDocument()
@@ -208,7 +224,19 @@ describe('RepositoriesPage', () => {
     fireEvent.click(within(row).getByRole('button', { name: '编辑仓库' }))
 
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('仓库启用中，提交身份只读；停用后可修改。')).toBeInTheDocument()
+    expect(within(dialog).getByText('启用状态下只读，停用后可修改')).toBeInTheDocument()
+  })
+
+  it('renders the repository form as four flat sections without group headings', async () => {
+    renderPage([])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveStyle({ width: '680px' })
+    expect(dialog.querySelectorAll('.repository-form-section')).toHaveLength(4)
+    for (const heading of ['基本', '凭证', '策略', '提交身份']) {
+      expect(within(dialog).queryByText(heading)).not.toBeInTheDocument()
+    }
   })
 
   it('keeps the table mounted with a spinner on first load', async () => {
@@ -286,15 +314,15 @@ describe('RepositoriesPage git identity', () => {
     fireEvent.click(within(row).getByRole('button', { name: '编辑仓库' }))
 
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByLabelText('提交作者姓名')).toHaveValue('Release Bot')
-    expect(within(dialog).getByLabelText('提交作者姓名')).toBeEnabled()
-    expect(within(dialog).getByLabelText('提交作者邮箱')).toHaveValue('bot@example.com')
-    expect(within(dialog).getByLabelText('提交作者邮箱')).toBeEnabled()
-    expect(within(dialog).queryByText(/仓库启用中，提交身份只读/)).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Git 作者名')).toHaveValue('Release Bot')
+    expect(within(dialog).getByLabelText('Git 作者名')).toBeEnabled()
+    expect(within(dialog).getByLabelText('Git 作者邮箱')).toHaveValue('bot@example.com')
+    expect(within(dialog).getByLabelText('Git 作者邮箱')).toBeEnabled()
+    expect(within(dialog).queryByText(/启用状态下只读/)).not.toBeInTheDocument()
     fireEvent.mouseEnter(within(dialog).getByRole('button', { name: '关于 提交身份' }))
     expect(await screen.findByText(/sdlc-coordinator-dev/)).toBeInTheDocument()
-    fireEvent.change(within(dialog).getByLabelText('提交作者姓名'), { target: { value: 'Renamed Bot' } })
-    fireEvent.change(within(dialog).getByLabelText('提交作者邮箱'), { target: { value: 'renamed@example.com' } })
+    fireEvent.change(within(dialog).getByLabelText('Git 作者名'), { target: { value: 'Renamed Bot' } })
+    fireEvent.change(within(dialog).getByLabelText('Git 作者邮箱'), { target: { value: 'renamed@example.com' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
 
     await waitFor(() => expect(patch).toHaveBeenCalledWith('repo_b', expect.objectContaining({
@@ -322,11 +350,11 @@ describe('RepositoriesPage git identity', () => {
     fireEvent.click(within(row).getByRole('button', { name: '编辑仓库' }))
 
     const dialog = await screen.findByRole('dialog')
-    const nameInput = within(dialog).getByLabelText('提交作者姓名')
-    const emailInput = within(dialog).getByLabelText('提交作者邮箱')
+    const nameInput = within(dialog).getByLabelText('Git 作者名')
+    const emailInput = within(dialog).getByLabelText('Git 作者邮箱')
     expect(nameInput).toBeEnabled()
     expect(emailInput).toBeEnabled()
-    expect(within(dialog).queryByText(/仓库启用中，提交身份只读/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/启用状态下只读/)).not.toBeInTheDocument()
     fireEvent.change(nameInput, { target: { value: 'Renamed Bot' } })
     fireEvent.change(emailInput, { target: { value: 'renamed@example.com' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
@@ -344,13 +372,13 @@ describe('RepositoriesPage git identity', () => {
     fireEvent.click(within(row).getByRole('button', { name: '编辑仓库' }))
 
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByLabelText('提交作者姓名')).toBeDisabled()
-    expect(within(dialog).getByLabelText('提交作者邮箱')).toBeDisabled()
-    expect(within(dialog).getByText('仓库启用中，提交身份只读；停用后可修改。')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Git 作者名')).toBeDisabled()
+    expect(within(dialog).getByLabelText('Git 作者邮箱')).toBeDisabled()
+    expect(within(dialog).getByText('启用状态下只读，停用后可修改')).toBeInTheDocument()
   })
 })
 
-describe('RepositoriesPage tester switch', () => {
+describe('RepositoriesPage tester checkbox', () => {
   it('keeps automatic verification enabled by default on create', async () => {
     renderPage([])
     const create = vi.spyOn(adminApi, 'createRepository').mockResolvedValue(repositories[0])
@@ -358,7 +386,7 @@ describe('RepositoriesPage tester switch', () => {
     fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByLabelText('平台地址')).toHaveValue('https://gitea.example.com'))
-    expect(within(dialog).getByRole('switch', { name: /自动验证/ })).toBeChecked()
+    expect(within(dialog).getByRole('checkbox', { name: /自动验证/ })).toBeChecked()
     expect(within(dialog).getByLabelText('验证命令')).toBeInTheDocument()
     fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'Gitea 仓' } })
     fireEvent.change(within(dialog).getByLabelText('仓库路径'), { target: { value: 'group/gitea-repo' } })
@@ -376,7 +404,7 @@ describe('RepositoriesPage tester switch', () => {
     fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByLabelText('平台地址')).toHaveValue('https://gitea.example.com'))
-    fireEvent.click(within(dialog).getByRole('switch', { name: /自动验证/ }))
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /自动验证/ }))
     expect(within(dialog).queryByLabelText('验证命令')).not.toBeInTheDocument()
     fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'Gitea 仓' } })
     fireEvent.change(within(dialog).getByLabelText('仓库路径'), { target: { value: 'group/gitea-repo' } })
@@ -396,7 +424,7 @@ describe('RepositoriesPage tester switch', () => {
 
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByLabelText('验证命令')).toHaveValue('go test ./...'))
-    fireEvent.click(within(dialog).getByRole('switch', { name: /自动验证/ }))
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /自动验证/ }))
     expect(within(dialog).queryByLabelText('验证命令')).not.toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
 
@@ -413,7 +441,7 @@ describe('RepositoriesPage tester switch', () => {
     fireEvent.click(within(row).getByRole('button', { name: '编辑仓库' }))
 
     const dialog = await screen.findByRole('dialog')
-    const toggle = within(dialog).getByRole('switch', { name: /自动验证/ })
+    const toggle = within(dialog).getByRole('checkbox', { name: /自动验证/ })
     expect(toggle).not.toBeChecked()
     expect(within(dialog).queryByLabelText('验证命令')).not.toBeInTheDocument()
     fireEvent.click(toggle)
@@ -451,6 +479,7 @@ describe('RepositoriesPage artifact retention', () => {
     const dialog = await screen.findByRole('dialog')
     await fillRequiredCreateFields(dialog)
     expect(within(dialog).getByLabelText('产物保留时长（小时）')).toHaveValue('')
+    expect(within(dialog).getByText('默认 7 天')).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
 
     await waitFor(() => expect(create).toHaveBeenCalled())
@@ -458,7 +487,7 @@ describe('RepositoriesPage artifact retention', () => {
     expect(payload).not.toHaveProperty('artifact_retention_hours')
   })
 
-  it('submits artifact_retention_hours and shows the day conversion on create', async () => {
+  it('submits artifact_retention_hours and shows the approximate day conversion on create', async () => {
     renderPage([])
     const create = vi.spyOn(adminApi, 'createRepository').mockResolvedValue(repositories[0])
 
@@ -466,7 +495,7 @@ describe('RepositoriesPage artifact retention', () => {
     const dialog = await screen.findByRole('dialog')
     await fillRequiredCreateFields(dialog)
     fireEvent.change(within(dialog).getByLabelText('产物保留时长（小时）'), { target: { value: '72' } })
-    expect(await within(dialog).findByText('72 小时 = 3 天')).toBeInTheDocument()
+    expect(await within(dialog).findByText('约 3 天')).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ artifact_retention_hours: 72 })))
@@ -487,7 +516,7 @@ describe('RepositoriesPage artifact retention', () => {
     const repo = { ...repositories[0], artifact_retention_hours: 72 }
     const { patch, dialog } = await openEditDialog(repo)
     fireEvent.change(within(dialog).getByLabelText('产物保留时长（小时）'), { target: { value: '48' } })
-    expect(await within(dialog).findByText('48 小时 = 2 天')).toBeInTheDocument()
+    expect(await within(dialog).findByText('约 2 天')).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
 
     await waitFor(() => expect(patch).toHaveBeenCalledWith('repo_a', expect.objectContaining({ artifact_retention_hours: 48 })))
@@ -509,7 +538,49 @@ describe('RepositoriesPage artifact retention', () => {
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('产物保留时长（小时）'), { target: { value: '23' } })
 
-    expect(await within(dialog).findByText('请输入 24–2160 之间的整数小时（1–90 天）')).toBeInTheDocument()
+    expect(await within(dialog).findByText('请输入 24–2160 的整数')).toBeInTheDocument()
+  })
+
+  it('renders the retention input as a native antd affix input with suffix and error status', async () => {
+    renderPage([])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+    const input = within(dialog).getByLabelText('产物保留时长（小时）')
+    const wrapper = input.closest('.ant-input-affix-wrapper') as HTMLElement | null
+    expect(wrapper).not.toBeNull()
+    const affix = wrapper as HTMLElement
+    expect(affix).toHaveTextContent('小时')
+    expect(affix).not.toHaveClass('repository-retention-input--invalid')
+    fireEvent.change(input, { target: { value: '12' } })
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(affix).toHaveClass('ant-input-status-error')
+  })
+
+  it('keeps invalid artifact retention input intact and blocks saving without silent truncation', async () => {
+    renderPage([])
+    const create = vi.spyOn(adminApi, 'createRepository').mockResolvedValue(repositories[0])
+
+    fireEvent.click(await screen.findByRole('button', { name: /新增仓库/ }))
+    const dialog = await screen.findByRole('dialog')
+    await fillRequiredCreateFields(dialog)
+    const input = within(dialog).getByLabelText('产物保留时长（小时）')
+    for (const invalid of ['12', '24.5', '2161', 'abc']) {
+      fireEvent.change(input, { target: { value: invalid } })
+      fireEvent.blur(input)
+      expect(input).toHaveValue(invalid)
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      expect(within(dialog).getByText('请输入 24–2160 的整数')).toBeInTheDocument()
+      fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+      expect(create).not.toHaveBeenCalled()
+    }
+
+    fireEvent.change(input, { target: { value: '48' } })
+    fireEvent.blur(input)
+    expect(input).not.toHaveAttribute('aria-invalid')
+    expect(within(dialog).queryByText('请输入 24–2160 的整数')).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: '保 存' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ artifact_retention_hours: 48 })))
   })
 })
 

@@ -284,6 +284,11 @@ function toUpdateRequest(values: OrgConfigFormValues, people: Person[], view: Te
           reviewer: view?.config.runner.role_efforts?.reviewer ?? '',
           tester: view?.config.runner.role_efforts?.tester ?? '',
         },
+        role_task_timeouts: {
+          developer: view?.config.runner.role_task_timeouts?.developer ?? '',
+          reviewer: view?.config.runner.role_task_timeouts?.reviewer ?? '',
+          tester: view?.config.runner.role_task_timeouts?.tester ?? '',
+        },
         task_timeout: view?.config.runner.task_timeout ?? '',
       },
     },

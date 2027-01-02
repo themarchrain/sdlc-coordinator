@@ -238,7 +238,7 @@ func tenantRunnerProviderLookupForRole(provider *orgconfig.Provider, logger *zap
 			Provider: config.Runner.ProviderForRole(role),
 			Effort:   config.Runner.EffortForRole(role),
 		}
-		if raw := strings.TrimSpace(config.Runner.TaskTimeout); raw != "" {
+		if raw := strings.TrimSpace(config.Runner.TaskTimeoutForRole(role)); raw != "" {
 			if value, parseErr := time.ParseDuration(raw); parseErr == nil {
 				selection.TaskTimeout = value
 			} else if logger != nil {
